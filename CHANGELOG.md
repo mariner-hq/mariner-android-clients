@@ -51,6 +51,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cancel action mapping, local resume schema/APIs, expiry cleanup and failure
   retention, 206 validation, response user-ID checks, original/subtitle/HDR
   scope honesty, maintenance notices and accessibility/error-mapping fixes.
+- Milestone 5 player extras: verified subtitle list/search/preview/download/
+  delete/serve, markers/chapters, trickplay manifest/sprite and next-up APIs,
+  pure subtitle/marker/trickplay/next-up rules, custom scoped WebVTT overlay
+  with HLS/direct content timing, burn-in HLS selection, subtitle management,
+  skip windows/chapters, bounded trickplay polling/decode/scrub previews and
+  next-up card/navigation.
+- M5 review hardening: explicit/forced/off subtitle choice state, background
+  discovery without blocking playback, queued burn-in selection and honest
+  controls outside Ready, stale-401 fencing, management refresh/lifecycle
+  ownership, trickplay manifest/sprite self-heal and dimension/byte bounds,
+  next-up missing_since/timeout/retry/context, bounded preview/error bodies,
+  tolerant trickplay frames, marker polling lifecycle and six-locale strings.
 
 ## [0.1.0] - 2026-12-21
 

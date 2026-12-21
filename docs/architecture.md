@@ -104,8 +104,11 @@ The server owns the API and data contract. The client uses:
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
   the server OpenAPI document, and the hand-written boundary owns headers,
   retries, cancellation, streaming, downloads and error mapping. Playback DTOs
-  use additive defaults for older-server missing HDR/HLS fields, and `hdr` is
-  omitted from HLS start queries unless HDR is requested.
+  use additive defaults for older-server missing HDR/HLS fields, `hdr` is
+  omitted from HLS start queries unless HDR is requested, and M5 pins
+  subtitles, markers, trickplay and next-up (35 endpoints / 49 DTOs) with
+  additive `missing_since`, bounded preview fetching, tolerant trickplay frame
+  decoding and scoped subtitle/sprite media requests.
 
 ## Design system and localization
 
@@ -203,6 +206,32 @@ reads local resume state without network calls, persists progress/completion
 locally, backs off server progress sync while offline, falls back online when a
 copy is missing/expired/deleted, and releases access on sign-out/account
 switch/purge.
+
+M5 Player Extras adds subtitle selection/management, markers/chapters/skip
+windows, trickplay scrubbing previews and next-up. Pure rules in
+`core:playback` cover subtitle selection/VTT timing/overlay cues, marker
+selection/skip windows, trickplay manifest/tile lookup, next-up eligibility and
+side-loaded subtitle boundary capability. The mobile app renders selected
+servable WebVTT through a custom Compose overlay driven by content position
+(engine position plus HLS anchor/direct resume mapping) with scoped bounded VTT
+fetching, separate user-choice vs effective forced-track state, background
+subtitle discovery without blocking playback, queued burn-in changes and
+honest disabled controls outside Ready; burn-in-only PGS/DVD tracks restart
+HLS with the verified `subtitle_track_id`. Subtitle management (search,
+preview, download, delete) is reachable from playback/ItemDetail, refreshes
+active playback through a scoped change signal and keeps 401 expiry fenced by
+account/item/operation identity. Playback lifecycle ownership survives
+management navigation; backgrounding pauses/final-saves and ends HLS.
+Trickplay polls manifest/sprite self-heal with bounded attempts, validates
+content type/bytes/dimensions and crops cached tiles without blocking
+playback; markers poll with background pause/resume; next-up enforces
+`missing_since`, timeout/retry/fencing, carries available artwork/runtime/
+episode context and navigates without auto-play. Autoplay-next countdown/
+preference, remote artwork transport and admin-only marker PUT remain deferred.
+M5 review hardening also bounds preview/error-body reads, decodes trickplay
+frames tolerantly, removes the 1.5s subtitle discovery cancellation, validates
+preview/sprite content types and maps subtitle/next-up/trickplay errors
+locally.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the

@@ -278,6 +278,18 @@ live-window default. `createPlayerBuilder(context)` exposes the plain builder
 for callers that wire their own source setup. The app shell owns the player
 view and player lifecycle.
 
+## App M5 rendering note
+
+The Android app renders selected servable WebVTT subtitles through the custom
+Compose overlay driven by `PlaybackWebVtt`/`PlaybackSubtitleTiming` and does
+not attach Media3 side-loaded subtitle configurations to avoid duplicate or
+offset-inaccurate captions. The side-loaded configuration support in this
+module remains a tested reusable boundary for future platforms/surfaces.
+Burn-in-only tracks (PGS/DVD) are not side-loadable and restart HLS with the
+verified `subtitle_track_id`. Subtitle sync-offset/style controls are not
+exposed in the M5 UI; `PlaybackNextUpResult.TimedOut` is produced by the app
+session with a bounded real-time timeout.
+
 ## Manual device checks
 
 JVM/Robolectric tests cover planning, progress policy, state transitions,
