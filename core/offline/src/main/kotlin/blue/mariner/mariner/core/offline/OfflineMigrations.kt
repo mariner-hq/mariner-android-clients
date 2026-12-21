@@ -1,0 +1,101 @@
+package blue.mariner.mariner.core.offline
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Forward migrations preserving every existing v1 offline row. */
+object OfflineMigrations {
+    val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN downloadId TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN container TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN videoCodec TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN audioCodec TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN tierName TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN expectedSizeBytes INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN finalSizeBytes INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN serverStatus TEXT NOT NULL DEFAULT 'ready'"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN progressDone INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN progressTotal INTEGER"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN progressPercent REAL"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN progressRate REAL"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN progressUnit TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN waitingReason TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN error TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN expiresAt INTEGER"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN readyAt INTEGER"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN deviceLabel TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN relativePath TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN localState TEXT NOT NULL DEFAULT 'ready'"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN deletionRequestedAt INTEGER"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_offline_downloads_downloadId " +
+                    "ON offline_downloads (serverKey, accountId, downloadId)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS offline_purge_requests (" +
+                    "serverKey TEXT NOT NULL, " +
+                    "accountId TEXT NOT NULL, " +
+                    "requestedAt INTEGER NOT NULL, " +
+                    "localCleanupPending INTEGER NOT NULL, " +
+                    "remoteCleanupPending INTEGER NOT NULL, " +
+                    "attempts INTEGER NOT NULL, " +
+                    "lastError TEXT NOT NULL, " +
+                    "PRIMARY KEY(serverKey, accountId))"
+            )
+            db.execSQL(
+                "UPDATE offline_downloads SET " +
+                    "localState = CASE WHEN state IN " +
+                    "('queued', 'downloading', 'ready', 'failed', 'expired', 'deleting') " +
+                    "THEN state ELSE 'ready' END, " +
+                    "serverStatus = CASE WHEN state IN " +
+                    "('queued', 'waiting', 'preparing', 'ready', 'failed', 'cancelled') " +
+                    "THEN state ELSE 'ready' END, " +
+                    "expectedSizeBytes = sizeBytes, " +
+                    "finalSizeBytes = CASE WHEN state = 'ready' THEN sizeBytes ELSE 0 END"
+            )
+        }
+    }
+}

@@ -33,6 +33,38 @@ object OfflineStoragePaths {
         return directory
     }
 
+    fun relativeDownloadPath(itemId: String, downloadId: String, container: String): String {
+        val directory = storageName(itemId)
+        val base = safeComponent(downloadId.ifBlank { itemId })
+        val extension = safeExtension(container)
+        return "$directory/media-$base.$extension"
+    }
+
+    fun resolveRelativePath(accountDirectory: File, relativePath: String): File {
+        require(relativePath.isNotBlank()) { "Offline relative path must not be blank" }
+        require(!relativePath.startsWith("/") && !relativePath.contains('\\')) {
+            "Offline relative path must be relative"
+        }
+        require(!relativePath.contains('\u0000')) { "Offline relative path contains NUL" }
+        val segments = relativePath.split('/')
+        require(segments.all { it.isNotEmpty() && it != "." && it != ".." }) {
+            "Offline relative path contains unsafe segments"
+        }
+        val canonicalAccount = accountDirectory.canonicalFile
+        val candidate = File(canonicalAccount, relativePath).canonicalFile
+        require(isWithin(canonicalAccount, candidate)) {
+            "Offline relative path escaped the account directory"
+        }
+        return candidate
+    }
+
+    fun safeExtension(container: String): String {
+        val cleaned = container.trim().lowercase().trimStart('.')
+            .filter { char -> char in 'a'..'z' || char in '0'..'9' }
+            .take(8)
+        return cleaned.ifEmpty { "bin" }
+    }
+
     fun storageName(raw: String): String {
         if (raw.length < MAX_COMPONENT_LENGTH && SAFE_ALPHABET.matches(raw)) return raw
         return "id_${sha256(raw)}"
@@ -44,8 +76,11 @@ object OfflineStoragePaths {
         }.joinToString("")
         val trimmed = mapped.trim('.')
         if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") return "item"
-        return trimmed.take(MAX_COMPONENT_LENGTH)
+        val collapsed = trimmed.replace(Regex("\\.{2,}"), "_")
+        return collapsed.take(MAX_COMPONENT_LENGTH)
     }
+
+    fun hashedKey(raw: String): String = sha256(raw)
 
     fun isWithin(root: File, candidate: File): Boolean {
         val rootPath = root.canonicalFile.path.trimEnd(File.separatorChar) + File.separatorChar

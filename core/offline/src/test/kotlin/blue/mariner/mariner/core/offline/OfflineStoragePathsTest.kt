@@ -66,4 +66,38 @@ class OfflineStoragePathsTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `download paths derive safe file names and reject traversal`() {
+        val root = Files.createTempDirectory("offline-root").toFile()
+        try {
+            val account = OfflineStoragePaths.accountDirectory(root, "server-a", "account-1")
+            val relative = OfflineStoragePaths.relativeDownloadPath(
+                itemId = "item-1",
+                downloadId = "../../download id",
+                container = "../../MP4?x"
+            )
+
+            assertTrue(relative.startsWith("item-1/media-"))
+            assertTrue(relative.endsWith(".mp4x"))
+            assertFalse(relative.contains(".."))
+            val resolved = OfflineStoragePaths.resolveRelativePath(account, relative)
+            assertTrue(OfflineStoragePaths.isWithin(account, resolved))
+
+            for (bad in listOf("../escape", "a/../../b", "/abs", "a\\b", "", ".", "a/./b")) {
+                val rejected = runCatching {
+                    OfflineStoragePaths.resolveRelativePath(account, bad)
+                }.isFailure
+                assertTrue("expected rejection for '$bad'", rejected)
+            }
+            assertEquals("bin", OfflineStoragePaths.safeExtension("   "))
+            assertEquals("mkv", OfflineStoragePaths.safeExtension(".MKV"))
+            assertNotEquals(
+                OfflineStoragePaths.hashedKey("server-a"),
+                OfflineStoragePaths.hashedKey("server-b")
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
