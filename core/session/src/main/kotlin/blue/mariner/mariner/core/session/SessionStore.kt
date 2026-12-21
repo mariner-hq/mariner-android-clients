@@ -26,6 +26,9 @@ class SessionStore(
     @Volatile
     private var activeClient: MarinerApiClient? = null
 
+    @Volatile
+    private var activeIdentity: Long? = null
+
     /** The active session, or null while signed out. */
     val session: StateFlow<Session?> = state.asStateFlow()
 
@@ -43,7 +46,8 @@ class SessionStore(
     /**
      * Loads the persisted session optimistically and validates it once with
      * `GET /api/v1/auth/me`. Only a 401 clears the session; transport and server
-     * failures keep the cached session usable offline.
+     * failures keep the cached session usable offline. Read or client-creation
+     * failures leave the store signed out with a restore notice.
      */
     suspend fun restore() {
         val start = mutation.withLock {
@@ -56,26 +60,30 @@ class SessionStore(
             } catch (_: Exception) {
                 state.value = null
                 activeClient = null
-                noticeState.value = SessionNotice.PersistenceFailed
+                activeIdentity = null
+                noticeState.value = SessionNotice.SessionRestoreFailed
                 return@withLock null
             }
             if (persisted == null) {
                 state.value = null
                 activeClient = null
+                activeIdentity = null
                 return@withLock null
             }
             val client = try {
-                createClient(persisted)
+                createClient(persisted, operation)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 state.value = null
                 activeClient = null
-                noticeState.value = SessionNotice.PersistenceFailed
+                activeIdentity = null
+                noticeState.value = SessionNotice.SessionRestoreFailed
                 return@withLock null
             }
             state.value = persisted
             activeClient = client
+            activeIdentity = operation
             RestoreStart(operation, persisted, client)
         } ?: return
 
@@ -85,12 +93,13 @@ class SessionStore(
                 if (generation != start.operation) return@withLock
                 state.value = refreshed
                 activeClient = start.client
+                activeIdentity = start.operation
                 try {
                     persistence.write(refreshed)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
-                    noticeState.value = SessionNotice.PersistenceFailed
+                    noticeState.value = SessionNotice.SessionRestoreFailed
                 }
             }
         } catch (cancellation: CancellationException) {
@@ -100,6 +109,7 @@ class SessionStore(
                 if (generation != start.operation) return@withLock
                 state.value = null
                 activeClient = null
+                activeIdentity = null
                 noticeState.value = SessionNotice.SessionExpired
                 clearPersistenceLocked()
             }
@@ -130,7 +140,7 @@ class SessionStore(
         )
         val login = anonymousClient.login(username, password)
         val newSession = Session.fromLogin(normalized, login)
-        val authenticated = createClient(newSession)
+        val authenticated = createClient(newSession, operation)
 
         mutation.withLock {
             if (generation != operation) return@withLock
@@ -142,7 +152,8 @@ class SessionStore(
             } catch (error: Exception) {
                 state.value = null
                 activeClient = null
-                noticeState.value = SessionNotice.PersistenceFailed
+                activeIdentity = null
+                noticeState.value = SessionNotice.SessionNotSaved
                 val clearError = try {
                     persistence.clear()
                     null
@@ -157,36 +168,42 @@ class SessionStore(
             }
             state.value = newSession
             activeClient = authenticated
+            activeIdentity = operation
             noticeState.value = null
         }
     }
 
-    /** Clears local state first, then attempts server logout with the outgoing client. */
+    /** Clears local state first, then attempts server logout with the outgoing session. */
     suspend fun signOut() {
-        var outgoing: MarinerApiClient? = null
+        var outgoing: Session? = null
         var clearError: Exception? = null
         mutation.withLock {
             generation += 1
-            outgoing = activeClient
+            outgoing = state.value
             state.value = null
             activeClient = null
+            activeIdentity = null
             try {
                 persistence.clear()
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 clearError = error
-                noticeState.value = SessionNotice.PersistenceFailed
+                noticeState.value = SessionNotice.SignOutClearFailed
             }
         }
 
-        val client = outgoing
-        if (client != null) {
+        val session = outgoing
+        if (session != null) {
             try {
-                client.logout()
+                val logoutClient = apiClientFactory.create(
+                    session.serverUrl,
+                    snapshotCredentialsFor(session)
+                )
+                logoutClient.logout()
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (_: MarinerError) {
+            } catch (_: Exception) {
                 // Best-effort server logout: local credentials are already cleared.
             }
         }
@@ -199,18 +216,26 @@ class SessionStore(
             generation += 1
             state.value = null
             activeClient = null
+            activeIdentity = null
             noticeState.value = SessionNotice.SessionExpired
             clearPersistenceLocked()
         }
     }
 
-    private fun createClient(session: Session): MarinerApiClient =
-        apiClientFactory.create(session.serverUrl, credentialsFor(session))
+    private fun createClient(session: Session, identity: Long): MarinerApiClient =
+        apiClientFactory.create(session.serverUrl, credentialsFor(identity))
 
-    private fun credentialsFor(session: Session): AuthCredentialsProvider =
-        AuthCredentialsProvider {
-            AuthCredentials(session.sessionToken, session.deviceToken)
+    private fun credentialsFor(identity: Long): AuthCredentialsProvider = AuthCredentialsProvider {
+        val active = state.value
+        if (active == null || activeIdentity != identity) {
+            null
+        } else {
+            AuthCredentials(active.sessionToken, active.deviceToken)
         }
+    }
+
+    private fun snapshotCredentialsFor(session: Session): AuthCredentialsProvider =
+        AuthCredentialsProvider { AuthCredentials(session.sessionToken, session.deviceToken) }
 
     private suspend fun clearPersistenceLocked() {
         try {

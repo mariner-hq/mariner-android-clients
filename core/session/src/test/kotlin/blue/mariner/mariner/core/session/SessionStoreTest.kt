@@ -168,7 +168,7 @@ class SessionStoreTest {
             assertNull(persistence.read())
             assertEquals(1, persistence.clearCount)
             assertNull(addressPreferences.restore())
-            assertEquals(SessionNotice.PersistenceFailed, store.notice.value)
+            assertEquals(SessionNotice.SessionNotSaved, store.notice.value)
         }
     }
 
@@ -429,6 +429,234 @@ class SessionStoreTest {
         }
     }
 
+    @Test
+    fun `restore read failure surfaces restore notice and leaves signed out`() = runTest {
+        val store = SessionStore(ReadFailPersistence(), InMemoryServerAddressPreferences())
+
+        store.restore()
+
+        assertNull(store.session.value)
+        assertNull(store.current())
+        assertNull(store.authenticatedClient())
+        assertEquals(SessionNotice.SessionRestoreFailed, store.notice.value)
+    }
+
+    @Test
+    fun `restore client create failure exposes restore notice and leaves signed out`() = runTest {
+        val invalid = session(serverUrl = "ftp://invalid.example")
+        val store = SessionStore(
+            InMemorySessionPersistence(invalid),
+            InMemoryServerAddressPreferences()
+        )
+
+        store.restore()
+
+        assertNull(store.session.value)
+        assertNull(store.current())
+        assertNull(store.authenticatedClient())
+        assertEquals(SessionNotice.SessionRestoreFailed, store.notice.value)
+    }
+
+    @Test
+    fun `restore refresh write failure surfaces restore notice while keeping session usable`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(jsonResponse(200, userJson(displayName = "Refreshed")))
+                server.start()
+                val cached = session(serverUrl = serverAddress(server), displayName = "Old")
+                val persistence = ToggleWritePersistence(cached)
+                persistence.failWrites = true
+                val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+
+                store.restore()
+
+                assertEquals(SessionNotice.SessionRestoreFailed, store.notice.value)
+                assertEquals("Refreshed", store.session.value?.displayName)
+                assertEquals(cached, persistence.read())
+                assertEquals("session-token", store.current()?.sessionToken)
+                assertNotNull(store.authenticatedClient())
+            }
+        }
+
+    @Test
+    fun `late 401 after sign out cannot restore expiry notice or session`() = runTest {
+        MockWebServer().use { server ->
+            val meArrived = CountDownLatch(1)
+            val releaseMe = CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    when (request.target) {
+                        "/api/v1/auth/me" -> {
+                            meArrived.countDown()
+                            if (releaseMe.await(5, TimeUnit.SECONDS)) {
+                                jsonResponse(
+                                    401,
+                                    """{"code":"unauthorized","message":"expired"}"""
+                                )
+                            } else {
+                                MockResponse.Builder().code(500).build()
+                            }
+                        }
+                        "/api/v1/auth/logout" -> MockResponse.Builder()
+                            .code(200)
+                            .body("""{"status":"logged_out"}""")
+                            .build()
+                        else -> MockResponse.Builder().code(404).build()
+                    }
+            }
+            server.start()
+            val cached = session(serverUrl = serverAddress(server))
+            val persistence = InMemorySessionPersistence(cached)
+            val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+
+            val restore = async(Dispatchers.IO) { store.restore() }
+            assertTrue(meArrived.await(5, TimeUnit.SECONDS))
+            val signOut = async(Dispatchers.IO) { store.signOut() }
+            withContext(Dispatchers.IO) {
+                withTimeout(5_000) { store.session.first { it == null } }
+            }
+            releaseMe.countDown()
+            restore.await()
+            signOut.await()
+
+            assertNull(store.session.value)
+            assertNull(store.current())
+            assertNull(store.authenticatedClient())
+            assertNull(persistence.read())
+            assertNull(store.notice.value)
+        }
+    }
+
+    @Test
+    fun `retained client stops sending credentials after sign out`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    loginJson(),
+                    "Set-Cookie" to "mariner_session=session-token; HttpOnly; Path=/",
+                    "Set-Cookie" to "mariner_device=device-token; HttpOnly; Path=/"
+                )
+            )
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .body("""{"status":"logged_out"}""")
+                    .build()
+            )
+            server.enqueue(jsonResponse(200, userJson()))
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            val retained = store.authenticatedClient()
+            assertNotNull(retained)
+
+            store.signOut()
+            retained?.me()
+
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            val logoutRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/logout", logoutRequest.target)
+            assertEquals("Bearer session-token", logoutRequest.headers["Authorization"])
+            assertEquals("device-token", logoutRequest.headers["X-Mariner-Device"])
+            val meRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", meRequest.target)
+            assertNull(meRequest.headers["Authorization"])
+            assertNull(meRequest.headers["X-Mariner-Device"])
+        }
+    }
+
+    @Test
+    fun `retained client stops sending credentials after handleUnauthorized`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    loginJson(),
+                    "Set-Cookie" to "mariner_session=session-token; HttpOnly; Path=/",
+                    "Set-Cookie" to "mariner_device=device-token; HttpOnly; Path=/"
+                )
+            )
+            server.enqueue(jsonResponse(200, userJson()))
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            val retained = store.authenticatedClient()
+            assertNotNull(retained)
+
+            store.handleUnauthorized()
+            retained?.me()
+
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            val meRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", meRequest.target)
+            assertNull(meRequest.headers["Authorization"])
+            assertNull(meRequest.headers["X-Mariner-Device"])
+            assertEquals(SessionNotice.SessionExpired, store.notice.value)
+        }
+    }
+
+    @Test
+    fun `account switch disarms old client and new client sends new credentials`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    loginJson(),
+                    "Set-Cookie" to "mariner_session=session-token; HttpOnly; Path=/",
+                    "Set-Cookie" to "mariner_device=device-token; HttpOnly; Path=/"
+                )
+            )
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    loginJson(
+                        token = "second-token",
+                        user = userJson(id = "user-2", username = "other")
+                    ),
+                    "Set-Cookie" to "mariner_session=second-token; HttpOnly; Path=/",
+                    "Set-Cookie" to "mariner_device=second-device; HttpOnly; Path=/"
+                )
+            )
+            server.enqueue(jsonResponse(200, userJson()))
+            server.enqueue(jsonResponse(200, userJson(id = "user-2", username = "other")))
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            val address = serverAddress(server)
+
+            store.signIn(address, "alex", "secret")
+            val firstClient = store.authenticatedClient()
+            assertNotNull(firstClient)
+            store.signIn(address, "other", "secret")
+            val secondClient = store.authenticatedClient()
+            assertNotNull(secondClient)
+            assertTrue(firstClient !== secondClient)
+
+            firstClient?.me()
+            secondClient?.me()
+
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            val staleRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", staleRequest.target)
+            assertNull(staleRequest.headers["Authorization"])
+            assertNull(staleRequest.headers["X-Mariner-Device"])
+            val currentRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", currentRequest.target)
+            assertEquals("Bearer second-token", currentRequest.headers["Authorization"])
+            assertEquals("second-device", currentRequest.headers["X-Mariner-Device"])
+        }
+    }
+
     private fun serverAddress(server: MockWebServer): String =
         server.url("/").toString().trimEnd('/')
 
@@ -449,6 +677,14 @@ class SessionStoreTest {
             clearCount += 1
             delegate.clear()
         }
+    }
+
+    private class ReadFailPersistence : SessionPersistence {
+        override suspend fun read(): Session? = throw IOException("read failed")
+
+        override suspend fun write(session: Session) = Unit
+
+        override suspend fun clear() = Unit
     }
 
     private class TrackingPersistence(initial: Session? = null) : SessionPersistence {
