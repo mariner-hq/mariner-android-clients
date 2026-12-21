@@ -37,6 +37,13 @@ enforced_by:
   AES-GCM ciphertext in DataStore using an AndroidKeyStore key; corrupt
   ciphertext is cleared fail-closed; `Session` carries the normalized server
   address and never a password.
+- 2026-12-21 -- `SessionStore.signIn` persists through encrypted storage and
+  remembers the last successful server address in DataStore (non-secret);
+  `restore` validates once with `auth/me`, keeps cached sessions usable
+  offline, clears on 401 with a typed `SessionNotice.SessionExpired`, and
+  fences late callbacks by lifecycle generation. `signOut` is local-first and
+  best-effort server logout. `SessionModule` binds the production
+  implementations in `app-mobile`.
 
 ## Consequences
 

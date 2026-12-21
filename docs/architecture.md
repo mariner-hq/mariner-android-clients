@@ -48,6 +48,9 @@ Decisions behind this layout are recorded in `.agents/decisions/` (read the
 - **ADR-013** -- release privacy, unsigned release build gate and pinned CI.
 - **ADR-014** -- OpenAPI contract manifest and DTO fixtures.
 - **ADR-015** -- generated localization resources from one JSON catalog.
+- Milestone 1 adds the verified auth/Home contract manifest, `SessionStore`
+  lifecycle, encrypted DataStore persistence, Hilt DI, shared Compose
+  components and the Login/read-only Home shells.
 
 ## Server contract
 
@@ -95,11 +98,21 @@ land in the catalog as features ship; RTL is enabled in both manifests.
 `core:offline` owns the Room database and download index with exported schemas,
 keyed by normalized server key, account ID and item ID. `OfflineStoragePaths`
 hashes server/account partitions into directories, sanitizes identifiers and
-rejects any path escaping its owning root. Android Keystore-backed AES-GCM
-`EncryptedSessionPersistence` stores the serialized session as ciphertext in
-DataStore; corrupt records are cleared fail-closed, and passwords are never
-persisted. WorkManager drives background synchronization when the offline
-usage contract lands.
+rejects any path escaping its owning root. WorkManager drives background
+synchronization when the offline usage contract lands.
+
+`core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
+the address and credentials through `MarinerApiClient.login`, persists the
+session using Android Keystore AES-GCM ciphertext in DataStore, remembers the
+last successful server address as non-secret DataStore state, and exposes the
+authenticated client for Home. `restore()` loads the cached session
+optimistically, validates once with `GET /api/v1/auth/me`, clears on a 401 with
+a typed `SessionNotice.SessionExpired`, and keeps the cached session usable
+when the server is unreachable. `signOut()` clears local state before a
+best-effort server logout; `handleUnauthorized()` owns contextual expiry.
+Async callbacks are fenced by a monotonic generation so late work cannot
+resurrect a signed-out session. `SessionModule` in `app-mobile` provides the
+production persistence, preferences and store singletons.
 
 ## Placeholder identifiers
 

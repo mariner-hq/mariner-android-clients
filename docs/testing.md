@@ -6,12 +6,21 @@
   policy, JSON configuration, session state, playback source selection,
   offline path safety) runs as JVM unit tests with JUnit4.
 - Android-backed logic (Room database, DataStore session persistence,
-  resources) uses Robolectric on the JVM.
+  resources, Compose component/screen tests) uses Robolectric on the JVM.
 - Coroutines and flows are tested with `kotlinx-coroutines-test` and Turbine.
 - Network boundary tests use MockWebServer, including credential scope,
-  cross-origin redirect stripping and mount-boundary isolation.
-- Compose UI tests cover screen behavior as screens land. Emulator
-  instrumentation is a later gate and never replaces JVM tests.
+  cross-origin redirect stripping, mount-boundary isolation and the
+  auth/Home API requests and error mappings.
+- Session tests cover sign-in, restore validation, offline restore, expiry,
+  sign-out, persistence failures, late-response fencing and address
+  preferences. AndroidKeyStore is not available under Robolectric, so the
+  production factory tests inject the AES-GCM cipher seam while the Keystore
+  implementation stays guarded by ADR-003.
+- Localization and contract generators have stdlib Python unit tests that run
+  in the guards gate, including drift and mutation probes.
+- Compose UI tests cover screen and shared-component behavior with Robolectric
+  in JVM tests; emulator instrumentation is a later gate and never replaces
+  JVM tests.
 - Prefer fakes and test doubles over mocking frameworks. No disabled, skipped
   or focused tests. Every test file carries `@Test`; key boundary symbols must
   be exercised by tests.
