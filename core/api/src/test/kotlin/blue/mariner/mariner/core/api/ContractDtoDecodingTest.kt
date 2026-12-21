@@ -65,6 +65,47 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `pre 0_4_0 technical info and hls payloads decode with additive defaults`() {
+        val legacyInfo = MarinerJson.decodeFromString<TechnicalInfoResponse>(
+            """{"probe_state":"pending"}"""
+        )
+        assertNull(legacyInfo.summary)
+        assertEquals("pending", legacyInfo.probeState)
+        assertFalse(legacyInfo.sourceHdr)
+        assertFalse(legacyInfo.highBitDepth)
+        assertFalse(legacyInfo.hdrOutputAvailable)
+        assertNull(legacyInfo.hdrOutputCodec)
+        assertNull(legacyInfo.probeError)
+        assertEquals(0L, legacyInfo.probeAttempts)
+        assertTrue(legacyInfo.audioTracks.isEmpty())
+        assertTrue(legacyInfo.subtitleTracks.isEmpty())
+
+        val legacyOk = MarinerJson.decodeFromString<TechnicalInfoResponse>(
+            """{"probe_state":"ok","summary":{"container":"matroska",""" +
+                """"created_at":1,"updated_at":2}}"""
+        )
+        assertEquals("matroska", legacyOk.summary?.container)
+        assertEquals(1L, legacyOk.summary?.createdAt)
+        assertEquals(2L, legacyOk.summary?.updatedAt)
+        assertEquals(0L, legacyOk.probeAttempts)
+        assertFalse(legacyOk.sourceHdr)
+
+        val legacyHls = MarinerJson.decodeFromString<HlsSessionResponse>(
+            """{"session_id":"session-1","master_playlist_url":""" +
+                """"/api/v1/hls/session-1/master.m3u8","duration_seconds":7200.0,""" +
+                """"start_seconds":0.0}"""
+        )
+        assertEquals("session-1", legacyHls.sessionId)
+        assertEquals(
+            "/api/v1/hls/session-1/master.m3u8",
+            legacyHls.masterPlaylistUrl
+        )
+        assertEquals(7200.0, legacyHls.durationSeconds, 0.0)
+        assertTrue(legacyHls.activeTiers.isEmpty())
+        assertNull(legacyHls.deliveredMode)
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)
@@ -324,6 +365,84 @@ class ContractDtoDecodingTest {
                 assertEquals("YouTube", decoded.site)
                 assertEquals("Trailer", decoded.kind)
                 assertTrue(decoded.isOfficial)
+            }
+            "AudioTrackResponse" -> {
+                val decoded = MarinerJson.decodeFromString<AudioTrackResponse>(payload)
+                assertEquals(1L, decoded.trackIndex)
+                assertEquals("aac", decoded.codec)
+                assertEquals("eng", decoded.language)
+                assertEquals(6L, decoded.channels)
+            }
+            "SubtitleTrackResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SubtitleTrackResponse>(payload)
+                assertEquals(2L, decoded.trackIndex)
+                assertEquals("vtt", decoded.format)
+                assertEquals("eng", decoded.language)
+                assertEquals("English", decoded.title)
+                assertFalse(decoded.forced)
+                assertTrue(decoded.isDefault)
+                assertFalse(decoded.hearingImpaired)
+            }
+            "TechnicalInfoResponse" -> {
+                val decoded = MarinerJson.decodeFromString<TechnicalInfoResponse>(payload)
+                assertEquals("ok", decoded.probeState)
+                assertEquals(0L, decoded.probeAttempts)
+                assertTrue(decoded.sourceHdr)
+                assertTrue(decoded.highBitDepth)
+                assertTrue(decoded.hdrOutputAvailable)
+                assertEquals("hevc", decoded.hdrOutputCodec)
+                assertNull(decoded.probeError)
+                assertNotNull(decoded.summary)
+                assertEquals(1, decoded.audioTracks.size)
+                assertEquals(1, decoded.subtitleTracks.size)
+                assertEquals("matroska", decoded.summary?.container)
+            }
+            "TechnicalSummaryResponse" -> {
+                val decoded = MarinerJson.decodeFromString<TechnicalSummaryResponse>(payload)
+                assertEquals("matroska", decoded.container)
+                assertEquals("hevc", decoded.videoCodec)
+                assertEquals("Main 10", decoded.videoProfile)
+                assertEquals("yuv420p10le", decoded.videoPixFmt)
+                assertEquals("smpte2084", decoded.colorTransfer)
+                assertEquals("bt2020", decoded.colorPrimaries)
+                assertEquals("bt2020nc", decoded.colorSpace)
+                assertEquals("tv", decoded.colorRange)
+                assertEquals("1000,400", decoded.masteringDisplay)
+                assertEquals(1000L, decoded.maxContentLightLevel)
+                assertEquals(400L, decoded.maxFrameAverageLightLevel)
+                assertEquals(8L, decoded.dolbyVisionProfile)
+                assertEquals(6L, decoded.dolbyVisionLevel)
+                assertEquals("aac", decoded.audioCodec)
+                assertEquals(6L, decoded.audioChannels)
+                assertEquals(48000L, decoded.audioSampleRate)
+                assertEquals(3840L, decoded.resolutionWidth)
+                assertEquals(2160L, decoded.resolutionHeight)
+                assertEquals(23.976, decoded.videoFrameRate ?: 0.0, 0.0)
+                assertEquals(7200.0, decoded.durationSeconds ?: 0.0, 0.0)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_200L, decoded.updatedAt)
+            }
+            "PlaybackStateResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PlaybackStateResponse>(payload)
+                assertEquals("item-1", decoded.mediaItemId)
+                assertEquals(50.0, decoded.positionSeconds, 0.0)
+                assertEquals(100.0, decoded.durationSeconds, 0.0)
+                assertFalse(decoded.completed)
+                assertEquals(1_704_067_200L, decoded.updatedAt)
+            }
+            "PlaybackUpdateRequest" -> {
+                val decoded = MarinerJson.decodeFromString<PlaybackUpdateRequest>(payload)
+                assertEquals(50.0, decoded.positionSeconds, 0.0)
+                assertEquals(100.0, decoded.durationSeconds, 0.0)
+            }
+            "HlsSessionResponse" -> {
+                val decoded = MarinerJson.decodeFromString<HlsSessionResponse>(payload)
+                assertEquals("session-1", decoded.sessionId)
+                assertEquals("/api/v1/hls/session-1/master.m3u8", decoded.masterPlaylistUrl)
+                assertEquals(listOf("720p", "1080p"), decoded.activeTiers)
+                assertEquals(7200.0, decoded.durationSeconds, 0.0)
+                assertEquals(120.5, decoded.startSeconds, 0.0)
+                assertEquals("sdr_tone_mapped", decoded.deliveredMode)
             }
             else -> fail("missing decoder for manifest DTO $name")
         }

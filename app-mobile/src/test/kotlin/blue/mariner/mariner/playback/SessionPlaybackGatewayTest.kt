@@ -1,0 +1,198 @@
+package blue.mariner.mariner.playback
+
+import blue.mariner.mariner.core.api.AuthCredentials
+import blue.mariner.mariner.core.api.AuthCredentialsProvider
+import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.discovery.FakeSessionGateway
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class SessionPlaybackGatewayTest {
+    @Test
+    fun `every call throws typed unauthorized without an authenticated client`() = runTest {
+        val gateway = SessionPlaybackGateway(FakeSessionGateway(initialSession = null))
+
+        assertUnauthorized { gateway.technicalInfo("item-1") }
+        assertUnauthorized { gateway.playbackState("item-1") }
+        assertUnauthorized {
+            gateway.updatePlaybackState(
+                "item-1",
+                PlaybackUpdateRequest(positionSeconds = 1.0, durationSeconds = 10.0)
+            )
+        }
+        assertUnauthorized { gateway.startHlsSession("item-1") }
+        assertUnauthorized { gateway.endHlsSession("session-1") }
+        assertUnauthorized { gateway.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8") }
+        assertUnauthorized { gateway.directMediaRequest("item-1") }
+        assertUnauthorized { gateway.hlsMediaRequest("/api/v1/hls/session-1/master.m3u8") }
+    }
+
+    @Test
+    fun `wraps technical info playback state update and hls session endpoints`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, technicalInfoJson()))
+            server.enqueue(jsonResponse(404, """{"code":"not_found","message":"missing"}"""))
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.enqueue(jsonResponse(200, hlsSessionJson()))
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.enqueue(MockResponse.Builder().code(200).body("#EXTM3U").build())
+            server.start()
+            val client = MarinerApiClient(
+                baseUrl = server.url("/").toString().trimEnd('/'),
+                credentials = AuthCredentialsProvider {
+                    AuthCredentials("session-token", "device-token")
+                }
+            )
+            val gateway =
+                SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+
+            val info = gateway.technicalInfo("item/1")
+            val state = gateway.playbackState("item/1")
+            val updated = gateway.updatePlaybackState(
+                "item/1",
+                PlaybackUpdateRequest(positionSeconds = 12.5, durationSeconds = 100.0)
+            )
+            val session = gateway.startHlsSession(
+                itemId = "item/1",
+                startSeconds = 12.5,
+                clientSessionId = "tab-1",
+                subtitleTrackId = null,
+                hdr = true
+            )
+            gateway.endHlsSession("session/1", clientSessionId = "tab-1")
+            val playlistStatus = gateway.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8")
+
+            assertEquals("mp4", info.summary?.container)
+            assertNull(state)
+            assertNull(updated)
+            assertEquals("session-1", session.sessionId)
+            assertEquals(12.5, session.startSeconds, 0.0)
+            assertEquals(200, playlistStatus)
+
+            val technicalRequest = server.takeRequest()
+            assertEquals("GET", technicalRequest.method)
+            assertEquals("/api/v1/items/item%2F1/technical-info", technicalRequest.target)
+            assertEquals("Bearer session-token", technicalRequest.headers["Authorization"])
+            val stateRequest = server.takeRequest()
+            assertEquals("/api/v1/items/item%2F1/playback-state", stateRequest.target)
+            val updateRequest = server.takeRequest()
+            assertEquals("PUT", updateRequest.method)
+            assertEquals("/api/v1/items/item%2F1/playback-state", updateRequest.target)
+            val hlsRequest = server.takeRequest()
+            assertEquals("GET", hlsRequest.method)
+            assertEquals(
+                "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1&hdr=true",
+                hlsRequest.target
+            )
+            val endRequest = server.takeRequest()
+            assertEquals("DELETE", endRequest.method)
+            assertEquals("/api/v1/hls/session%2F1?client_session_id=tab-1", endRequest.target)
+            val playlistRequest = server.takeRequest()
+            assertEquals("GET", playlistRequest.method)
+            assertEquals("/api/v1/hls/session-1/master.m3u8", playlistRequest.target)
+            assertEquals("Bearer session-token", playlistRequest.headers["Authorization"])
+            assertEquals("device-token", playlistRequest.headers["X-Mariner-Device"])
+        }
+    }
+
+    @Test
+    fun `start hls session omits hdr when false or unset`() = runTest {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(jsonResponse(200, hlsSessionJson())) }
+            server.start()
+            val client = MarinerApiClient(
+                baseUrl = server.url("/").toString().trimEnd('/'),
+                credentials = AuthCredentialsProvider {
+                    AuthCredentials("session-token", "device-token")
+                }
+            )
+            val gateway =
+                SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+
+            gateway.startHlsSession("item-1", hdr = false)
+            gateway.startHlsSession("item-1", hdr = null)
+
+            assertEquals("/api/v1/items/item-1/hls", server.takeRequest().target)
+            assertEquals("/api/v1/items/item-1/hls", server.takeRequest().target)
+        }
+    }
+
+    @Test
+    fun `media request builders keep scoped headers out of out of scope urls and redact text`() {
+        val client = MarinerApiClient(
+            baseUrl = "https://media.example.com/mariner",
+            credentials = AuthCredentialsProvider {
+                AuthCredentials("session-token", "device-token")
+            }
+        )
+        val gateway = SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+
+        val direct = gateway.directMediaRequest("item/1")
+        val resumedDirect = gateway.directMediaRequest("item/1", startSeconds = 30.0)
+        val hls = gateway.hlsMediaRequest("/api/v1/hls/session-1/master.m3u8")
+        val external = gateway.hlsMediaRequest("https://cdn.example.com/master.m3u8")
+
+        assertEquals(PlaybackMode.Direct, direct.source.mode)
+        assertEquals(
+            "https://media.example.com/mariner/api/v1/items/item%2F1/stream",
+            direct.source.url
+        )
+        assertEquals(
+            "https://media.example.com/mariner/api/v1/items/item%2F1/stream?start_seconds=30.0",
+            resumedDirect.source.url
+        )
+        assertNotNull(direct.httpClient)
+        assertNotNull(resumedDirect.httpClient)
+        assertNotNull(hls.httpClient)
+        assertNotNull(external.httpClient)
+        assertEquals(PlaybackMode.Hls, hls.source.mode)
+        assertEquals(
+            "https://media.example.com/mariner/api/v1/hls/session-1/master.m3u8",
+            hls.source.url
+        )
+        assertEquals("https://cdn.example.com/master.m3u8", external.source.url)
+        listOf(direct, resumedDirect, hls, external).forEach { request ->
+            assertTrue(request.toString().contains("headerCount=0"))
+            val rendered = request.toString()
+            assertFalse(rendered.contains("session-token"))
+            assertFalse(rendered.contains("device-token"))
+        }
+    }
+
+    private fun technicalInfoJson(): String =
+        """{"probe_state":"ok","source_hdr":false,"high_bit_depth":false,""" +
+            """"hdr_output_available":false,"probe_attempts":0,"audio_tracks":[],""" +
+            """"subtitle_tracks":[],"summary":{"container":"mp4","video_codec":"h264",""" +
+            """"audio_codec":"aac","resolution_width":1920,"resolution_height":1080,""" +
+            """"duration_seconds":100.0,"created_at":0,"updated_at":0}}"""
+
+    private fun hlsSessionJson(): String = """{"session_id":"session-1","master_playlist_url":""" +
+        """"/api/v1/hls/session-1/master.m3u8","active_tiers":["720p"],""" +
+        """"duration_seconds":100.0,"start_seconds":12.5,"delivered_mode":"sdr_tone_mapped"}"""
+
+    private fun jsonResponse(code: Int, body: String): MockResponse = MockResponse.Builder()
+        .code(code)
+        .addHeader("Content-Type", "application/json")
+        .body(body)
+        .build()
+
+    private suspend fun assertUnauthorized(block: suspend () -> Unit) {
+        try {
+            block()
+            fail("Expected MarinerError.Unauthorized")
+        } catch (error: MarinerError.Unauthorized) {
+            assertEquals(MarinerError.Unauthorized::class.java, error::class.java)
+        }
+    }
+}

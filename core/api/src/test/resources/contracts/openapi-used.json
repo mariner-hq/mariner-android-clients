@@ -502,9 +502,448 @@
       "success_statuses": [
         "200"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/technical-info",
+      "operation_id": "get_technical_info",
+      "used_by": [
+        "technicalInfo"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TechnicalInfoResponse"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/playback-state",
+      "operation_id": "get_playback_state",
+      "used_by": [
+        "playbackState"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackStateResponse"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/items/{id}/playback-state",
+      "operation_id": "update_playback_state",
+      "used_by": [
+        "updatePlaybackState"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PlaybackUpdateRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackStateResponse"
+              }
+            }
+          }
+        },
+        "204": {},
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200",
+        "204"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/stream",
+      "operation_id": "stream_item",
+      "used_by": [
+        "streamRequest"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "container",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "video_codec",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "audio_codec",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "start_seconds",
+          "required": false,
+          "schema": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        {
+          "in": "query",
+          "name": "hdr",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "206": {},
+        "401": {},
+        "404": {},
+        "416": {},
+        "422": {},
+        "500": {}
+      },
+      "success_statuses": [
+        "200",
+        "206"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/hls",
+      "operation_id": "start_hls_session",
+      "used_by": [
+        "startHlsSession"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "start_seconds",
+          "required": false,
+          "schema": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        {
+          "in": "query",
+          "name": "client_session_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "subtitle_track_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "hdr",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HlsSessionResponse"
+              }
+            }
+          }
+        },
+        "401": {},
+        "404": {},
+        "422": {},
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/hls/{session_id}",
+      "operation_id": "end_hls_session",
+      "used_by": [
+        "endHlsSession"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "session_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "client_session_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "204": {},
+        "401": {},
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "429": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "204"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/hls/{session_id}/{path}",
+      "operation_id": "serve_hls_file",
+      "used_by": [
+        "hlsPlaylistStatus"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "session_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "401": {},
+        "404": {},
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {
+    "AudioTrackResponse": {
+      "schema": "AudioTrackResponse",
+      "fields": [
+        "channels",
+        "codec",
+        "language",
+        "track_index"
+      ],
+      "server_required": [
+        "track_index"
+      ],
+      "optional_fields": [
+        "channels",
+        "codec",
+        "language"
+      ]
+    },
     "AuthResponse": {
       "schema": "AuthResponse",
       "fields": [
@@ -629,6 +1068,29 @@
         "name"
       ],
       "optional_fields": []
+    },
+    "HlsSessionResponse": {
+      "schema": "HlsSessionResponse",
+      "fields": [
+        "active_tiers",
+        "delivered_mode",
+        "duration_seconds",
+        "master_playlist_url",
+        "session_id",
+        "start_seconds"
+      ],
+      "server_required": [
+        "active_tiers",
+        "delivered_mode",
+        "duration_seconds",
+        "master_playlist_url",
+        "session_id",
+        "start_seconds"
+      ],
+      "optional_fields": [
+        "active_tiers",
+        "delivered_mode"
+      ]
     },
     "HomeLibraryRow": {
       "schema": "HomeLibraryRowResponse",
@@ -902,6 +1364,36 @@
         "headshot_url"
       ]
     },
+    "PlaybackStateResponse": {
+      "schema": "PlaybackStateResponse",
+      "fields": [
+        "completed",
+        "duration_seconds",
+        "media_item_id",
+        "position_seconds",
+        "updated_at"
+      ],
+      "server_required": [
+        "completed",
+        "duration_seconds",
+        "media_item_id",
+        "position_seconds",
+        "updated_at"
+      ],
+      "optional_fields": []
+    },
+    "PlaybackUpdateRequest": {
+      "schema": "PlaybackUpdateRequest",
+      "fields": [
+        "duration_seconds",
+        "position_seconds"
+      ],
+      "server_required": [
+        "duration_seconds",
+        "position_seconds"
+      ],
+      "optional_fields": []
+    },
     "SearchResponse": {
       "schema": "SearchResponse",
       "fields": [
@@ -1095,6 +1587,117 @@
       ],
       "optional_fields": []
     },
+    "SubtitleTrackResponse": {
+      "schema": "SubtitleTrackResponse",
+      "fields": [
+        "forced",
+        "format",
+        "hearing_impaired",
+        "is_default",
+        "language",
+        "title",
+        "track_index"
+      ],
+      "server_required": [
+        "forced",
+        "format",
+        "hearing_impaired",
+        "is_default",
+        "track_index"
+      ],
+      "optional_fields": [
+        "language",
+        "title"
+      ]
+    },
+    "TechnicalInfoResponse": {
+      "schema": "TechnicalInfoResponse",
+      "fields": [
+        "audio_tracks",
+        "hdr_output_available",
+        "hdr_output_codec",
+        "high_bit_depth",
+        "probe_attempts",
+        "probe_error",
+        "probe_state",
+        "source_hdr",
+        "subtitle_tracks",
+        "summary"
+      ],
+      "server_required": [
+        "audio_tracks",
+        "hdr_output_available",
+        "high_bit_depth",
+        "probe_attempts",
+        "probe_state",
+        "source_hdr",
+        "subtitle_tracks"
+      ],
+      "optional_fields": [
+        "audio_tracks",
+        "hdr_output_available",
+        "hdr_output_codec",
+        "high_bit_depth",
+        "probe_attempts",
+        "probe_error",
+        "source_hdr",
+        "subtitle_tracks",
+        "summary"
+      ]
+    },
+    "TechnicalSummaryResponse": {
+      "schema": "TechnicalSummaryResponse",
+      "fields": [
+        "audio_channels",
+        "audio_codec",
+        "audio_sample_rate",
+        "color_primaries",
+        "color_range",
+        "color_space",
+        "color_transfer",
+        "container",
+        "created_at",
+        "dolby_vision_level",
+        "dolby_vision_profile",
+        "duration_seconds",
+        "mastering_display",
+        "max_content_light_level",
+        "max_frame_average_light_level",
+        "resolution_height",
+        "resolution_width",
+        "updated_at",
+        "video_codec",
+        "video_frame_rate",
+        "video_pix_fmt",
+        "video_profile"
+      ],
+      "server_required": [
+        "created_at",
+        "updated_at"
+      ],
+      "optional_fields": [
+        "audio_channels",
+        "audio_codec",
+        "audio_sample_rate",
+        "color_primaries",
+        "color_range",
+        "color_space",
+        "color_transfer",
+        "container",
+        "dolby_vision_level",
+        "dolby_vision_profile",
+        "duration_seconds",
+        "mastering_display",
+        "max_content_light_level",
+        "max_frame_average_light_level",
+        "resolution_height",
+        "resolution_width",
+        "video_codec",
+        "video_frame_rate",
+        "video_pix_fmt",
+        "video_profile"
+      ]
+    },
     "Trailer": {
       "schema": "TrailerSummary",
       "fields": [
@@ -1157,6 +1760,37 @@
     }
   },
   "schemas": {
+    "AudioTrackResponse": {
+      "properties": {
+        "channels": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "track_index": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "track_index"
+      ],
+      "type": "object"
+    },
     "AuthResponse": {
       "properties": {
         "token": {
@@ -1346,6 +1980,42 @@
         "id",
         "key",
         "name"
+      ],
+      "type": "object"
+    },
+    "HlsSessionResponse": {
+      "properties": {
+        "active_tiers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "delivered_mode": {
+          "type": "string"
+        },
+        "duration_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "master_playlist_url": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "start_seconds": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "session_id",
+        "master_playlist_url",
+        "active_tiers",
+        "duration_seconds",
+        "start_seconds",
+        "delivered_mode"
       ],
       "type": "object"
     },
@@ -2231,6 +2901,61 @@
       ],
       "type": "object"
     },
+    "PlaybackStateResponse": {
+      "properties": {
+        "completed": {
+          "type": "boolean"
+        },
+        "duration_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "media_item_id": {
+          "type": "string"
+        },
+        "position_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "updated_at": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "media_item_id",
+        "position_seconds",
+        "duration_seconds",
+        "completed",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "PlaybackUpdateRequest": {
+      "properties": {
+        "duration_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "position_seconds": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "position_seconds",
+        "duration_seconds"
+      ],
+      "type": "object"
+    },
+    "ProbeStateResponse": {
+      "enum": [
+        "pending",
+        "ok",
+        "failed"
+      ],
+      "type": "string"
+    },
     "ProfileResponse": {
       "properties": {
         "avatar_key": {
@@ -2802,6 +3527,257 @@
         "library_id",
         "title",
         "needs_review",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "SubtitleTrackResponse": {
+      "properties": {
+        "forced": {
+          "type": "boolean"
+        },
+        "format": {
+          "type": "string"
+        },
+        "hearing_impaired": {
+          "type": "boolean"
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "track_index": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "track_index",
+        "format",
+        "forced",
+        "is_default",
+        "hearing_impaired"
+      ],
+      "type": "object"
+    },
+    "TechnicalInfoResponse": {
+      "properties": {
+        "audio_tracks": {
+          "items": {
+            "$ref": "#/components/schemas/AudioTrackResponse"
+          },
+          "type": "array"
+        },
+        "hdr_output_available": {
+          "type": "boolean"
+        },
+        "hdr_output_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "high_bit_depth": {
+          "type": "boolean"
+        },
+        "probe_attempts": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "probe_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "probe_state": {
+          "$ref": "#/components/schemas/ProbeStateResponse"
+        },
+        "source_hdr": {
+          "type": "boolean"
+        },
+        "subtitle_tracks": {
+          "items": {
+            "$ref": "#/components/schemas/SubtitleTrackResponse"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/TechnicalSummaryResponse"
+            }
+          ]
+        }
+      },
+      "required": [
+        "probe_state",
+        "source_hdr",
+        "high_bit_depth",
+        "hdr_output_available",
+        "probe_attempts",
+        "audio_tracks",
+        "subtitle_tracks"
+      ],
+      "type": "object"
+    },
+    "TechnicalSummaryResponse": {
+      "properties": {
+        "audio_channels": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audio_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "audio_sample_rate": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "color_primaries": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_range": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_space": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_transfer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "dolby_vision_level": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dolby_vision_profile": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_seconds": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mastering_display": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_content_light_level": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_frame_average_light_level": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution_height": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution_width": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "updated_at": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "video_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video_frame_rate": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "video_pix_fmt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video_profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
         "created_at",
         "updated_at"
       ],

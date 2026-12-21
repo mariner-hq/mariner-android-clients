@@ -93,6 +93,71 @@ sealed interface MarinerEndpoint {
         override val pathTemplate: String = "/api/v1/search"
         override val path: String = MarinerApiPaths.SEARCH
     }
+
+    data object TechnicalInfo : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/technical-info"
+        override val path: String = MarinerApiPaths.TECHNICAL_INFO
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.technicalInfo(singleParameter(parameters, "TechnicalInfo"))
+    }
+
+    data object PlaybackState : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/playback-state"
+        override val path: String = MarinerApiPaths.PLAYBACK_STATE
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.playbackState(singleParameter(parameters, "PlaybackState"))
+    }
+
+    data object UpdatePlaybackState : MarinerEndpoint {
+        override val method: String = "PUT"
+        override val pathTemplate: String = "/api/v1/items/{id}/playback-state"
+        override val path: String = MarinerApiPaths.PLAYBACK_STATE
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.playbackState(singleParameter(parameters, "UpdatePlaybackState"))
+    }
+
+    data object Stream : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/stream"
+        override val path: String = MarinerApiPaths.STREAM
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.stream(singleParameter(parameters, "Stream"))
+    }
+
+    data object StartHlsSession : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/hls"
+        override val path: String = MarinerApiPaths.HLS
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.hls(singleParameter(parameters, "StartHlsSession"))
+    }
+
+    data object EndHlsSession : MarinerEndpoint {
+        override val method: String = "DELETE"
+        override val pathTemplate: String = "/api/v1/hls/{session_id}"
+        override val path: String = MarinerApiPaths.HLS_SESSION
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.hlsSession(singleParameter(parameters, "EndHlsSession"))
+    }
+
+    data object HlsFile : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/hls/{session_id}/{path}"
+        override val path: String = MarinerApiPaths.HLS_FILE
+
+        override fun concretePath(vararg parameters: String): String {
+            require(parameters.size == 2) { "HlsFile expects exactly two path parameters" }
+            return MarinerApiPaths.hlsFile(parameters[0], parameters[1])
+        }
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
@@ -111,6 +176,12 @@ internal object MarinerApiPaths {
     const val SEASON = "api/v1/seasons/{id}"
     const val SEASON_ITEMS = "api/v1/seasons/{id}/items"
     const val SEARCH = "api/v1/search"
+    const val TECHNICAL_INFO = "api/v1/items/{id}/technical-info"
+    const val PLAYBACK_STATE = "api/v1/items/{id}/playback-state"
+    const val STREAM = "api/v1/items/{id}/stream"
+    const val HLS = "api/v1/items/{id}/hls"
+    const val HLS_SESSION = "api/v1/hls/{session_id}"
+    const val HLS_FILE = "api/v1/hls/{session_id}/{path}"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -119,6 +190,25 @@ internal object MarinerApiPaths {
     fun season(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}"
 
     fun seasonItems(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}/items"
+
+    fun technicalInfo(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/technical-info"
+
+    fun playbackState(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/playback-state"
+
+    fun stream(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/stream"
+
+    fun hls(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/hls"
+
+    fun hlsSession(sessionId: String): String = "api/v1/hls/${MarinerPathSegment.encode(sessionId)}"
+
+    fun hlsFile(sessionId: String, filePath: String): String {
+        val encodedPath = filePath.split('/').joinToString("/") { segment ->
+            MarinerPathSegment.encode(segment)
+        }
+        return "api/v1/hls/${MarinerPathSegment.encode(sessionId)}/$encodedPath"
+    }
 }
 
 /** Single catalog of endpoints implemented by the Android client. */
@@ -133,6 +223,13 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.Show,
         MarinerEndpoint.Season,
         MarinerEndpoint.SeasonItems,
-        MarinerEndpoint.Search
+        MarinerEndpoint.Search,
+        MarinerEndpoint.TechnicalInfo,
+        MarinerEndpoint.PlaybackState,
+        MarinerEndpoint.UpdatePlaybackState,
+        MarinerEndpoint.Stream,
+        MarinerEndpoint.StartHlsSession,
+        MarinerEndpoint.EndHlsSession,
+        MarinerEndpoint.HlsFile
     )
 }

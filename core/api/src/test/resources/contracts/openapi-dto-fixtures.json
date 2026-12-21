@@ -1,4 +1,10 @@
 {
+  "AudioTrackResponse": {
+    "channels": 6,
+    "codec": "aac",
+    "language": "eng",
+    "track_index": 1
+  },
   "AuthResponse": {
     "token": "session-token",
     "user": {
@@ -60,6 +66,17 @@
     "id": "genre-1",
     "key": "science_fiction",
     "name": "Science Fiction"
+  },
+  "HlsSessionResponse": {
+    "active_tiers": [
+      "720p",
+      "1080p"
+    ],
+    "delivered_mode": "sdr_tone_mapped",
+    "duration_seconds": 7200.0,
+    "master_playlist_url": "/api/v1/hls/session-1/master.m3u8",
+    "session_id": "session-1",
+    "start_seconds": 120.5
   },
   "HomeLibraryRow": {
     "library": {
@@ -405,6 +422,17 @@
     "id": "person-1",
     "name": "Jordan Actor"
   },
+  "PlaybackStateResponse": {
+    "completed": false,
+    "duration_seconds": 100.0,
+    "media_item_id": "item-1",
+    "position_seconds": 50.0,
+    "updated_at": 1704067200
+  },
+  "PlaybackUpdateRequest": {
+    "duration_seconds": 100.0,
+    "position_seconds": 50.0
+  },
   "SearchResponse": {
     "items": [
       {
@@ -625,6 +653,91 @@
   "ShowReference": {
     "id": "show-1",
     "title": "Sample Show"
+  },
+  "SubtitleTrackResponse": {
+    "forced": false,
+    "format": "vtt",
+    "hearing_impaired": false,
+    "is_default": true,
+    "language": "eng",
+    "title": "English",
+    "track_index": 2
+  },
+  "TechnicalInfoResponse": {
+    "audio_tracks": [
+      {
+        "channels": 6,
+        "codec": "aac",
+        "language": "eng",
+        "track_index": 1
+      }
+    ],
+    "hdr_output_available": true,
+    "hdr_output_codec": "hevc",
+    "high_bit_depth": true,
+    "probe_attempts": 0,
+    "probe_error": null,
+    "probe_state": "ok",
+    "source_hdr": true,
+    "subtitle_tracks": [
+      {
+        "forced": false,
+        "format": "vtt",
+        "hearing_impaired": false,
+        "is_default": true,
+        "language": "eng",
+        "title": "English",
+        "track_index": 2
+      }
+    ],
+    "summary": {
+      "audio_channels": 6,
+      "audio_codec": "aac",
+      "audio_sample_rate": 48000,
+      "color_primaries": "bt2020",
+      "color_range": "tv",
+      "color_space": "bt2020nc",
+      "color_transfer": "smpte2084",
+      "container": "matroska",
+      "created_at": 1704067200,
+      "dolby_vision_level": 6,
+      "dolby_vision_profile": 8,
+      "duration_seconds": 7200.0,
+      "mastering_display": "1000,400",
+      "max_content_light_level": 1000,
+      "max_frame_average_light_level": 400,
+      "resolution_height": 2160,
+      "resolution_width": 3840,
+      "updated_at": 1704067200,
+      "video_codec": "hevc",
+      "video_frame_rate": 23.976,
+      "video_pix_fmt": "yuv420p10le",
+      "video_profile": "Main 10"
+    }
+  },
+  "TechnicalSummaryResponse": {
+    "audio_channels": 6,
+    "audio_codec": "aac",
+    "audio_sample_rate": 48000,
+    "color_primaries": "bt2020",
+    "color_range": "tv",
+    "color_space": "bt2020nc",
+    "color_transfer": "smpte2084",
+    "container": "matroska",
+    "created_at": 1704067200,
+    "dolby_vision_level": 6,
+    "dolby_vision_profile": 8,
+    "duration_seconds": 7200.0,
+    "mastering_display": "1000,400",
+    "max_content_light_level": 1000,
+    "max_frame_average_light_level": 400,
+    "resolution_height": 2160,
+    "resolution_width": 3840,
+    "updated_at": 1704067200,
+    "video_codec": "hevc",
+    "video_frame_rate": 23.976,
+    "video_pix_fmt": "yuv420p10le",
+    "video_profile": "Main 10"
   },
   "Trailer": {
     "is_official": true,

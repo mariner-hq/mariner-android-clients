@@ -36,6 +36,13 @@
   remembered address, cleartext warning, stale account switch, navigation
   callbacks, accessibility semantics, large font and RTL behavior without
   hardcoded strings.
+- M3 playback tests cover planner/progress/state-machine rules, Media3 source
+  and OkHttp data-source scoping/Range/redirect behavior, API playback
+  endpoints/HLS status/DTO defaults, ViewModel/controller direct/HLS planning,
+  resume anchors, playlist polling/timeout, 503 retry, fallback once, unknown
+  HLS duration suppression, far-forward reanchor, background/Loading parking,
+  replay-from-zero, 401 cleanup, item-ID validation, delivered-mode/error
+  mapping, player screen states and accessibility/RTL/large-font layouts.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

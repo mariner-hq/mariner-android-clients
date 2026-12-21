@@ -12,9 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 
@@ -22,6 +25,7 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 fun ItemDetailRoute(
     itemId: String,
     onBack: () -> Unit,
+    onPlay: (String, String) -> Unit = { _, _ -> },
     viewModel: ItemDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -29,7 +33,8 @@ fun ItemDetailRoute(
     ItemDetailScreen(
         state = state,
         onBack = onBack,
-        onRetry = viewModel::retry
+        onRetry = viewModel::retry,
+        onPlay = onPlay
     )
 }
 
@@ -38,7 +43,8 @@ fun ItemDetailScreen(
     state: ItemDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlay: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -69,6 +75,7 @@ fun ItemDetailScreen(
             )
             is ItemDetailState.Loaded -> ItemDetailLoaded(
                 detail = contentState.detail,
+                onPlay = onPlay,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -78,7 +85,11 @@ fun ItemDetailScreen(
 }
 
 @Composable
-private fun ItemDetailLoaded(detail: ItemDetailUi, modifier: Modifier = Modifier) {
+private fun ItemDetailLoaded(
+    detail: ItemDetailUi,
+    onPlay: ((String, String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -89,6 +100,21 @@ private fun ItemDetailLoaded(detail: ItemDetailUi, modifier: Modifier = Modifier
         }
         item {
             DetailSectionTitle(title = detail.title)
+        }
+        if (onPlay != null && detail.id.isNotBlank()) {
+            item {
+                val displayTitle = detail.title.ifBlank {
+                    stringResource(R.string.detail_untitled)
+                }
+                val playDescription = stringResource(R.string.playback_playItem, displayTitle)
+                MarinerPrimaryButton(
+                    text = stringResource(R.string.playback_play),
+                    onClick = { onPlay(detail.id, detail.title) },
+                    modifier = Modifier.semantics {
+                        contentDescription = playDescription
+                    }
+                )
+            }
         }
         detail.overview?.let { overview ->
             item {

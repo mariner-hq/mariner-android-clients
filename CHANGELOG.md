@@ -30,6 +30,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and localized genre keys, detail placeholders/error preservation, actionable
   search suggestions and trailer links, TV count labels and accessibility
   semantics.
+- Milestone 3 mobile playback: verified technical-info/playback-state/HLS/stream
+  contract and scoped media requests, pure Media3 direct/HLS planner and
+  progress policy, secure OkHttp Media3 data source, player screen and
+  navigation route, progress sync, fallback and lifecycle cleanup.
+- M3 review hardening: scoped per-URL/redirect Media3 credentials, 60-second
+  playlist readiness polling, 503 Busy retries, HLS live-window anchor and
+  far-forward reanchoring, direct resume anchor, unknown-duration progress
+  suppression, background/Loading safety, replay-from-zero, crash-safe
+  preparation, delivered-mode/error mapping, accessibility/layout fixes and
+  pre-0.4.0 additive DTO defaults.
 
 ## [0.1.0] - 2026-12-21
 

@@ -24,6 +24,19 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
 
     fun discoveryMessage(error: MarinerError): String = sessionMessage(error)
 
+    fun playbackMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            404, 416 -> context.getString(R.string.playback_errorUnavailable)
+            422 -> context.getString(R.string.playback_errorNotPlayable)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.errors_requestFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
+    }
+
     private fun sessionMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)

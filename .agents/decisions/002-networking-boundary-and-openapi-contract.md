@@ -17,6 +17,9 @@ enforced_by:
 1. `core:api` owns the only networking boundary: Retrofit, OkHttp, JSON,
    authentication headers, typed errors and server address normalization.
    Views, stores and other modules never build API URLs or call OkHttp directly.
+   Sole exception: `core:playback` Media3 transport files may use OkHttp only
+   to send through a caller-supplied scoped client; they never add credentials,
+   scope headers or build API URLs.
 2. The server contract lives in `mariner-hq/mariner` (`openapi/spec.json`).
    The Android client adapts to it and never invents an endpoint, DTO field,
    error code or behavior.
@@ -34,8 +37,9 @@ enforced_by:
 
 ## Enforcement
 
-- `scripts/adr/guards/adr-002.sh` checks that Retrofit, OkHttp and networking
-  primitives stay in `core:api` and that the boundary files exist.
+- `scripts/adr/guards/adr-002.sh` checks that Retrofit stays in `core:api`,
+  OkHttp stays in `core:api` or the named `core:playback` Media3 transport
+  files, and that the boundary files exist.
 
 ## Amendments
 
@@ -49,6 +53,10 @@ enforced_by:
   `Accept-Language` header follows the current locale and is stripped outside
   the configured server; self-hosted cleartext HTTP is explicitly allowed and
   warned for remote hosts.
+- 2026-12-21 -- `core:playback` Media3 transport may import `okhttp3` only in
+  `PlaybackOkHttpDataSource.kt`, `PlaybackOkHttpDataSourceFactory.kt` and
+  `PlaybackMediaRequest.kt` so Media3 sends through the caller-supplied scoped
+  `OkHttpClient`; `core/api` keeps credential scoping and redirect stripping.
 
 ## Consequences
 

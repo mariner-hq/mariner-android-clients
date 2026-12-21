@@ -1,0 +1,340 @@
+package blue.mariner.mariner.playback
+
+import android.content.Context
+import android.view.View
+import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.api.TechnicalInfoResponse
+import blue.mariner.mariner.core.api.TechnicalSummaryResponse
+import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackSource
+import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.error.MarinerErrorMessages
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+internal data class HlsStartRequest(
+    val itemId: String,
+    val startSeconds: Double?,
+    val clientSessionId: String?,
+    val subtitleTrackId: String?,
+    val hdr: Boolean?
+)
+
+internal data class HlsEndRequest(val sessionId: String, val clientSessionId: String?)
+
+private fun defaultUpdateResponse(
+    itemId: String,
+    request: PlaybackUpdateRequest
+): PlaybackStateResponse = PlaybackStateResponse(
+    mediaItemId = itemId,
+    positionSeconds = request.positionSeconds,
+    durationSeconds = request.durationSeconds,
+    completed = request.positionSeconds >= request.durationSeconds * 0.95,
+    updatedAt = 0L
+)
+
+internal class FakePlaybackGateway : PlaybackGateway {
+    val technicalInfoRequests = CopyOnWriteArrayList<String>()
+    val playbackStateRequests = CopyOnWriteArrayList<String>()
+    val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
+    val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
+    val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
+    val directRequests = CopyOnWriteArrayList<String>()
+    val directStartSeconds = CopyOnWriteArrayList<Double?>()
+    val hlsMediaRequests = CopyOnWriteArrayList<String>()
+    val hlsPlaylistStatusRequests = CopyOnWriteArrayList<String>()
+
+    var technicalInfoHandler: suspend (String) -> TechnicalInfoResponse = { itemId ->
+        sampleTechnicalInfo(itemId = itemId)
+    }
+    var playbackStateHandler: suspend (String) -> PlaybackStateResponse? = { null }
+    var updateHandler: suspend (String, PlaybackUpdateRequest) -> PlaybackStateResponse? = {
+            itemId,
+            request
+        ->
+        defaultUpdateResponse(itemId, request)
+    }
+    var startHlsHandler: suspend (HlsStartRequest) -> HlsSessionResponse = { request ->
+        HlsSessionResponse(
+            sessionId = "hls-session-${startHlsRequests.size}",
+            masterPlaylistUrl = "/api/v1/hls/session-${startHlsRequests.size}/master.m3u8",
+            activeTiers = listOf("720p"),
+            durationSeconds = 100.0,
+            startSeconds = request.startSeconds ?: 0.0,
+            deliveredMode = "sdr_tone_mapped"
+        )
+    }
+    var endHlsHandler: suspend (String, String?) -> Unit = { _, _ -> }
+    var hlsPlaylistStatusHandler: suspend (String) -> Int = { 200 }
+    var hlsMediaRequestFailure: RuntimeException? = null
+
+    override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse {
+        technicalInfoRequests += itemId
+        return technicalInfoHandler(itemId)
+    }
+
+    override suspend fun playbackState(itemId: String): PlaybackStateResponse? {
+        playbackStateRequests += itemId
+        return playbackStateHandler(itemId)
+    }
+
+    override suspend fun updatePlaybackState(
+        itemId: String,
+        request: PlaybackUpdateRequest
+    ): PlaybackStateResponse? {
+        updateRequests += itemId to request
+        return updateHandler(itemId, request)
+    }
+
+    override suspend fun startHlsSession(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): HlsSessionResponse {
+        val request = HlsStartRequest(itemId, startSeconds, clientSessionId, subtitleTrackId, hdr)
+        startHlsRequests += request
+        return startHlsHandler(request)
+    }
+
+    override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
+        endHlsRequests += HlsEndRequest(sessionId, clientSessionId)
+        endHlsHandler(sessionId, clientSessionId)
+    }
+
+    override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int {
+        hlsPlaylistStatusRequests += masterPlaylistUrl
+        return hlsPlaylistStatusHandler(masterPlaylistUrl)
+    }
+
+    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+        directRequests += itemId
+        directStartSeconds += startSeconds
+        val query = startSeconds?.let { "?start_seconds=$it" }.orEmpty()
+        return PlaybackMediaRequest(
+            source = PlaybackSource(
+                url = "https://media.example.com/api/v1/items/$itemId/stream$query",
+                mode = PlaybackMode.Direct
+            ),
+            headers = mapOf("Authorization" to "Bearer session-token")
+        )
+    }
+
+    override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
+        hlsMediaRequests += masterPlaylistUrl
+        hlsMediaRequestFailure?.let { throw it }
+        return PlaybackMediaRequest(
+            source = PlaybackSource(
+                url = "https://media.example.com$masterPlaylistUrl",
+                mode = PlaybackMode.Hls
+            ),
+            headers = mapOf("Authorization" to "Bearer session-token")
+        )
+    }
+}
+
+internal data class PrepareCall(
+    val request: PlaybackMediaRequest,
+    val startPositionMs: Long,
+    val playWhenReady: Boolean
+)
+
+internal class FakePlaybackEngine : PlaybackEngine {
+    private val eventFlow = MutableSharedFlow<PlaybackEngineEvent>(extraBufferCapacity = 64)
+    override val events: Flow<PlaybackEngineEvent> = eventFlow
+
+    val prepares = CopyOnWriteArrayList<PrepareCall>()
+    val seekCalls = CopyOnWriteArrayList<Long>()
+    var playCalls: Int = 0
+    var pauseCalls: Int = 0
+    var releaseCount: Int = 0
+    var positionMs: Long = 0L
+    var duration: Long = 100_000L
+    var playing: Boolean = false
+    var seekableEndMs: Long? = null
+    var prepareFailure: RuntimeException? = null
+
+    fun emit(event: PlaybackEngineEvent) {
+        eventFlow.tryEmit(event)
+    }
+
+    override fun prepare(
+        request: PlaybackMediaRequest,
+        startPositionMs: Long,
+        playWhenReady: Boolean
+    ) {
+        prepares += PrepareCall(request, startPositionMs, playWhenReady)
+        prepareFailure?.let { throw it }
+        positionMs = startPositionMs
+        playing = playWhenReady
+    }
+
+    override fun play() {
+        playCalls += 1
+        playing = true
+    }
+
+    override fun pause() {
+        pauseCalls += 1
+        playing = false
+    }
+
+    override fun seekTo(positionMs: Long) {
+        seekCalls += positionMs
+        this.positionMs = positionMs
+    }
+
+    override fun currentPositionMs(): Long = positionMs
+
+    override fun durationMs(): Long = duration
+
+    override fun seekableEndMs(): Long? = seekableEndMs
+
+    override fun isPlaying(): Boolean = playing
+
+    override fun createSurface(context: Context): View = View(context)
+
+    override fun detachSurface(surface: View) = Unit
+
+    override fun release() {
+        releaseCount += 1
+        playing = false
+    }
+}
+
+internal class FakePlaybackTicker : PlaybackTicker {
+    private val tickFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
+    override fun ticks(): Flow<Unit> = tickFlow
+
+    fun tick() {
+        tickFlow.tryEmit(Unit)
+    }
+}
+
+internal fun sampleTechnicalInfo(
+    itemId: String = "item-1",
+    probeState: String = "ok",
+    container: String? = "mp4",
+    videoCodec: String? = "h264",
+    audioCodec: String? = "aac",
+    videoPixFmt: String? = "yuv420p",
+    videoProfile: String? = null,
+    colorTransfer: String? = null,
+    durationSeconds: Double? = 100.0,
+    sourceHdr: Boolean = false,
+    highBitDepth: Boolean = false,
+    hdrOutputAvailable: Boolean = false,
+    hdrOutputCodec: String? = null
+): TechnicalInfoResponse {
+    val hasSummary = probeState.trim().lowercase() == "ok"
+    return TechnicalInfoResponse(
+        summary = if (hasSummary) {
+            TechnicalSummaryResponse(
+                container = container,
+                videoCodec = videoCodec,
+                videoProfile = videoProfile,
+                videoPixFmt = videoPixFmt,
+                colorTransfer = colorTransfer,
+                audioCodec = audioCodec,
+                resolutionWidth = 1920L,
+                resolutionHeight = 1080L,
+                durationSeconds = durationSeconds,
+                createdAt = 0L,
+                updatedAt = 0L
+            )
+        } else {
+            null
+        },
+        probeState = probeState,
+        sourceHdr = sourceHdr,
+        highBitDepth = highBitDepth,
+        hdrOutputAvailable = hdrOutputAvailable,
+        hdrOutputCodec = hdrOutputCodec,
+        probeError = null,
+        probeAttempts = if (itemId.isEmpty()) 1L else 0L,
+        audioTracks = emptyList(),
+        subtitleTracks = emptyList()
+    )
+}
+
+internal fun samplePlaybackState(
+    itemId: String = "item-1",
+    positionSeconds: Double = 0.0,
+    durationSeconds: Double = 100.0,
+    completed: Boolean = false
+): PlaybackStateResponse = PlaybackStateResponse(
+    mediaItemId = itemId,
+    positionSeconds = positionSeconds,
+    durationSeconds = durationSeconds,
+    completed = completed,
+    updatedAt = 0L
+)
+
+internal val hdrCapabilities = PlaybackCapabilities(
+    highBitDepthVideoCodecs = setOf("hevc", "vp9", "av1"),
+    hdrVideoCodecs = setOf("hevc", "av1")
+)
+
+internal val testPlaybackTiming = PlaybackTiming(
+    hlsPlaylistPollIntervalMs = 5L,
+    hlsPlaylistTimeoutMs = 200L,
+    hlsStartRetryDelaysMs = listOf(5L, 5L),
+    hlsDeleteTimeoutMs = 200L
+)
+
+internal fun createPlaybackViewModel(
+    context: Context,
+    gateway: FakePlaybackGateway = FakePlaybackGateway(),
+    session: FakeSessionGateway = FakeSessionGateway(),
+    engine: FakePlaybackEngine = FakePlaybackEngine(),
+    ticker: FakePlaybackTicker = FakePlaybackTicker(),
+    capabilities: PlaybackCapabilities = PlaybackCapabilities(),
+    clientSessionId: String = "client-session-1",
+    timing: PlaybackTiming = testPlaybackTiming
+): PlaybackViewModel = PlaybackViewModel(
+    playbackGateway = gateway,
+    sessionGateway = session,
+    engine = engine,
+    capabilities = capabilities,
+    errorMessages = MarinerErrorMessages(context),
+    ticker = ticker,
+    clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
+    timing = timing,
+    context = context
+)
+
+internal suspend fun awaitCondition(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
+    withContext(Dispatchers.Default) {
+        withTimeout(timeoutMs) {
+            while (!predicate()) {
+                delay(10L)
+            }
+        }
+    }
+}
+
+internal class PlaybackTestFixturesTest {
+    @Test
+    fun `fake gateway and engine record calls`() {
+        val gateway = FakePlaybackGateway()
+        gateway.directRequests.add("item-1")
+        val engine = FakePlaybackEngine()
+        engine.positionMs = 1_500L
+        engine.pause()
+        assertEquals("item-1", gateway.directRequests.single())
+        assertEquals(1_500L, engine.currentPositionMs())
+        assertEquals(1, engine.pauseCalls)
+    }
+}
