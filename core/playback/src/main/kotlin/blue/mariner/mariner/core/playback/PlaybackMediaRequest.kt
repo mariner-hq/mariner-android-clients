@@ -13,6 +13,13 @@ import okhttp3.OkHttpClient
  * credentials can never leak to cross-origin redirects or out-of-scope HLS
  * playlist and segment URLs.
  *
+ * [subtitleConfigurations] attaches servable WebVTT tracks as Media3
+ * `SubtitleConfiguration` entries. Subtitle requests use the same scoped
+ * transport as the media source, so credentials also follow the configured
+ * server scope for subtitle loads. Burn-in-only bitmap tracks are never
+ * represented here; use [PlaybackSubtitlePlan.BurnInOnly] and request HLS
+ * burn-in with the server's `subtitle_track_id` query parameter instead.
+ *
  * [headers] remain supported for header-free/local tests and callers without an
  * OkHttp client. Header values are copied into an immutable map and are never
  * included in [toString], so logging the request cannot leak tokens.
@@ -20,7 +27,8 @@ import okhttp3.OkHttpClient
 class PlaybackMediaRequest(
     val source: PlaybackSource,
     headers: Map<String, String> = emptyMap(),
-    val httpClient: OkHttpClient? = null
+    val httpClient: OkHttpClient? = null,
+    subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList()
 ) {
     private val scopedHeaders: Map<String, String> = buildMap {
         headers.forEach { (name, value) ->
@@ -35,8 +43,15 @@ class PlaybackMediaRequest(
         }
     }
 
+    val subtitleConfigurations: List<PlaybackSubtitleConfiguration> =
+        subtitleConfigurations.toList()
+
     internal fun headerMap(): Map<String, String> = scopedHeaders.toMap()
 
-    override fun toString(): String =
+    override fun toString(): String = if (subtitleConfigurations.isEmpty()) {
         "PlaybackMediaRequest(source=$source, headerCount=${scopedHeaders.size})"
+    } else {
+        "PlaybackMediaRequest(source=$source, headerCount=${scopedHeaders.size}, " +
+            "subtitleCount=${subtitleConfigurations.size})"
+    }
 }

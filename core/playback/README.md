@@ -66,6 +66,147 @@ negative or non-finite values are rejected explicitly. Call `onSaveSucceeded`
 only after the request succeeds; a failed save leaves throttle state unchanged
 so it can be retried. Call `reset()` for a new item.
 
+## Subtitle rules and side-loading
+
+`PlaybackSubtitleTrack` models one track from the server
+`GET /api/v1/items/{id}/subtitles` list. `PlaybackSubtitleSelection` mirrors
+the Apple/WebUI resolver: `off` disables automatic selection while explicit
+Off still shows the first servable forced text track; `always` and
+`foreign_audio` prefer the profile language, optionally prefer a forced track,
+then fall back to the container default. `PlaybackSubtitleSelectionPreference`
+can additionally carry device-locale language codes from
+`PlaybackSubtitleSelectionPreference.deviceLanguages(locale)` as a secondary
+match after the profile language. Only `servable` tracks are selectable or
+side-loaded.
+
+Bitmap tracks are image-only. A track is a verified burn-in candidate only
+when it is non-servable, `burnable`, is an image kind, and matches the current
+item id. `PlaybackSubtitleSelection.verifiedBurnTrackId` gives the explicit
+selection's verified HLS burn-in id, and `planSideLoad` returns `SideLoad`
+(servable WebVTT), `BurnInOnly` (start HLS with `subtitle_track_id`),
+`Unsupported` or `Off`. `PlaybackSubtitleConfiguration.fromTrack` returns null
+for burn-in-only tracks so a bitmap track cannot be side-loaded by accident.
+`PlaybackMediaRequest.subtitleConfigurations` attaches `SideLoad`
+configurations to the Media3 `MediaItem` as `SubtitleConfiguration` entries
+and wraps the main direct/HLS source with a WebVTT progressive subtitle
+source using the same scoped transport. Subtitle requests follow the same
+credential scope and redirect stripping as stream, playlist and segment loads.
+
+`PlaybackWebVtt` parses WebVTT timing and cleans cue text for previews and
+overlays, skipping malformed or non-finite timing lines.
+`PlaybackSubtitleTiming` provides -30..30 second sync offset clamping in 0.5
+second steps and active cue lookup (`position + offset`, so a positive offset
+shows cues earlier).
+
+### Mapping SubtitleResponse (server OpenAPI 0.4.3)
+
+| Server field | PlaybackSubtitleTrack field |
+| --- | --- |
+| `id` | `id` |
+| `media_item_id` | `mediaItemId` |
+| `language` | `language` |
+| `title` | `title` (`label` prefers title, then uppercased language, then format) |
+| `format` | `format` |
+| `source` | `source` |
+| `servable` | `servable` |
+| `burnable` | `burnable` |
+| `forced` | `forced` |
+| `hearing_impaired` | `hearingImpaired` |
+| `is_default` | `isDefault` |
+| `track_index` | `trackIndex` |
+
+`created_at` and `updated_at` are not needed for playback. `SubtitleTrackResponse`
+from technical info lacks track id, `media_item_id`, `servable` and `burnable`,
+so map only the full `SubtitleResponse` list. Resolve the side-load URI through
+the `core:api` scoped media request helper for
+`GET /api/v1/items/{id}/subtitles/{track_id}` (`text/vtt`). HLS burn-in uses
+the existing `GET /api/v1/items/{id}/hls` query `subtitle_track_id` with the
+verified burn-in id.
+
+## Marker and chapter rules
+
+`PlaybackMarkersResponse` models `GET /api/v1/items/{itemId}/markers` with
+`PlaybackMarker` entries. Verified kinds are `chapter`, `intro` and `credits`;
+verified sources are `embedded`, `detection` and `manual` (precedence manual >
+detection > embedded). Unknown kinds or sources map to null through `fromWire`
+and should be skipped by adapters. `analysis_status` maps through
+`PlaybackMarkerAnalysisState.fromWire`; `absent` and `pending` report
+`isAnalysisPending`.
+
+`PlaybackMarkers.sortedForPlayback` applies server ordering (intro, credits,
+chapters; source precedence; start time), `chapters` sorts valid chapters by
+start and drops non-finite, negative or overflowing starts, and
+`activeChapterIndex` highlights by chapter start (never end). `activeSkipMarker`
+returns intro/credits markers within `[start, end)`, skipping invalid windows
+and non-finite positions, with an optional minimum remaining-seconds threshold.
+`PlaybackMarkerTimes` validates manual intervals (`start >= 0`, finite,
+`end > start`, `end <= known duration + 0.5`), and
+`PlaybackManualMarkersUpdate` models the `UpdateMarkersRequest` tri-state
+(leave/clear/set) for `PUT /api/v1/items/{itemId}/markers` (admin only).
+
+### Mapping MarkerDto and MarkersResponse
+
+| Server field | Playback model field |
+| --- | --- |
+| `markers[].id` | `PlaybackMarker.id` |
+| `markers[].kind` | `PlaybackMarkerKind.fromWire(kind)` |
+| `markers[].start_seconds` | `startSeconds` |
+| `markers[].end_seconds` | `endSeconds` |
+| `markers[].title` | `title` |
+| `markers[].source` | `PlaybackMarkerSource.fromWire(source)` |
+| `markers[].confidence` | `confidence` |
+| `analysis_status` | `PlaybackMarkerAnalysisState.fromWire` |
+
+Map `UpdateMarkersRequest.intro` and `.credits` from
+`PlaybackManualMarkersUpdate`: `Leave` omits the key, `Clear` sends null,
+`SetTimes` sends `{ start_seconds, end_seconds }`.
+
+## Trickplay rules
+
+`PlaybackTrickplayManifest` models `GET /api/v1/items/{itemId}/trickplay`.
+`normalized()` rejects missing sprite URLs, non-positive dimensions, grid
+sizes or intervals, and negative frame counts; it clamps `frameCount` to the
+grid capacity and replaces malformed frame entries with deterministic
+interval/grid values. `resolve(positionSeconds)` returns a
+`PlaybackTrickplayTile` with frame index, timestamp, row/column and source
+crop rectangle. Valid frame timestamps use the last frame at or before the
+position, clamp before the first and after the last frame, and fall back to
+`floor(position / interval)` with the same last-frame clamp when frame
+metadata is empty. `spriteRequest` exposes the relative sprite path,
+`image/jpeg` MIME and cacheability for the `core:api` scoped media resolver.
+
+### Mapping TrickplayManifestResponse
+
+| Server field | PlaybackTrickplayManifest field |
+| --- | --- |
+| `sprite_url` | `spriteUrl` |
+| `thumb_width` | `thumbWidth` |
+| `thumb_height` | `thumbHeight` |
+| `tile_columns` | `tileColumns` |
+| `tile_rows` | `tileRows` |
+| `interval_seconds` | `intervalSeconds` |
+| `frame_count` | `frameCount` (clamp `i64` into non-negative `Int`) |
+| `frames` | `frames` parsed from `{ "t", "x", "y" }`; use empty list on malformed JSON |
+
+The server serves the sprite at
+`GET /api/v1/items/{item_id}/trickplay/sprite.jpg` with `image/jpeg` and
+`Cache-Control: public, max-age=86400` (404 when not generated). Resolve that
+through the `core:api` scoped media request helper; keep credentials inside
+the configured server scope.
+
+## Next-up rules
+
+`PlaybackNextUpItem` maps the guarded `ItemResponse` fields (`id`, `title`,
+`album_id`, `missing_since`). `PlaybackNextUpResult` models `Available`,
+`None` (HTTP 204) and `TimedOut`. `PlaybackNextUpRules.decide` offers a next
+item only when playback ended or reached a known duration within the
+optional near-end threshold, the fetch returned an available item, and the
+item is not blank, self, missing (`missing_since != null`), not playable
+(`album_id != null`) or already offered. `PlaybackNextUpGate` remembers the
+current item and last offered id until `reset(itemId)` so repeated ticks do not
+raise duplicate offers. Apple parity defaults the threshold to 0, offering
+only at playback end unless callers opt into an early near-end threshold.
+
 ## Media3 boundary
 
 `PlaybackMediaRequest(source, headers, httpClient)` pairs a `PlaybackSource`
@@ -83,6 +224,10 @@ Build media with `PlaybackMedia3Boundary.createMediaSource(request)`:
 
 - `PlaybackMode.Hls` uses `HlsMediaSource.Factory`.
 - `PlaybackMode.Direct` uses `ProgressiveMediaSource.Factory`.
+- Requests with `subtitleConfigurations` attach Media3
+  `SubtitleConfiguration` entries to the `MediaItem` and wrap the main source
+  with one WebVTT progressive subtitle source per configuration in a
+  `MergingMediaSource`, using the same data source factory.
 - With `httpClient`, both use `PlaybackOkHttpDataSourceFactory` and
   `PlaybackOkHttpDataSource`. The data source sends only through the supplied
   client, maps `DataSpec.position` and `DataSpec.length` to HTTP `Range`,
@@ -122,6 +267,23 @@ shipping player UI, verify on a physical phone/tablet and TV:
   cancelling or leaving playback closes and cancels active media transfers.
 - HDR or 10-bit content falls back to SDR tone-mapped HLS when device HDR
   support is not advertised, and never crashes or silences playback.
+- Servable subtitle tracks side-load as WebVTT through the scoped OkHttp
+  client on direct and HLS playback, respect default/forced/SDH metadata,
+  show credentials only inside the configured server scope, and sync offset
+  changes shift visible cues without leaking across items.
+- Burn-in-only PGS/DVD tracks cannot be side-loaded; selecting one on HLS
+  re-requests the session with the verified `subtitle_track_id`, and the
+  choice is unavailable on direct playback.
+- Intro/credits skip markers appear only inside their valid window, hide at
+  window end and with an unmet remaining threshold, chapters highlight by
+  start time, and absent/pending marker analysis polls without blocking
+  playback.
+- Trickplay thumbnails crop the correct sprite-grid tile, clamp before the
+  first and after the last frame, and show a stable placeholder when the
+  manifest is missing or malformed; sprite fetches stay in the scoped server.
+- Next-up appears only after playback ends (or within an opted-in near-end
+  threshold), never offers the current/missing/unplayable item twice, and
+  stays hidden for HTTP 204 or timeout responses.
 - Progress saves wait for the 5 second delta, persist on pause/stop/end, and
   resume from the saved position; completed items start from the beginning.
 - No session or device token appears in logcat, player UI state or saved
