@@ -58,7 +58,8 @@ class ContractManifestTest {
                 "PUT api/v1/items/{}/playback-state",
                 "GET api/v1/items/{}/stream",
                 "GET api/v1/items/{}/hls",
-                "DELETE api/v1/hls/{}"
+                "DELETE api/v1/hls/{}",
+                "GET api/v1/hls/{}/{}"
             ),
             clientEndpoints
         )
@@ -202,6 +203,18 @@ class ContractManifestTest {
             "api/v1/hls/session%2F1",
             MarinerEndpoint.EndHlsSession.concretePath("session/1")
         )
+        assertEquals(
+            "api/v1/hls/session-1/master.m3u8",
+            MarinerEndpoint.HlsFile.concretePath("session-1", "master.m3u8")
+        )
+        assertEquals(
+            "api/v1/hls/session%2F1/1080p/segment_000.ts",
+            MarinerEndpoint.HlsFile.concretePath("session/1", "1080p/segment_000.ts")
+        )
+        assertEquals(
+            "api/v1/hls/session-1/subdir/file%201.m3u8",
+            MarinerEndpoint.HlsFile.concretePath("session-1", "subdir/file 1.m3u8")
+        )
         assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
         assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
 
@@ -209,6 +222,8 @@ class ContractManifestTest {
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
         assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
+        assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1") }
+        assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1", "master.m3u8", "extra") }
         val unsafe = listOf("", ".", "..", "../secret", "a/../b", "a\\b", "a%2Fb", "a\u0000b")
         val parameterized = listOf(
             MarinerEndpoint.Item,
@@ -226,6 +241,13 @@ class ContractManifestTest {
             unsafe.forEach { value ->
                 assertRejected { endpoint.concretePath(value) }
             }
+        }
+        unsafe.forEach { value ->
+            assertRejected { MarinerEndpoint.HlsFile.concretePath(value, "master.m3u8") }
+            assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1", value) }
+        }
+        listOf("a//b", "/a", "a/", "subdir/../master.m3u8").forEach { value ->
+            assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1", value) }
         }
     }
 

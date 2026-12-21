@@ -163,8 +163,7 @@ class PlaybackApiClientTest {
     @Test
     fun `start hls session sends verified query parameters and decodes response`() = runTest {
         MockWebServer().use { server ->
-            server.enqueue(jsonResponse(200, fixture("HlsSessionResponse")))
-            server.enqueue(jsonResponse(200, fixture("HlsSessionResponse")))
+            repeat(3) { server.enqueue(jsonResponse(200, fixture("HlsSessionResponse"))) }
             server.start()
             val client = client(server)
 
@@ -176,6 +175,7 @@ class PlaybackApiClientTest {
                 hdr = true
             )
             val defaults = client.startHlsSession("item-1")
+            val sdr = client.startHlsSession("item-2", hdr = false)
 
             assertEquals(
                 "/api/v1/items/item%2F1/hls?start_seconds=120.5&client_session_id=tab-1" +
@@ -183,6 +183,7 @@ class PlaybackApiClientTest {
                 server.takeRequest().target
             )
             assertEquals("/api/v1/items/item-1/hls", server.takeRequest().target)
+            assertEquals("/api/v1/items/item-2/hls", server.takeRequest().target)
             assertEquals("session-1", session.sessionId)
             assertEquals("/api/v1/hls/session-1/master.m3u8", session.masterPlaylistUrl)
             assertEquals(listOf("720p", "1080p"), session.activeTiers)
@@ -190,6 +191,40 @@ class PlaybackApiClientTest {
             assertEquals(120.5, session.startSeconds, 0.0)
             assertEquals("sdr_tone_mapped", session.deliveredMode)
             assertEquals("session-1", defaults.sessionId)
+            assertEquals("session-1", sdr.sessionId)
+        }
+    }
+
+    @Test
+    fun `technical info and hls decode legacy payloads with additive defaults`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, """{"probe_state":"pending"}"""))
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    """{"session_id":"session-1",""" +
+                        """"master_playlist_url":"/api/v1/hls/session-1/master.m3u8",""" +
+                        """"duration_seconds":7200.0,"start_seconds":0.0}"""
+                )
+            )
+            server.start()
+            val client = client(server)
+
+            val info = client.technicalInfo("item-1")
+            val hls = client.startHlsSession("item-1")
+
+            assertNull(info.summary)
+            assertEquals("pending", info.probeState)
+            assertFalse(info.sourceHdr)
+            assertFalse(info.highBitDepth)
+            assertFalse(info.hdrOutputAvailable)
+            assertEquals(0L, info.probeAttempts)
+            assertTrue(info.audioTracks.isEmpty())
+            assertTrue(info.subtitleTracks.isEmpty())
+            assertEquals("session-1", hls.sessionId)
+            assertEquals(7200.0, hls.durationSeconds, 0.0)
+            assertTrue(hls.activeTiers.isEmpty())
+            assertNull(hls.deliveredMode)
         }
     }
 

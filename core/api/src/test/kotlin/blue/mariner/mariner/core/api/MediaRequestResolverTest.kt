@@ -65,6 +65,7 @@ class MediaRequestResolverTest {
         )
 
         val request = resolver.streamRequest("item-1")
+        val explicitSdr = resolver.streamRequest("item-1", hdr = false)
 
         assertEquals(
             "http://media.example.com/mariner/api/v1/items/item-1/stream",
@@ -72,6 +73,7 @@ class MediaRequestResolverTest {
         )
         assertTrue(request.url.queryParameterNames.isEmpty())
         assertEquals(mapOf("Authorization" to "Bearer session-token"), request.headers)
+        assertTrue(explicitSdr.url.queryParameterNames.isEmpty())
     }
 
     @Test

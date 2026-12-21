@@ -1,9 +1,19 @@
 package blue.mariner.mariner.core.api
 
+import java.io.IOException
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 
 /**
  * Resolves direct-play and HLS media URLs against the configured server base
@@ -39,7 +49,7 @@ class MediaRequestResolver(
             builder.addQueryParameter("audio_codec", it)
         }
         startSeconds?.let { builder.addQueryParameter("start_seconds", it.toString()) }
-        hdr?.let { builder.addQueryParameter("hdr", it.toString()) }
+        hdr?.takeIf { it }?.let { builder.addQueryParameter("hdr", it.toString()) }
         return requestFor(builder.build())
     }
 
@@ -68,6 +78,49 @@ class MediaRequestResolver(
         }
         val headers = ScopedRequestHeaders.forUrl(url, scope, credentials, languageProvider)
         return MediaRequest(url, headers)
+    }
+
+    /**
+     * Builds an OkHttp client for Media3 media transfer. Cache, cookies and
+     * automatic connection retries are disabled; the scoped credentials and
+     * locale headers are attached and stripped again on every request and
+     * redirect hop.
+     */
+    fun mediaHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .cache(null)
+        .cookieJar(CookieJar.NO_COOKIES)
+        .retryOnConnectionFailure(false)
+        .addInterceptor(AuthInterceptor(scope, credentials, languageProvider))
+        .addNetworkInterceptor(AuthInterceptor(scope, credentials, languageProvider))
+        .build()
+
+    /**
+     * Polls a server-scoped HLS playlist or media URL with one authenticated
+     * GET and returns its HTTP status code without reading the body. Malformed
+     * or out-of-scope URLs are rejected before any request is sent.
+     */
+    suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int {
+        val resolved = resolve(masterPlaylistUrl)
+        require(scope.contains(resolved.url)) {
+            "HLS playlist URL is outside the configured server scope"
+        }
+        val request = Request.Builder().url(resolved.url).get().build()
+        val call = mediaHttpClient().newCall(request)
+        return suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!continuation.isActive) return
+                    continuation.resumeWithException(MarinerError.Network(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val code = response.code
+                    response.close()
+                    if (continuation.isActive) continuation.resume(code)
+                }
+            })
+        }
     }
 
     private fun absoluteUrl(raw: String): HttpUrl? = when {

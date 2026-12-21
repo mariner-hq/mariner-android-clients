@@ -46,6 +46,7 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/items/{id}/stream", "streamRequest"),
     ("GET", "/api/v1/items/{id}/hls", "startHlsSession"),
     ("DELETE", "/api/v1/hls/{session_id}", "endHlsSession"),
+    ("GET", "/api/v1/hls/{session_id}/{path}", "hlsPlaylistStatus"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone

@@ -28,8 +28,9 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `GET /api/v1/seasons/{id}/items`, `GET /api/v1/search`,
 `GET /api/v1/items/{id}/technical-info`,
 `GET /api/v1/items/{id}/playback-state`, `PUT /api/v1/items/{id}/playback-state`,
-`GET /api/v1/items/{id}/stream`, `GET /api/v1/items/{id}/hls` and
-`DELETE /api/v1/hls/{session_id}`, including the `LibraryItemResponse` `oneOf`
+`GET /api/v1/items/{id}/stream`, `GET /api/v1/items/{id}/hls`,
+`DELETE /api/v1/hls/{session_id}` and `GET /api/v1/hls/{session_id}/{path}`,
+including the `LibraryItemResponse` `oneOf`
 movie/music/tv variants, discovery detail and pagination DTOs,
 cast/crew/company/genre/trailer summaries, person results, technical info
 probe/summary/track DTOs, playback state/update DTOs, HLS session responses and

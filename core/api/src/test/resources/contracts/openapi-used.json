@@ -888,6 +888,42 @@
       "success_statuses": [
         "204"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/hls/{session_id}/{path}",
+      "operation_id": "serve_hls_file",
+      "used_by": [
+        "hlsPlaylistStatus"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "session_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "401": {},
+        "404": {},
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {
@@ -1052,7 +1088,8 @@
         "start_seconds"
       ],
       "optional_fields": [
-        "active_tiers"
+        "active_tiers",
+        "delivered_mode"
       ]
     },
     "HomeLibraryRow": {
@@ -1598,8 +1635,12 @@
       ],
       "optional_fields": [
         "audio_tracks",
+        "hdr_output_available",
         "hdr_output_codec",
+        "high_bit_depth",
+        "probe_attempts",
         "probe_error",
+        "source_hdr",
         "subtitle_tracks",
         "summary"
       ]

@@ -65,6 +65,47 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `pre 0_4_0 technical info and hls payloads decode with additive defaults`() {
+        val legacyInfo = MarinerJson.decodeFromString<TechnicalInfoResponse>(
+            """{"probe_state":"pending"}"""
+        )
+        assertNull(legacyInfo.summary)
+        assertEquals("pending", legacyInfo.probeState)
+        assertFalse(legacyInfo.sourceHdr)
+        assertFalse(legacyInfo.highBitDepth)
+        assertFalse(legacyInfo.hdrOutputAvailable)
+        assertNull(legacyInfo.hdrOutputCodec)
+        assertNull(legacyInfo.probeError)
+        assertEquals(0L, legacyInfo.probeAttempts)
+        assertTrue(legacyInfo.audioTracks.isEmpty())
+        assertTrue(legacyInfo.subtitleTracks.isEmpty())
+
+        val legacyOk = MarinerJson.decodeFromString<TechnicalInfoResponse>(
+            """{"probe_state":"ok","summary":{"container":"matroska",""" +
+                """"created_at":1,"updated_at":2}}"""
+        )
+        assertEquals("matroska", legacyOk.summary?.container)
+        assertEquals(1L, legacyOk.summary?.createdAt)
+        assertEquals(2L, legacyOk.summary?.updatedAt)
+        assertEquals(0L, legacyOk.probeAttempts)
+        assertFalse(legacyOk.sourceHdr)
+
+        val legacyHls = MarinerJson.decodeFromString<HlsSessionResponse>(
+            """{"session_id":"session-1","master_playlist_url":""" +
+                """"/api/v1/hls/session-1/master.m3u8","duration_seconds":7200.0,""" +
+                """"start_seconds":0.0}"""
+        )
+        assertEquals("session-1", legacyHls.sessionId)
+        assertEquals(
+            "/api/v1/hls/session-1/master.m3u8",
+            legacyHls.masterPlaylistUrl
+        )
+        assertEquals(7200.0, legacyHls.durationSeconds, 0.0)
+        assertTrue(legacyHls.activeTiers.isEmpty())
+        assertNull(legacyHls.deliveredMode)
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)

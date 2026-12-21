@@ -147,6 +147,17 @@ sealed interface MarinerEndpoint {
         override fun concretePath(vararg parameters: String): String =
             MarinerApiPaths.hlsSession(singleParameter(parameters, "EndHlsSession"))
     }
+
+    data object HlsFile : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/hls/{session_id}/{path}"
+        override val path: String = MarinerApiPaths.HLS_FILE
+
+        override fun concretePath(vararg parameters: String): String {
+            require(parameters.size == 2) { "HlsFile expects exactly two path parameters" }
+            return MarinerApiPaths.hlsFile(parameters[0], parameters[1])
+        }
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
@@ -170,6 +181,7 @@ internal object MarinerApiPaths {
     const val STREAM = "api/v1/items/{id}/stream"
     const val HLS = "api/v1/items/{id}/hls"
     const val HLS_SESSION = "api/v1/hls/{session_id}"
+    const val HLS_FILE = "api/v1/hls/{session_id}/{path}"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -190,6 +202,13 @@ internal object MarinerApiPaths {
     fun hls(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/hls"
 
     fun hlsSession(sessionId: String): String = "api/v1/hls/${MarinerPathSegment.encode(sessionId)}"
+
+    fun hlsFile(sessionId: String, filePath: String): String {
+        val encodedPath = filePath.split('/').joinToString("/") { segment ->
+            MarinerPathSegment.encode(segment)
+        }
+        return "api/v1/hls/${MarinerPathSegment.encode(sessionId)}/$encodedPath"
+    }
 }
 
 /** Single catalog of endpoints implemented by the Android client. */
@@ -210,6 +229,7 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.UpdatePlaybackState,
         MarinerEndpoint.Stream,
         MarinerEndpoint.StartHlsSession,
-        MarinerEndpoint.EndHlsSession
+        MarinerEndpoint.EndHlsSession,
+        MarinerEndpoint.HlsFile
     )
 }

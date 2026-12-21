@@ -11,17 +11,17 @@ data class TechnicalInfoResponse(
     @SerialName("probe_state")
     val probeState: String,
     @SerialName("source_hdr")
-    val sourceHdr: Boolean,
+    val sourceHdr: Boolean = false,
     @SerialName("high_bit_depth")
-    val highBitDepth: Boolean,
+    val highBitDepth: Boolean = false,
     @SerialName("hdr_output_available")
-    val hdrOutputAvailable: Boolean,
+    val hdrOutputAvailable: Boolean = false,
     @SerialName("hdr_output_codec")
     val hdrOutputCodec: String? = null,
     @SerialName("probe_error")
     val probeError: String? = null,
     @SerialName("probe_attempts")
-    val probeAttempts: Long,
+    val probeAttempts: Long = 0,
     @SerialName("audio_tracks")
     val audioTracks: List<AudioTrackResponse> = emptyList(),
     @SerialName("subtitle_tracks")

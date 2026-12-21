@@ -17,5 +17,5 @@ data class HlsSessionResponse(
     @SerialName("start_seconds")
     val startSeconds: Double,
     @SerialName("delivered_mode")
-    val deliveredMode: String
+    val deliveredMode: String? = null
 )

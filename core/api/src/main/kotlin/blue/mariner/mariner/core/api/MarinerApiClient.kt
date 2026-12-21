@@ -204,8 +204,15 @@ class MarinerApiClient(
         hdr: Boolean? = null
     ): HlsSessionResponse {
         val encoded = MarinerPathSegment.encode(itemId)
+        val requestedHdr = hdr?.takeIf { it }
         val response = execute(UnauthorizedContext.Session) {
-            service.startHlsSession(encoded, startSeconds, clientSessionId, subtitleTrackId, hdr)
+            service.startHlsSession(
+                encoded,
+                startSeconds,
+                clientSessionId,
+                subtitleTrackId,
+                requestedHdr
+            )
         }
         return requireBody(response)
     }
@@ -219,6 +226,10 @@ class MarinerApiClient(
         response.errorBody()?.close()
         response.body()?.close()
     }
+
+    /** Polls a server-scoped HLS playlist URL and returns its HTTP status. */
+    suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
+        mediaRequests.hlsPlaylistStatus(masterPlaylistUrl)
 
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
