@@ -16,9 +16,50 @@
       "username": "alex"
     }
   },
+  "BrowseRequest": {
+    "cursor": "opaque-cursor",
+    "limit": 20,
+    "offset": 10,
+    "scope": {
+      "id": "library-1",
+      "kind": "library"
+    },
+    "sorts": [
+      "title_asc"
+    ]
+  },
+  "BrowseScope": {
+    "id": "library-1",
+    "kind": "library"
+  },
+  "CastMember": {
+    "billing_order": 1,
+    "character_name": "Captain",
+    "headshot_url": "/api/v1/people/person-1/images/headshot",
+    "id": "cast-1",
+    "name": "Jordan Actor",
+    "person_id": "person-1"
+  },
+  "Company": {
+    "id": "company-1",
+    "name": "Mariner Pictures",
+    "slug": "mariner-pictures"
+  },
+  "CrewMember": {
+    "headshot_url": "/api/v1/people/person-2/images/headshot",
+    "id": "crew-1",
+    "job": "Director",
+    "name": "Sam Director",
+    "person_id": "person-2"
+  },
   "ErrorBody": {
     "code": "internal_error",
     "message": "The request could not be completed."
+  },
+  "Genre": {
+    "id": "genre-1",
+    "key": "science_fiction",
+    "name": "Science Fiction"
   },
   "HomeLibraryRow": {
     "library": {
@@ -180,6 +221,78 @@
       }
     ]
   },
+  "ItemDetail": {
+    "album_id": "album-1",
+    "art_chain_resolved": true,
+    "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+    "budget": 50000000,
+    "cast": [
+      {
+        "billing_order": 1,
+        "character_name": "Captain",
+        "headshot_url": "/api/v1/people/person-1/images/headshot",
+        "id": "cast-1",
+        "name": "Jordan Actor",
+        "person_id": "person-1"
+      }
+    ],
+    "companies": [
+      {
+        "id": "company-1",
+        "name": "Mariner Pictures",
+        "slug": "mariner-pictures"
+      }
+    ],
+    "content_rating": "PG-13",
+    "crew": [
+      {
+        "headshot_url": "/api/v1/people/person-2/images/headshot",
+        "id": "crew-1",
+        "job": "Director",
+        "name": "Sam Director",
+        "person_id": "person-2"
+      }
+    ],
+    "episode_number": 3,
+    "favorited": true,
+    "genres": [
+      {
+        "id": "genre-1",
+        "key": "science_fiction",
+        "name": "Science Fiction"
+      }
+    ],
+    "has_overrides": true,
+    "id": "item-1",
+    "library_id": "library-1",
+    "mariner_popularity": 91.2,
+    "mariner_score": 82.5,
+    "needs_review": false,
+    "original_country": "US",
+    "original_language": "en",
+    "overview": "A sample movie.",
+    "poster_url": "/api/v1/items/item-1/images/poster",
+    "release_date": "2024-05-01",
+    "revenue": 120000000,
+    "runtime": 120,
+    "season_id": "season-1",
+    "status": "Released",
+    "tagline": "Every voyage begins here.",
+    "title": "Sample Movie",
+    "track_number": 2,
+    "trailers": [
+      {
+        "is_official": true,
+        "kind": "Trailer",
+        "name": "Official Trailer",
+        "site": "YouTube",
+        "url": "https://www.youtube.com/watch?v=abc123"
+      }
+    ],
+    "vote_average": 7.8,
+    "vote_count": 1234,
+    "year": 2024
+  },
   "LibraryEntry": {
     "episode_count": 12,
     "item": {
@@ -230,6 +343,175 @@
     "name": "Movies",
     "type": "movie"
   },
+  "PaginatedLibraryEntries": {
+    "items": [
+      {
+        "episode_count": 12,
+        "item": {
+          "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+          "duration_seconds": 7200.0,
+          "episode_number": 3,
+          "favorited": true,
+          "id": "item-1",
+          "overview": "A sample movie.",
+          "position_seconds": 120.5,
+          "poster_url": "/api/v1/items/item-1/images/poster",
+          "season_number": 1,
+          "show_title": "Sample Show",
+          "title": "Sample Movie",
+          "year": 2024
+        },
+        "kind": "movie",
+        "show": {
+          "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+          "id": "show-1",
+          "overview": "A sample show.",
+          "poster_url": "/api/v1/shows/show-1/images/poster",
+          "title": "Sample Show",
+          "year": 2024
+        }
+      }
+    ],
+    "limit": 20,
+    "next_cursor": "next-cursor",
+    "offset": 0,
+    "total": 1
+  },
+  "PaginatedMediaItems": {
+    "items": [
+      {
+        "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+        "duration_seconds": 7200.0,
+        "episode_number": 3,
+        "favorited": true,
+        "id": "item-1",
+        "overview": "A sample movie.",
+        "position_seconds": 120.5,
+        "poster_url": "/api/v1/items/item-1/images/poster",
+        "season_number": 1,
+        "show_title": "Sample Show",
+        "title": "Sample Movie",
+        "year": 2024
+      }
+    ],
+    "limit": 20,
+    "next_cursor": "next-cursor",
+    "offset": 0,
+    "total": 1
+  },
+  "Person": {
+    "credit_count": 12,
+    "headshot_url": "/api/v1/people/person-1/images/headshot",
+    "id": "person-1",
+    "name": "Jordan Actor"
+  },
+  "SearchResponse": {
+    "items": [
+      {
+        "episode_count": 12,
+        "item": {
+          "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+          "duration_seconds": 7200.0,
+          "episode_number": 3,
+          "favorited": true,
+          "id": "item-1",
+          "overview": "A sample movie.",
+          "position_seconds": 120.5,
+          "poster_url": "/api/v1/items/item-1/images/poster",
+          "season_number": 1,
+          "show_title": "Sample Show",
+          "title": "Sample Movie",
+          "year": 2024
+        },
+        "kind": "movie",
+        "show": {
+          "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+          "id": "show-1",
+          "overview": "A sample show.",
+          "poster_url": "/api/v1/shows/show-1/images/poster",
+          "title": "Sample Show",
+          "year": 2024
+        }
+      }
+    ],
+    "limit": 20,
+    "offset": 0,
+    "people": [
+      {
+        "credit_count": 12,
+        "headshot_url": "/api/v1/people/person-1/images/headshot",
+        "id": "person-1",
+        "name": "Jordan Actor"
+      }
+    ],
+    "suggestion": "Sample Movie",
+    "total": 1
+  },
+  "Season": {
+    "air_date": 1704067200,
+    "backdrop_url": "/api/v1/seasons/season-1/images/backdrop",
+    "id": "season-1",
+    "name": "Season 1",
+    "needs_review": false,
+    "overview": "The first season.",
+    "poster_url": "/api/v1/seasons/season-1/images/poster",
+    "season_number": 1,
+    "show_id": "show-1",
+    "year": 2024
+  },
+  "SeasonDetail": {
+    "cast": [
+      {
+        "billing_order": 1,
+        "character_name": "Captain",
+        "headshot_url": "/api/v1/people/person-1/images/headshot",
+        "id": "cast-1",
+        "name": "Jordan Actor",
+        "person_id": "person-1"
+      }
+    ],
+    "crew": [
+      {
+        "headshot_url": "/api/v1/people/person-2/images/headshot",
+        "id": "crew-1",
+        "job": "Director",
+        "name": "Sam Director",
+        "person_id": "person-2"
+      }
+    ],
+    "genres": [
+      {
+        "id": "genre-1",
+        "key": "science_fiction",
+        "name": "Science Fiction"
+      }
+    ],
+    "season": {
+      "air_date": 1704067200,
+      "backdrop_url": "/api/v1/seasons/season-1/images/backdrop",
+      "id": "season-1",
+      "name": "Season 1",
+      "needs_review": false,
+      "overview": "The first season.",
+      "poster_url": "/api/v1/seasons/season-1/images/poster",
+      "season_number": 1,
+      "show_id": "show-1",
+      "year": 2024
+    },
+    "show": {
+      "id": "show-1",
+      "title": "Sample Show"
+    },
+    "trailers": [
+      {
+        "is_official": true,
+        "kind": "Trailer",
+        "name": "Official Trailer",
+        "site": "YouTube",
+        "url": "https://www.youtube.com/watch?v=abc123"
+      }
+    ]
+  },
   "Show": {
     "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
     "id": "show-1",
@@ -237,6 +519,119 @@
     "poster_url": "/api/v1/shows/show-1/images/poster",
     "title": "Sample Show",
     "year": 2024
+  },
+  "ShowDetail": {
+    "cast": [
+      {
+        "billing_order": 1,
+        "character_name": "Captain",
+        "headshot_url": "/api/v1/people/person-1/images/headshot",
+        "id": "cast-1",
+        "name": "Jordan Actor",
+        "person_id": "person-1"
+      }
+    ],
+    "companies": [
+      {
+        "id": "company-1",
+        "name": "Mariner Pictures",
+        "slug": "mariner-pictures"
+      }
+    ],
+    "crew": [
+      {
+        "headshot_url": "/api/v1/people/person-2/images/headshot",
+        "id": "crew-1",
+        "job": "Director",
+        "name": "Sam Director",
+        "person_id": "person-2"
+      }
+    ],
+    "genres": [
+      {
+        "id": "genre-1",
+        "key": "science_fiction",
+        "name": "Science Fiction"
+      }
+    ],
+    "seasons": [
+      {
+        "air_date": 1704067200,
+        "backdrop_url": "/api/v1/seasons/season-1/images/backdrop",
+        "id": "season-1",
+        "name": "Season 1",
+        "needs_review": false,
+        "overview": "The first season.",
+        "poster_url": "/api/v1/seasons/season-1/images/poster",
+        "season_number": 1,
+        "show_id": "show-1",
+        "year": 2024
+      }
+    ],
+    "show": {
+      "average_runtime": 45,
+      "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+      "content_rating": "TV-14",
+      "first_aired": 1704067200,
+      "id": "show-1",
+      "last_aired": 1735689600,
+      "library_id": "library-1",
+      "mariner_popularity": 88.5,
+      "mariner_score": 80.0,
+      "needs_review": false,
+      "next_aired": 1767225600,
+      "original_country": "US",
+      "original_language": "en",
+      "original_network": "Mariner Network",
+      "overview": "A sample show.",
+      "poster_url": "/api/v1/shows/show-1/images/poster",
+      "score": 8.4,
+      "status": "Returning Series",
+      "title": "Sample Show",
+      "year": 2024
+    },
+    "trailers": [
+      {
+        "is_official": true,
+        "kind": "Trailer",
+        "name": "Official Trailer",
+        "site": "YouTube",
+        "url": "https://www.youtube.com/watch?v=abc123"
+      }
+    ]
+  },
+  "ShowMetadata": {
+    "average_runtime": 45,
+    "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+    "content_rating": "TV-14",
+    "first_aired": 1704067200,
+    "id": "show-1",
+    "last_aired": 1735689600,
+    "library_id": "library-1",
+    "mariner_popularity": 88.5,
+    "mariner_score": 80.0,
+    "needs_review": false,
+    "next_aired": 1767225600,
+    "original_country": "US",
+    "original_language": "en",
+    "original_network": "Mariner Network",
+    "overview": "A sample show.",
+    "poster_url": "/api/v1/shows/show-1/images/poster",
+    "score": 8.4,
+    "status": "Returning Series",
+    "title": "Sample Show",
+    "year": 2024
+  },
+  "ShowReference": {
+    "id": "show-1",
+    "title": "Sample Show"
+  },
+  "Trailer": {
+    "is_official": true,
+    "kind": "Trailer",
+    "name": "Official Trailer",
+    "site": "YouTube",
+    "url": "https://www.youtube.com/watch?v=abc123"
   },
   "User": {
     "display_name": "Alex",

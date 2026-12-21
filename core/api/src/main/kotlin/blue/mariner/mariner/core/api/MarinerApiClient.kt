@@ -105,6 +105,59 @@ class MarinerApiClient(
         response.body()?.close()
     }
 
+    /** `POST /api/v1/browse` -- returns one page of structured library entries. */
+    suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries {
+        val response = execute(UnauthorizedContext.Session) { service.browse(request) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}` -- returns a media item with detail metadata. */
+    suspend fun item(id: String): ItemDetail {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) { service.item(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/shows/{id}` -- returns a show with seasons and credits. */
+    suspend fun show(id: String): ShowDetail {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) { service.show(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/seasons/{id}` -- returns a season with its parent show. */
+    suspend fun season(id: String): SeasonDetail {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) { service.season(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/seasons/{id}/items` -- returns a page of episode summaries. */
+    suspend fun seasonItems(
+        id: String,
+        offset: Int? = null,
+        limit: Int? = null
+    ): PaginatedMediaItems {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) {
+            service.seasonItems(encoded, offset, limit)
+        }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/search` -- returns matching entries, people and suggestion. */
+    suspend fun search(
+        query: String,
+        type: String? = null,
+        offset: Int? = null,
+        limit: Int? = null
+    ): SearchResponse {
+        val response = execute(UnauthorizedContext.Session) {
+            service.search(query, type, offset, limit)
+        }
+        return requireBody(response)
+    }
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         block: suspend () -> RetrofitResponse<T>

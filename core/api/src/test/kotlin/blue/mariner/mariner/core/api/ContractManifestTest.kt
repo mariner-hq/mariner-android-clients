@@ -46,7 +46,13 @@ class ContractManifestTest {
                 "POST api/v1/auth/login",
                 "GET api/v1/auth/me",
                 "POST api/v1/auth/logout",
-                "GET api/v1/home"
+                "GET api/v1/home",
+                "POST api/v1/browse",
+                "GET api/v1/items/{}",
+                "GET api/v1/shows/{}",
+                "GET api/v1/seasons/{}",
+                "GET api/v1/seasons/{}/items",
+                "GET api/v1/search"
             ),
             clientEndpoints
         )
@@ -87,14 +93,31 @@ class ContractManifestTest {
         val manifestDtos = manifest.getValue("dtos").jsonObject
         val serializers: Map<String, KSerializer<*>> = mapOf(
             "AuthResponse" to AuthResponse.serializer(),
+            "BrowseRequest" to BrowseRequest.serializer(),
+            "BrowseScope" to BrowseScope.serializer(),
+            "CastMember" to CastMember.serializer(),
+            "Company" to Company.serializer(),
+            "CrewMember" to CrewMember.serializer(),
             "ErrorBody" to ErrorBody.serializer(),
+            "Genre" to Genre.serializer(),
             "HomeLibraryRow" to HomeLibraryRow.serializer(),
             "HomeResponse" to HomeResponse.serializer(),
+            "ItemDetail" to ItemDetail.serializer(),
             "LibraryEntry" to LibraryEntry.serializer(),
             "LoginRequest" to LoginRequest.serializer(),
             "MediaItem" to MediaItem.serializer(),
             "MediaLibrary" to MediaLibrary.serializer(),
+            "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
+            "PaginatedMediaItems" to PaginatedMediaItems.serializer(),
+            "Person" to Person.serializer(),
+            "SearchResponse" to SearchResponse.serializer(),
+            "Season" to Season.serializer(),
+            "SeasonDetail" to SeasonDetail.serializer(),
             "Show" to Show.serializer(),
+            "ShowDetail" to ShowDetail.serializer(),
+            "ShowMetadata" to ShowMetadata.serializer(),
+            "ShowReference" to ShowReference.serializer(),
+            "Trailer" to Trailer.serializer(),
             "User" to User.serializer(),
             "UserProfile" to UserProfile.serializer()
         )
@@ -133,6 +156,36 @@ class ContractManifestTest {
     }
 
     @Test
+    fun `parameterized endpoints build escaped concrete paths and reject unsafe input`() {
+        assertEquals("api/v1/items/item-1", MarinerEndpoint.Item.concretePath("item-1"))
+        assertEquals("api/v1/items/a%2Fb", MarinerEndpoint.Item.concretePath("a/b"))
+        assertEquals("api/v1/shows/show%201", MarinerEndpoint.Show.concretePath("show 1"))
+        assertEquals("api/v1/seasons/season%2F1", MarinerEndpoint.Season.concretePath("season/1"))
+        assertEquals(
+            "api/v1/seasons/season%2F1/items",
+            MarinerEndpoint.SeasonItems.concretePath("season/1")
+        )
+        assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
+        assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
+
+        assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
+        assertRejected { MarinerEndpoint.Item.concretePath() }
+        assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
+        val unsafe = listOf("", ".", "..", "../secret", "a/../b", "a\\b", "a%2Fb", "a\u0000b")
+        val parameterized = listOf(
+            MarinerEndpoint.Item,
+            MarinerEndpoint.Show,
+            MarinerEndpoint.Season,
+            MarinerEndpoint.SeasonItems
+        )
+        parameterized.forEach { endpoint ->
+            unsafe.forEach { value ->
+                assertRejected { endpoint.concretePath(value) }
+            }
+        }
+    }
+
+    @Test
     fun `DTO fixtures cover the manifest DTO set and fields`() {
         val manifest = load("contracts/openapi-used.json").jsonObject
         val fixtures = load("contracts/openapi-dto-fixtures.json").jsonObject
@@ -158,4 +211,12 @@ class ContractManifestTest {
         path.split('/').filter(String::isNotEmpty).joinToString("/") { segment ->
             if (segment.startsWith("{") && segment.endsWith("}")) "{}" else segment
         }
+
+    private fun assertRejected(block: () -> Unit) {
+        val error = runCatching(block).exceptionOrNull()
+        assertTrue(
+            "expected IllegalArgumentException but was $error",
+            error is IllegalArgumentException
+        )
+    }
 }

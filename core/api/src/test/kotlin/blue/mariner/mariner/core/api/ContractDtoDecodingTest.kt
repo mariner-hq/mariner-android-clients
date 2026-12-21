@@ -162,6 +162,169 @@ class ContractDtoDecodingTest {
                 assertEquals("PG-13", decoded.maxContentRating)
                 assertEquals("mariner-dark", decoded.themeId)
             }
+            "BrowseRequest" -> {
+                val decoded = MarinerJson.decodeFromString<BrowseRequest>(payload)
+                assertEquals("library", decoded.scope.kind)
+                assertEquals("library-1", decoded.scope.id)
+                assertEquals(listOf("title_asc"), decoded.sorts)
+                assertEquals("opaque-cursor", decoded.cursor)
+                assertEquals(10L, decoded.offset)
+                assertEquals(20L, decoded.limit)
+            }
+            "BrowseScope" -> {
+                val decoded = MarinerJson.decodeFromString<BrowseScope>(payload)
+                assertEquals("library", decoded.kind)
+                assertEquals("library-1", decoded.id)
+            }
+            "CastMember" -> {
+                val decoded = MarinerJson.decodeFromString<CastMember>(payload)
+                assertEquals("cast-1", decoded.id)
+                assertEquals("person-1", decoded.personId)
+                assertEquals("Jordan Actor", decoded.name)
+                assertEquals("Captain", decoded.characterName)
+                assertEquals("/api/v1/people/person-1/images/headshot", decoded.headshotUrl)
+                assertEquals(1L, decoded.billingOrder)
+            }
+            "Company" -> {
+                val decoded = MarinerJson.decodeFromString<Company>(payload)
+                assertEquals("company-1", decoded.id)
+                assertEquals("Mariner Pictures", decoded.name)
+                assertEquals("mariner-pictures", decoded.slug)
+            }
+            "CrewMember" -> {
+                val decoded = MarinerJson.decodeFromString<CrewMember>(payload)
+                assertEquals("crew-1", decoded.id)
+                assertEquals("person-2", decoded.personId)
+                assertEquals("Sam Director", decoded.name)
+                assertEquals("Director", decoded.job)
+                assertEquals("/api/v1/people/person-2/images/headshot", decoded.headshotUrl)
+            }
+            "Genre" -> {
+                val decoded = MarinerJson.decodeFromString<Genre>(payload)
+                assertEquals("genre-1", decoded.id)
+                assertEquals("science_fiction", decoded.key)
+                assertEquals("Science Fiction", decoded.name)
+            }
+            "ItemDetail" -> {
+                val decoded = MarinerJson.decodeFromString<ItemDetail>(payload)
+                assertEquals("item-1", decoded.id)
+                assertEquals("library-1", decoded.libraryId)
+                assertEquals("Sample Movie", decoded.title)
+                assertEquals(2024L, decoded.year)
+                assertEquals(120L, decoded.runtime)
+                assertEquals(true, decoded.artChainResolved)
+                assertEquals(false, decoded.needsReview)
+                assertEquals(7.8, decoded.voteAverage ?: 0.0, 0.0)
+                assertEquals(1234L, decoded.voteCount)
+                assertEquals("PG-13", decoded.contentRating)
+                assertEquals(50_000_000L, decoded.budget)
+                assertEquals(120_000_000L, decoded.revenue)
+                assertEquals("season-1", decoded.seasonId)
+                assertEquals(3L, decoded.episodeNumber)
+                assertEquals("album-1", decoded.albumId)
+                assertEquals(2L, decoded.trackNumber)
+                assertTrue(decoded.hasOverrides)
+                assertTrue(decoded.favorited)
+                assertEquals(1, decoded.trailers.size)
+                assertTrue(decoded.trailers.single().isOfficial)
+                assertEquals(1, decoded.companies.size)
+                assertEquals(1, decoded.genres.size)
+                assertEquals(1, decoded.cast.size)
+                assertEquals(1, decoded.crew.size)
+            }
+            "PaginatedLibraryEntries" -> {
+                val decoded = MarinerJson.decodeFromString<PaginatedLibraryEntries>(payload)
+                assertEquals(1, decoded.items.size)
+                assertEquals("movie", decoded.items.single().kind)
+                assertEquals("Sample Movie", decoded.items.single().item?.title)
+                assertEquals(1L, decoded.total)
+                assertEquals(0L, decoded.offset)
+                assertEquals(20L, decoded.limit)
+                assertEquals("next-cursor", decoded.nextCursor)
+            }
+            "PaginatedMediaItems" -> {
+                val decoded = MarinerJson.decodeFromString<PaginatedMediaItems>(payload)
+                assertEquals(1, decoded.items.size)
+                assertEquals("item-1", decoded.items.single().id)
+                assertEquals(1L, decoded.total)
+                assertEquals(0L, decoded.offset)
+                assertEquals(20L, decoded.limit)
+                assertEquals("next-cursor", decoded.nextCursor)
+            }
+            "Person" -> {
+                val decoded = MarinerJson.decodeFromString<Person>(payload)
+                assertEquals("person-1", decoded.id)
+                assertEquals("Jordan Actor", decoded.name)
+                assertEquals("/api/v1/people/person-1/images/headshot", decoded.headshotUrl)
+                assertEquals(12L, decoded.creditCount)
+            }
+            "SearchResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SearchResponse>(payload)
+                assertEquals(1, decoded.items.size)
+                assertEquals("Sample Movie", decoded.items.single().item?.title)
+                assertEquals(1, decoded.people.size)
+                assertEquals("Jordan Actor", decoded.people.single().name)
+                assertEquals("Sample Movie", decoded.suggestion)
+                assertEquals(1L, decoded.total)
+                assertEquals(0L, decoded.offset)
+                assertEquals(20L, decoded.limit)
+            }
+            "Season" -> {
+                val decoded = MarinerJson.decodeFromString<Season>(payload)
+                assertEquals("season-1", decoded.id)
+                assertEquals("show-1", decoded.showId)
+                assertEquals(1L, decoded.seasonNumber)
+                assertEquals("Season 1", decoded.name)
+                assertEquals(2024L, decoded.year)
+                assertEquals(1_704_067_200L, decoded.airDate)
+                assertEquals(false, decoded.needsReview)
+            }
+            "SeasonDetail" -> {
+                val decoded = MarinerJson.decodeFromString<SeasonDetail>(payload)
+                assertEquals("season-1", decoded.season.id)
+                assertEquals("show-1", decoded.show.id)
+                assertEquals("Sample Show", decoded.show.title)
+                assertEquals(1, decoded.cast.size)
+                assertEquals(1, decoded.crew.size)
+                assertEquals(1, decoded.trailers.size)
+                assertEquals(1, decoded.genres.size)
+            }
+            "ShowDetail" -> {
+                val decoded = MarinerJson.decodeFromString<ShowDetail>(payload)
+                assertEquals("show-1", decoded.show.id)
+                assertEquals("Sample Show", decoded.show.title)
+                assertEquals(1, decoded.seasons.size)
+                assertEquals(1L, decoded.seasons.single().seasonNumber)
+                assertEquals(1, decoded.cast.size)
+                assertEquals(1, decoded.crew.size)
+                assertEquals(1, decoded.trailers.size)
+                assertEquals(1, decoded.companies.size)
+                assertEquals(1, decoded.genres.size)
+            }
+            "ShowMetadata" -> {
+                val decoded = MarinerJson.decodeFromString<ShowMetadata>(payload)
+                assertEquals("show-1", decoded.id)
+                assertEquals("library-1", decoded.libraryId)
+                assertEquals("Sample Show", decoded.title)
+                assertEquals("Mariner Network", decoded.originalNetwork)
+                assertEquals(8.4, decoded.score ?: 0.0, 0.0)
+                assertEquals(45L, decoded.averageRuntime)
+                assertEquals(1_704_067_200L, decoded.firstAired)
+                assertEquals(false, decoded.needsReview)
+            }
+            "ShowReference" -> {
+                val decoded = MarinerJson.decodeFromString<ShowReference>(payload)
+                assertEquals("show-1", decoded.id)
+                assertEquals("Sample Show", decoded.title)
+            }
+            "Trailer" -> {
+                val decoded = MarinerJson.decodeFromString<Trailer>(payload)
+                assertEquals("Official Trailer", decoded.name)
+                assertEquals("https://www.youtube.com/watch?v=abc123", decoded.url)
+                assertEquals("YouTube", decoded.site)
+                assertEquals("Trailer", decoded.kind)
+                assertTrue(decoded.isOfficial)
+            }
             else -> fail("missing decoder for manifest DTO $name")
         }
     }
