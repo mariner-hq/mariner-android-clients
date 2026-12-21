@@ -16,8 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.home.HomeRoute
 import blue.mariner.mariner.login.LoginRoute
+import blue.mariner.mariner.navigation.DiscoveryRoot
 
 @Composable
 fun MarinerRoot(viewModel: AppViewModel = hiltViewModel()) {
@@ -32,7 +32,7 @@ fun MarinerRoot(viewModel: AppViewModel = hiltViewModel()) {
                 sessionNotice = current.noticeMessage,
                 onClearSessionNotice = viewModel::clearNotice
             )
-            is AppUiState.SignedIn -> HomeRoute(onSignOut = viewModel::signOut)
+            is AppUiState.SignedIn -> DiscoveryRoot(onSignOut = viewModel::signOut)
         }
     }
 }

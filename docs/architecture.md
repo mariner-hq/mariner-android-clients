@@ -69,6 +69,10 @@ The server owns the API and data contract. The client uses:
   effective port and base mount path. Safe path validation rejects traversal
   and nested encoding; credentials are stripped on cross-origin or out-of-mount
   requests and redirects. Cookies and the HTTP response cache are disabled.
+- `Accept-Language` is attached only inside the configured server scope from
+  the current locale provider and stripped on out-of-scope/cross-origin
+  redirects, so the server can localize metadata, genres and season/people
+  names alongside the client UI.
 - `RetryPolicy` defines the bounded retry policy for bodyless GET requests on
   transient failures, capped at eight attempts and 30 seconds; mutations are
   never retried. Request-execution wiring uses single attempts in Milestone 1
@@ -78,10 +82,13 @@ The server owns the API and data contract. The client uses:
   the server `ErrorBody` code additively; a `UnauthorizedContext` distinguishes
   credential rejection from session expiry. UI code maps statuses/codes to
   localized strings and never renders raw server prose as primary text.
-- `MarinerClient`-style API clients use end-to-end tested
-  `MarinerApiClient.login/me/home/logout` methods with the verified
-  `login`, `me`, `logout` and `home` endpoints. No server endpoint or DTO is
-  invented before the corresponding contract fixture lands.
+- `MarinerClient`-style API clients use end-to-end tested typed methods:
+  M1 `login`, `me`, `logout`, `home`; M2 Discovery read path `browse`,
+  `item`, `show`, `season`, `seasonItems`, `search`. The pinned manifest
+  covers 10 endpoints and 28 DTOs, including browse scope/request and detail
+  credits/genres/seasons. Path parameters are escaped as single segments by
+  `MarinerPathSegment`. No server endpoint or DTO is invented before the
+  corresponding contract fixture lands.
   `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
@@ -106,9 +113,13 @@ Feature strings land in the catalog as features ship; RTL is enabled in both
 manifests.
 
 Shared Compose primitives in `core:design` cover buttons, text fields with
-IME/focus support, message/loading states and inline retry errors. The mobile
-shell uses Hilt `AppViewModel`, `LoginViewModel` and `HomeViewModel` with a
-`SessionGateway` seam, immutable UI state and lifecycle-aware collection.
+IME/focus support, message/loading states, inline retry errors and M2
+discovery chrome (`MarinerTopBar`, `MarinerSectionHeader`, `MarinerMediaCard`,
+`MarinerListRow`, `MarinerMetadataRow`) with accessible semantics, 48dp targets
+and RTL/large-font support. The mobile
+shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
+discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
+immutable UI state and lifecycle-aware collection.
 Login exposes server/username/password fields, remembered address, cleartext
 warning, inline errors and typed session notices. Read-only Home renders
 loading/error/empty/loaded states with refresh, localized status errors, card
@@ -116,6 +127,19 @@ metadata and a Port Light placeholder; artwork URL presence is tracked so
 missing-art labels are not shown for existing art, while actual image transport
 remains a later milestone. Interactive controls respect 48dp targets,
 accessibility semantics, large font scale and RTL.
+
+M2 Discovery adds an auth-safe navigation shell with back-stack persistence,
+Activity/ViewModel-owned destination stores retained across configuration
+changes and cleared on sign-out/account switch. Home exposes Libraries and
+card/search destinations. Browse lists library entries with server
+cursor/offset paging and dedupe; Item, Show and Season detail render verified
+metadata, credits, genres and seasons/episodes; Season keeps loaded metadata
+with independent episode errors/retry; Search supports query fencing, paged
+results, people (read-only in M2), suggestion retry and item destinations.
+Genre keys map to localized labels with title-case fallback; detail screens
+use Port Light placeholder heroes and safe HTTP(S) trailer links. Remote
+artwork transport, people detail, Browse sort/filter parity and full
+mutation/favorite flows remain deferred, as documented in the M2 PR.
 
 ## Offline storage
 

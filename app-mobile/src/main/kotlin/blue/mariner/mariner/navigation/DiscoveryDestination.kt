@@ -1,0 +1,44 @@
+package blue.mariner.mariner.navigation
+
+/** Auth-safe destinations reachable from the signed-in discovery shell. */
+sealed interface DiscoveryDestination {
+    /** Stable key used to scope each destination's view model store. */
+    val key: String
+
+    data object Home : DiscoveryDestination {
+        override val key: String = "home"
+    }
+
+    data class Browse(val libraryId: String, val libraryName: String, val libraryType: String) :
+        DiscoveryDestination {
+        override val key: String = "browse:$libraryId"
+    }
+
+    data class ItemDetail(val itemId: String) : DiscoveryDestination {
+        override val key: String = "item:$itemId"
+    }
+
+    data class ShowDetail(val showId: String) : DiscoveryDestination {
+        override val key: String = "show:$showId"
+    }
+
+    data class SeasonDetail(val seasonId: String) : DiscoveryDestination {
+        override val key: String = "season:$seasonId"
+    }
+
+    data object Search : DiscoveryDestination {
+        override val key: String = "search"
+    }
+}
+
+/** Immutable discovery navigation stack with the current destination on top. */
+data class DiscoveryNavigationState(
+    val backStack: List<DiscoveryDestination> = listOf(DiscoveryDestination.Home),
+    val sessionEpoch: Long = 0
+) {
+    val current: DiscoveryDestination
+        get() = backStack.last()
+
+    val canGoBack: Boolean
+        get() = backStack.size > 1
+}

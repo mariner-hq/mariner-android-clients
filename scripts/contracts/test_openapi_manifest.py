@@ -255,6 +255,131 @@ data class Entry(
                     dto_root=root,
                 )
 
+    def test_browse_request_mutations_reject_wire_name_and_type_drift(self):
+        spec = {
+            "openapi": "3.1.0",
+            "info": {"version": "0.4.3"},
+            "paths": {
+                "/api/v1/browse": {
+                    "post": {
+                        "operationId": "browse_entries",
+                        "requestBody": {
+                            "required": True,
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/BrowseRequest"}
+                                }
+                            },
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "$ref": "#/components/schemas/BrowseResponse"
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "BrowseRequest": {
+                        "type": "object",
+                        "required": ["scope"],
+                        "properties": {
+                            "scope": {"$ref": "#/components/schemas/BrowseScopeRequest"},
+                            "limit": {"type": ["integer", "null"], "format": "int64"},
+                        },
+                    },
+                    "BrowseScopeRequest": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                            "kind": {"type": "string"},
+                            "id": {"type": ["string", "null"]},
+                        },
+                    },
+                    "BrowseResponse": {
+                        "type": "object",
+                        "required": ["total"],
+                        "properties": {"total": {"type": "integer", "format": "int64"}},
+                    },
+                }
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "Browse.kt"
+            base = """@Serializable
+data class BrowseScope(val kind: String, val id: String? = null)
+
+@Serializable
+data class BrowseRequest(
+    val scope: BrowseScope,
+    @SerialName("limit")
+    val limit: Long? = null
+)
+
+@Serializable
+data class BrowsePage(val total: Long)
+"""
+            source.write_text(base, encoding="utf-8")
+            dto_schemas = {
+                "BrowseScope": "BrowseScopeRequest",
+                "BrowseRequest": "BrowseRequest",
+                "BrowsePage": "BrowseResponse",
+            }
+            endpoints = [("POST", "/api/v1/browse", "browse")]
+            manifest = contract.build_manifest(
+                spec,
+                used_endpoints=endpoints,
+                dto_schemas=dto_schemas,
+                dto_root=root,
+            )
+            fixtures = {
+                "BrowseScope": {"kind": "all", "id": "library-1"},
+                "BrowseRequest": {
+                    "scope": {"kind": "all", "id": "library-1"},
+                    "limit": 20,
+                },
+                "BrowsePage": {"total": 1},
+            }
+            contract.check_pinned_manifest(
+                manifest,
+                fixtures,
+                dto_root=root,
+                dto_schemas=dto_schemas,
+            )
+
+            source.write_text(
+                base.replace('@SerialName("limit")', '@SerialName("max")'),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "fields not found"):
+                contract.build_manifest(
+                    spec,
+                    used_endpoints=endpoints,
+                    dto_schemas=dto_schemas,
+                    dto_root=root,
+                )
+
+            source.write_text(
+                base.replace("val limit: Long? = null", "val limit: String? = null"),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "incompatible"):
+                contract.build_manifest(
+                    spec,
+                    used_endpoints=endpoints,
+                    dto_schemas=dto_schemas,
+                    dto_root=root,
+                )
+
     def test_cli_detects_spec_version_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

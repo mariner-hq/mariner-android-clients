@@ -1,0 +1,279 @@
+package blue.mariner.mariner.discovery
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerInlineError
+import blue.mariner.mariner.core.design.MarinerListRow
+import blue.mariner.mariner.core.design.MarinerMessage
+import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerPrimaryButton
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerTextField
+import blue.mariner.mariner.core.design.MarinerTopBar
+
+@Composable
+fun SearchRoute(
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit,
+    onOpenShow: (String) -> Unit,
+    viewModel: SearchViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SearchScreen(
+        state = state,
+        onQueryChange = viewModel::onQueryChange,
+        onSubmit = viewModel::submit,
+        onRetry = viewModel::retry,
+        onLoadMore = viewModel::loadMore,
+        onSuggestionClick = viewModel::onSuggestionClick,
+        onBack = onBack,
+        onOpenItem = onOpenItem,
+        onOpenShow = onOpenShow
+    )
+}
+
+@Composable
+fun SearchScreen(
+    state: SearchUiState,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit,
+    onOpenShow: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+    ) {
+        MarinerTopBar(
+            title = stringResource(R.string.search_title),
+            backContentDescription = stringResource(R.string.common_back),
+            onBack = onBack
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            MarinerTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                label = stringResource(R.string.search_fieldLabel),
+                placeholder = stringResource(R.string.search_fieldPlaceholder),
+                modifier = Modifier.fillMaxWidth(),
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Search,
+                onImeAction = onSubmit
+            )
+            MarinerPrimaryButton(
+                text = stringResource(R.string.search_submit),
+                onClick = onSubmit,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = state.result !is SearchResultState.Loading
+            )
+        }
+        when (val result = state.result) {
+            SearchResultState.Idle -> SearchIdle(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            is SearchResultState.Loading -> DetailLoadingState(
+                contentDescription = stringResource(R.string.search_loadingAccessibility),
+                message = stringResource(R.string.search_loading),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            is SearchResultState.Error -> DetailErrorState(
+                title = stringResource(R.string.search_errorTitle),
+                message = result.message,
+                retryText = stringResource(R.string.common_tryAgain),
+                onRetry = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            is SearchResultState.Success -> SearchSuccess(
+                result = result,
+                onLoadMore = onLoadMore,
+                onSuggestionClick = onSuggestionClick,
+                onOpenItem = onOpenItem,
+                onOpenShow = onOpenShow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchIdle(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(MarinerSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        MarinerMessage(
+            title = stringResource(R.string.search_initialTitle),
+            message = stringResource(R.string.search_initialMessage)
+        )
+    }
+}
+
+@Composable
+private fun SearchSuccess(
+    result: SearchResultState.Success,
+    onLoadMore: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
+    onOpenItem: (String) -> Unit,
+    onOpenShow: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val separator = stringResource(R.string.common_listSeparator)
+    val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
+    val resultCount = if (result.total > 0) {
+        result.total
+    } else {
+        (result.items.size + result.people.size).toLong()
+    }
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(MarinerSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
+    ) {
+        result.suggestion?.let { suggestion ->
+            item {
+                MarinerListRow(
+                    title = stringResource(R.string.search_suggestion, suggestion),
+                    onClickLabel = stringResource(R.string.search_suggestionAction, suggestion),
+                    onClick = { onSuggestionClick(suggestion) }
+                )
+            }
+        }
+        if (hasLoadedResults) {
+            item {
+                Text(
+                    text = stringResource(R.string.search_resultCount, resultCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
+        }
+        if (result.items.isNotEmpty()) {
+            item {
+                DetailSectionTitle(title = stringResource(R.string.search_items))
+            }
+            itemsIndexed(
+                items = result.items,
+                key = { index, item -> "${item.dedupeKey}-$index" }
+            ) { _, item ->
+                val subtitle = listOfNotNull(item.subtitle, item.metadata)
+                    .joinToString(separator)
+                    .takeIf { it.isNotEmpty() }
+                MarinerListRow(
+                    title = item.title,
+                    subtitle = subtitle,
+                    onClick = {
+                        when (item.kind) {
+                            DiscoveryEntryKind.Show -> onOpenShow(item.id)
+                            DiscoveryEntryKind.Item -> onOpenItem(item.id)
+                        }
+                    }
+                )
+            }
+        }
+        if (result.people.isNotEmpty()) {
+            item {
+                DetailSectionTitle(title = stringResource(R.string.search_people))
+            }
+            itemsIndexed(
+                items = result.people,
+                key = { index, person -> "person-${person.id}-$index" }
+            ) { _, person ->
+                MarinerListRow(
+                    title = person.name,
+                    subtitle = person.subtitle
+                )
+            }
+        }
+        if (!hasLoadedResults) {
+            item {
+                MarinerMessage(
+                    title = stringResource(R.string.search_noResultsTitle),
+                    message = stringResource(R.string.search_noResultsMessage, result.query)
+                )
+            }
+        } else {
+            item {
+                SearchFooter(result = result, onLoadMore = onLoadMore)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFooter(result: SearchResultState.Success, onLoadMore: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = MarinerSpacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        when {
+            result.loadMoreError != null -> MarinerInlineError(
+                message = result.loadMoreError,
+                retryText = stringResource(R.string.common_tryAgain),
+                onRetry = onLoadMore
+            )
+            result.hasMore -> MarinerSecondaryButton(
+                text = stringResource(
+                    if (result.isLoadingMore) {
+                        R.string.common_loadingMore
+                    } else {
+                        R.string.common_loadMore
+                    }
+                ),
+                onClick = onLoadMore,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !result.isLoadingMore
+            )
+            else -> Text(
+                text = stringResource(R.string.search_endOfResults),
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+    }
+}

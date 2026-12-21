@@ -45,8 +45,10 @@ enforced_by:
   cookies stay disabled; `RetryPolicy` defines bodyless GET retries capped at
   eight attempts and 30 seconds (request-execution wiring lands with the
   streaming/mutation transport work; mutations are not retried); 401 handling
-  distinguishes credential failures from session expiry; self-hosted cleartext
-  HTTP is explicitly allowed and warned for remote hosts.
+  distinguishes credential failures from session expiry; the scoped
+  `Accept-Language` header follows the current locale and is stripped outside
+  the configured server; self-hosted cleartext HTTP is explicitly allowed and
+  warned for remote hosts.
 
 ## Consequences
 

@@ -134,7 +134,82 @@ class HomeScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, signOuts)
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(2)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(3)
+    }
+
+    @Test
+    fun `libraries and targeted cards navigate to browse item show and search`() {
+        var openedLibrary: HomeLibraryUi? = null
+        var openedItem: String? = null
+        var openedShow: String? = null
+        var searches = 0
+        val content = HomeContent(
+            hasLibraries = true,
+            libraries = listOf(
+                HomeLibraryUi(
+                    id = "lib-1",
+                    name = "Cinema",
+                    type = "movie",
+                    typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                    itemCount = 5,
+                    itemCountLabel = context.getString(R.string.common_itemCount, 5)
+                )
+            ),
+            featured = listOf(
+                HomeCard(
+                    id = "movie-1",
+                    title = "Arrival",
+                    subtitle = "2016",
+                    destination = HomeCardDestination.Item
+                ),
+                HomeCard(
+                    id = "show-1",
+                    title = "The Show",
+                    subtitle = "2020",
+                    destination = HomeCardDestination.Show
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenLibrary = { openedLibrary = it },
+                    onOpenItem = { openedItem = it },
+                    onOpenShow = { openedShow = it },
+                    onSearch = { searches += 1 }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.home_libraries))
+            .assertIsDisplayed()
+            .assert(
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+                    SemanticsProperties.Heading
+                )
+            )
+        composeRule.onNodeWithText(context.getString(R.string.home_search))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, searches)
+        composeRule.onNodeWithText("Cinema")
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals("lib-1", openedLibrary?.id)
+        assertEquals("movie", openedLibrary?.type)
+        assertEquals(5, openedLibrary?.itemCount)
+        assertEquals(
+            context.getString(R.string.common_itemCount, 5),
+            openedLibrary?.itemCountLabel
+        )
+        composeRule.onNodeWithText("Arrival").performClick()
+        composeRule.onNodeWithText("The Show").performClick()
+        assertEquals("movie-1", openedItem)
+        assertEquals("show-1", openedShow)
     }
 
     @Test
