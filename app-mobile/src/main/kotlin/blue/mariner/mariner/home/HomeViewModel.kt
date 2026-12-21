@@ -1,0 +1,136 @@
+package blue.mariner.mariner.home
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.session.SessionGateway
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Loads the home feed once per signed-in account and fences stale responses. */
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val sessionGateway: SessionGateway,
+    @ApplicationContext private val context: Context,
+    private val contentMapper: HomeContentMapper,
+    private val errorMessages: MarinerErrorMessages
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(HomeUiState())
+    val uiState: StateFlow<HomeUiState> = mutableState.asStateFlow()
+
+    private var requestGeneration: Long = 0L
+    private var loadedAccount: AccountKey? = null
+
+    init {
+        viewModelScope.launch {
+            sessionGateway.session.collect(::onSessionChanged)
+        }
+    }
+
+    fun refresh() {
+        loadHome()
+    }
+
+    fun retry() {
+        loadHome()
+    }
+
+    private fun onSessionChanged(session: Session?) {
+        if (session == null) {
+            requestGeneration += 1
+            loadedAccount = null
+            mutableState.value = HomeUiState()
+            return
+        }
+        mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
+        val account = AccountKey(session.serverUrl, session.userId, session.username)
+        if (account != loadedAccount) {
+            loadedAccount = account
+            loadHome()
+        }
+    }
+
+    private fun loadHome() {
+        val operation = ++requestGeneration
+        val previous = mutableState.value.state
+        val loaded = previous as? HomeState.Loaded
+        if (loaded != null) {
+            mutableState.update {
+                it.copy(state = loaded.copy(isRefreshing = true, refreshError = null))
+            }
+        } else {
+            mutableState.update { it.copy(state = HomeState.Loading) }
+        }
+
+        val client = sessionGateway.authenticatedClient()
+        if (client == null) {
+            if (operation != requestGeneration) return
+            val message = if (loaded != null) {
+                context.getString(R.string.home_refreshFailed)
+            } else {
+                context.getString(R.string.errors_requestFailed)
+            }
+            finishWithError(loaded, message)
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val response = client.home()
+                if (operation != requestGeneration) return@launch
+                val content = contentMapper.map(response)
+                mutableState.update {
+                    it.copy(state = HomeState.Loaded(content))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (operation != requestGeneration) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorized()
+                } else {
+                    val message = if (loaded != null) {
+                        context.getString(R.string.home_refreshFailed)
+                    } else {
+                        errorMessages.homeMessage(error)
+                    }
+                    finishWithError(loaded, message)
+                }
+            }
+        }
+    }
+
+    private fun finishWithError(loaded: HomeState.Loaded?, message: String) {
+        if (loaded != null) {
+            mutableState.update {
+                it.copy(state = loaded.copy(isRefreshing = false, refreshError = message))
+            }
+        } else {
+            mutableState.update { it.copy(state = HomeState.Error(message)) }
+        }
+    }
+
+    private suspend fun handleUnauthorized() {
+        try {
+            sessionGateway.handleUnauthorized()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: SessionStorageException) {
+            // The session gateway has already exposed the expiry notice.
+        }
+    }
+
+    private data class AccountKey(val serverUrl: String, val userId: String, val username: String)
+}

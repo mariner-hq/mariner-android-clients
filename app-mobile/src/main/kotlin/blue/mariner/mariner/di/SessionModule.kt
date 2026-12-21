@@ -5,6 +5,8 @@ import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionPersistence
 import blue.mariner.mariner.core.session.SessionStorageFactory
 import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.SessionStoreGateway
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -32,4 +34,9 @@ object SessionModule {
         persistence: SessionPersistence,
         serverAddressPreferences: ServerAddressPreferences
     ): SessionStore = SessionStore(persistence, serverAddressPreferences)
+
+    @Provides
+    @Singleton
+    fun provideSessionGateway(sessionStore: SessionStore): SessionGateway =
+        SessionStoreGateway(sessionStore)
 }

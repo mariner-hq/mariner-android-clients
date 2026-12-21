@@ -1,0 +1,184 @@
+package blue.mariner.mariner.login
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.ServerAddress
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w600dp-h1600dp")
+class LoginScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `fresh install renders branding, fields, note and disabled connect button`() {
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(),
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_tagline)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_server)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_username)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_password)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_selfHostedNote))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.login_cleartextWarning))
+            .assertDoesNotExist()
+
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(3)
+        fields[0].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[1].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[2].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+    }
+
+    @Test
+    fun `typing fills fields, shows cleartext warning and connects when complete`() {
+        var state by mutableStateOf(LoginUiState())
+        var connects = 0
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = state,
+                    onServerAddressChange = {
+                        state = state.copy(
+                            serverAddress = it,
+                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
+                        )
+                    },
+                    onUsernameChange = { state = state.copy(username = it) },
+                    onPasswordChange = { state = state.copy(password = it) },
+                    onConnect = { connects += 1 }
+                )
+            }
+        }
+
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields[0].performTextInput("http://media.example.com")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.login_cleartextWarning))
+            .assertIsDisplayed()
+
+        fields[1].performTextInput("alex")
+        composeRule.waitForIdle()
+        fields[2].performTextInput("secret")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, connects)
+    }
+
+    @Test
+    fun `loading state shows connecting text and inline error and notice banners`() {
+        val error = context.getString(R.string.errors_connect)
+        val notice = context.getString(R.string.login_sessionExpired)
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(
+                        serverAddress = "https://media.example.com",
+                        username = "alex",
+                        password = "secret",
+                        isSubmitting = true,
+                        errorMessage = error,
+                        noticeMessage = notice
+                    ),
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.login_connecting))
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(error).assertIsDisplayed()
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+    }
+
+    @Test
+    fun `session notice is shown when form has no local notice`() {
+        val sessionNotice = context.getString(R.string.login_sessionNotSaved)
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(),
+                    sessionNotice = sessionNotice,
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(sessionNotice).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w600dp-h1600dp")
+    fun `arabic locale renders localized resources instead of hardcoded text`() {
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(),
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText("Sign in to Mariner").assertCountEquals(0)
+    }
+}
