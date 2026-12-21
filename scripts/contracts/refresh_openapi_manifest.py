@@ -40,11 +40,18 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/seasons/{id}", "season"),
     ("GET", "/api/v1/seasons/{id}/items", "seasonItems"),
     ("GET", "/api/v1/search", "search"),
+    ("GET", "/api/v1/items/{id}/technical-info", "technicalInfo"),
+    ("GET", "/api/v1/items/{id}/playback-state", "playbackState"),
+    ("PUT", "/api/v1/items/{id}/playback-state", "updatePlaybackState"),
+    ("GET", "/api/v1/items/{id}/stream", "streamRequest"),
+    ("GET", "/api/v1/items/{id}/hls", "startHlsSession"),
+    ("DELETE", "/api/v1/hls/{session_id}", "endHlsSession"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
 # schema and document the source in DTO_SOURCES.
 DTO_SCHEMAS: dict[str, str | None] = {
+    "AudioTrackResponse": "AudioTrackResponse",
     "AuthResponse": "AuthResponse",
     "BrowseRequest": "BrowseRequest",
     "BrowseScope": "BrowseScopeRequest",
@@ -53,6 +60,7 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "CrewMember": "CrewSummary",
     "ErrorBody": "ErrorBody",
     "Genre": "GenreSummary",
+    "HlsSessionResponse": "HlsSessionResponse",
     "HomeLibraryRow": "HomeLibraryRowResponse",
     "HomeResponse": "HomeResponse",
     "ItemDetail": "ItemResponse",
@@ -63,6 +71,8 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "PaginatedLibraryEntries": "PaginatedLibraryItemsResponse",
     "PaginatedMediaItems": "PaginatedItemsResponse",
     "Person": "PersonResponse",
+    "PlaybackStateResponse": "PlaybackStateResponse",
+    "PlaybackUpdateRequest": "PlaybackUpdateRequest",
     "SearchResponse": "SearchResponse",
     "Season": "SeasonResponse",
     "SeasonDetail": "SeasonDetailResponse",
@@ -70,6 +80,9 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "ShowDetail": "ShowDetailResponse",
     "ShowMetadata": "ShowResponse",
     "ShowReference": "ShowSummary",
+    "SubtitleTrackResponse": "SubtitleTrackResponse",
+    "TechnicalInfoResponse": "TechnicalInfoResponse",
+    "TechnicalSummaryResponse": "TechnicalSummaryResponse",
     "Trailer": "TrailerSummary",
     "User": "UserResponse",
     "UserProfile": "ProfileResponse",

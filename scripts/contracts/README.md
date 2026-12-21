@@ -25,9 +25,14 @@ The Android client keeps a reviewed slice of that contract:
 The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `POST /api/v1/auth/logout`, `GET /api/v1/home`, `POST /api/v1/browse`,
 `GET /api/v1/items/{id}`, `GET /api/v1/shows/{id}`, `GET /api/v1/seasons/{id}`,
-`GET /api/v1/seasons/{id}/items` and `GET /api/v1/search`, including the
-`LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
-pagination DTOs, cast/crew/company/genre/trailer summaries, person results and
+`GET /api/v1/seasons/{id}/items`, `GET /api/v1/search`,
+`GET /api/v1/items/{id}/technical-info`,
+`GET /api/v1/items/{id}/playback-state`, `PUT /api/v1/items/{id}/playback-state`,
+`GET /api/v1/items/{id}/stream`, `GET /api/v1/items/{id}/hls` and
+`DELETE /api/v1/hls/{session_id}`, including the `LibraryItemResponse` `oneOf`
+movie/music/tv variants, discovery detail and pagination DTOs,
+cast/crew/company/genre/trailer summaries, person results, technical info
+probe/summary/track DTOs, playback state/update DTOs, HLS session responses and
 all transitive schemas. When a new API feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures

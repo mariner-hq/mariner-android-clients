@@ -52,7 +52,13 @@ class ContractManifestTest {
                 "GET api/v1/shows/{}",
                 "GET api/v1/seasons/{}",
                 "GET api/v1/seasons/{}/items",
-                "GET api/v1/search"
+                "GET api/v1/search",
+                "GET api/v1/items/{}/technical-info",
+                "GET api/v1/items/{}/playback-state",
+                "PUT api/v1/items/{}/playback-state",
+                "GET api/v1/items/{}/stream",
+                "GET api/v1/items/{}/hls",
+                "DELETE api/v1/hls/{}"
             ),
             clientEndpoints
         )
@@ -92,6 +98,7 @@ class ContractManifestTest {
         val manifest = load("contracts/openapi-used.json").jsonObject
         val manifestDtos = manifest.getValue("dtos").jsonObject
         val serializers: Map<String, KSerializer<*>> = mapOf(
+            "AudioTrackResponse" to AudioTrackResponse.serializer(),
             "AuthResponse" to AuthResponse.serializer(),
             "BrowseRequest" to BrowseRequest.serializer(),
             "BrowseScope" to BrowseScope.serializer(),
@@ -100,6 +107,7 @@ class ContractManifestTest {
             "CrewMember" to CrewMember.serializer(),
             "ErrorBody" to ErrorBody.serializer(),
             "Genre" to Genre.serializer(),
+            "HlsSessionResponse" to HlsSessionResponse.serializer(),
             "HomeLibraryRow" to HomeLibraryRow.serializer(),
             "HomeResponse" to HomeResponse.serializer(),
             "ItemDetail" to ItemDetail.serializer(),
@@ -110,6 +118,8 @@ class ContractManifestTest {
             "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
             "PaginatedMediaItems" to PaginatedMediaItems.serializer(),
             "Person" to Person.serializer(),
+            "PlaybackStateResponse" to PlaybackStateResponse.serializer(),
+            "PlaybackUpdateRequest" to PlaybackUpdateRequest.serializer(),
             "SearchResponse" to SearchResponse.serializer(),
             "Season" to Season.serializer(),
             "SeasonDetail" to SeasonDetail.serializer(),
@@ -117,6 +127,9 @@ class ContractManifestTest {
             "ShowDetail" to ShowDetail.serializer(),
             "ShowMetadata" to ShowMetadata.serializer(),
             "ShowReference" to ShowReference.serializer(),
+            "SubtitleTrackResponse" to SubtitleTrackResponse.serializer(),
+            "TechnicalInfoResponse" to TechnicalInfoResponse.serializer(),
+            "TechnicalSummaryResponse" to TechnicalSummaryResponse.serializer(),
             "Trailer" to Trailer.serializer(),
             "User" to User.serializer(),
             "UserProfile" to UserProfile.serializer()
@@ -165,18 +178,49 @@ class ContractManifestTest {
             "api/v1/seasons/season%2F1/items",
             MarinerEndpoint.SeasonItems.concretePath("season/1")
         )
+        assertEquals(
+            "api/v1/items/item%2F1/technical-info",
+            MarinerEndpoint.TechnicalInfo.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/playback-state",
+            MarinerEndpoint.PlaybackState.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/playback-state",
+            MarinerEndpoint.UpdatePlaybackState.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/stream",
+            MarinerEndpoint.Stream.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/hls",
+            MarinerEndpoint.StartHlsSession.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/hls/session%2F1",
+            MarinerEndpoint.EndHlsSession.concretePath("session/1")
+        )
         assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
         assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
 
         assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
+        assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
         val unsafe = listOf("", ".", "..", "../secret", "a/../b", "a\\b", "a%2Fb", "a\u0000b")
         val parameterized = listOf(
             MarinerEndpoint.Item,
             MarinerEndpoint.Show,
             MarinerEndpoint.Season,
-            MarinerEndpoint.SeasonItems
+            MarinerEndpoint.SeasonItems,
+            MarinerEndpoint.TechnicalInfo,
+            MarinerEndpoint.PlaybackState,
+            MarinerEndpoint.UpdatePlaybackState,
+            MarinerEndpoint.Stream,
+            MarinerEndpoint.StartHlsSession,
+            MarinerEndpoint.EndHlsSession
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->

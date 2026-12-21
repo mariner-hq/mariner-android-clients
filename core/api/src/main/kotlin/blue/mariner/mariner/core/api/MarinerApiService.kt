@@ -3,8 +3,10 @@ package blue.mariner.mariner.core.api
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -48,4 +50,35 @@ internal interface MarinerApiService {
         @Query("offset") offset: Int?,
         @Query("limit") limit: Int?
     ): Response<SearchResponse>
+
+    @GET(MarinerApiPaths.TECHNICAL_INFO)
+    suspend fun technicalInfo(
+        @Path("id", encoded = true) id: String
+    ): Response<TechnicalInfoResponse>
+
+    @GET(MarinerApiPaths.PLAYBACK_STATE)
+    suspend fun playbackState(
+        @Path("id", encoded = true) id: String
+    ): Response<PlaybackStateResponse>
+
+    @PUT(MarinerApiPaths.PLAYBACK_STATE)
+    suspend fun updatePlaybackState(
+        @Path("id", encoded = true) id: String,
+        @Body request: PlaybackUpdateRequest
+    ): Response<PlaybackStateResponse>
+
+    @GET(MarinerApiPaths.HLS)
+    suspend fun startHlsSession(
+        @Path("id", encoded = true) id: String,
+        @Query("start_seconds") startSeconds: Double?,
+        @Query("client_session_id") clientSessionId: String?,
+        @Query("subtitle_track_id") subtitleTrackId: String?,
+        @Query("hdr") hdr: Boolean?
+    ): Response<HlsSessionResponse>
+
+    @DELETE(MarinerApiPaths.HLS_SESSION)
+    suspend fun endHlsSession(
+        @Path("session_id", encoded = true) sessionId: String,
+        @Query("client_session_id") clientSessionId: String?
+    ): Response<ResponseBody>
 }

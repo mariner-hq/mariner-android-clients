@@ -39,25 +39,12 @@ class AuthInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val builder = request.newBuilder()
-            .removeHeader(AUTHORIZATION)
-            .removeHeader(DEVICE)
-            .removeHeader(ACCEPT_LANGUAGE)
-        if (scope.contains(request.url)) {
-            credentials.current()?.let { current ->
-                builder.header(AUTHORIZATION, "Bearer ${current.sessionToken}")
-                current.deviceToken?.let { builder.header(DEVICE, it) }
-            }
-            languageProvider()?.trim()?.takeIf(String::isNotEmpty)?.let { language ->
-                builder.header(ACCEPT_LANGUAGE, language)
-            }
-        }
+            .removeHeader(ScopedRequestHeaders.AUTHORIZATION)
+            .removeHeader(ScopedRequestHeaders.DEVICE)
+            .removeHeader(ScopedRequestHeaders.ACCEPT_LANGUAGE)
+        ScopedRequestHeaders.forUrl(request.url, scope, credentials, languageProvider)
+            .forEach { (name, value) -> builder.header(name, value) }
         return chain.proceed(builder.build())
-    }
-
-    private companion object {
-        const val AUTHORIZATION = "Authorization"
-        const val DEVICE = "X-Mariner-Device"
-        const val ACCEPT_LANGUAGE = "Accept-Language"
     }
 }
 
@@ -85,6 +72,13 @@ class MarinerApiClient(
         .build()
 
     private val service: MarinerApiService = retrofit.create(MarinerApiService::class.java)
+
+    /** Resolves media URLs with this client's base, scope and credentials. */
+    val mediaRequests: MediaRequestResolver = MediaRequestResolver(
+        base.toString(),
+        credentials,
+        languageProvider
+    )
 
     /** `POST /api/v1/auth/login` -- returns the session, user and device token. */
     suspend fun login(username: String, password: String): LoginResult {
@@ -168,12 +162,71 @@ class MarinerApiClient(
         return requireBody(response)
     }
 
+    /** `GET /api/v1/items/{id}/technical-info` -- probed data and verdict. */
+    suspend fun technicalInfo(itemId: String): TechnicalInfoResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.technicalInfo(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}/playback-state` -- null when no state is saved (404). */
+    suspend fun playbackState(itemId: String): PlaybackStateResponse? {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(
+            UnauthorizedContext.Session,
+            allowedStatuses = setOf(404)
+        ) { service.playbackState(encoded) }
+        if (response.code() == 404) {
+            response.errorBody()?.close()
+            return null
+        }
+        return requireBody(response)
+    }
+
+    /** `PUT /api/v1/items/{id}/playback-state` -- null 204 means no row changed. */
+    suspend fun updatePlaybackState(
+        itemId: String,
+        request: PlaybackUpdateRequest
+    ): PlaybackStateResponse? {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.updatePlaybackState(encoded, request)
+        }
+        return if (response.code() == 204) null else requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}/hls` -- starts an HLS transcoding session. */
+    suspend fun startHlsSession(
+        itemId: String,
+        startSeconds: Double? = null,
+        clientSessionId: String? = null,
+        subtitleTrackId: String? = null,
+        hdr: Boolean? = null
+    ): HlsSessionResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.startHlsSession(encoded, startSeconds, clientSessionId, subtitleTrackId, hdr)
+        }
+        return requireBody(response)
+    }
+
+    /** `DELETE /api/v1/hls/{session_id}` -- ends a live HLS session (204). */
+    suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null) {
+        val encoded = MarinerPathSegment.encode(sessionId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.endHlsSession(encoded, clientSessionId)
+        }
+        response.errorBody()?.close()
+        response.body()?.close()
+    }
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
+        allowedStatuses: Set<Int> = emptySet(),
         block: suspend () -> RetrofitResponse<T>
     ): RetrofitResponse<T> = try {
         val response = block()
-        if (!response.isSuccessful) {
+        if (!response.isSuccessful && response.code() !in allowedStatuses) {
             throw HttpException(response)
         }
         response

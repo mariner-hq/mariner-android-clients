@@ -416,6 +416,31 @@ data class BrowsePage(val total: Long)
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_playback_and_streaming_contract_rejects_wire_drift(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        spec = contract.pinned_spec(pinned)
+
+        type_drift = copy.deepcopy(spec)
+        type_drift["components"]["schemas"]["PlaybackUpdateRequest"]["properties"][
+            "position_seconds"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(type_drift)
+
+        verdict_drift = copy.deepcopy(spec)
+        verdict_drift["components"]["schemas"]["TechnicalInfoResponse"]["properties"][
+            "probe_state"
+        ] = {"type": "integer"}
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(verdict_drift)
+
+        required_drift = copy.deepcopy(spec)
+        required_drift["components"]["schemas"]["PlaybackStateResponse"]["required"].remove(
+            "updated_at"
+        )
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(required_drift)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
