@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="@color/mariner_background"
+        android:pathData="M0,0 H100 V100 H0 Z" />
+    <path
+        android:fillColor="@color/mariner_port_light"
+        android:pathData="M17,29 L31,16 L45,29 V33 H17 Z M21,51 H41 L46,78 H16 Z M11,82 H52 L58,89 H5 Z" />
+    <path
+        android:fillColor="@color/mariner_port_light_glow"
+        android:pathData="M25,38 H37 V46 H25 Z M47,12 L95,39 Q99,42 95,45 L47,72 Z" />
+    <path
+        android:fillColor="@color/mariner_port_light"
+        android:pathData="M47,12 L95,39 Q97,40 97,42 H47 Z" />
+</vector>

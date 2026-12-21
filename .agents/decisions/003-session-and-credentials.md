@@ -1,0 +1,35 @@
+---
+id: 003
+title: "Session state has one owner and secrets live only in encrypted storage"
+status: accepted
+area: core
+date: 2026-12-21
+enforced_by:
+  - scripts/adr/guards/adr-003.sh
+---
+
+# ADR-003: Session state has one owner and secrets live only in encrypted storage
+
+## Rule
+
+1. `core:session` owns the active session and supplies credentials through
+   `AuthCredentialsProvider`. Other modules read session state, never token
+   storage.
+2. Session and device tokens are persisted only through encrypted persistence
+   (Android Keystore-backed). Passwords are never persisted, logged or placed in
+   saved instance state.
+3. Sign-out clears local credentials before the best-effort server logout call.
+   Session expiry clears local state and surfaces one contextual unauthorized
+   state.
+4. Preferences and other non-secret UI state use DataStore; secrets never use
+   `SharedPreferences`, plain files or `UserDefaults`-style storage.
+
+## Enforcement
+
+- `scripts/adr/guards/adr-003.sh` checks `core:session` ownership files and
+  bans `SharedPreferences` usage in production source.
+
+## Consequences
+
+- Credential handling is testable with in-memory persistence and has one place
+  to audit before release.
