@@ -13,7 +13,8 @@ core/
                MarinerEndpoint catalog
   session      Session, SessionPersistence, EncryptedSessionPersistence,
                AndroidKeystoreSessionCipher, SessionStore
-  playback     PlaybackMode, PlaybackSource, Media3/ExoPlayer boundary
+  playback     PlaybackPlanner/PlaybackProbeSummary/PlaybackProgressPolicy/state machine,
+               Media3/ExoPlayer boundary, secure OkHttp Media3 DataSource
   offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, OfflineStoragePaths,
                WorkManager sync boundary
   design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
@@ -54,6 +55,11 @@ Decisions behind this layout are recorded in `.agents/decisions/` (read the
   Kotlin DTO checks, localized error mappings, secret redaction, fail-closed
   sign-out markers, stale-client credential fencing and accessible Home
   refresh/metadata/artwork semantics.
+- Milestone 2 adds Discovery read path, and Milestone 3 adds Media3 playback
+  planning, secure media transfer, direct/HLS sessions, progress sync, player
+  UI and review hardening. The bearer-authenticated client targets server
+  v0.4.0+; older cookie-only server tags are not supported, while additive DTO
+  defaults tolerate missing HDR/HLS metadata fields.
 
 ## Server contract
 
@@ -84,16 +90,22 @@ The server owns the API and data contract. The client uses:
   localized strings and never renders raw server prose as primary text.
 - `MarinerClient`-style API clients use end-to-end tested typed methods:
   M1 `login`, `me`, `logout`, `home`; M2 Discovery read path `browse`,
-  `item`, `show`, `season`, `seasonItems`, `search`. The pinned manifest
-  covers 10 endpoints and 28 DTOs, including browse scope/request and detail
-  credits/genres/seasons. Path parameters are escaped as single segments by
-  `MarinerPathSegment`. No server endpoint or DTO is invented before the
-  corresponding contract fixture lands.
+  `item`, `show`, `season`, `seasonItems`, `search`; M3 playback
+  `technicalInfo`, `playbackState` (404 -> null), `updatePlaybackState`
+  (204 -> null), `startHlsSession`, `endHlsSession`, `hlsPlaylistStatus` and
+  the HLS file-serving endpoint, plus `MediaRequestResolver` for scoped
+  stream/HLS media URLs and `mediaHttpClient()` for Media3 transfer. The
+  pinned manifest covers 17 endpoints and 35 DTOs, including browse
+  scope/request, detail credits/genres/seasons and playback technical/HLS
+  DTOs. Path parameters are escaped as single segments by
+  `MarinerPathSegment`, including HLS serving path segments.
   `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
   the server OpenAPI document, and the hand-written boundary owns headers,
-  retries, cancellation, streaming, downloads and error mapping.
+  retries, cancellation, streaming, downloads and error mapping. Playback DTOs
+  use additive defaults for older-server missing HDR/HLS fields, and `hdr` is
+  omitted from HLS start queries unless HDR is requested.
 
 ## Design system and localization
 
@@ -140,6 +152,24 @@ Genre keys map to localized labels with title-case fallback; detail screens
 use Port Light placeholder heroes and safe HTTP(S) trailer links. Remote
 artwork transport, people detail, Browse sort/filter parity and full
 mutation/favorite flows remain deferred, as documented in the M2 PR.
+
+M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
+planning from verified technical info/capabilities, progress-save throttling
+and completion thresholds, playback phase state machine, and a Media3 boundary
+that uses `PlaybackMediaRequest` scoped headers or a scoped OkHttp data source.
+`core:api`'s `mediaHttpClient()` re-evaluates credentials/locale headers on
+every request and redirect hop so Media3 playlists/segments never carry
+bearer/device tokens cross-origin or outside the configured mount; static
+header delivery is limited to local/tests. The app playback route opens from
+Item detail with `PlaybackGateway`/`PlaybackEngine` seams, Media3 surface and
+controls, direct/HLS planning, resume position, unique `client_session_id`,
+60-second playlist-readiness polling with bounded 503 retry, far-forward and
+backward HLS reanchoring, direct `start_seconds` resume anchor, progress sync
+with no fabricated duration when the HLS window duration is unknown, explicit
+direct-to-HLS fallback once, background/Loading parking, replay-from-zero,
+immediate 401 session routing, safe error/status mapping, delivered-mode
+notice and item-ID validation. Manual physical-device playback checks remain
+in `core/playback/README.md` and `docs/testing.md`.
 
 ## Offline storage
 
