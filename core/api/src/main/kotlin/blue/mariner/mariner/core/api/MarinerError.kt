@@ -19,8 +19,11 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
 
     data class Unauthorized(override val message: String? = null) : MarinerError(message)
 
-    data class Server(val statusCode: Int, override val message: String? = null) :
-        MarinerError(message)
+    data class Server(
+        val statusCode: Int,
+        override val message: String? = null,
+        val code: String? = null
+    ) : MarinerError(message)
 
     data class Network(override val cause: Throwable) : MarinerError(cause.message, cause)
 
@@ -34,11 +37,16 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
         ): MarinerError = when (cause) {
             is CancellationException -> throw cause
             is HttpException -> {
-                val code = cause.code()
-                if (code == 401 && unauthorizedContext == UnauthorizedContext.Session) {
+                val statusCode = cause.code()
+                if (statusCode == 401 && unauthorizedContext == UnauthorizedContext.Session) {
                     Unauthorized()
                 } else {
-                    Server(code, errorBodyMessage(cause.response()))
+                    val body = errorBody(cause.response())
+                    Server(
+                        statusCode = statusCode,
+                        message = body?.message?.trim()?.takeIf(String::isNotEmpty),
+                        code = body?.code?.trim()?.takeIf(String::isNotEmpty)
+                    )
                 }
             }
             is SerializationException -> Decoding(cause)
@@ -46,7 +54,7 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
             else -> Network(cause)
         }
 
-        private fun errorBodyMessage(response: Response<*>?): String? {
+        private fun errorBody(response: Response<*>?): ErrorBody? {
             val body = response?.errorBody() ?: return null
             val raw = try {
                 body.string()
@@ -54,14 +62,13 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
                 return null
             }
             if (raw.isBlank()) return null
-            val decoded = try {
+            return try {
                 MarinerJson.decodeFromString<ErrorBody>(raw)
             } catch (_: SerializationException) {
                 return null
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return decoded.message.trim().takeIf(String::isNotEmpty)
         }
     }
 }

@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -81,13 +82,70 @@ class ContractManifestTest {
     }
 
     @Test
-    fun `DTO fixtures cover the manifest DTO set`() {
+    fun `manifest DTO definitions match Kotlin serializers`() {
+        val manifest = load("contracts/openapi-used.json").jsonObject
+        val manifestDtos = manifest.getValue("dtos").jsonObject
+        val serializers: Map<String, KSerializer<*>> = mapOf(
+            "AuthResponse" to AuthResponse.serializer(),
+            "ErrorBody" to ErrorBody.serializer(),
+            "HomeLibraryRow" to HomeLibraryRow.serializer(),
+            "HomeResponse" to HomeResponse.serializer(),
+            "LibraryEntry" to LibraryEntry.serializer(),
+            "LoginRequest" to LoginRequest.serializer(),
+            "MediaItem" to MediaItem.serializer(),
+            "MediaLibrary" to MediaLibrary.serializer(),
+            "Show" to Show.serializer(),
+            "User" to User.serializer(),
+            "UserProfile" to UserProfile.serializer()
+        )
+        assertEquals(serializers.keys, manifestDtos.keys)
+
+        serializers.forEach { (name, serializer) ->
+            val entry = manifestDtos.getValue(name).jsonObject
+            val fields = entry.getValue("fields").jsonArray
+                .map { it.jsonPrimitive.content }
+                .toSet()
+            val optional = entry.getValue("optional_fields").jsonArray
+                .map { it.jsonPrimitive.content }
+                .toSet()
+            val serverRequired = entry.getValue("server_required").jsonArray
+                .map { it.jsonPrimitive.content }
+                .toSet()
+            val descriptor = serializer.descriptor
+            val sourceIndices = (0 until descriptor.elementsCount).toList()
+            val sourceFields = sourceIndices
+                .map { index -> descriptor.getElementName(index) }
+                .toSet()
+            val sourceOptional = sourceIndices
+                .filter { index ->
+                    descriptor.isElementOptional(index) ||
+                        descriptor.getElementDescriptor(index).isNullable
+                }
+                .map { index -> descriptor.getElementName(index) }
+                .toSet()
+
+            assertEquals("$name fields", sourceFields, fields)
+            assertEquals("$name optional fields", sourceOptional, optional)
+            assertFalse("$name has no fields", fields.isEmpty())
+            assertTrue("$name optional fields outside fields", fields.containsAll(optional))
+            assertTrue("$name required fields outside fields", fields.containsAll(serverRequired))
+        }
+    }
+
+    @Test
+    fun `DTO fixtures cover the manifest DTO set and fields`() {
         val manifest = load("contracts/openapi-used.json").jsonObject
         val fixtures = load("contracts/openapi-dto-fixtures.json").jsonObject
-        assertEquals(
-            manifest.getValue("dtos").jsonObject.keys,
-            fixtures.keys
-        )
+        val dtos = manifest.getValue("dtos").jsonObject
+        assertEquals(dtos.keys, fixtures.keys)
+
+        dtos.forEach { (name, dto) ->
+            val fields = dto.jsonObject.getValue("fields").jsonArray
+                .map { it.jsonPrimitive.content }
+                .toSet()
+            val fixtureFields = fixtures.getValue(name).jsonObject.keys
+            assertTrue("$name fixture missing fields", fixtureFields.containsAll(fields))
+        }
     }
 
     private fun load(name: String) = json.parseToJsonElement(

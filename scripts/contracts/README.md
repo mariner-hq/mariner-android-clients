@@ -14,10 +14,11 @@ The Android client keeps a reviewed slice of that contract:
 - `ContractManifestTest`, `ContractDtoDecodingTest` and
   `scripts/contracts/test_openapi_manifest.py` fail when the manifest, endpoint
   catalog, fixtures or generator behavior drift.
-- `scripts/contracts/refresh_openapi_manifest.py --pinned` verifies offline;
-  pass `--spec PATH --check` to compare against a server spec and `--spec PATH`
-  to refresh after reconciling changes. `MARINER_OPENAPI_SPEC` is honoured for
-  explicit checks.
+- `scripts/contracts/refresh_openapi_manifest.py --pinned` verifies offline,
+  including the current Kotlin DTO field names and optional/required metadata
+  against the manifest; pass `--spec PATH --check` to compare against a server
+  spec and `--spec PATH` to refresh after reconciling changes.
+  `MARINER_OPENAPI_SPEC` is honoured for explicit checks.
 - `.github/workflows/upstream-contract.yml` compares the pin with server
   `main` weekly/manually and logs the upstream commit.
 

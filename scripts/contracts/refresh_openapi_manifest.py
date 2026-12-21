@@ -171,6 +171,50 @@ def check_swift_type(schemas, path, kotlin, schema, required):
         check_swift_type(schemas, path + "[]", list_item, schema["items"], True)
 
 
+def validate_dto_fields(spec: dict, name: str, schema_name: str, fields: dict) -> set[str]:
+    """Reject Kotlin fields unknown to the schema or incompatible with its types."""
+    props, required = schema_fields_and_required(spec, schema_name)
+    unknown = sorted(set(fields) - props)
+    if unknown:
+        raise ValueError(
+            f"{name} fields not found in server schema {schema_name}: " + ", ".join(unknown)
+        )
+    schemas = spec["components"]["schemas"]
+    dto_schema = resolve_schema(schemas, schemas[schema_name])
+    if isinstance(dto_schema, dict) and "oneOf" in dto_schema:
+        variants = [
+            object_properties_and_required(schemas, variant)
+            for variant in dto_schema["oneOf"]
+        ]
+        for field, (kotlin_type, optional) in fields.items():
+            kotlin_decl = kotlin_type if not optional else f"{kotlin_type}?"
+            present = [
+                (variant_props[field], field in variant_required)
+                for variant_props, variant_required in variants
+                if field in variant_props
+            ]
+            present_in_all = len(present) == len(variants)
+            for variant_schema, variant_required in present:
+                check_swift_type(
+                    schemas,
+                    f"{schema_name}.{field}",
+                    kotlin_decl,
+                    variant_schema,
+                    variant_required and present_in_all,
+                )
+    else:
+        properties, _ = object_properties_and_required(schemas, dto_schema)
+        for field, (kotlin_type, optional) in fields.items():
+            check_swift_type(
+                schemas,
+                f"{schema_name}.{field}",
+                kotlin_type if not optional else f"{kotlin_type}?",
+                properties[field],
+                field in required,
+            )
+    return required
+
+
 def check_fixture(value, schema, schemas, used, path, projection=None):
     if "$ref" in schema:
         name = schema["$ref"].rsplit("/", 1)[-1]
@@ -422,45 +466,7 @@ def build_manifest(
                 "optional_fields": sorted(key for key, (_, optional) in fields.items() if optional),
             }
             continue
-        props, required = schema_fields_and_required(spec, schema_name)
-        unknown = sorted(set(field_names) - props)
-        if unknown:
-            raise ValueError(
-                f"{name} fields not found in server schema {schema_name}: " + ", ".join(unknown)
-            )
-        schemas = spec["components"]["schemas"]
-        dto_schema = resolve_schema(schemas, schemas[schema_name])
-        if isinstance(dto_schema, dict) and "oneOf" in dto_schema:
-            variants = [
-                object_properties_and_required(schemas, variant)
-                for variant in dto_schema["oneOf"]
-            ]
-            for field, (kotlin_type, optional) in fields.items():
-                kotlin_decl = kotlin_type if not optional else f"{kotlin_type}?"
-                present = [
-                    (variant_props[field], field in variant_required)
-                    for variant_props, variant_required in variants
-                    if field in variant_props
-                ]
-                present_in_all = len(present) == len(variants)
-                for variant_schema, variant_required in present:
-                    check_swift_type(
-                        schemas,
-                        f"{schema_name}.{field}",
-                        kotlin_decl,
-                        variant_schema,
-                        variant_required and present_in_all,
-                    )
-        else:
-            properties, _ = object_properties_and_required(schemas, dto_schema)
-            for field, (kotlin_type, optional) in fields.items():
-                check_swift_type(
-                    schemas,
-                    f"{schema_name}.{field}",
-                    kotlin_type if not optional else f"{kotlin_type}?",
-                    properties[field],
-                    field in required,
-                )
+        required = validate_dto_fields(spec, name, schema_name, fields)
         dtos[name] = {
             "schema": schema_name,
             "fields": field_names,
@@ -513,6 +519,77 @@ def pinned_spec(manifest: dict) -> dict:
     }
 
 
+def check_pinned_manifest(
+    manifest: dict,
+    fixtures: dict,
+    *,
+    dto_root: Path = DTO_ROOT,
+    dto_schemas: dict[str, str | None] | None = None,
+) -> None:
+    """Verify the offline pin against its fixtures and current Kotlin DTO sources."""
+    schemas_map = DTO_SCHEMAS if dto_schemas is None else dto_schemas
+    spec = pinned_spec(manifest)
+    expected_schemas = schema_closure(spec, manifest["endpoints"], manifest["dtos"])
+    if expected_schemas != manifest.get("schemas"):
+        raise ValueError("pinned contract schema slice is inconsistent")
+    manifest_dtos = manifest.get("dtos", {})
+    kotlin_dtos = collect_kotlin_dtos(dto_root)
+    missing_from_sources = sorted(set(manifest_dtos) - set(kotlin_dtos))
+    if missing_from_sources:
+        raise ValueError(
+            "manifest DTOs missing from Kotlin sources: " + ", ".join(missing_from_sources)
+        )
+    unexpected_sources = sorted(set(kotlin_dtos) - set(manifest_dtos))
+    if unexpected_sources:
+        raise ValueError(
+            "Kotlin DTOs missing from pinned manifest: " + ", ".join(unexpected_sources)
+        )
+    for name in sorted(manifest_dtos):
+        dto = manifest_dtos[name]
+        fields = kotlin_dtos[name]
+        manifest_fields = sorted(dto.get("fields", []))
+        kotlin_fields = sorted(fields)
+        if manifest_fields != kotlin_fields:
+            raise ValueError(
+                f"{name}: manifest fields differ from Kotlin DTO: "
+                f"{manifest_fields} != {kotlin_fields}"
+            )
+        manifest_optional = sorted(dto.get("optional_fields", []))
+        kotlin_optional = sorted(key for key, (_, optional) in fields.items() if optional)
+        if manifest_optional != kotlin_optional:
+            raise ValueError(
+                f"{name}: optional fields differ from Kotlin DTO: "
+                f"{manifest_optional} != {kotlin_optional}"
+            )
+        if name not in schemas_map:
+            raise ValueError(f"{name}: DTO_SCHEMAS mapping missing")
+        expected_schema = schemas_map[name]
+        if dto.get("schema") != expected_schema:
+            raise ValueError(
+                f"{name}: schema mapping drift: {dto.get('schema')!r} != {expected_schema!r}"
+            )
+        if expected_schema:
+            try:
+                required = validate_dto_fields(spec, name, expected_schema, fields)
+            except KeyError as error:
+                raise ValueError(
+                    f"{name}: schema missing from pin: {expected_schema}"
+                ) from error
+            expected_server_required = sorted(set(kotlin_fields) & required)
+            manifest_server_required = sorted(dto.get("server_required", []))
+            if manifest_server_required != expected_server_required:
+                raise ValueError(
+                    f"{name}: server_required metadata drift: "
+                    f"{manifest_server_required} != {expected_server_required}"
+                )
+        else:
+            if not dto.get("source"):
+                raise ValueError(f"{name}: schema-less DTO needs a source")
+            if dto.get("server_required"):
+                raise ValueError(f"{name}: schema-less DTO cannot have server_required fields")
+    check_fixtures(manifest, fixtures)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source_group = parser.add_mutually_exclusive_group()
@@ -528,38 +605,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: manifest missing: {args.manifest}", file=sys.stderr)
             return 1
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        spec = pinned_spec(manifest)
-        expected_schemas = schema_closure(spec, manifest["endpoints"], manifest["dtos"])
-        if expected_schemas != manifest.get("schemas"):
-            print("ERROR: pinned contract schema slice is inconsistent", file=sys.stderr)
-            return 1
-        schemas = manifest.get("schemas", {})
-        for name, dto in manifest.get("dtos", {}).items():
-            fields = set(dto.get("fields", []))
-            if not fields:
-                print(f"ERROR: {name}: DTO manifest has no fields", file=sys.stderr)
-                return 1
-            if dto.get("schema"):
-                try:
-                    props, _ = schema_fields_and_required(spec, dto["schema"])
-                except KeyError:
-                    print(f"ERROR: {name}: schema missing from pin: {dto['schema']}", file=sys.stderr)
-                    return 1
-                if not fields.issubset(props):
-                    print(f"ERROR: {name}: fields outside {dto['schema']}", file=sys.stderr)
-                    return 1
-                if not set(dto.get("server_required", [])).issubset(fields):
-                    print(f"ERROR: {name}: required fields missing", file=sys.stderr)
-                    return 1
-            elif not dto.get("source"):
-                print(f"ERROR: {name}: schema-less DTO needs a source", file=sys.stderr)
-                return 1
         fixtures = (
             json.loads(args.fixtures.read_text(encoding="utf-8"))
             if args.fixtures.is_file()
             else {}
         )
-        check_fixtures(manifest, fixtures)
+        try:
+            check_pinned_manifest(manifest, fixtures)
+        except (KeyError, ValueError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
         print(
             f"OK - pinned contract manifest {manifest['spec_version']} "
             f"({len(manifest['endpoints'])} endpoints, {len(manifest['dtos'])} DTOs)"

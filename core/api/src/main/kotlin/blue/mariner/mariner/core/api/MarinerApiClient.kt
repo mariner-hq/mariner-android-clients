@@ -16,7 +16,10 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 /** Credentials supplied by the session boundary to the networking boundary. */
-data class AuthCredentials(val sessionToken: String, val deviceToken: String?)
+data class AuthCredentials(val sessionToken: String, val deviceToken: String?) {
+    override fun toString(): String =
+        "AuthCredentials(sessionToken=<redacted>, deviceToken=<redacted>)"
+}
 
 fun interface AuthCredentialsProvider {
     fun current(): AuthCredentials?

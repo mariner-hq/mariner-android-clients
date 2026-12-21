@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -189,7 +190,7 @@ class MarinerApiClientTest {
             val error = runCatching { client.login("alex", "wrong") }.exceptionOrNull()
 
             assertEquals(
-                MarinerError.Server(401, "invalid username or password"),
+                MarinerError.Server(401, "invalid username or password", "unauthorized"),
                 error
             )
         }
@@ -235,11 +236,11 @@ class MarinerApiClientTest {
 
             val withBody = runCatching { client.home() }.exceptionOrNull()
             assertEquals(
-                MarinerError.Server(500, "The request could not be completed."),
+                MarinerError.Server(500, "The request could not be completed.", "internal_error"),
                 withBody
             )
             val withoutJson = runCatching { client.home() }.exceptionOrNull()
-            assertEquals(MarinerError.Server(503, null), withoutJson)
+            assertEquals(MarinerError.Server(503, null, null), withoutJson)
         }
     }
 
@@ -327,12 +328,52 @@ class MarinerApiClientTest {
             val client = MarinerApiClient(server.url("/").toString())
 
             val loginError = runCatching { client.login("alex", "secret") }.exceptionOrNull()
-            assertEquals(MarinerError.Server(500, "first failure"), loginError)
+            assertEquals(MarinerError.Server(500, "first failure", "internal_error"), loginError)
             assertEquals(1, server.requestCount)
 
             val logoutError = runCatching { client.logout() }.exceptionOrNull()
-            assertEquals(MarinerError.Server(500, "logout failure"), logoutError)
+            assertEquals(
+                MarinerError.Server(500, "logout failure", "internal_error"),
+                logoutError
+            )
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `auth credentials redact tokens from text and request failures`() = runTest {
+        val credentials = AuthCredentials(
+            sessionToken = "secret-session-token",
+            deviceToken = "secret-device-token"
+        )
+        val rendered = credentials.toString()
+        assertFalse(rendered.contains("secret-session-token"))
+        assertFalse(rendered.contains("secret-device-token"))
+        assertTrue(rendered.contains("<redacted>"))
+
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    500,
+                    """{"code":"internal_error","message":"The request could not be completed."}"""
+                )
+            )
+            server.start()
+            val client = MarinerApiClient(
+                server.url("/").toString(),
+                credentials = AuthCredentialsProvider { credentials }
+            )
+
+            val error = checkNotNull(
+                runCatching { client.home() }.exceptionOrNull()
+            )
+            val text = error.toString() + "\n" + error.stackTraceToString()
+            assertFalse(text.contains("secret-session-token"))
+            assertFalse(text.contains("secret-device-token"))
+            assertEquals(
+                MarinerError.Server(500, "The request could not be completed.", "internal_error"),
+                error
+            )
         }
     }
 

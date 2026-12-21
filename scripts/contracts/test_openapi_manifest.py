@@ -291,6 +291,75 @@ data class Entry(
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dto_file = root / "Item.kt"
+            original = "@Serializable\ndata class Item(val title: String)\n"
+            dto_file.write_text(original, encoding="utf-8")
+            (root / "Unrelated.kt").write_text(
+                "data class Unrelated(val ignored: String)\n", encoding="utf-8"
+            )
+            dto_schemas = {"Item": "ItemResponse"}
+            manifest = contract.build_manifest(
+                sample_spec(),
+                used_endpoints=[("GET", "/api/v1/items/{id}", "item")],
+                dto_schemas=dto_schemas,
+                dto_root=root,
+            )
+            fixtures = {"Item": {"title": "Example"}}
+            contract.check_pinned_manifest(
+                manifest,
+                fixtures,
+                dto_root=root,
+                dto_schemas=dto_schemas,
+            )
+
+            dto_file.write_text(
+                "@Serializable\ndata class Item(val name: String)\n", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "fields differ"):
+                contract.check_pinned_manifest(
+                    manifest,
+                    fixtures,
+                    dto_root=root,
+                    dto_schemas=dto_schemas,
+                )
+
+            dto_file.write_text(
+                "@Serializable\ndata class Item(val title: String? = null)\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "optional fields differ"):
+                contract.check_pinned_manifest(
+                    manifest,
+                    fixtures,
+                    dto_root=root,
+                    dto_schemas=dto_schemas,
+                )
+
+            dto_file.write_text(original, encoding="utf-8")
+            (root / "Extra.kt").write_text(
+                "@Serializable\ndata class Extra(val id: String)\n", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "Kotlin DTOs missing from pinned manifest"):
+                contract.check_pinned_manifest(
+                    manifest,
+                    fixtures,
+                    dto_root=root,
+                    dto_schemas=dto_schemas,
+                )
+            (root / "Extra.kt").unlink()
+
+            dto_file.unlink()
+            with self.assertRaisesRegex(ValueError, "manifest DTOs missing from Kotlin sources"):
+                contract.check_pinned_manifest(
+                    manifest,
+                    fixtures,
+                    dto_root=root,
+                    dto_schemas=dto_schemas,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

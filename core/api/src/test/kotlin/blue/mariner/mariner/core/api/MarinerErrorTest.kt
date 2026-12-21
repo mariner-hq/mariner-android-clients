@@ -31,13 +31,20 @@ class MarinerErrorTest {
     }
 
     @Test
-    fun `decodes the server error body message`() {
+    fun `decodes the server error body message and code`() {
         val body = """{"code":"internal_error","message":"The request could not be completed."}"""
         val error = MarinerError.from(httpException(500, body))
         assertEquals(
-            MarinerError.Server(500, "The request could not be completed."),
+            MarinerError.Server(500, "The request could not be completed.", "internal_error"),
             error
         )
+    }
+
+    @Test
+    fun `keeps server error code when the message is absent or blank`() {
+        val body = """{"code":"unauthorized","message":"   "}"""
+        val error = MarinerError.from(httpException(401, body), UnauthorizedContext.Credentials)
+        assertEquals(MarinerError.Server(401, null, "unauthorized"), error)
     }
 
     @Test
