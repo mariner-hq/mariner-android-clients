@@ -106,6 +106,43 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `pre 0_4_0 download payloads decode with additive defaults`() {
+        val legacyDownload = MarinerJson.decodeFromString<DownloadResponse>(
+            """{"id":"download-1","user_id":"user-1","media_item_id":"item-1",""" +
+                """"title":"Sample Movie","status":"ready","tier_name":"720p",""" +
+                """"container":"mp4","video_codec":"h264","audio_codec":"aac",""" +
+                """"estimated_bytes":1000,"created_at":1704067200}"""
+        )
+        assertEquals("download-1", legacyDownload.id)
+        assertEquals("ready", legacyDownload.status)
+        assertFalse(legacyDownload.hdr)
+        assertEquals("sdr", legacyDownload.deliveredMode)
+        assertNull(legacyDownload.deviceLabel)
+        assertNull(legacyDownload.jobId)
+        assertNull(legacyDownload.progress)
+        assertNull(legacyDownload.waitingReason)
+        assertNull(legacyDownload.subtitleTrackId)
+        assertNull(legacyDownload.fileSize)
+        assertNull(legacyDownload.readyAt)
+        assertNull(legacyDownload.expiresAt)
+        assertNull(legacyDownload.error)
+
+        val legacyOptions = MarinerJson.decodeFromString<DownloadOptionsResponse>(
+            """{"tiers":[],"codecs":[]}"""
+        )
+        assertTrue(legacyOptions.tiers.isEmpty())
+        assertTrue(legacyOptions.codecs.isEmpty())
+        assertNull(legacyOptions.original)
+        assertFalse(legacyOptions.hdrAvailable)
+
+        val legacyRequest = MarinerJson.decodeFromString<DownloadRequest>("{}")
+        assertNull(legacyRequest.tier)
+        assertNull(legacyRequest.videoCodec)
+        assertNull(legacyRequest.subtitleTrackId)
+        assertFalse(legacyRequest.hdr)
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)
@@ -239,6 +276,89 @@ class ContractDtoDecodingTest {
                 assertEquals("Sam Director", decoded.name)
                 assertEquals("Director", decoded.job)
                 assertEquals("/api/v1/people/person-2/images/headshot", decoded.headshotUrl)
+            }
+            "DownloadCodecResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadCodecResponse>(payload)
+                assertEquals("h264", decoded.videoCodec)
+                assertEquals("mp4", decoded.container)
+                assertEquals("H.264", decoded.label)
+                assertTrue(decoded.hardware)
+            }
+            "DownloadOptionsResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadOptionsResponse>(payload)
+                assertEquals(1, decoded.tiers.size)
+                assertEquals("720p", decoded.tiers.single().name)
+                assertEquals(1, decoded.codecs.size)
+                assertEquals("h264", decoded.codecs.single().videoCodec)
+                assertTrue(decoded.hdrAvailable)
+                val original = decoded.original
+                assertNotNull(original)
+                assertEquals("Sample.Movie.mkv", original?.filename)
+                assertEquals(123_456_789L, original?.sizeBytes)
+                assertEquals("video/x-matroska", original?.contentType)
+                assertEquals("matroska", original?.container)
+                assertEquals("hevc", original?.videoCodec)
+                assertEquals("aac", original?.audioCodec)
+                assertEquals(7200.0, original?.durationSeconds ?: 0.0, 0.0)
+            }
+            "DownloadOriginalResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadOriginalResponse>(payload)
+                assertEquals("Sample.Movie.mkv", decoded.filename)
+                assertEquals(123_456_789L, decoded.sizeBytes)
+                assertEquals("video/x-matroska", decoded.contentType)
+                assertEquals("matroska", decoded.container)
+                assertEquals("hevc", decoded.videoCodec)
+                assertEquals("aac", decoded.audioCodec)
+                assertEquals(7200.0, decoded.durationSeconds ?: 0.0, 0.0)
+            }
+            "DownloadProgressResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadProgressResponse>(payload)
+                assertEquals(120_000L, decoded.done)
+                assertEquals(240_000L, decoded.total)
+                assertEquals("bytes", decoded.unit)
+                assertEquals(50.0, decoded.percent ?: 0.0, 0.0)
+                assertEquals(240.5, decoded.rate ?: 0.0, 0.0)
+            }
+            "DownloadRequest" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadRequest>(payload)
+                assertEquals("1080p", decoded.tier)
+                assertEquals("hevc", decoded.videoCodec)
+                assertEquals("subtitle-1", decoded.subtitleTrackId)
+                assertTrue(decoded.hdr)
+            }
+            "DownloadResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadResponse>(payload)
+                assertEquals("download-1", decoded.id)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("item-1", decoded.mediaItemId)
+                assertEquals("Sample Movie", decoded.title)
+                assertEquals("Pixel 9", decoded.deviceLabel)
+                assertEquals("ready", decoded.status)
+                assertEquals("job-1", decoded.jobId)
+                assertNotNull(decoded.progress)
+                assertEquals(120_000L, decoded.progress?.done)
+                assertEquals("bytes", decoded.progress?.unit)
+                assertNull(decoded.waitingReason)
+                assertEquals("1080p", decoded.tierName)
+                assertEquals("mp4", decoded.container)
+                assertEquals("hevc", decoded.videoCodec)
+                assertEquals("aac", decoded.audioCodec)
+                assertEquals("subtitle-1", decoded.subtitleTrackId)
+                assertTrue(decoded.hdr)
+                assertEquals("hdr10", decoded.deliveredMode)
+                assertEquals(14_800_000L, decoded.fileSize)
+                assertEquals(15_000_000L, decoded.estimatedBytes)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_320L, decoded.readyAt)
+                assertEquals(1_704_153_600L, decoded.expiresAt)
+                assertNull(decoded.error)
+            }
+            "DownloadTierResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DownloadTierResponse>(payload)
+                assertEquals("720p", decoded.name)
+                assertEquals(1280L, decoded.width)
+                assertEquals(720L, decoded.height)
+                assertEquals(2800L, decoded.videoBitrateKbps)
             }
             "Genre" -> {
                 val decoded = MarinerJson.decodeFromString<Genre>(payload)

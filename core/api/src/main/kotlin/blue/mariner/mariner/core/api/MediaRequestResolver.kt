@@ -71,6 +71,26 @@ class MediaRequestResolver(
     /** Resolves an HLS master playlist URL against the configured server base. */
     fun hlsPlaylistRequest(masterPlaylistUrl: String): MediaRequest = resolve(masterPlaylistUrl)
 
+    /**
+     * Resolves `GET /api/v1/downloads/{id}/file`, the served prepared copy
+     * (attachment stream with Range support), and scopes headers to it.
+     */
+    fun downloadFileRequest(downloadId: String): MediaRequest {
+        val path = MarinerEndpoint.DownloadFile.concretePath(downloadId)
+        val resolved = checkNotNull(base.resolve(path)) { "Invalid download file path" }
+        return requestFor(resolved)
+    }
+
+    /**
+     * Resolves `GET /api/v1/items/{id}/download/original`, the original source
+     * file attachment stream with Range support, and scopes headers to it.
+     */
+    fun originalDownloadRequest(itemId: String): MediaRequest {
+        val path = MarinerEndpoint.DownloadOriginal.concretePath(itemId)
+        val resolved = checkNotNull(base.resolve(path)) { "Invalid original download path" }
+        return requestFor(resolved)
+    }
+
     /** Attaches the scoped headers for an already parsed media URL. */
     fun requestFor(url: HttpUrl): MediaRequest {
         require(ServerScope.isWebUrl(url)) {

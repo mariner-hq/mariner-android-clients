@@ -59,7 +59,15 @@ class ContractManifestTest {
                 "GET api/v1/items/{}/stream",
                 "GET api/v1/items/{}/hls",
                 "DELETE api/v1/hls/{}",
-                "GET api/v1/hls/{}/{}"
+                "GET api/v1/hls/{}/{}",
+                "GET api/v1/downloads",
+                "GET api/v1/items/{}/download/options",
+                "GET api/v1/items/{}/download/original",
+                "POST api/v1/items/{}/download",
+                "POST api/v1/downloads/{}/cancel",
+                "POST api/v1/downloads/{}/retry",
+                "DELETE api/v1/downloads/{}",
+                "GET api/v1/downloads/{}/file"
             ),
             clientEndpoints
         )
@@ -106,6 +114,13 @@ class ContractManifestTest {
             "CastMember" to CastMember.serializer(),
             "Company" to Company.serializer(),
             "CrewMember" to CrewMember.serializer(),
+            "DownloadCodecResponse" to DownloadCodecResponse.serializer(),
+            "DownloadOptionsResponse" to DownloadOptionsResponse.serializer(),
+            "DownloadOriginalResponse" to DownloadOriginalResponse.serializer(),
+            "DownloadProgressResponse" to DownloadProgressResponse.serializer(),
+            "DownloadRequest" to DownloadRequest.serializer(),
+            "DownloadResponse" to DownloadResponse.serializer(),
+            "DownloadTierResponse" to DownloadTierResponse.serializer(),
             "ErrorBody" to ErrorBody.serializer(),
             "Genre" to Genre.serializer(),
             "HlsSessionResponse" to HlsSessionResponse.serializer(),
@@ -215,10 +230,40 @@ class ContractManifestTest {
             "api/v1/hls/session-1/subdir/file%201.m3u8",
             MarinerEndpoint.HlsFile.concretePath("session-1", "subdir/file 1.m3u8")
         )
+        assertEquals(
+            "api/v1/items/item%2F1/download/options",
+            MarinerEndpoint.DownloadOptions.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/download/original",
+            MarinerEndpoint.DownloadOriginal.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/download",
+            MarinerEndpoint.RequestDownload.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/downloads/download%2F1/cancel",
+            MarinerEndpoint.CancelDownload.concretePath("download/1")
+        )
+        assertEquals(
+            "api/v1/downloads/download%2F1/retry",
+            MarinerEndpoint.RetryDownload.concretePath("download/1")
+        )
+        assertEquals(
+            "api/v1/downloads/download%2F1",
+            MarinerEndpoint.DeleteDownload.concretePath("download/1")
+        )
+        assertEquals(
+            "api/v1/downloads/download%2F1/file",
+            MarinerEndpoint.DownloadFile.concretePath("download/1")
+        )
+        assertEquals("api/v1/downloads", MarinerEndpoint.Downloads.concretePath())
         assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
         assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
 
         assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
+        assertRejected { MarinerEndpoint.Downloads.concretePath("extra") }
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
         assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
@@ -235,7 +280,14 @@ class ContractManifestTest {
             MarinerEndpoint.UpdatePlaybackState,
             MarinerEndpoint.Stream,
             MarinerEndpoint.StartHlsSession,
-            MarinerEndpoint.EndHlsSession
+            MarinerEndpoint.EndHlsSession,
+            MarinerEndpoint.DownloadOptions,
+            MarinerEndpoint.DownloadOriginal,
+            MarinerEndpoint.RequestDownload,
+            MarinerEndpoint.CancelDownload,
+            MarinerEndpoint.RetryDownload,
+            MarinerEndpoint.DeleteDownload,
+            MarinerEndpoint.DownloadFile
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->

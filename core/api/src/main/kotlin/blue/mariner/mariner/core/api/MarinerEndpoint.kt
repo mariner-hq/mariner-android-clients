@@ -158,6 +158,75 @@ sealed interface MarinerEndpoint {
             return MarinerApiPaths.hlsFile(parameters[0], parameters[1])
         }
     }
+
+    data object Downloads : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/downloads"
+        override val path: String = MarinerApiPaths.DOWNLOADS
+    }
+
+    data object DownloadOptions : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/download/options"
+        override val path: String = MarinerApiPaths.DOWNLOAD_OPTIONS
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.downloadOptions(singleParameter(parameters, "DownloadOptions"))
+    }
+
+    data object DownloadOriginal : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/download/original"
+        override val path: String = MarinerApiPaths.DOWNLOAD_ORIGINAL
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.downloadOriginal(singleParameter(parameters, "DownloadOriginal"))
+    }
+
+    data object RequestDownload : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/items/{id}/download"
+        override val path: String = MarinerApiPaths.DOWNLOAD_REQUEST
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.requestDownload(singleParameter(parameters, "RequestDownload"))
+    }
+
+    data object CancelDownload : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/downloads/{id}/cancel"
+        override val path: String = MarinerApiPaths.DOWNLOAD_CANCEL
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.cancelDownload(singleParameter(parameters, "CancelDownload"))
+    }
+
+    data object RetryDownload : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/downloads/{id}/retry"
+        override val path: String = MarinerApiPaths.DOWNLOAD_RETRY
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.retryDownload(singleParameter(parameters, "RetryDownload"))
+    }
+
+    data object DeleteDownload : MarinerEndpoint {
+        override val method: String = "DELETE"
+        override val pathTemplate: String = "/api/v1/downloads/{id}"
+        override val path: String = MarinerApiPaths.DOWNLOAD
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.deleteDownload(singleParameter(parameters, "DeleteDownload"))
+    }
+
+    data object DownloadFile : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/downloads/{id}/file"
+        override val path: String = MarinerApiPaths.DOWNLOAD_FILE
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.downloadFile(singleParameter(parameters, "DownloadFile"))
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
@@ -182,6 +251,14 @@ internal object MarinerApiPaths {
     const val HLS = "api/v1/items/{id}/hls"
     const val HLS_SESSION = "api/v1/hls/{session_id}"
     const val HLS_FILE = "api/v1/hls/{session_id}/{path}"
+    const val DOWNLOADS = "api/v1/downloads"
+    const val DOWNLOAD_OPTIONS = "api/v1/items/{id}/download/options"
+    const val DOWNLOAD_ORIGINAL = "api/v1/items/{id}/download/original"
+    const val DOWNLOAD_REQUEST = "api/v1/items/{id}/download"
+    const val DOWNLOAD_CANCEL = "api/v1/downloads/{id}/cancel"
+    const val DOWNLOAD_RETRY = "api/v1/downloads/{id}/retry"
+    const val DOWNLOAD = "api/v1/downloads/{id}"
+    const val DOWNLOAD_FILE = "api/v1/downloads/{id}/file"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -209,6 +286,25 @@ internal object MarinerApiPaths {
         }
         return "api/v1/hls/${MarinerPathSegment.encode(sessionId)}/$encodedPath"
     }
+
+    fun downloadOptions(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download/options"
+
+    fun downloadOriginal(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download/original"
+
+    fun requestDownload(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download"
+
+    fun cancelDownload(id: String): String =
+        "api/v1/downloads/${MarinerPathSegment.encode(id)}/cancel"
+
+    fun retryDownload(id: String): String =
+        "api/v1/downloads/${MarinerPathSegment.encode(id)}/retry"
+
+    fun deleteDownload(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}"
+
+    fun downloadFile(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}/file"
 }
 
 /** Single catalog of endpoints implemented by the Android client. */
@@ -230,6 +326,14 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.Stream,
         MarinerEndpoint.StartHlsSession,
         MarinerEndpoint.EndHlsSession,
-        MarinerEndpoint.HlsFile
+        MarinerEndpoint.HlsFile,
+        MarinerEndpoint.Downloads,
+        MarinerEndpoint.DownloadOptions,
+        MarinerEndpoint.DownloadOriginal,
+        MarinerEndpoint.RequestDownload,
+        MarinerEndpoint.CancelDownload,
+        MarinerEndpoint.RetryDownload,
+        MarinerEndpoint.DeleteDownload,
+        MarinerEndpoint.DownloadFile
     )
 }

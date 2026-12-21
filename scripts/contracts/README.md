@@ -29,12 +29,17 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `GET /api/v1/items/{id}/technical-info`,
 `GET /api/v1/items/{id}/playback-state`, `PUT /api/v1/items/{id}/playback-state`,
 `GET /api/v1/items/{id}/stream`, `GET /api/v1/items/{id}/hls`,
-`DELETE /api/v1/hls/{session_id}` and `GET /api/v1/hls/{session_id}/{path}`,
-including the `LibraryItemResponse` `oneOf`
+`DELETE /api/v1/hls/{session_id}`, `GET /api/v1/hls/{session_id}/{path}`,
+`GET /api/v1/downloads`, `GET /api/v1/items/{id}/download/options`,
+`GET /api/v1/items/{id}/download/original`,
+`POST /api/v1/items/{id}/download`, `POST /api/v1/downloads/{id}/cancel`,
+`POST /api/v1/downloads/{id}/retry`, `DELETE /api/v1/downloads/{id}` and
+`GET /api/v1/downloads/{id}/file`, including the `LibraryItemResponse` `oneOf`
 movie/music/tv variants, discovery detail and pagination DTOs,
 cast/crew/company/genre/trailer summaries, person results, technical info
-probe/summary/track DTOs, playback state/update DTOs, HLS session responses and
-all transitive schemas. When a new API feature lands, add its endpoints to
+probe/summary/track DTOs, playback state/update DTOs, HLS session responses,
+download record/progress/options/tier/codec/original/request DTOs and all
+transitive schemas. When a new API feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures
 together. No endpoint or DTO field is invented without reading the server spec
