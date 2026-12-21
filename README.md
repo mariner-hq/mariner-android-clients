@@ -24,7 +24,7 @@ Connect to your own Mariner server, browse your collection, pick up where you le
 
 ## Project status
 
-Milestone 1 is in place on the Android mobile shell: sign in against your Mariner server with encrypted session persistence and view a read-only Home feed. The shared core modules, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3, localization catalogues, OpenAPI contract manifest and verification gates are in place. Playback, offline downloads, discovery detail flows and TV screens are landing next.
+The Android mobile shell now includes Milestone 1 (sign in against your Mariner server with encrypted session persistence and a read-only Home feed) and Milestone 2 (discovery read path: libraries, browsable library pages with paging, item/show/season detail, and search with people and title results). The shared core modules, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3, localization catalogues, OpenAPI contract manifest and verification gates are in place. Playback, offline downloads, favorites/collections, Browse sort/filter sheets, person detail and TV screens are landing next.
 
 The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
 

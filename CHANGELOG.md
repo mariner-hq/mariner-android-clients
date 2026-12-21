@@ -25,6 +25,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   season-items and search endpoints/DTOs, shared discovery components and
   mobile Libraries/Browse/Detail/Show/Season/Search screens with navigation,
   paging and tests.
+- M2 review hardening: search and browse cursor/offset paging with dedupe,
+  configuration-change destination state retention, scoped `Accept-Language`
+  and localized genre keys, detail placeholders/error preservation, actionable
+  search suggestions and trailer links, TV count labels and accessibility
+  semantics.
 
 ## [0.1.0] - 2026-12-21
 
