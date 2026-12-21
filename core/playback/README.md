@@ -92,11 +92,37 @@ and wraps the main direct/HLS source with a WebVTT progressive subtitle
 source using the same scoped transport. Subtitle requests follow the same
 credential scope and redirect stripping as stream, playlist and segment loads.
 
-`PlaybackWebVtt` parses WebVTT timing and cleans cue text for previews and
-overlays, skipping malformed or non-finite timing lines.
-`PlaybackSubtitleTiming` provides -30..30 second sync offset clamping in 0.5
-second steps and active cue lookup (`position + offset`, so a positive offset
-shows cues earlier).
+`PlaybackSubtitleConfiguration.fromTrack` marks the app-resolved track
+`explicitlySelected = true` by default while keeping server `is_default` and
+`forced` metadata in `selectionFlags` (`isServerDefault`, `isServerForced`).
+The boundary writes `effectiveSelectionFlags` (server flags plus Media3
+`SELECTION_FLAG_DEFAULT` and `SELECTION_FLAG_AUTOSELECT` for explicit
+selection) into the MediaItem and subtitle Format, so non-default tracks are
+selection-eligible, and `createPlayer` installs a `TrackSelectionOverride`
+for a single explicitly selected subtitle track when tracks become known.
+The explicit selection contract is: one explicitly selected side-loaded track
+is always the active Media3 text track; server default/forced flags remain
+available for UI metadata and for callers that pass `explicitlySelected =
+false`.
+
+Side-loaded VTT cues stay in absolute content time. `PlaybackMediaRequest`
+carries `subtitleContentOffsetSeconds` (0 for direct/full media, the HLS
+`start_seconds` anchor for an anchored or reanchored session); the boundary
+shifts cues into session-relative time with `PlaybackOffsetSubtitleParser`
+before Media3 extraction. If an HLS session is re-minted while keeping the
+same player, recreate or reprepare the request with the new anchor. The app
+custom WebVTT overlay remains the primary accurate path for HLS offsets
+because it evaluates cues directly in content time.
+
+`PlaybackWebVtt` parses WebVTT timing and cleans cue text for the M5 custom
+overlay and subtitle previews, skipping malformed or non-finite timing lines.
+`PlaybackSubtitleTiming` is used by that custom overlay for content-time
+lookup (`contentPositionSeconds`, `activeTextAtContentTime`) and window
+alignment (`shiftCuesToWindow`); it also provides -30..30 second sync offset
+clamping and stepping rules for callers that choose to expose sync controls.
+The current M5 Android player UI does not expose sync-offset or style
+controls; it renders the custom WebVTT overlay and restarts HLS for
+burn-in-only subtitle tracks.
 
 ### Mapping SubtitleResponse (server OpenAPI 0.4.3)
 
@@ -165,9 +191,11 @@ Map `UpdateMarkersRequest.intro` and `.credits` from
 
 `PlaybackTrickplayManifest` models `GET /api/v1/items/{itemId}/trickplay`.
 `normalized()` rejects missing sprite URLs, non-positive dimensions, grid
-sizes or intervals, and negative frame counts; it clamps `frameCount` to the
-grid capacity and replaces malformed frame entries with deterministic
-interval/grid values. `resolve(positionSeconds)` returns a
+sizes or intervals, and zero/negative frame counts, so a zero-frame manifest
+is unavailable (no usable tile, preview, or sprite request); it clamps
+`frameCount` to the grid capacity and replaces malformed frame entries with
+deterministic interval/grid values. A positive frame count with empty frames
+keeps the interval fallback. `resolve(positionSeconds)` returns a
 `PlaybackTrickplayTile` with frame index, timestamp, row/column and source
 crop rectangle. Valid frame timestamps use the last frame at or before the
 position, clamp before the first and after the last frame, and fall back to
@@ -227,13 +255,17 @@ Build media with `PlaybackMedia3Boundary.createMediaSource(request)`:
 - Requests with `subtitleConfigurations` attach Media3
   `SubtitleConfiguration` entries to the `MediaItem` and wrap the main source
   with one WebVTT progressive subtitle source per configuration in a
-  `MergingMediaSource`, using the same data source factory.
+  `MergingMediaSource`, using the same data source factory. Explicitly
+  selected configurations receive DEFAULT/AUTOSELECT flags and a single
+  selected track is enforced with a `TrackSelectionOverride`; cue timing is
+  shifted by `subtitleContentOffsetSeconds`.
 - With `httpClient`, both use `PlaybackOkHttpDataSourceFactory` and
   `PlaybackOkHttpDataSource`. The data source sends only through the supplied
   client, maps `DataSpec.position` and `DataSpec.length` to HTTP `Range`,
   handles 200/206/416 (including skipping a 200 full body for a ranged
-  request and EOF 416), exposes response headers and codes, and cancels an
-  in-flight call while closing streams on `close()`.
+  request and EOF 416), exposes response headers and codes, caps invalid
+  response error bodies at 4 KiB in `InvalidResponseCodeException`, and
+  cancels an in-flight call while closing streams on `close()`.
 - Without `httpClient`, the header-free/local fallback stays on
   `DefaultHttpDataSource` with cross-protocol redirects disabled.
 
@@ -249,8 +281,10 @@ view and player lifecycle.
 ## Manual device checks
 
 JVM/Robolectric tests cover planning, progress policy, state transitions,
-header redaction, Media3 source selection and scoped header delivery. Before
-shipping player UI, verify on a physical phone/tablet and TV:
+header redaction, Media3 source selection and explicit subtitle selection,
+side-loaded subtitle offset parsing, bounded error bodies, zero-frame
+trickplay unavailability and scoped header delivery. Before shipping player
+UI, verify on a physical phone/tablet and TV:
 
 - Direct MP4 H.264/AAC plays and seeks with HTTP Range requests.
 - MKV/WebM direct playback works when the device decoder supports the codec,
@@ -267,12 +301,16 @@ shipping player UI, verify on a physical phone/tablet and TV:
   cancelling or leaving playback closes and cancels active media transfers.
 - HDR or 10-bit content falls back to SDR tone-mapped HLS when device HDR
   support is not advertised, and never crashes or silences playback.
-- Servable subtitle tracks side-load as WebVTT through the scoped OkHttp
-  client on direct and HLS playback, respect default/forced/SDH metadata,
-  show credentials only inside the configured server scope, and sync offset
-  changes shift visible cues without leaking across items.
+- The M5 custom WebVTT overlay renders the selected servable subtitle track
+  in content time on direct and HLS playback, including a non-zero HLS
+  `start_seconds` anchor and reanchor offsets, and leaves no stale cues or
+  selection across item changes. Side-loaded Media3 WebVTT tracks select
+  even when the server did not mark the selected track default/forced, load
+  through the scoped OkHttp client, show credentials only inside the server
+  scope, and align cues when `subtitleContentOffsetSeconds` matches the HLS
+  anchor.
 - Burn-in-only PGS/DVD tracks cannot be side-loaded; selecting one on HLS
-  re-requests the session with the verified `subtitle_track_id`, and the
+  restarts the HLS session with the verified `subtitle_track_id`, and the
   choice is unavailable on direct playback.
 - Intro/credits skip markers appear only inside their valid window, hide at
   window end and with an unmet remaining threshold, chapters highlight by
@@ -280,10 +318,12 @@ shipping player UI, verify on a physical phone/tablet and TV:
   playback.
 - Trickplay thumbnails crop the correct sprite-grid tile, clamp before the
   first and after the last frame, and show a stable placeholder when the
-  manifest is missing or malformed; sprite fetches stay in the scoped server.
+  manifest is missing, zero-frame or malformed; sprite fetches stay in the
+  scoped server.
 - Next-up appears only after playback ends (or within an opted-in near-end
   threshold), never offers the current/missing/unplayable item twice, and
-  stays hidden for HTTP 204 or timeout responses.
+  stays hidden for HTTP 204 responses; callers map request timeout to
+  `PlaybackNextUpResult.TimedOut` so timeouts stay hidden too.
 - Progress saves wait for the 5 second delta, persist on pause/stop/end, and
   resume from the saved position; completed items start from the beginning.
 - No session or device token appears in logcat, player UI state or saved

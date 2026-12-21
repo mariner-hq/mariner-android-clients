@@ -17,6 +17,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
+/** Upper bound for error bodies copied into [HttpDataSource.InvalidResponseCodeException]. */
+internal const val MAX_INVALID_RESPONSE_BODY_BYTES: Int = 4096
+
 /**
  * Media3 [HttpDataSource] backed by the caller's scoped OkHttp client.
  *
@@ -202,7 +205,13 @@ class PlaybackOkHttpDataSource(
         val code = response.code
         if (code == HTTP_RANGE_NOT_SATISFIABLE) {
             val documentSize = response.header(CONTENT_RANGE_HEADER, null)
-                ?.let { runCatching { HttpUtil.getDocumentSize(it) }.getOrNull() }
+                ?.let { header ->
+                    try {
+                        HttpUtil.getDocumentSize(header)
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                }
             if (documentSize == dataSpec.position) {
                 response.close()
                 synchronized(stateLock) { activeResponse = null }
@@ -253,15 +262,17 @@ class PlaybackOkHttpDataSource(
         response: Response,
         dataSpec: DataSpec
     ): HttpDataSource.InvalidResponseCodeException {
-        val headers = response.headers.toMultimap()
-        val body = runCatching { response.body.bytes() }
-            .getOrDefault(ByteArray(0))
         val code = response.code
         val message = response.message
-        response.close()
-        synchronized(stateLock) {
-            activeStream = null
-            activeResponse = null
+        val headers = response.headers.toMultimap()
+        val body = try {
+            readBoundedErrorBody(response)
+        } finally {
+            response.close()
+            synchronized(stateLock) {
+                activeStream = null
+                activeResponse = null
+            }
         }
         return HttpDataSource.InvalidResponseCodeException(
             code,
@@ -271,6 +282,22 @@ class PlaybackOkHttpDataSource(
             dataSpec,
             body
         )
+    }
+
+    private fun readBoundedErrorBody(response: Response): ByteArray {
+        val stream = response.body.byteStream()
+        val buffer = ByteArray(MAX_INVALID_RESPONSE_BODY_BYTES)
+        var total = 0
+        try {
+            while (total < buffer.size) {
+                val read = stream.read(buffer, total, buffer.size - total)
+                if (read <= 0) break
+                total += read
+            }
+        } catch (_: IOException) {
+            // Preserve the bounded prefix already read; the caller closes the response.
+        }
+        return if (total == 0) ByteArray(0) else buffer.copyOf(total)
     }
 
     private fun buildRequest(dataSpec: DataSpec): Request {

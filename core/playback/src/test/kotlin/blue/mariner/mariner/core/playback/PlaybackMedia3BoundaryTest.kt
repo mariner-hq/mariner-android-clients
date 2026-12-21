@@ -3,6 +3,9 @@ package blue.mariner.mariner.core.playback
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -393,9 +396,10 @@ class PlaybackMedia3BoundaryTest {
         assertEquals("text/vtt", mediaSubtitle.mimeType)
         assertEquals("en", mediaSubtitle.language)
         assertEquals("English", mediaSubtitle.label)
-        assertEquals(subtitle.selectionFlags, mediaSubtitle.selectionFlags)
+        assertEquals(subtitle.effectiveSelectionFlags, mediaSubtitle.selectionFlags)
         assertEquals(subtitle.roleFlags, mediaSubtitle.roleFlags)
         assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0)
+        assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_AUTOSELECT) != 0)
         assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_FORCED) != 0)
     }
 
@@ -530,6 +534,84 @@ class PlaybackMedia3BoundaryTest {
                 assertNull(otherRequest.headers["X-Mariner-Device"])
                 assertNull(otherRequest.headers["Accept-Language"])
             }
+        }
+    }
+
+    @Test
+    fun `resolves track selection override for matching side loaded subtitle track`() {
+        val embeddedFormat = Format.Builder()
+            .setId("embedded")
+            .setSampleMimeType("text/vtt")
+            .build()
+        val selectedFormat = Format.Builder()
+            .setId("sub-1")
+            .setSampleMimeType("text/vtt")
+            .setSelectionFlags(
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT or
+                    PlaybackSubtitleConfiguration.SELECTION_FLAG_AUTOSELECT
+            )
+            .build()
+        val embeddedGroup = TrackGroup(embeddedFormat)
+        val selectedGroup = TrackGroup(selectedFormat)
+        val tracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    embeddedGroup,
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(true)
+                ),
+                Tracks.Group(
+                    selectedGroup,
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false)
+                )
+            )
+        )
+
+        val override = PlaybackMedia3Boundary.subtitleSelectionOverride(tracks, "sub-1")
+
+        assertNotNull(override)
+        assertEquals(selectedGroup, override?.mediaTrackGroup)
+        assertEquals(listOf(0), override?.trackIndices)
+        assertEquals(C.TRACK_TYPE_TEXT, override?.type)
+        assertNull(PlaybackMedia3Boundary.subtitleSelectionOverride(tracks, "missing"))
+    }
+
+    @Test
+    fun `creates prepared exoplayer with explicitly selected side loaded subtitle and offset`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val request = PlaybackMediaRequest(
+            source = PlaybackSource(
+                "https://media.example.com/api/v1/hls/session-1/master.m3u8",
+                PlaybackMode.Hls
+            ),
+            subtitleConfigurations = listOf(
+                PlaybackSubtitleConfiguration(
+                    id = "sub-1",
+                    uri = "https://media.example.com/api/v1/items/i/subtitles/sub-1",
+                    language = "en",
+                    label = "English",
+                    selectionFlags = 0,
+                    explicitlySelected = true
+                )
+            ),
+            subtitleContentOffsetSeconds = 120.0
+        )
+
+        val player = PlaybackMedia3Boundary.createPlayer(
+            context = context,
+            request = request,
+            startPositionMs = 0L,
+            playWhenReady = false
+        )
+
+        try {
+            assertEquals(0L, player.currentPosition)
+            assertEquals(false, player.playWhenReady)
+        } finally {
+            player.release()
         }
     }
 }

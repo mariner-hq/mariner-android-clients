@@ -51,6 +51,15 @@ class PlaybackSubtitleConfigurationTest {
                 PlaybackSubtitleConfiguration.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND,
             configuration.roleFlags
         )
+        assertTrue(configuration.isServerDefault)
+        assertTrue(configuration.isServerForced)
+        assertTrue(configuration.explicitlySelected)
+        assertEquals(
+            PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT or
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_FORCED or
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_AUTOSELECT,
+            configuration.effectiveSelectionFlags
+        )
 
         val plain = PlaybackSubtitleConfiguration.fromTrack(
             track.copy(
@@ -62,8 +71,28 @@ class PlaybackSubtitleConfigurationTest {
             "https://media.example.com/api/v1/items/item-1/subtitles/sub-1"
         ) ?: error("expected side-load configuration")
         assertEquals(0, plain.selectionFlags)
+        assertFalse(plain.isServerDefault)
+        assertFalse(plain.isServerForced)
+        assertEquals(
+            PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT or
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_AUTOSELECT,
+            plain.effectiveSelectionFlags
+        )
         assertEquals(PlaybackSubtitleConfiguration.ROLE_FLAG_SUBTITLE, plain.roleFlags)
         assertEquals("EN", plain.label)
+
+        val metadataOnly = PlaybackSubtitleConfiguration.fromTrack(
+            track.copy(isDefault = true, forced = false, hearingImpaired = false),
+            "https://media.example.com/api/v1/items/item-1/subtitles/sub-1",
+            explicitlySelected = false
+        ) ?: error("expected side-load configuration")
+        assertEquals(
+            PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT,
+            metadataOnly.selectionFlags
+        )
+        assertEquals(metadataOnly.selectionFlags, metadataOnly.effectiveSelectionFlags)
+        assertTrue(metadataOnly.isServerDefault)
+        assertFalse(metadataOnly.explicitlySelected)
 
         val burnableImage = track.copy(
             id = "pgs",
@@ -157,5 +186,32 @@ class PlaybackSubtitleConfigurationTest {
             "PlaybackMediaRequest(source=$source, headerCount=0)",
             request.toString()
         )
+    }
+
+    @Test
+    fun `subtitle content offset is validated and retained for timing alignment`() {
+        val configuration = PlaybackSubtitleConfiguration(
+            id = "sub-1",
+            uri = "https://media.example.com/sub.vtt"
+        )
+        val request = PlaybackMediaRequest(
+            source = source,
+            subtitleConfigurations = listOf(configuration),
+            subtitleContentOffsetSeconds = 120.5
+        )
+        assertEquals(120.5, request.subtitleContentOffsetSeconds, 0.0)
+        assertEquals(
+            "PlaybackMediaRequest(source=$source, headerCount=0, subtitleCount=1)",
+            request.toString()
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PlaybackMediaRequest(source, subtitleContentOffsetSeconds = -1.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlaybackMediaRequest(source, subtitleContentOffsetSeconds = Double.NaN)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlaybackMediaRequest(source, subtitleContentOffsetSeconds = Double.POSITIVE_INFINITY)
+        }
     }
 }

@@ -56,10 +56,11 @@ data class PlaybackTrickplayTile(
  *   when the server returns malformed or empty frames JSON so the interval
  *   fallback still resolves tiles
  *
- * Invalid dimensions, columns, rows, interval or negative frame counts make
- * [normalized] return null, so callers never divide by zero or render a
- * broken tile. [frameCount] is clamped to the sprite grid capacity and to the
- * available valid frame metadata.
+ * Invalid dimensions, columns, rows, interval, zero/negative frame counts make
+ * [normalized] return null, so zero-frame manifests are unavailable and callers
+ * never divide by zero or render a broken tile. [frameCount] is clamped to the
+ * sprite grid capacity and to the available valid frame metadata; a valid
+ * positive frame count with empty frames keeps the interval fallback.
  */
 data class PlaybackTrickplayManifest(
     val spriteUrl: String,
@@ -71,31 +72,33 @@ data class PlaybackTrickplayManifest(
     val frameCount: Int,
     val frames: List<PlaybackTrickplayFrame> = emptyList()
 ) {
-    /** Sprite request descriptor, or null when the manifest has no sprite URL. */
+    /** Sprite request descriptor, or null when the manifest is unusable. */
     val spriteRequest: PlaybackTrickplaySpriteRequest?
-        get() = spriteUrl.trim().takeIf { it.isNotEmpty() }
-            ?.let { PlaybackTrickplaySpriteRequest(path = it) }
+        get() = if (normalized() == null) {
+            null
+        } else {
+            PlaybackTrickplaySpriteRequest(path = spriteUrl.trim())
+        }
 
     /**
      * Validates the manifest, clamps [frameCount] to the grid capacity, and
      * replaces malformed frame entries with deterministic interval/grid
-     * values. Returns null when the manifest cannot render any tile.
+     * values. Returns null when the manifest cannot render any tile,
+     * including zero-frame and negative-frame manifests.
      */
     fun normalized(): PlaybackTrickplayManifest? {
         if (spriteUrl.isBlank()) return null
         if (thumbWidth <= 0 || thumbHeight <= 0) return null
         if (tileColumns <= 0 || tileRows <= 0) return null
         if (intervalSeconds <= 0) return null
-        if (frameCount < 0) return null
+        if (frameCount <= 0) return null
 
         val capacity = min(
             tileColumns.toLong() * tileRows.toLong(),
             Int.MAX_VALUE.toLong()
         )
         val clampedCount = min(frameCount.toLong(), capacity).toInt()
-        if (clampedCount == 0) {
-            return copy(frameCount = 0, frames = emptyList())
-        }
+        if (clampedCount == 0) return null
         val rawFrames = frames.take(clampedCount)
         if (rawFrames.isEmpty()) {
             return copy(frameCount = clampedCount, frames = emptyList())

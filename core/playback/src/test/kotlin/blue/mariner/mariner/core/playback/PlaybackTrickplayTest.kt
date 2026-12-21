@@ -110,6 +110,11 @@ class PlaybackTrickplayTest {
 
         val negative = fallback.resolve(-10.0) ?: error("expected first tile")
         assertEquals(0, negative.frameIndex)
+        assertNotNull(fallback.normalized())
+        assertEquals(
+            "/api/v1/items/m1/trickplay/sprite.jpg",
+            fallback.spriteRequest?.path
+        )
     }
 
     @Test
@@ -170,7 +175,16 @@ class PlaybackTrickplayTest {
         assertNull(manifest(rows = 0).normalized())
         assertNull(manifest(intervalSeconds = 0).normalized())
         assertNull(manifest(frameCount = -1).normalized())
+        assertNull(manifest(frameCount = 0, frames = emptyList()).normalized())
         assertNull(manifest(frameCount = 0, frames = emptyList()).resolve(0.0))
+        assertNull(manifest(frameCount = 0, frames = emptyList()).spriteRequest)
+        assertNull(
+            manifest(
+                frameCount = 0,
+                frames = listOf(PlaybackTrickplayFrame(0.0, 0, 0))
+            ).normalized()
+        )
+        assertNull(manifest(columns = 0).spriteRequest)
 
         val clamped = manifest(columns = 2, rows = 1, frameCount = 5)
         val normalized = clamped.normalized() ?: error("expected clamped manifest")

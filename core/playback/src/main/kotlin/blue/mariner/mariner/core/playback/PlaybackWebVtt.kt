@@ -4,7 +4,8 @@ package blue.mariner.mariner.core.playback
 data class PlaybackSubtitleCue(val startSeconds: Double, val endSeconds: Double, val text: String)
 
 /**
- * Minimal WebVTT parser for the player's text subtitle overlay and previews.
+ * Minimal WebVTT parser for the player's custom text subtitle overlay and
+ * previews.
  *
  * Cue identifiers, cue settings and inline tags are ignored. Timing lines use
  * `mm:ss.mmm` or `hh:mm:ss.mmm` (comma decimals are accepted); malformed or
@@ -82,8 +83,16 @@ object PlaybackWebVtt {
 }
 
 /**
- * Session-only subtitle sync helpers. Positive offsets show cues earlier
- * (`position + offset`), matching the Apple `SubtitleTiming` and WebUI layer.
+ * Subtitle timing transform helpers for the custom WebVTT overlay and
+ * side-loaded subtitle alignment.
+ *
+ * Cues are authored in absolute content time. An HLS session started or
+ * reanchored at `start_seconds` maps Media3/player time 0 to that content
+ * offset, so the overlay evaluates cues at
+ * [contentPositionSeconds] (`player position + content offset`) or shifts
+ * cues to the session window with [shiftCuesToWindow]. Positive sync offsets
+ * show cues earlier (`position + offset`), matching the Apple
+ * `SubtitleTiming` and WebUI layer.
  */
 object PlaybackSubtitleTiming {
     const val MIN_OFFSET_SECONDS: Double = -30.0
@@ -100,6 +109,20 @@ object PlaybackSubtitleTiming {
     fun adjustOffset(current: Double, delta: Double): Double =
         clampOffset(clampOffset(current) + if (delta.isFinite()) delta else 0.0)
 
+    /**
+     * Absolute content time for [playerPositionSeconds] in a media timeline
+     * whose position 0 starts at [contentOffsetSeconds] (0 for direct and
+     * full-media playback, HLS session `start_seconds` for anchored HLS).
+     * Returns null when either input is non-finite.
+     */
+    fun contentPositionSeconds(
+        playerPositionSeconds: Double,
+        contentOffsetSeconds: Double
+    ): Double? {
+        if (!playerPositionSeconds.isFinite() || !contentOffsetSeconds.isFinite()) return null
+        return playerPositionSeconds + contentOffsetSeconds
+    }
+
     /** Active cue text at content position shifted by the sync offset. */
     fun activeText(
         cues: List<PlaybackSubtitleCue>,
@@ -112,5 +135,47 @@ object PlaybackSubtitleTiming {
             .filter { it.startSeconds <= target && target < it.endSeconds }
             .map { it.text }
         return if (active.isEmpty()) null else active.joinToString("\n")
+    }
+
+    /**
+     * Active cue text using [playerPositionSeconds] converted to absolute
+     * content time with [contentOffsetSeconds]. This is the primary accurate
+     * HLS-offset path for the custom overlay and mirrors the side-loaded
+     * Media3 parser shift.
+     */
+    fun activeTextAtContentTime(
+        cues: List<PlaybackSubtitleCue>,
+        playerPositionSeconds: Double,
+        contentOffsetSeconds: Double,
+        offsetSeconds: Double = 0.0
+    ): String? {
+        val contentPosition = contentPositionSeconds(
+            playerPositionSeconds,
+            contentOffsetSeconds
+        ) ?: return null
+        return activeText(cues, contentPosition, offsetSeconds)
+    }
+
+    /**
+     * Shifts content-timed cues to a media timeline whose start is
+     * [windowStartSeconds]: drops cues ending at or before the window start,
+     * clamps cues spanning the start to begin at 0, and retains cues after
+     * the start. Non-finite or negative window starts return an empty list.
+     */
+    fun shiftCuesToWindow(
+        cues: List<PlaybackSubtitleCue>,
+        windowStartSeconds: Double
+    ): List<PlaybackSubtitleCue> {
+        if (!windowStartSeconds.isFinite() || windowStartSeconds < 0.0) return emptyList()
+        return cues.mapNotNull { cue ->
+            if (!cue.startSeconds.isFinite() || !cue.endSeconds.isFinite()) {
+                return@mapNotNull null
+            }
+            if (cue.endSeconds <= windowStartSeconds) return@mapNotNull null
+            val shiftedStart = (cue.startSeconds - windowStartSeconds).coerceAtLeast(0.0)
+            val shiftedEnd = cue.endSeconds - windowStartSeconds
+            if (shiftedEnd <= shiftedStart) return@mapNotNull null
+            PlaybackSubtitleCue(shiftedStart, shiftedEnd, cue.text)
+        }
     }
 }

@@ -9,6 +9,15 @@ package blue.mariner.mariner.core.playback
  * {track_id}` serves WebVTT (`text/vtt`); resolve its URL through the
  * `core:api` scoped media request helper before passing it here.
  *
+ * [selectionFlags] preserves the server default/forced metadata
+ * ([isServerDefault], [isServerForced]). [explicitlySelected] records that
+ * the app resolved this as the active track; the boundary then uses
+ * [effectiveSelectionFlags] (adding `SELECTION_FLAG_DEFAULT` and
+ * `SELECTION_FLAG_AUTOSELECT`) so Media3 selects and renders it even when the
+ * server did not mark it `is_default` or `forced`. A track with
+ * [explicitlySelected] false keeps only its server metadata flags and is not
+ * explicitly selected by the boundary.
+ *
  * Only servable text tracks may be side-loaded. Verified burnable image
  * tracks return null from [fromTrack] and must use [PlaybackSubtitlePlan.BurnInOnly]
  * to request HLS burn-in instead.
@@ -20,7 +29,8 @@ data class PlaybackSubtitleConfiguration(
     val label: String? = null,
     val mimeType: String = MIME_TYPE_WEBVTT,
     val selectionFlags: Int = 0,
-    val roleFlags: Int = ROLE_FLAG_SUBTITLE
+    val roleFlags: Int = ROLE_FLAG_SUBTITLE,
+    val explicitlySelected: Boolean = true
 ) {
     init {
         require(id.isNotBlank()) { "subtitle configuration id must not be blank" }
@@ -32,6 +42,30 @@ data class PlaybackSubtitleConfiguration(
         require(selectionFlags >= 0) { "selection flags must be non-negative" }
         require(roleFlags >= 0) { "role flags must be non-negative" }
     }
+
+    /** Server metadata: `is_default` was set on the source track. */
+    val isServerDefault: Boolean
+        get() = (selectionFlags and SELECTION_FLAG_DEFAULT) != 0
+
+    /** Server metadata: `forced` was set on the source track. */
+    val isServerForced: Boolean
+        get() = (selectionFlags and SELECTION_FLAG_FORCED) != 0
+
+    /**
+     * Flags used when building Media3 subtitle configuration and format
+     * metadata. Server default/forced bits are retained; an explicitly
+     * selected track additionally gets DEFAULT and AUTOSELECT so Media3's
+     * DefaultTrackSelector treats it as eligible and active even without a
+     * matching preferred subtitle language.
+     */
+    val effectiveSelectionFlags: Int
+        get() {
+            var flags = selectionFlags
+            if (explicitlySelected) {
+                flags = flags or SELECTION_FLAG_DEFAULT or SELECTION_FLAG_AUTOSELECT
+            }
+            return flags
+        }
 
     companion object {
         const val MIME_TYPE_WEBVTT: String = "text/vtt"
@@ -56,8 +90,17 @@ data class PlaybackSubtitleConfiguration(
          * Returns null for non-servable tracks (including burn-in-only image
          * tracks) or blank URLs so callers cannot accidentally side-load a
          * bitmap track.
+         *
+         * [explicitlySelected] defaults to true because [fromTrack] is used
+         * for the app-resolved selected subtitle. Pass false when attaching a
+         * track whose server default/forced flags should be the only Media3
+         * selection metadata.
          */
-        fun fromTrack(track: PlaybackSubtitleTrack, uri: String): PlaybackSubtitleConfiguration? {
+        fun fromTrack(
+            track: PlaybackSubtitleTrack,
+            uri: String,
+            explicitlySelected: Boolean = true
+        ): PlaybackSubtitleConfiguration? {
             if (!track.servable || track.id.isBlank() || uri.isBlank()) return null
             var selectionFlags = 0
             if (track.isDefault) selectionFlags = selectionFlags or SELECTION_FLAG_DEFAULT
@@ -73,7 +116,8 @@ data class PlaybackSubtitleConfiguration(
                 label = track.label,
                 mimeType = MIME_TYPE_WEBVTT,
                 selectionFlags = selectionFlags,
-                roleFlags = roleFlags
+                roleFlags = roleFlags,
+                explicitlySelected = explicitlySelected
             )
         }
     }

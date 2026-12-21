@@ -197,6 +197,36 @@ class PlaybackOkHttpDataSourceTest {
     }
 
     @Test
+    fun `oversized error body is bounded and preserves status mapping`() {
+        MockWebServer().use { server ->
+            val oversized =
+                ByteArray(MAX_INVALID_RESPONSE_BODY_BYTES + 256 * 1024) { 'x'.code.toByte() }
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(500)
+                    .body(okio.Buffer().write(oversized))
+                    .build()
+            )
+            server.start()
+            val url = server.url("/api/v1/items/i/stream").toString()
+            val source = PlaybackOkHttpDataSource(OkHttpClient())
+
+            try {
+                val error = runCatching {
+                    source.open(DataSpec(Uri.parse(url)))
+                }.exceptionOrNull()
+                assertTrue(error is HttpDataSource.InvalidResponseCodeException)
+                val invalid = error as HttpDataSource.InvalidResponseCodeException
+                assertEquals(500, invalid.responseCode)
+                assertEquals(MAX_INVALID_RESPONSE_BODY_BYTES, invalid.responseBody.size)
+                assertTrue(invalid.responseBody.all { it == 'x'.code.toByte() })
+            } finally {
+                source.close()
+            }
+        }
+    }
+
+    @Test
     fun `close is idempotent and stream can reopen`() {
         MockWebServer().use { server ->
             server.enqueue(

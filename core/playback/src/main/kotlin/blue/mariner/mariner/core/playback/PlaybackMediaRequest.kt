@@ -16,9 +16,22 @@ import okhttp3.OkHttpClient
  * [subtitleConfigurations] attaches servable WebVTT tracks as Media3
  * `SubtitleConfiguration` entries. Subtitle requests use the same scoped
  * transport as the media source, so credentials also follow the configured
- * server scope for subtitle loads. Burn-in-only bitmap tracks are never
- * represented here; use [PlaybackSubtitlePlan.BurnInOnly] and request HLS
- * burn-in with the server's `subtitle_track_id` query parameter instead.
+ * server scope for subtitle loads. Each configuration's `explicitlySelected`
+ * marks the app-resolved active track; the boundary applies explicit
+ * DEFAULT/AUTOSELECT selection flags and a single-track selection override so
+ * the selected track renders even when the server did not mark it default or
+ * forced. Burn-in-only bitmap tracks are never represented here; use
+ * [PlaybackSubtitlePlan.BurnInOnly] and request HLS burn-in with the server's
+ * `subtitle_track_id` query parameter instead.
+ *
+ * [subtitleContentOffsetSeconds] is the absolute content time that Media3
+ * timeline position 0 represents. Direct/full-media playback uses 0; an HLS
+ * session started or reanchored at `start_seconds` passes that anchor value.
+ * Side-loaded WebVTT cues are authored in absolute content time, so the
+ * boundary shifts cue timestamps by `-subtitleContentOffsetSeconds` during
+ * extraction to keep them aligned with the session timeline. The app's custom
+ * overlay remains the primary accurate path because it can evaluate cues
+ * directly in content time with [PlaybackSubtitleTiming].
  *
  * [headers] remain supported for header-free/local tests and callers without an
  * OkHttp client. Header values are copied into an immutable map and are never
@@ -28,7 +41,8 @@ class PlaybackMediaRequest(
     val source: PlaybackSource,
     headers: Map<String, String> = emptyMap(),
     val httpClient: OkHttpClient? = null,
-    subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList()
+    subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList(),
+    val subtitleContentOffsetSeconds: Double = 0.0
 ) {
     private val scopedHeaders: Map<String, String> = buildMap {
         headers.forEach { (name, value) ->
@@ -45,6 +59,15 @@ class PlaybackMediaRequest(
 
     val subtitleConfigurations: List<PlaybackSubtitleConfiguration> =
         subtitleConfigurations.toList()
+
+    init {
+        require(
+            subtitleContentOffsetSeconds.isFinite() &&
+                subtitleContentOffsetSeconds >= 0.0
+        ) {
+            "subtitle content offset must be non-negative and finite"
+        }
+    }
 
     internal fun headerMap(): Map<String, String> = scopedHeaders.toMap()
 
