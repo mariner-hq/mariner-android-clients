@@ -18,6 +18,7 @@ import blue.mariner.mariner.discovery.SearchRoute
 import blue.mariner.mariner.discovery.SeasonDetailRoute
 import blue.mariner.mariner.discovery.ShowDetailRoute
 import blue.mariner.mariner.home.HomeRoute
+import blue.mariner.mariner.playback.PlaybackRoute
 
 /** Auth-safe discovery navigation shell hosting Home, browse, detail and search destinations. */
 @Composable
@@ -87,7 +88,10 @@ fun DiscoveryRoot(
                 )
                 is DiscoveryDestination.ItemDetail -> ItemDetailRoute(
                     itemId = current.itemId,
-                    onBack = { navigationViewModel.back() }
+                    onBack = { navigationViewModel.back() },
+                    onPlay = { itemId, title ->
+                        navigationViewModel.navigate(DiscoveryDestination.Playback(itemId, title))
+                    }
                 )
                 is DiscoveryDestination.ShowDetail -> ShowDetailRoute(
                     showId = current.showId,
@@ -102,6 +106,11 @@ fun DiscoveryRoot(
                     onOpenEpisode = { itemId ->
                         navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
                     }
+                )
+                is DiscoveryDestination.Playback -> PlaybackRoute(
+                    itemId = current.itemId,
+                    title = current.title,
+                    onBack = { navigationViewModel.back() }
                 )
                 DiscoveryDestination.Search -> SearchRoute(
                     onBack = { navigationViewModel.back() },

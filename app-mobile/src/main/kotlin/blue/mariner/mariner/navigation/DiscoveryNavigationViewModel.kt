@@ -118,6 +118,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
             "show$FIELD_SEPARATOR${encodeField(destination.showId)}"
         is DiscoveryDestination.SeasonDetail ->
             "season$FIELD_SEPARATOR${encodeField(destination.seasonId)}"
+        is DiscoveryDestination.Playback -> listOf(
+            "playback",
+            encodeField(destination.itemId),
+            encodeField(destination.title)
+        ).joinToString(FIELD_SEPARATOR)
     }
 
     private fun decode(value: String): DiscoveryDestination? {
@@ -142,6 +147,14 @@ class DiscoveryNavigationViewModel @Inject constructor(
             }
             "season" -> parts.getOrNull(1)?.let {
                 DiscoveryDestination.SeasonDetail(decodeField(it))
+            }
+            "playback" -> if (parts.size == 3) {
+                DiscoveryDestination.Playback(
+                    itemId = decodeField(parts[1]),
+                    title = decodeField(parts[2])
+                )
+            } else {
+                null
             }
             else -> null
         }
