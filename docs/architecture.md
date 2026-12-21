@@ -78,10 +78,13 @@ The server owns the API and data contract. The client uses:
   the server `ErrorBody` code additively; a `UnauthorizedContext` distinguishes
   credential rejection from session expiry. UI code maps statuses/codes to
   localized strings and never renders raw server prose as primary text.
-- `MarinerClient`-style API clients use end-to-end tested
-  `MarinerApiClient.login/me/home/logout` methods with the verified
-  `login`, `me`, `logout` and `home` endpoints. No server endpoint or DTO is
-  invented before the corresponding contract fixture lands.
+- `MarinerClient`-style API clients use end-to-end tested typed methods:
+  M1 `login`, `me`, `logout`, `home`; M2 Discovery read path `browse`,
+  `item`, `show`, `season`, `seasonItems`, `search`. The pinned manifest
+  covers 10 endpoints and 28 DTOs, including browse scope/request and detail
+  credits/genres/seasons. Path parameters are escaped as single segments by
+  `MarinerPathSegment`. No server endpoint or DTO is invented before the
+  corresponding contract fixture lands.
   `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
@@ -106,7 +109,10 @@ Feature strings land in the catalog as features ship; RTL is enabled in both
 manifests.
 
 Shared Compose primitives in `core:design` cover buttons, text fields with
-IME/focus support, message/loading states and inline retry errors. The mobile
+IME/focus support, message/loading states, inline retry errors and M2
+discovery chrome (`MarinerTopBar`, `MarinerSectionHeader`, `MarinerMediaCard`,
+`MarinerListRow`, `MarinerMetadataRow`) with accessible semantics, 48dp targets
+and RTL/large-font support. The mobile
 shell uses Hilt `AppViewModel`, `LoginViewModel` and `HomeViewModel` with a
 `SessionGateway` seam, immutable UI state and lifecycle-aware collection.
 Login exposes server/username/password fields, remembered address, cleartext

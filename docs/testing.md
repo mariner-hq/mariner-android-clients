@@ -9,8 +9,9 @@
   resources, Compose component/screen tests) uses Robolectric on the JVM.
 - Coroutines and flows are tested with `kotlinx-coroutines-test` and Turbine.
 - Network boundary tests use MockWebServer, including credential scope,
-  cross-origin redirect stripping, mount-boundary isolation and the
-  auth/Home API requests and error mappings.
+  cross-origin redirect stripping, mount-boundary isolation, M1 auth/Home and
+  M2 discovery browse/detail/season/search requests, pagination and error
+  mappings.
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   sign-out, persistence failures, late-response fencing and address
   preferences. AndroidKeyStore is not available under Robolectric, so the
@@ -29,10 +30,14 @@
   fencing and address preferences. AndroidKeyStore is not available under
   Robolectric, so the production factory tests inject the AES-GCM cipher seam
   while the Keystore implementation stays guarded by ADR-003.
-- Mobile screen tests cover Login/Home loading, error, empty, loaded, refresh,
-  IME submit, remembered address, cleartext warning, stale account switch,
+- Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
+  loaded, refresh, paging, detail/show/season/search states, IME submit,
+  remembered address, cleartext warning, stale account switch, navigation,
   accessibility semantics, large font and RTL behavior without hardcoded
   strings.
+- Shared design component tests cover buttons, fields, messages, top bars,
+  cards, list rows, metadata rows, progress semantics, 48dp targets, click and
+  read-only states, RTL and large font behavior.
 - Prefer fakes and test doubles over mocking frameworks. No disabled, skipped
   or focused tests. Every test file carries `@Test`; key boundary symbols must
   be exercised by tests.

@@ -21,6 +21,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   mapping and secret redaction, fail-closed sign-out markers, retained-client
   credential fencing, Home refresh/metadata/artwork semantics and expanded
   accessibility/large-font/RTL tests.
+- Milestone 2 Discovery read path: verified browse, item, show, season,
+  season-items and search endpoints/DTOs, shared discovery components and
+  mobile Libraries/Browse/Detail/Show/Season/Search screens with navigation,
+  paging and tests.
 
 ## [0.1.0] - 2026-12-21
 
