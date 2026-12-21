@@ -2329,6 +2329,7 @@
         "library_id",
         "mariner_popularity",
         "mariner_score",
+        "missing_since",
         "needs_review",
         "original_country",
         "original_language",
@@ -2376,6 +2377,7 @@
         "has_overrides",
         "mariner_popularity",
         "mariner_score",
+        "missing_since",
         "needs_review",
         "original_country",
         "original_language",
@@ -3057,7 +3059,9 @@
         "tile_columns",
         "tile_rows"
       ],
-      "optional_fields": []
+      "optional_fields": [
+        "frames"
+      ]
     },
     "User": {
       "schema": "UserResponse",

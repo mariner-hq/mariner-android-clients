@@ -21,5 +21,6 @@ data class TrickplayManifestResponse(
     @SerialName("frame_count")
     val frameCount: Long,
     @SerialName("frames")
-    val frames: List<TrickplayFrame>
+    @Serializable(with = TolerantTrickplayFramesSerializer::class)
+    val frames: List<TrickplayFrame> = emptyList()
 )

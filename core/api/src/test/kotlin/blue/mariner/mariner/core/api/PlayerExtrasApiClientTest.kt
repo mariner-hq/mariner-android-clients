@@ -37,6 +37,7 @@ class PlayerExtrasApiClientTest {
             assertEquals("Bearer session-token", request.headers["Authorization"])
             assertEquals("device-token", request.headers["X-Mariner-Device"])
             assertEquals("fr-CA", request.headers["Accept-Language"])
+            assertNull(request.headers["Accept"])
             assertEquals(1, tracks.size)
             val track = tracks.single()
             assertEquals("subtitle-1", track.id)
@@ -137,6 +138,7 @@ class PlayerExtrasApiClientTest {
             assertEquals("/api/v1/items/item%2F1/subtitles/preview", first.target)
             assertEquals("Bearer session-token", first.headers["Authorization"])
             assertEquals("device-token", first.headers["X-Mariner-Device"])
+            assertEquals("text/vtt, text/plain", first.headers["Accept"])
             assertEquals(
                 "application/json",
                 first.headers["Content-Type"]?.substringBefore(';')
@@ -167,6 +169,7 @@ class PlayerExtrasApiClientTest {
 
             val second = server.takeRequest()
             assertEquals("/api/v1/items/item-2/subtitles/preview", second.target)
+            assertEquals("text/vtt, text/plain", second.headers["Accept"])
             val minimalBody = json.parseToJsonElement(
                 checkNotNull(second.body).utf8()
             ).jsonObject

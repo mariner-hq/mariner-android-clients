@@ -176,6 +176,75 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `item detail decodes missing_since null non-null and absent`() {
+        val available = MarinerJson.decodeFromString<ItemDetail>(
+            """{"id":"item-1","library_id":"library-1","missing_since":null}"""
+        )
+        assertNull(available.missingSince)
+
+        val missing = MarinerJson.decodeFromString<ItemDetail>(
+            """{"id":"item-2","library_id":"library-1","missing_since":1704067500}"""
+        )
+        assertEquals(1_704_067_500L, missing.missingSince)
+
+        val legacy = MarinerJson.decodeFromString<ItemDetail>(
+            """{"id":"item-3","library_id":"library-1"}"""
+        )
+        assertNull(legacy.missingSince)
+    }
+
+    @Test
+    fun `trickplay manifests decode frames tolerantly and zero frames`() {
+        val manifest = MarinerJson.decodeFromString<TrickplayManifestResponse>(
+            """{"sprite_url":"/api/v1/items/item-1/trickplay/sprite.jpg",""" +
+                """"thumb_width":320,"thumb_height":180,"tile_columns":5,""" +
+                """"tile_rows":2,"interval_seconds":10,"frame_count":4,"frames":[""" +
+                """{"t":0.0,"x":0,"y":0},"not-an-object",{"t":"bad","x":1,"y":2},""" +
+                """{"t":10.0,"x":"320","y":0},{"t":20.0,"x":640},""" +
+                """{"t":30,"x":960,"y":0,"extra":"ignored"}]}"""
+        )
+        assertEquals(4L, manifest.frameCount)
+        assertEquals(2, manifest.frames.size)
+        assertEquals(0.0, manifest.frames[0].timestamp, 0.0)
+        assertEquals(0L, manifest.frames[0].x)
+        assertEquals(0L, manifest.frames[0].y)
+        assertEquals(30.0, manifest.frames[1].timestamp, 0.0)
+        assertEquals(960L, manifest.frames[1].x)
+        assertEquals(0L, manifest.frames[1].y)
+
+        val empty = MarinerJson.decodeFromString<TrickplayManifestResponse>(
+            """{"sprite_url":"/api/v1/items/item-1/trickplay/sprite.jpg",""" +
+                """"thumb_width":320,"thumb_height":180,"tile_columns":5,""" +
+                """"tile_rows":2,"interval_seconds":10,"frame_count":0,"frames":[]}"""
+        )
+        assertEquals(0L, empty.frameCount)
+        assertTrue(empty.frames.isEmpty())
+
+        val absent = MarinerJson.decodeFromString<TrickplayManifestResponse>(
+            """{"sprite_url":"/api/v1/items/item-1/trickplay/sprite.jpg",""" +
+                """"thumb_width":320,"thumb_height":180,"tile_columns":5,""" +
+                """"tile_rows":2,"interval_seconds":10,"frame_count":0}"""
+        )
+        assertEquals(0L, absent.frameCount)
+        assertTrue(absent.frames.isEmpty())
+
+        val wrongShape = MarinerJson.decodeFromString<TrickplayManifestResponse>(
+            """{"sprite_url":"/api/v1/items/item-1/trickplay/sprite.jpg",""" +
+                """"thumb_width":320,"thumb_height":180,"tile_columns":5,""" +
+                """"tile_rows":2,"interval_seconds":10,"frame_count":2,""" +
+                """"frames":{"t":0.0,"x":0,"y":0}}"""
+        )
+        assertTrue(wrongShape.frames.isEmpty())
+
+        val nullFrames = MarinerJson.decodeFromString<TrickplayManifestResponse>(
+            """{"sprite_url":"/api/v1/items/item-1/trickplay/sprite.jpg",""" +
+                """"thumb_width":320,"thumb_height":180,"tile_columns":5,""" +
+                """"tile_rows":2,"interval_seconds":10,"frame_count":0,"frames":null}"""
+        )
+        assertTrue(nullFrames.frames.isEmpty())
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)
@@ -435,6 +504,7 @@ class ContractDtoDecodingTest {
                 assertEquals(3L, decoded.episodeNumber)
                 assertEquals("album-1", decoded.albumId)
                 assertEquals(2L, decoded.trackNumber)
+                assertEquals(1_704_067_500L, decoded.missingSince)
                 assertTrue(decoded.hasOverrides)
                 assertTrue(decoded.favorited)
                 assertEquals(1, decoded.trailers.size)

@@ -525,6 +525,13 @@ data class BrowsePage(val total: Long)
         with self.assertRaisesRegex(ValueError, "incompatible"):
             contract.build_manifest(trickplay_type_drift)
 
+        missing_since_drift = copy.deepcopy(spec)
+        missing_since_drift["components"]["schemas"]["ItemResponse"]["properties"][
+            "missing_since"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(missing_since_drift)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

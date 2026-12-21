@@ -71,5 +71,7 @@ data class ItemDetail(
     @SerialName("crew")
     val crew: List<CrewMember> = emptyList(),
     @SerialName("favorited")
-    val favorited: Boolean = false
+    val favorited: Boolean = false,
+    @SerialName("missing_since")
+    val missingSince: Long? = null
 )

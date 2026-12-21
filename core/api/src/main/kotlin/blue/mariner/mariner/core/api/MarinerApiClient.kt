@@ -11,7 +11,6 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import okhttp3.ResponseBody
 import retrofit2.HttpException
 import retrofit2.Response as RetrofitResponse
 import retrofit2.Retrofit
@@ -54,8 +53,13 @@ class MarinerApiClient(
     baseUrl: String,
     credentials: AuthCredentialsProvider = AuthCredentialsProvider { null },
     okHttpClient: OkHttpClient = OkHttpClient(),
-    languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() }
+    languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() },
+    private val maxSubtitlePreviewBytes: Long = MAX_SUBTITLE_PREVIEW_BYTES
 ) {
+    init {
+        require(maxSubtitlePreviewBytes > 0L) { "Subtitle preview byte cap must be positive" }
+    }
+
     private val base: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
     private val scope: ServerScope = ServerScope(base)
 
@@ -319,7 +323,7 @@ class MarinerApiClient(
         val response = execute(UnauthorizedContext.Session) {
             service.previewSubtitle(encoded, request)
         }
-        return requireText(response)
+        return SubtitlePreviewReader.read(response, maxSubtitlePreviewBytes)
     }
 
     /** `POST /api/v1/items/{id}/subtitles/download` -- stores a track (200). */
@@ -392,22 +396,6 @@ class MarinerApiClient(
     private fun <T> requireBody(response: RetrofitResponse<T>): T = response.body()
         ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
 
-    private fun requireText(response: RetrofitResponse<ResponseBody>): String {
-        val body = response.body()
-            ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
-        val text = try {
-            body.use { it.string() }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            throw MarinerError.from(error)
-        }
-        if (text.isEmpty()) {
-            throw MarinerError.Decoding(SerializationException("Empty response body"))
-        }
-        return text
-    }
-
     private fun deviceTokenFrom(headers: Headers): String? {
         for (header in headers.values(SET_COOKIE_HEADER)) {
             val pair = header.substringBefore(';')
@@ -428,11 +416,14 @@ class MarinerApiClient(
             value
         }
 
-    private companion object {
-        const val SET_COOKIE_HEADER = "Set-Cookie"
-        const val DEVICE_COOKIE_NAME = "mariner_device"
+    companion object {
+        /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */
+        const val MAX_SUBTITLE_PREVIEW_BYTES: Long = 2L * 1024 * 1024
 
-        fun normalizedBaseUrl(raw: String): String {
+        private const val SET_COOKIE_HEADER = "Set-Cookie"
+        private const val DEVICE_COOKIE_NAME = "mariner_device"
+
+        private fun normalizedBaseUrl(raw: String): String {
             val normalized = ServerAddress.normalize(raw)
                 ?: throw IllegalArgumentException("Invalid server address")
             return "$normalized/"
