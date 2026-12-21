@@ -19,18 +19,30 @@ internal class PlaybackAttemptResolver(
     private val gateway: PlaybackGateway,
     private val capabilities: PlaybackCapabilities
 ) {
-    suspend fun resolveFresh(itemId: String, isCurrent: () -> Boolean): ResolvedPlayback? {
+    suspend fun resolveFresh(
+        itemId: String,
+        startAtZero: Boolean = false,
+        isCurrent: () -> Boolean
+    ): ResolvedPlayback? {
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val mappedProbe = info.toPlaybackProbeSummary()
-        val savedState = gateway.playbackState(itemId)
+        val savedState = if (startAtZero) {
+            null
+        } else {
+            gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
+        }
         if (!isCurrent()) return null
         val durationSeconds = mappedProbe.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?: savedState?.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
-        val resumeSeconds = savedState?.let {
-            PlaybackPlanner.resumePosition(it.positionSeconds, it.completed, durationSeconds)
-        } ?: 0.0
+        val resumeSeconds = if (startAtZero) {
+            0.0
+        } else {
+            savedState?.let {
+                PlaybackPlanner.resumePosition(it.positionSeconds, it.completed, durationSeconds)
+            } ?: 0.0
+        }
         return ResolvedPlayback(
             probe = mappedProbe,
             plan = PlaybackPlanner.plan(mappedProbe, capabilities),

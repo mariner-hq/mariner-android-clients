@@ -4,7 +4,10 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Owns the active player and HLS session handles so each player release and
@@ -14,7 +17,8 @@ internal class PlaybackSessionResources(
     private val gateway: PlaybackGateway,
     private val engine: PlaybackEngine,
     private val clientSessionId: String,
-    private val cleanupScope: CoroutineScope
+    private val cleanupScope: CoroutineScope,
+    private val timing: PlaybackTiming
 ) {
     private var activeHlsSessionId: String? = null
     private var playerActive = false
@@ -35,27 +39,15 @@ internal class PlaybackSessionResources(
 
     fun endHlsSessionBestEffort(sessionId: String) {
         cleanupScope.launch {
-            try {
-                gateway.endHlsSession(sessionId, clientSessionId)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError) {
-                // Best-effort session cleanup; the server idle timeout backstops it.
+            withContext(Dispatchers.Default) {
+                withTimeoutOrNull(timing.hlsDeleteTimeoutMs) {
+                    endHlsSessionIgnoringTypedFailure(sessionId)
+                }
             }
         }
     }
 
     fun isPlayerActive(): Boolean = playerActive
-
-    suspend fun endHlsSessionNow(sessionId: String) {
-        try {
-            gateway.endHlsSession(sessionId, clientSessionId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: MarinerError) {
-            // Best-effort session cleanup.
-        }
-    }
 
     fun prepareEngine(
         request: PlaybackMediaRequest,
@@ -75,5 +67,15 @@ internal class PlaybackSessionResources(
         if (!playerActive) return
         playerActive = false
         engine.release()
+    }
+
+    private suspend fun endHlsSessionIgnoringTypedFailure(sessionId: String) {
+        try {
+            gateway.endHlsSession(sessionId, clientSessionId)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: MarinerError) {
+            // Best-effort session cleanup; the server idle timeout backstops it.
+        }
     }
 }

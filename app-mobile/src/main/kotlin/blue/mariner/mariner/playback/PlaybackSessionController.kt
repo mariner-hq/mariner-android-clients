@@ -2,7 +2,6 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
@@ -31,12 +30,13 @@ internal class PlaybackSessionController(
     private val sessionGateway: SessionGateway,
     private val engine: PlaybackEngine,
     capabilities: PlaybackCapabilities,
-    private val errorMessages: MarinerErrorMessages,
-    private val ticker: PlaybackTicker,
+    errorMessages: MarinerErrorMessages,
+    ticker: PlaybackTicker,
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
+    timing: PlaybackTiming,
     private val context: Context,
     private val scope: CoroutineScope
-) {
+) : PlaybackEngineEventHost {
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = mutableState.asStateFlow()
     val playbackEngine: PlaybackEngine get() = engine
@@ -44,23 +44,34 @@ internal class PlaybackSessionController(
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val clientSessionId = clientSessionIdProvider.newId()
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
+    private val hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing)
     private val resources = PlaybackSessionResources(
-        playbackGateway,
-        engine,
-        clientSessionId,
-        cleanupScope
+        gateway = playbackGateway,
+        engine = engine,
+        clientSessionId = clientSessionId,
+        cleanupScope = cleanupScope,
+        timing = timing
     )
     private val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
         isCurrentAccount = { account -> isCurrentAccount(account) },
         onUnauthorized = { handleUnauthorizedFailure() }
     )
+    private val eventHandler = PlaybackEngineEventHandler(this, errorMessages, context)
+    private val attemptLauncher = PlaybackAttemptLauncher(
+        scope = scope,
+        errorMessages = errorMessages,
+        context = context,
+        isCurrentGeneration = { operation -> operation == generation },
+        onUnauthorized = { operation -> handleUnauthorizedFailure(operation) },
+        onFail = { message -> failPlayback(message) }
+    )
     private val collectors = PlaybackCollectors(
         engine = engine,
         ticker = ticker,
         scope = scope,
-        onEvent = { event -> handleEngineEvent(event) },
-        onTick = { onTick() }
+        onEvent = { event -> eventHandler.handle(event) },
+        onTick = { eventHandler.handleTick() }
     )
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
@@ -72,8 +83,18 @@ internal class PlaybackSessionController(
     private var unauthorizedRouted = false
     private var loadJob: Job? = null
     private var buffering = false
+    private var backgrounded = false
     private var playIntent = true
     private val timeline = PlaybackTimeline(engine, resources)
+    private val preparer = PlaybackMediaPreparer(
+        gateway = playbackGateway,
+        hlsLauncher = hlsLauncher,
+        resources = resources,
+        timeline = timeline,
+        engine = engine,
+        collectors = collectors,
+        clientSessionId = clientSessionId
+    )
     private var plan: PlaybackPlan? = null
     private var probe: PlaybackProbeSummary? = null
     private var hasFallenBack = false
@@ -105,10 +126,27 @@ internal class PlaybackSessionController(
         started = true
         startAttempt(fallback = false, fallbackPositionMs = 0L, playWhenReady = true)
     }
+
     fun retry() {
         if (closed || currentItemId == null) return
-        startAttempt(fallback = false, fallbackPositionMs = 0L, playWhenReady = true)
+        if (machine.phase == PlaybackPhase.Ended) {
+            replay()
+            return
+        }
+        startAttempt(fallback = false, fallbackPositionMs = 0L, playWhenReady = !backgrounded)
     }
+
+    fun replay() {
+        if (closed || currentItemId == null) return
+        progressSync.resetForReplay()
+        startAttempt(
+            fallback = false,
+            fallbackPositionMs = 0L,
+            playWhenReady = !backgrounded,
+            startAtZero = true
+        )
+    }
+
     fun togglePlayPause() {
         if (closed || machine.phase != PlaybackPhase.Ready) return
         if (playIntent) {
@@ -122,6 +160,7 @@ internal class PlaybackSessionController(
             publishState()
         }
     }
+
     fun seekTo(positionMs: Long) {
         if (closed || machine.phase != PlaybackPhase.Ready) return
         val currentMode = timeline.mode ?: return
@@ -131,43 +170,51 @@ internal class PlaybackSessionController(
         } else {
             positionMs.coerceAtLeast(0L)
         }
-        if (currentMode == PlaybackMode.Hls && target < timeline.hlsBaseOffsetMs) {
-            val itemId = currentItemId ?: return
-            requestCurrentProgressSave(
-                scope,
-                PlaybackProgressTrigger.Seek,
-                positionOverrideMs = target
-            )
-            reanchorHls(itemId, target)
-            return
-        }
         val engineTarget = if (currentMode == PlaybackMode.Hls) {
             (target - timeline.hlsBaseOffsetMs).coerceAtLeast(0L)
         } else {
             target
         }
+        val reanchor = currentMode == PlaybackMode.Hls &&
+            (
+                target < timeline.hlsBaseOffsetMs ||
+                    timeline.isBeyondSeekWindow(engineTarget)
+                )
+        if (reanchor) {
+            val itemId = currentItemId ?: return
+            requestCurrentProgressSave(scope, PlaybackProgressTrigger.Seek, target)
+            reanchorHls(itemId, target)
+            return
+        }
         engine.seekTo(engineTarget)
         publishState()
-        requestCurrentProgressSave(
-            scope,
-            PlaybackProgressTrigger.Seek,
-            positionOverrideMs = target
-        )
+        requestCurrentProgressSave(scope, PlaybackProgressTrigger.Seek, target)
     }
+
     fun onBackground() {
-        if (closed || machine.phase != PlaybackPhase.Ready) return
-        if (playIntent) {
-            playIntent = false
-            engine.pause()
-        }
+        if (closed) return
+        backgrounded = true
+        val phase = machine.phase
+        playIntent = false
+        if (resources.isPlayerActive()) engine.pause()
         publishState()
-        requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+        if (phase == PlaybackPhase.Ready) {
+            requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+        }
     }
+
+    fun onForeground() {
+        if (closed) return
+        backgrounded = false
+        publishState()
+    }
+
     fun close() {
         if (closed) return
         closed = true
         finishPlayback(resetState = true)
     }
+
     fun dispose() {
         if (!closed) {
             closed = true
@@ -175,19 +222,82 @@ internal class PlaybackSessionController(
         }
     }
 
-    private fun startAttempt(fallback: Boolean, fallbackPositionMs: Long, playWhenReady: Boolean) {
-        val itemId = currentItemId ?: return
-        val operation = ++generation
-        unauthorizedRouted = false
-        val fallbackProbe = if (fallback) probe else null
-        val fallbackDurationMs = timeline.knownDurationMs
+    override fun isBackgrounded(): Boolean = backgrounded
+    override fun isDirectPlayback(): Boolean = timeline.mode == PlaybackMode.Direct
+    override fun hasFallenBack(): Boolean = hasFallenBack
+    override fun currentAbsolutePositionMs(): Long = timeline.absolutePositionMs()
+    override fun currentPlayIntent(): Boolean = playIntent
+    override fun isReadyPhase(): Boolean = machine.phase == PlaybackPhase.Ready
+    override fun isLoadingOrReadyPhase(): Boolean =
+        machine.phase == PlaybackPhase.Loading || machine.phase == PlaybackPhase.Ready
+    override fun observedAccount(): AccountIdentity? = observedAccount
+    override fun setBuffering(value: Boolean) {
+        buffering = value
+    }
+    override fun setPlayIntent(value: Boolean) {
+        playIntent = value
+    }
+    override fun applyPhase(event: PlaybackPhaseEvent) {
+        machine.apply(event)
+    }
+    override fun requestFinalSave() {
+        requestCurrentProgressSave(scope, PlaybackProgressTrigger.Final)
+    }
+    override fun pauseEngine() {
+        engine.pause()
+    }
+    override fun isEnginePlaying(): Boolean = engine.isPlaying()
+    override fun requestPeriodicSave() {
+        requestCurrentProgressSave(scope, PlaybackProgressTrigger.Periodic)
+    }
+    override fun startFallback(positionMs: Long, playWhenReady: Boolean) {
+        startAttempt(
+            fallback = true,
+            fallbackPositionMs = positionMs,
+            playWhenReady = playWhenReady
+        )
+    }
+    override fun failPlayback(message: String) {
+        generation += 1
+        loadJob?.cancel()
+        loadJob = null
+        machine.apply(PlaybackPhaseEvent.Fail(message))
+        buffering = false
+        playIntent = false
+        publishState()
+        releaseAttemptResources(saveFinal = true)
+    }
+    override fun routeEngineUnauthorized(account: AccountIdentity?) {
+        if (account == null || isCurrentAccount(account)) {
+            handleUnauthorizedFailure()
+        } else {
+            failPlayback(context.getString(R.string.playback_errorMessage))
+        }
+    }
+
+    private fun cancelAttemptCore() {
         loadJob?.cancel()
         loadJob = null
         collectors.cancel()
         resources.endActiveHlsBestEffort()
         resources.releasePlayer()
+    }
+
+    private fun startAttempt(
+        fallback: Boolean,
+        fallbackPositionMs: Long,
+        playWhenReady: Boolean,
+        startAtZero: Boolean = false
+    ) {
+        val itemId = currentItemId ?: return
+        val operation = ++generation
+        unauthorizedRouted = false
+        val fallbackProbe = if (fallback) probe else null
+        val fallbackDurationMs = timeline.knownDurationMs
+        cancelAttemptCore()
         buffering = false
-        playIntent = playWhenReady
+        playIntent = playWhenReady && !backgrounded
+        preparer.clearSessionState()
         timeline.mode = null
         plan = null
         timeline.hlsBaseOffsetMs = 0L
@@ -197,198 +307,84 @@ internal class PlaybackSessionController(
         if (!fallback) probe = null
         machine.apply(PlaybackPhaseEvent.BeginLoading)
         publishState()
-        launchAttempt(operation) {
+        loadJob = attemptLauncher.launch(operation) {
             val resolved = if (fallback) {
                 resolver.resolveFallback(
-                    fallbackProbe,
-                    fallbackDurationMs,
-                    fallbackPositionMs,
-                    playWhenReady
+                    cachedProbe = fallbackProbe,
+                    cachedDurationMs = fallbackDurationMs,
+                    positionMs = fallbackPositionMs,
+                    playWhenReady = playWhenReady && !backgrounded
                 )
             } else {
-                resolver.resolveFresh(itemId) { operation == generation }
+                resolver.resolveFresh(itemId, startAtZero) { operation == generation }
             }
             if (resolved != null && operation == generation) {
                 applyResolved(itemId, resolved, operation)
             }
         }
     }
-    private fun launchAttempt(operation: Long, block: suspend () -> Unit) {
-        loadJob = scope.launch {
-            try {
-                block()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedFailure(operation)
-                } else {
-                    failPlayback(errorMessages.playbackMessage(error))
-                }
-            }
-        }
-    }
 
     private suspend fun applyResolved(itemId: String, resolved: ResolvedPlayback, operation: Long) {
+        if (operation != generation) return
         probe = resolved.probe
         plan = resolved.plan
         timeline.knownDurationMs = resolved.knownDurationMs
-        playIntent = resolved.playWhenReady
+        playIntent = resolved.playWhenReady && !backgrounded
         timeline.mode = resolved.plan.mode
         buffering = false
         publishState()
+        val isCurrent = { operation == generation && !closed }
+        val shouldPlay = { playIntent && !backgrounded }
         when (resolved.plan.mode) {
-            PlaybackMode.Direct -> prepareDirect(itemId, resolved.resumeMs, operation, resolved)
-            PlaybackMode.Hls -> prepareHls(
-                itemId,
-                resolved.resumeMs,
-                resolved.plan,
-                operation,
-                resolved.playWhenReady
+            PlaybackMode.Direct -> preparer.prepareDirect(
+                itemId = itemId,
+                startPositionMs = resolved.resumeMs,
+                resolved = resolved,
+                isCurrent = isCurrent,
+                playWhenReady = { resolved.playWhenReady && !backgrounded },
+                publish = { publishState() }
+            )
+            PlaybackMode.Hls -> preparer.prepareHls(
+                itemId = itemId,
+                startPositionMs = resolved.resumeMs,
+                hlsPlan = resolved.plan,
+                isCurrent = isCurrent,
+                playWhenReady = shouldPlay,
+                publish = { publishState() }
             )
         }
     }
-    private fun prepareDirect(
-        itemId: String,
-        startPositionMs: Long,
-        operation: Long,
-        resolved: ResolvedPlayback
-    ) {
-        val request = playbackGateway.directMediaRequest(itemId)
-        if (operation != generation) return
-        timeline.hlsBaseOffsetMs = 0L
-        timeline.hlsSessionDurationMs = 0L
-        timeline.mode = PlaybackMode.Direct
-        publishState()
-        collectors.startEngine { operation == generation && !closed }
-        resources.prepareEngine(request, startPositionMs, resolved.playWhenReady)
-        publishState()
-        collectors.startTicker { operation == generation && !closed }
-    }
-    private suspend fun prepareHls(
-        itemId: String,
-        startPositionMs: Long,
-        hlsPlan: PlaybackPlan,
-        operation: Long,
-        playWhenReady: Boolean
-    ) {
-        val session = playbackGateway.startHlsSession(
-            itemId = itemId,
-            startSeconds = startPositionMs / 1000.0,
-            clientSessionId = clientSessionId,
-            subtitleTrackId = null,
-            hdr = hlsPlan.requestHdr
-        )
-        if (operation != generation) {
-            resources.endHlsSessionBestEffort(session.sessionId)
-            return
-        }
-        resources.setActiveHlsSession(session.sessionId)
-        timeline.hlsBaseOffsetMs = (session.startSeconds * 1000.0).toLong().coerceAtLeast(0L)
-        timeline.hlsSessionDurationMs =
-            (session.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
-        if (timeline.hlsSessionDurationMs > 0L) {
-            timeline.knownDurationMs = timeline.hlsSessionDurationMs
-        }
-        timeline.mode = PlaybackMode.Hls
-        publishState()
-        val request = playbackGateway.hlsMediaRequest(session.masterPlaylistUrl)
-        collectors.startEngine { operation == generation && !closed }
-        resources.prepareEngine(request, startPositionMs = 0L, playWhenReady = playWhenReady)
-        publishState()
-        collectors.startTicker { operation == generation && !closed }
-    }
-    private fun onTick() {
-        if (machine.phase != PlaybackPhase.Ready) return
-        publishState()
-        if (playIntent && engine.isPlaying()) {
-            requestCurrentProgressSave(scope, PlaybackProgressTrigger.Periodic)
-        }
-    }
 
-    private fun handleEngineEvent(event: PlaybackEngineEvent) {
-        when (event) {
-            PlaybackEngineEvent.Ready -> {
-                buffering = false
-                machine.apply(PlaybackPhaseEvent.ItemReady)
-                publishState()
-            }
-            PlaybackEngineEvent.Playing -> {
-                buffering = false
-                playIntent = true
-                machine.apply(PlaybackPhaseEvent.ItemReady)
-                publishState()
-            }
-            PlaybackEngineEvent.Paused -> {
-                playIntent = false
-                publishState()
-            }
-            PlaybackEngineEvent.Buffering -> {
-                val phase = machine.phase
-                if (phase == PlaybackPhase.Loading || phase == PlaybackPhase.Ready) {
-                    buffering = true
-                    publishState()
-                }
-            }
-            PlaybackEngineEvent.Ended -> {
-                buffering = false
-                playIntent = false
-                machine.apply(PlaybackPhaseEvent.End)
-                publishState()
-                requestCurrentProgressSave(scope, PlaybackProgressTrigger.Final)
-            }
-            is PlaybackEngineEvent.Failed -> handleEngineFailure(event)
-        }
-    }
-    private fun handleEngineFailure(event: PlaybackEngineEvent.Failed) {
-        if (event.unauthorized) {
-            val account = observedAccount
-            if (account == null || isCurrentAccount(account)) {
-                handleUnauthorizedFailure()
-            } else {
-                failPlayback(context.getString(R.string.playback_errorMessage))
-            }
-            return
-        }
-        if (timeline.mode == PlaybackMode.Direct && !hasFallenBack) {
-            val position = timeline.absolutePositionMs()
-            val shouldPlay = playIntent
-            startAttempt(fallback = true, fallbackPositionMs = position, playWhenReady = shouldPlay)
-        } else {
-            failPlayback(context.getString(R.string.playback_errorMessage))
-        }
-    }
-    private fun failPlayback(message: String) {
-        machine.apply(PlaybackPhaseEvent.Fail(message))
-        buffering = false
-        playIntent = false
-        publishState()
-        releaseAttemptResources(saveFinal = true)
-    }
     private fun releaseAttemptResources(saveFinal: Boolean) {
         collectors.cancel()
         if (saveFinal) requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
         resources.endActiveHlsBestEffort()
         resources.releasePlayer()
     }
+
     private fun reanchorHls(itemId: String, targetMs: Long) {
         val currentPlan = plan ?: return
-        val shouldPlay = playIntent
+        val shouldPlay = playIntent && !backgrounded
         val operation = ++generation
-        loadJob?.cancel()
-        loadJob = null
-        collectors.cancel()
-        resources.endActiveHlsBestEffort()
-        resources.releasePlayer()
+        cancelAttemptCore()
         buffering = false
+        preparer.clearSessionState()
         machine.apply(PlaybackPhaseEvent.BeginLoading)
         timeline.hlsBaseOffsetMs = 0L
         publishState()
-        launchAttempt(operation) {
-            prepareHls(itemId, targetMs, currentPlan, operation, shouldPlay)
+        loadJob = attemptLauncher.launch(operation) {
+            val isCurrent = { operation == generation && !closed }
+            preparer.prepareHls(
+                itemId = itemId,
+                startPositionMs = targetMs,
+                hlsPlan = currentPlan,
+                isCurrent = isCurrent,
+                playWhenReady = { playIntent && !backgrounded && shouldPlay },
+                publish = { publishState() }
+            )
         }
     }
+
     private fun requestCurrentProgressSave(
         scope: CoroutineScope,
         trigger: PlaybackProgressTrigger,
@@ -428,7 +424,6 @@ internal class PlaybackSessionController(
         val sessionId = resources.takeActiveHlsSession()
         resources.releasePlayer()
         cleanupScope.launch {
-            if (sessionId != null) resources.endHlsSessionNow(sessionId)
             try {
                 sessionGateway.handleUnauthorized()
             } catch (cancellation: CancellationException) {
@@ -437,7 +432,9 @@ internal class PlaybackSessionController(
                 // The session gateway has already exposed the expiry notice.
             }
         }
+        if (sessionId != null) resources.endHlsSessionBestEffort(sessionId)
     }
+
     private fun finishPlayback(resetState: Boolean) {
         generation += 1
         loadJob?.cancel()
@@ -451,38 +448,40 @@ internal class PlaybackSessionController(
         resources.endActiveHlsBestEffort()
         resources.releasePlayer()
         if (resetState) {
+            preparer.clearSessionState()
             machine.apply(PlaybackPhaseEvent.Reset)
             mutableState.value = PlaybackUiState()
         }
     }
+
     private fun resetForSessionChange() {
         generation += 1
-        loadJob?.cancel()
-        loadJob = null
-        collectors.cancel()
+        cancelAttemptCore()
         buffering = false
+        backgrounded = false
         playIntent = false
+        preparer.clearSessionState()
         timeline.mode = null
-        plan = null
-        probe = null
-        hasFallenBack = false
         timeline.hlsBaseOffsetMs = 0L
         timeline.hlsSessionDurationMs = 0L
         timeline.knownDurationMs = 0L
+        plan = null
+        probe = null
+        hasFallenBack = false
         currentItemId = null
         currentTitle = ""
         started = false
         closed = false
         unauthorizedRouted = false
         progressSync.reset()
-        resources.endActiveHlsBestEffort()
-        resources.releasePlayer()
         machine.apply(PlaybackPhaseEvent.Reset)
         mutableState.value = PlaybackUiState()
     }
+
     private fun isCurrentAccount(account: AccountIdentity?): Boolean =
         account != null && sessionGateway.session.value?.let(AccountIdentity::from) == account
-    private fun publishState() {
+
+    override fun publishState() {
         mutableState.value = playbackUiState(
             itemId = currentItemId,
             title = currentTitle,
@@ -492,7 +491,9 @@ internal class PlaybackSessionController(
             durationMs = timeline.durationMs(),
             isPlaying = playIntent && machine.phase == PlaybackPhase.Ready,
             mode = timeline.mode,
-            reason = plan?.reason
+            reason = plan?.reason,
+            hdrRequested = preparer.hdrRequested,
+            deliveredMode = preparer.deliveredMode
         )
     }
 }

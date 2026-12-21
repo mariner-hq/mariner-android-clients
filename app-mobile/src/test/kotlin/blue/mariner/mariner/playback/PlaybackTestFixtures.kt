@@ -51,7 +51,9 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
     val directRequests = CopyOnWriteArrayList<String>()
+    val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val hlsMediaRequests = CopyOnWriteArrayList<String>()
+    val hlsPlaylistStatusRequests = CopyOnWriteArrayList<String>()
 
     var technicalInfoHandler: suspend (String) -> TechnicalInfoResponse = { itemId ->
         sampleTechnicalInfo(itemId = itemId)
@@ -74,6 +76,8 @@ internal class FakePlaybackGateway : PlaybackGateway {
         )
     }
     var endHlsHandler: suspend (String, String?) -> Unit = { _, _ -> }
+    var hlsPlaylistStatusHandler: suspend (String) -> Int = { 200 }
+    var hlsMediaRequestFailure: RuntimeException? = null
 
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse {
         technicalInfoRequests += itemId
@@ -110,11 +114,18 @@ internal class FakePlaybackGateway : PlaybackGateway {
         endHlsHandler(sessionId, clientSessionId)
     }
 
-    override fun directMediaRequest(itemId: String): PlaybackMediaRequest {
+    override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int {
+        hlsPlaylistStatusRequests += masterPlaylistUrl
+        return hlsPlaylistStatusHandler(masterPlaylistUrl)
+    }
+
+    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
         directRequests += itemId
+        directStartSeconds += startSeconds
+        val query = startSeconds?.let { "?start_seconds=$it" }.orEmpty()
         return PlaybackMediaRequest(
             source = PlaybackSource(
-                url = "https://media.example.com/api/v1/items/$itemId/stream",
+                url = "https://media.example.com/api/v1/items/$itemId/stream$query",
                 mode = PlaybackMode.Direct
             ),
             headers = mapOf("Authorization" to "Bearer session-token")
@@ -123,6 +134,7 @@ internal class FakePlaybackGateway : PlaybackGateway {
 
     override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
         hlsMediaRequests += masterPlaylistUrl
+        hlsMediaRequestFailure?.let { throw it }
         return PlaybackMediaRequest(
             source = PlaybackSource(
                 url = "https://media.example.com$masterPlaylistUrl",
@@ -151,6 +163,8 @@ internal class FakePlaybackEngine : PlaybackEngine {
     var positionMs: Long = 0L
     var duration: Long = 100_000L
     var playing: Boolean = false
+    var seekableEndMs: Long? = null
+    var prepareFailure: RuntimeException? = null
 
     fun emit(event: PlaybackEngineEvent) {
         eventFlow.tryEmit(event)
@@ -162,6 +176,7 @@ internal class FakePlaybackEngine : PlaybackEngine {
         playWhenReady: Boolean
     ) {
         prepares += PrepareCall(request, startPositionMs, playWhenReady)
+        prepareFailure?.let { throw it }
         positionMs = startPositionMs
         playing = playWhenReady
     }
@@ -184,6 +199,8 @@ internal class FakePlaybackEngine : PlaybackEngine {
     override fun currentPositionMs(): Long = positionMs
 
     override fun durationMs(): Long = duration
+
+    override fun seekableEndMs(): Long? = seekableEndMs
 
     override fun isPlaying(): Boolean = playing
 
@@ -270,6 +287,13 @@ internal val hdrCapabilities = PlaybackCapabilities(
     hdrVideoCodecs = setOf("hevc", "av1")
 )
 
+internal val testPlaybackTiming = PlaybackTiming(
+    hlsPlaylistPollIntervalMs = 5L,
+    hlsPlaylistTimeoutMs = 200L,
+    hlsStartRetryDelaysMs = listOf(5L, 5L),
+    hlsDeleteTimeoutMs = 200L
+)
+
 internal fun createPlaybackViewModel(
     context: Context,
     gateway: FakePlaybackGateway = FakePlaybackGateway(),
@@ -277,7 +301,8 @@ internal fun createPlaybackViewModel(
     engine: FakePlaybackEngine = FakePlaybackEngine(),
     ticker: FakePlaybackTicker = FakePlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
-    clientSessionId: String = "client-session-1"
+    clientSessionId: String = "client-session-1",
+    timing: PlaybackTiming = testPlaybackTiming
 ): PlaybackViewModel = PlaybackViewModel(
     playbackGateway = gateway,
     sessionGateway = session,
@@ -286,6 +311,7 @@ internal fun createPlaybackViewModel(
     errorMessages = MarinerErrorMessages(context),
     ticker = ticker,
     clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
+    timing = timing,
     context = context
 )
 

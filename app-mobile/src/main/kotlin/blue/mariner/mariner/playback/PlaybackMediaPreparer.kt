@@ -1,0 +1,105 @@
+package blue.mariner.mariner.playback
+
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPlan
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Prepares Direct and HLS engines for one fenced attempt: resolves media
+ * requests, waits for HLS playlists, tracks delivered mode and starts
+ * collectors only after the engine prepares.
+ */
+internal class PlaybackMediaPreparer(
+    private val gateway: PlaybackGateway,
+    private val hlsLauncher: PlaybackHlsLauncher,
+    private val resources: PlaybackSessionResources,
+    private val timeline: PlaybackTimeline,
+    private val engine: PlaybackEngine,
+    private val collectors: PlaybackCollectors,
+    private val clientSessionId: String
+) {
+    var hdrRequested: Boolean = false
+        private set
+    var deliveredMode: String? = null
+        private set
+
+    fun clearSessionState() {
+        hdrRequested = false
+        deliveredMode = null
+    }
+
+    fun prepareDirect(
+        itemId: String,
+        startPositionMs: Long,
+        resolved: ResolvedPlayback,
+        isCurrent: () -> Boolean,
+        playWhenReady: () -> Boolean,
+        publish: () -> Unit
+    ) {
+        val startSeconds = (startPositionMs / 1000.0).takeIf { it > 0.0 }
+        val request = gateway.directMediaRequest(itemId, startSeconds)
+        if (!isCurrent()) return
+        timeline.hlsBaseOffsetMs = 0L
+        timeline.hlsSessionDurationMs = 0L
+        timeline.mode = PlaybackMode.Direct
+        publish()
+        collectors.startEngine(isCurrent)
+        resources.prepareEngine(request, startPositionMs, playWhenReady())
+        publish()
+        collectors.startTicker(isCurrent)
+    }
+
+    suspend fun prepareHls(
+        itemId: String,
+        startPositionMs: Long,
+        hlsPlan: PlaybackPlan,
+        isCurrent: () -> Boolean,
+        playWhenReady: () -> Boolean,
+        publish: () -> Unit
+    ) {
+        val session = hlsLauncher.startSession(
+            itemId = itemId,
+            startSeconds = startPositionMs / 1000.0,
+            clientSessionId = clientSessionId,
+            hlsPlan = hlsPlan,
+            isCurrent = isCurrent
+        )
+        if (!isCurrent()) {
+            resources.endHlsSessionBestEffort(session.sessionId)
+            return
+        }
+        resources.setActiveHlsSession(session.sessionId)
+        try {
+            hlsLauncher.awaitPlaylistReady(session.masterPlaylistUrl, isCurrent)
+        } catch (cancellation: CancellationException) {
+            resources.endActiveHlsBestEffort()
+            throw cancellation
+        } catch (failure: PlaybackAttemptException) {
+            resources.endActiveHlsBestEffort()
+            throw failure
+        }
+        if (!isCurrent()) {
+            resources.endActiveHlsBestEffort()
+            return
+        }
+        timeline.hlsBaseOffsetMs = (session.startSeconds * 1000.0).toLong().coerceAtLeast(0L)
+        timeline.hlsSessionDurationMs =
+            (session.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
+        if (timeline.hlsSessionDurationMs > 0L) {
+            timeline.knownDurationMs = timeline.hlsSessionDurationMs
+        }
+        hdrRequested = hlsPlan.requestHdr
+        deliveredMode = session.deliveredMode
+        timeline.mode = PlaybackMode.Hls
+        publish()
+        val request = gateway.hlsMediaRequest(session.masterPlaylistUrl)
+        if (!isCurrent()) {
+            resources.endActiveHlsBestEffort()
+            return
+        }
+        collectors.startEngine(isCurrent)
+        resources.prepareEngine(request, startPositionMs = 0L, playWhenReady = playWhenReady())
+        publish()
+        collectors.startTicker(isCurrent)
+    }
+}

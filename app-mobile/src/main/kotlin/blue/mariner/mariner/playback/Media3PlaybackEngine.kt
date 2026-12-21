@@ -5,7 +5,7 @@ import android.view.View
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.HttpDataSource
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import blue.mariner.mariner.core.playback.PlaybackMedia3Boundary
@@ -47,7 +47,7 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            eventFlow.tryEmit(PlaybackEngineEvent.Failed(unauthorized = isUnauthorized(error)))
+            eventFlow.tryEmit(playbackFailureFrom(error))
         }
     }
 
@@ -89,6 +89,18 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
         return if (duration == C.TIME_UNSET || duration <= 0L) 0L else duration
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    override fun seekableEndMs(): Long? {
+        val current = player ?: return null
+        val timeline = current.currentTimeline
+        if (timeline.isEmpty) return null
+        val window = timeline.getWindow(current.currentMediaItemIndex, Timeline.Window())
+        if (!window.isSeekable) return null
+        val durationUs = window.durationUs
+        if (durationUs == C.TIME_UNSET || durationUs <= 0L) return null
+        return durationUs / 1000L
+    }
+
     override fun isPlaying(): Boolean = player?.isPlaying == true
 
     override fun createSurface(context: Context): View {
@@ -126,25 +138,5 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
         if (created.isPlaying) {
             eventFlow.tryEmit(PlaybackEngineEvent.Playing)
         }
-    }
-
-    private fun isUnauthorized(error: PlaybackException): Boolean {
-        var current: Throwable? = error
-        var depth = 0
-        while (current != null && depth < MAX_CAUSE_DEPTH) {
-            if (current is HttpDataSource.InvalidResponseCodeException &&
-                current.responseCode == HTTP_UNAUTHORIZED
-            ) {
-                return true
-            }
-            current = current.cause
-            depth += 1
-        }
-        return false
-    }
-
-    private companion object {
-        const val HTTP_UNAUTHORIZED = 401
-        const val MAX_CAUSE_DEPTH = 12
     }
 }

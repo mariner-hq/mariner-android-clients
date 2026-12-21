@@ -8,6 +8,7 @@ import blue.mariner.mariner.playback.PlaybackClientSessionIdProvider
 import blue.mariner.mariner.playback.PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.playback.PlaybackTicker
+import blue.mariner.mariner.playback.PlaybackTiming
 import blue.mariner.mariner.playback.SessionPlaybackGateway
 import blue.mariner.mariner.session.SessionGateway
 import dagger.Module
@@ -39,4 +40,7 @@ object PlaybackModule {
     @Provides
     fun providePlaybackClientSessionIdProvider(): PlaybackClientSessionIdProvider =
         PlaybackClientSessionIdProvider { UUID.randomUUID().toString() }
+
+    @Provides
+    fun providePlaybackTiming(): PlaybackTiming = PlaybackTiming()
 }

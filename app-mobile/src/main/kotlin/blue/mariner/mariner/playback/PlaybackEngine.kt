@@ -17,7 +17,11 @@ sealed interface PlaybackEngineEvent {
 
     data object Ended : PlaybackEngineEvent
 
-    data class Failed(val unauthorized: Boolean = false) : PlaybackEngineEvent
+    data class Failed(
+        val unauthorized: Boolean = false,
+        val statusCode: Int? = null,
+        val code: String? = null
+    ) : PlaybackEngineEvent
 }
 
 /**
@@ -39,6 +43,9 @@ interface PlaybackEngine {
     fun currentPositionMs(): Long
 
     fun durationMs(): Long
+
+    /** Seekable window end relative to the current engine media timeline, when known. */
+    fun seekableEndMs(): Long? = null
 
     fun isPlaying(): Boolean
 

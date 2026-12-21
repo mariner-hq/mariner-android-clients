@@ -21,15 +21,21 @@ internal class PlaybackTimeline(
         return if (mode == PlaybackMode.Hls) hlsBaseOffsetMs + raw else raw
     }
 
+    fun isBeyondSeekWindow(engineTargetMs: Long): Boolean {
+        val seekableEnd = engine.seekableEndMs() ?: engine.durationMs().takeIf { it > 0L }
+        return seekableEnd != null && engineTargetMs > seekableEnd
+    }
+
     fun durationMs(): Long {
-        val engineDuration = if (resources.isPlayerActive()) engine.durationMs() else 0L
         if (mode == PlaybackMode.Hls) {
+            // HLS engine duration can be a growing live/playlist window, never content duration.
             return when {
                 hlsSessionDurationMs > 0L -> hlsSessionDurationMs
-                engineDuration > 0L -> hlsBaseOffsetMs + engineDuration
-                else -> knownDurationMs
+                knownDurationMs > 0L -> knownDurationMs
+                else -> 0L
             }
         }
+        val engineDuration = if (resources.isPlayerActive()) engine.durationMs() else 0L
         return if (engineDuration > 0L) engineDuration else knownDurationMs
     }
 }

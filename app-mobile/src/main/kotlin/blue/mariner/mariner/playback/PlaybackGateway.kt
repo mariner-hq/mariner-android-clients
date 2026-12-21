@@ -27,8 +27,11 @@ interface PlaybackGateway {
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
 
+    /** Polls a server-scoped HLS master playlist URL and returns its HTTP status. */
+    suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int
+
     /** Builds the scoped direct-play media request for one item. */
-    fun directMediaRequest(itemId: String): PlaybackMediaRequest
+    fun directMediaRequest(itemId: String, startSeconds: Double? = null): PlaybackMediaRequest
 
     /** Builds the scoped HLS playlist media request for one master playlist URL. */
     fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest

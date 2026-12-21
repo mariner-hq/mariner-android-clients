@@ -214,12 +214,12 @@
           "retry": "Try again",
           "replay": "Play again",
           "playItem": "Play %1$s",
-          "playDescription": "Play video",
-          "pauseDescription": "Pause video",
+          "playDescription": "Play media",
+          "pauseDescription": "Pause media",
           "loading": "Starting playback",
           "loadingAccessibility": "Loading playback",
           "buffering": "Buffering",
-          "bufferingAccessibility": "Buffering video",
+          "bufferingAccessibility": "Buffering media",
           "ended": "Playback ended",
           "endedMessage": "You have reached the end of this item.",
           "errorTitle": "Playback failed",
@@ -242,7 +242,10 @@
           "reasonVideoCodecUnsupported": "The video codec is not supported for direct play, so adaptive streaming is used.",
           "reasonAudioCodecUnsupported": "The audio codec is not supported for direct play, so adaptive streaming is used.",
           "reasonHighBitDepth": "The video uses high bit depth that this device cannot play directly, so adaptive streaming is used.",
-          "reasonHdrUnsupported": "The video uses HDR that this device cannot play directly, so adaptive streaming is used."
+          "reasonHdrUnsupported": "The video uses HDR that this device cannot play directly, so adaptive streaming is used.",
+          "errorPlaylistTimeout": "The stream did not become ready in time. Try again.",
+          "hdrToneMapped": "HDR was requested, but this stream is delivered in SDR tone-mapped.",
+          "durationUnknown": "Unknown duration"
         }
       }
     },
@@ -443,12 +446,12 @@
           "retry": "إعادة المحاولة",
           "replay": "إعادة التشغيل",
           "playItem": "تشغيل %1$s",
-          "playDescription": "تشغيل الفيديو",
-          "pauseDescription": "إيقاف الفيديو مؤقتًا",
+          "playDescription": "تشغيل الوسائط",
+          "pauseDescription": "إيقاف الوسائط مؤقتًا",
           "loading": "جارٍ بدء التشغيل",
           "loadingAccessibility": "جارٍ تحميل التشغيل",
           "buffering": "جارٍ التخزين المؤقت",
-          "bufferingAccessibility": "جارٍ تخزين الفيديو مؤقتًا",
+          "bufferingAccessibility": "جارٍ تخزين الوسائط مؤقتًا",
           "ended": "انتهى التشغيل",
           "endedMessage": "لقد وصلت إلى نهاية هذا العنصر.",
           "errorTitle": "فشل التشغيل",
@@ -471,7 +474,10 @@
           "reasonVideoCodecUnsupported": "ترميز الفيديو غير مدعوم للتشغيل المباشر، لذا يُستخدم البث التكيفي.",
           "reasonAudioCodecUnsupported": "ترميز الصوت غير مدعوم للتشغيل المباشر، لذا يُستخدم البث التكيفي.",
           "reasonHighBitDepth": "يستخدم الفيديو عمق بت عالٍ لا يمكن لهذا الجهاز تشغيله مباشرة، لذا يُستخدم البث التكيفي.",
-          "reasonHdrUnsupported": "يستخدم الفيديو HDR لا يمكن لهذا الجهاز تشغيله مباشرة، لذا يُستخدم البث التكيفي."
+          "reasonHdrUnsupported": "يستخدم الفيديو HDR لا يمكن لهذا الجهاز تشغيله مباشرة، لذا يُستخدم البث التكيفي.",
+          "errorPlaylistTimeout": "لم يصبح البث جاهزًا في الوقت المحدد. حاول مرة أخرى.",
+          "hdrToneMapped": "تم طلب HDR، لكن هذا البث يُقدَّم بمدى ديناميكي قياسي مع تعيين النغمات.",
+          "durationUnknown": "مدة غير معروفة"
         }
       }
     },
@@ -672,12 +678,12 @@
           "retry": "Erneut versuchen",
           "replay": "Erneut abspielen",
           "playItem": "%1$s abspielen",
-          "playDescription": "Video abspielen",
-          "pauseDescription": "Video pausieren",
+          "playDescription": "Medien abspielen",
+          "pauseDescription": "Medien pausieren",
           "loading": "Wiedergabe wird gestartet",
           "loadingAccessibility": "Wiedergabe wird geladen",
           "buffering": "Puffert",
-          "bufferingAccessibility": "Video wird gepuffert",
+          "bufferingAccessibility": "Medien werden gepuffert",
           "ended": "Wiedergabe beendet",
           "endedMessage": "Du hast das Ende dieses Eintrags erreicht.",
           "errorTitle": "Wiedergabe fehlgeschlagen",
@@ -700,7 +706,10 @@
           "reasonVideoCodecUnsupported": "Der Videocodec wird für die direkte Wiedergabe nicht unterstützt, daher wird adaptives Streaming verwendet.",
           "reasonAudioCodecUnsupported": "Der Audiocodec wird für die direkte Wiedergabe nicht unterstützt, daher wird adaptives Streaming verwendet.",
           "reasonHighBitDepth": "Das Video verwendet eine hohe Bittiefe, die dieses Gerät nicht direkt abspielen kann, daher wird adaptives Streaming verwendet.",
-          "reasonHdrUnsupported": "Das Video verwendet HDR, das dieses Gerät nicht direkt abspielen kann, daher wird adaptives Streaming verwendet."
+          "reasonHdrUnsupported": "Das Video verwendet HDR, das dieses Gerät nicht direkt abspielen kann, daher wird adaptives Streaming verwendet.",
+          "errorPlaylistTimeout": "Der Stream wurde nicht rechtzeitig bereit. Versuche es erneut.",
+          "hdrToneMapped": "HDR wurde angefordert, aber dieser Stream wird in SDR mit Tonwertzuordnung geliefert.",
+          "durationUnknown": "Unbekannte Dauer"
         }
       }
     },
@@ -901,12 +910,12 @@
           "retry": "Intentar de nuevo",
           "replay": "Reproducir de nuevo",
           "playItem": "Reproducir %1$s",
-          "playDescription": "Reproducir vídeo",
-          "pauseDescription": "Pausar vídeo",
+          "playDescription": "Reproducir contenido",
+          "pauseDescription": "Pausar contenido",
           "loading": "Iniciando reproducción",
           "loadingAccessibility": "Cargando reproducción",
           "buffering": "Almacenando en búfer",
-          "bufferingAccessibility": "Almacenando vídeo en búfer",
+          "bufferingAccessibility": "Almacenando contenido en búfer",
           "ended": "Reproducción finalizada",
           "endedMessage": "Has llegado al final de este elemento.",
           "errorTitle": "Error de reproducción",
@@ -929,7 +938,10 @@
           "reasonVideoCodecUnsupported": "El códec de vídeo no es compatible con la reproducción directa, así que se usa transmisión adaptativa.",
           "reasonAudioCodecUnsupported": "El códec de audio no es compatible con la reproducción directa, así que se usa transmisión adaptativa.",
           "reasonHighBitDepth": "El vídeo usa una profundidad de bits alta que este dispositivo no puede reproducir directamente, así que se usa transmisión adaptativa.",
-          "reasonHdrUnsupported": "El vídeo usa HDR que este dispositivo no puede reproducir directamente, así que se usa transmisión adaptativa."
+          "reasonHdrUnsupported": "El vídeo usa HDR que este dispositivo no puede reproducir directamente, así que se usa transmisión adaptativa.",
+          "errorPlaylistTimeout": "La transmisión no estuvo lista a tiempo. Inténtalo de nuevo.",
+          "hdrToneMapped": "Se solicitó HDR, pero esta transmisión se entrega en SDR con asignación de tonos.",
+          "durationUnknown": "Duración desconocida"
         }
       }
     },
@@ -1130,12 +1142,12 @@
           "retry": "Réessayer",
           "replay": "Lire à nouveau",
           "playItem": "Lire %1$s",
-          "playDescription": "Lire la vidéo",
-          "pauseDescription": "Mettre la vidéo en pause",
+          "playDescription": "Lire le média",
+          "pauseDescription": "Mettre le média en pause",
           "loading": "Démarrage de la lecture",
           "loadingAccessibility": "Chargement de la lecture",
           "buffering": "Mise en mémoire tampon",
-          "bufferingAccessibility": "Mise en mémoire tampon de la vidéo",
+          "bufferingAccessibility": "Mise en mémoire tampon du média",
           "ended": "Lecture terminée",
           "endedMessage": "Vous avez atteint la fin de cet élément.",
           "errorTitle": "Échec de la lecture",
@@ -1158,7 +1170,10 @@
           "reasonVideoCodecUnsupported": "Le codec vidéo n'est pas pris en charge pour la lecture directe, la diffusion adaptative est donc utilisée.",
           "reasonAudioCodecUnsupported": "Le codec audio n'est pas pris en charge pour la lecture directe, la diffusion adaptative est donc utilisée.",
           "reasonHighBitDepth": "La vidéo utilise une profondeur de bits élevée que cet appareil ne peut pas lire directement, la diffusion adaptative est donc utilisée.",
-          "reasonHdrUnsupported": "La vidéo utilise HDR que cet appareil ne peut pas lire directement, la diffusion adaptative est donc utilisée."
+          "reasonHdrUnsupported": "La vidéo utilise HDR que cet appareil ne peut pas lire directement, la diffusion adaptative est donc utilisée.",
+          "errorPlaylistTimeout": "Le flux n'a pas été prêt à temps. Réessayez.",
+          "hdrToneMapped": "Le HDR a été demandé, mais ce flux est fourni en SDR avec mappage des tons.",
+          "durationUnknown": "Durée inconnue"
         }
       }
     },
@@ -1359,12 +1374,12 @@
           "retry": "Tentar novamente",
           "replay": "Reproduzir novamente",
           "playItem": "Reproduzir %1$s",
-          "playDescription": "Reproduzir vídeo",
-          "pauseDescription": "Pausar vídeo",
+          "playDescription": "Reproduzir mídia",
+          "pauseDescription": "Pausar mídia",
           "loading": "Iniciando reprodução",
           "loadingAccessibility": "Carregando reprodução",
           "buffering": "Carregando buffer",
-          "bufferingAccessibility": "Carregando buffer do vídeo",
+          "bufferingAccessibility": "Carregando buffer da mídia",
           "ended": "Reprodução encerrada",
           "endedMessage": "Você chegou ao fim deste item.",
           "errorTitle": "Falha na reprodução",
@@ -1387,7 +1402,10 @@
           "reasonVideoCodecUnsupported": "O codec de vídeo não é compatível com reprodução direta, por isso o streaming adaptativo é usado.",
           "reasonAudioCodecUnsupported": "O codec de áudio não é compatível com reprodução direta, por isso o streaming adaptativo é usado.",
           "reasonHighBitDepth": "O vídeo usa alta profundidade de bits que este dispositivo não consegue reproduzir diretamente, por isso o streaming adaptativo é usado.",
-          "reasonHdrUnsupported": "O vídeo usa HDR que este dispositivo não consegue reproduzir diretamente, por isso o streaming adaptativo é usado."
+          "reasonHdrUnsupported": "O vídeo usa HDR que este dispositivo não consegue reproduzir diretamente, por isso o streaming adaptativo é usado.",
+          "errorPlaylistTimeout": "O fluxo não ficou pronto a tempo. Tente novamente.",
+          "hdrToneMapped": "O HDR foi solicitado, mas este fluxo é entregue em SDR com mapeamento de tons.",
+          "durationUnknown": "Duração desconhecida"
         }
       }
     }

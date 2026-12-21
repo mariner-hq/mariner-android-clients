@@ -50,9 +50,10 @@ class PlaybackViewModelTest {
         val prepare = engine.prepares.single()
         assertEquals(PlaybackMode.Direct, prepare.request.source.mode)
         assertEquals(
-            "https://media.example.com/api/v1/items/item-1/stream",
+            "https://media.example.com/api/v1/items/item-1/stream?start_seconds=30.0",
             prepare.request.source.url
         )
+        assertEquals(30.0, gateway.directStartSeconds.single() ?: -1.0, 0.0)
         assertEquals(30_000L, prepare.startPositionMs)
         assertTrue(prepare.playWhenReady)
         val loading = viewModel.uiState.value
@@ -241,7 +242,7 @@ class PlaybackViewModelTest {
         awaitCondition { engine.prepares.size == 1 }
         val start = gateway.startHlsRequests.single()
         assertEquals(0.0, start.startSeconds ?: -1.0, 0.0)
-        assertEquals(false, start.hdr)
+        assertEquals(null, start.hdr)
         val sessionId = "hls-session-1"
         assertEquals(PlaybackReason.ContainerUnsupported, viewModel.uiState.value.reason)
 
@@ -582,6 +583,9 @@ class PlaybackViewModelTest {
 
         viewModel.onBackground()
         assertEquals(1, gateway.updateRequests.size)
+        viewModel.onForeground()
+        assertFalse(viewModel.uiState.value.isPlaying)
+        assertEquals(0, engine.playCalls)
     }
 
     @Test

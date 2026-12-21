@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.session.AccountIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,9 +25,19 @@ internal class PlaybackProgressSync(
     private val policy = PlaybackProgressPolicy()
     private val mutex = Mutex()
     private var epoch: Long = 0L
+    private var allowedPreviousFinalEpoch: Long? = null
 
     fun reset() {
         epoch += 1
+        allowedPreviousFinalEpoch = null
+        policy.reset()
+    }
+
+    /** Resets playback policy but lets an in-flight Ended final save still persist. */
+    fun resetForReplay() {
+        val previous = epoch
+        epoch += 1
+        allowedPreviousFinalEpoch = previous
         policy.reset()
     }
 
@@ -38,14 +49,17 @@ internal class PlaybackProgressSync(
         trigger: PlaybackProgressTrigger,
         isOperationCurrent: () -> Boolean,
         account: AccountIdentity?
-    ) {
-        if (durationMs <= 0L) return
+    ): Job? {
+        if (durationMs <= 0L) return null
         val saveEpoch = epoch
         val positionSeconds = positionMs / 1000.0
         val durationSeconds = durationMs / 1000.0
-        scope.launch {
+        return scope.launch {
             mutex.withLock {
-                if (saveEpoch != epoch) return@withLock
+                val stale = saveEpoch != epoch
+                val preserveReplayFinal = trigger == PlaybackProgressTrigger.Final &&
+                    saveEpoch == allowedPreviousFinalEpoch
+                if (stale && !preserveReplayFinal) return@withLock
                 if (trigger != PlaybackProgressTrigger.Final && !isOperationCurrent()) {
                     return@withLock
                 }

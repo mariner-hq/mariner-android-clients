@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w600dp-h2400dp")
+@Config(qualifiers = "w360dp-h640dp")
 class PlaybackScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -270,7 +270,7 @@ class PlaybackScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
+    @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized playback strings`() {
         composeRule.setContent {
             MarinerTheme {

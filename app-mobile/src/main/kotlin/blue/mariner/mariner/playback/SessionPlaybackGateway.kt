@@ -50,22 +50,33 @@ class SessionPlaybackGateway(private val sessionGateway: SessionGateway) : Playb
         authenticatedClient().endHlsSession(sessionId, clientSessionId)
     }
 
-    override fun directMediaRequest(itemId: String): PlaybackMediaRequest {
-        val request = authenticatedClient().mediaRequests.streamRequest(itemId)
-        return request.toPlaybackMediaRequest(PlaybackMode.Direct)
+    override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
+        authenticatedClient().hlsPlaylistStatus(masterPlaylistUrl)
+
+    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+        val client = authenticatedClient()
+        val request = client.mediaRequests.streamRequest(
+            itemId = itemId,
+            startSeconds = startSeconds
+        )
+        return request.toPlaybackMediaRequest(PlaybackMode.Direct, client)
     }
 
     override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
-        val request = authenticatedClient().mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
-        return request.toPlaybackMediaRequest(PlaybackMode.Hls)
+        val client = authenticatedClient()
+        val request = client.mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
+        return request.toPlaybackMediaRequest(PlaybackMode.Hls, client)
     }
 
     private fun authenticatedClient(): MarinerApiClient =
         sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
 
-    private fun MediaRequest.toPlaybackMediaRequest(mode: PlaybackMode): PlaybackMediaRequest =
-        PlaybackMediaRequest(
-            source = PlaybackSource(url = urlString, mode = mode),
-            headers = headers
-        )
+    private fun MediaRequest.toPlaybackMediaRequest(
+        mode: PlaybackMode,
+        client: MarinerApiClient
+    ): PlaybackMediaRequest = PlaybackMediaRequest(
+        source = PlaybackSource(url = urlString, mode = mode),
+        headers = emptyMap(),
+        httpClient = client.mediaRequests.mediaHttpClient()
+    )
 }

@@ -21,6 +21,7 @@ class PlaybackViewModel @Inject constructor(
     errorMessages: MarinerErrorMessages,
     ticker: PlaybackTicker,
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
+    timing: PlaybackTiming,
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val controller = PlaybackSessionController(
@@ -31,6 +32,7 @@ class PlaybackViewModel @Inject constructor(
         errorMessages = errorMessages,
         ticker = ticker,
         clientSessionIdProvider = clientSessionIdProvider,
+        timing = timing,
         context = context,
         scope = viewModelScope
     )
@@ -44,11 +46,15 @@ class PlaybackViewModel @Inject constructor(
 
     fun retry() = controller.retry()
 
+    fun replay() = controller.replay()
+
     fun togglePlayPause() = controller.togglePlayPause()
 
     fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
 
     fun onBackground() = controller.onBackground()
+
+    fun onForeground() = controller.onForeground()
 
     fun close() = controller.close()
 
