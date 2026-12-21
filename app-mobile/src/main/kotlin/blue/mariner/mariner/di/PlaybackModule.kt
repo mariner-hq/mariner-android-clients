@@ -2,6 +2,7 @@ package blue.mariner.mariner.di
 
 import android.content.Context
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.playback.CoroutinePlaybackTicker
 import blue.mariner.mariner.playback.Media3PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackClientSessionIdProvider
@@ -24,8 +25,10 @@ import javax.inject.Singleton
 object PlaybackModule {
     @Provides
     @Singleton
-    fun providePlaybackGateway(sessionGateway: SessionGateway): PlaybackGateway =
-        SessionPlaybackGateway(sessionGateway)
+    fun providePlaybackGateway(
+        sessionGateway: SessionGateway,
+        offlineDownloadsGateway: OfflineDownloadsGateway
+    ): PlaybackGateway = SessionPlaybackGateway(sessionGateway, offlineDownloadsGateway)
 
     @Provides
     fun providePlaybackCapabilities(): PlaybackCapabilities = PlaybackCapabilities()

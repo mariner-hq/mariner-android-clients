@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
+import blue.mariner.mariner.core.offline.OfflineLocalCopy
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 
 /** App-facing playback operations over the authenticated API and scoped media resolver. */
@@ -35,4 +36,10 @@ interface PlaybackGateway {
 
     /** Builds the scoped HLS playlist media request for one master playlist URL. */
     fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest
+
+    /** Returns the verified ready local copy for the active account, if any. */
+    suspend fun localCopy(itemId: String): OfflineLocalCopy?
+
+    /** Builds a header-free local file media request for a verified local copy. */
+    fun localMediaRequest(copy: OfflineLocalCopy): PlaybackMediaRequest
 }

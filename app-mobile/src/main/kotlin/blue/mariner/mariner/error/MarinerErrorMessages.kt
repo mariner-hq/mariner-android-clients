@@ -3,6 +3,8 @@ package blue.mariner.mariner.error
 import android.content.Context
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.offline.OfflineDownloadFailure
+import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -23,6 +25,31 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
     fun homeMessage(error: MarinerError): String = sessionMessage(error)
 
     fun discoveryMessage(error: MarinerError): String = sessionMessage(error)
+
+    fun downloadFailureMessage(failure: OfflineDownloadFailure): String = when (failure) {
+        is OfflineDownloadFailure.Api -> downloadMessage(failure.error)
+        is OfflineDownloadFailure.Local -> when (failure.code) {
+            OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE ->
+                context.getString(R.string.downloads_errorAccountUnavailable)
+            OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED ->
+                context.getString(R.string.downloads_errorUnavailable)
+            else -> context.getString(R.string.downloads_errorFailed)
+        }
+    }
+
+    fun downloadMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            404, 410 -> context.getString(R.string.downloads_errorNotFound)
+            422 -> context.getString(R.string.downloads_errorUnavailable)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.downloads_errorFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.downloads_errorFailed)
+    }
 
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)

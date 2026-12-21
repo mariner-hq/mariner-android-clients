@@ -12,6 +12,7 @@ import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.playback.PlaybackStateMachine
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
@@ -34,18 +35,19 @@ internal class PlaybackSessionController(
     ticker: PlaybackTicker,
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
     timing: PlaybackTiming,
+    private val localPlaybackAccess: LocalPlaybackAccess,
     private val context: Context,
-    private val scope: CoroutineScope
+    internal val scope: CoroutineScope
 ) : PlaybackEngineEventHost {
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = mutableState.asStateFlow()
     val playbackEngine: PlaybackEngine get() = engine
-    private val machine = PlaybackStateMachine()
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val machine = PlaybackStateMachine()
+    internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val clientSessionId = clientSessionIdProvider.newId()
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     private val hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing)
-    private val resources = PlaybackSessionResources(
+    internal val resources = PlaybackSessionResources(
         gateway = playbackGateway,
         engine = engine,
         clientSessionId = clientSessionId,
@@ -79,12 +81,12 @@ internal class PlaybackSessionController(
     private var currentItemId: String? = null
     private var currentTitle: String = ""
     private var started = false
-    private var closed = false
+    internal var closed = false
     private var unauthorizedRouted = false
     private var loadJob: Job? = null
     private var buffering = false
-    private var backgrounded = false
-    private var playIntent = true
+    internal var backgrounded = false
+    internal var playIntent = true
     private val timeline = PlaybackTimeline(engine, resources)
     private val preparer = PlaybackMediaPreparer(
         gateway = playbackGateway,
@@ -98,6 +100,7 @@ internal class PlaybackSessionController(
     private var plan: PlaybackPlan? = null
     private var probe: PlaybackProbeSummary? = null
     private var hasFallenBack = false
+    private var localPlayback = false
 
     init {
         scope.launch {
@@ -107,6 +110,11 @@ internal class PlaybackSessionController(
                     observedAccount = account
                     resetForSessionChange()
                 }
+            }
+        }
+        scope.launch {
+            localPlaybackAccess.releaseSignals.collect {
+                if (localPlayback) releaseLocalPlaybackForPurge()
             }
         }
     }
@@ -147,20 +155,6 @@ internal class PlaybackSessionController(
         )
     }
 
-    fun togglePlayPause() {
-        if (closed || machine.phase != PlaybackPhase.Ready) return
-        if (playIntent) {
-            playIntent = false
-            engine.pause()
-            publishState()
-            requestCurrentProgressSave(scope, PlaybackProgressTrigger.Final)
-        } else {
-            playIntent = true
-            engine.play()
-            publishState()
-        }
-    }
-
     fun seekTo(positionMs: Long) {
         if (closed || machine.phase != PlaybackPhase.Ready) return
         val currentMode = timeline.mode ?: return
@@ -189,37 +183,6 @@ internal class PlaybackSessionController(
         engine.seekTo(engineTarget)
         publishState()
         requestCurrentProgressSave(scope, PlaybackProgressTrigger.Seek, target)
-    }
-
-    fun onBackground() {
-        if (closed) return
-        backgrounded = true
-        val phase = machine.phase
-        playIntent = false
-        if (resources.isPlayerActive()) engine.pause()
-        publishState()
-        if (phase == PlaybackPhase.Ready) {
-            requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
-        }
-    }
-
-    fun onForeground() {
-        if (closed) return
-        backgrounded = false
-        publishState()
-    }
-
-    fun close() {
-        if (closed) return
-        closed = true
-        finishPlayback(resetState = true)
-    }
-
-    fun dispose() {
-        if (!closed) {
-            closed = true
-            finishPlayback(resetState = false)
-        }
     }
 
     override fun isBackgrounded(): Boolean = backgrounded
@@ -304,6 +267,7 @@ internal class PlaybackSessionController(
         timeline.hlsSessionDurationMs = 0L
         timeline.knownDurationMs = 0L
         hasFallenBack = fallback
+        localPlayback = false
         if (!fallback) probe = null
         machine.apply(PlaybackPhaseEvent.BeginLoading)
         publishState()
@@ -316,7 +280,8 @@ internal class PlaybackSessionController(
                     playWhenReady = playWhenReady && !backgrounded
                 )
             } else {
-                resolver.resolveFresh(itemId, startAtZero) { operation == generation }
+                resolver.resolveLocal(itemId, startAtZero) { operation == generation }
+                    ?: resolver.resolveFresh(itemId, startAtZero) { operation == generation }
             }
             if (resolved != null && operation == generation) {
                 applyResolved(itemId, resolved, operation)
@@ -328,6 +293,7 @@ internal class PlaybackSessionController(
         if (operation != generation) return
         probe = resolved.probe
         plan = resolved.plan
+        localPlayback = resolved.localCopy != null
         timeline.knownDurationMs = resolved.knownDurationMs
         playIntent = resolved.playWhenReady && !backgrounded
         timeline.mode = resolved.plan.mode
@@ -353,6 +319,23 @@ internal class PlaybackSessionController(
                 publish = { publishState() }
             )
         }
+    }
+
+    private fun releaseLocalPlaybackForPurge() {
+        localPlayback = false
+        generation += 1
+        loadJob?.cancel()
+        loadJob = null
+        collectors.cancel()
+        buffering = false
+        playIntent = false
+        timeline.mode = null
+        plan = null
+        resources.releasePlayer()
+        machine.apply(
+            PlaybackPhaseEvent.Fail(context.getString(R.string.playback_localUnavailable))
+        )
+        publishState()
     }
 
     private fun releaseAttemptResources(saveFinal: Boolean) {
@@ -385,7 +368,7 @@ internal class PlaybackSessionController(
         }
     }
 
-    private fun requestCurrentProgressSave(
+    internal fun requestCurrentProgressSave(
         scope: CoroutineScope,
         trigger: PlaybackProgressTrigger,
         positionOverrideMs: Long? = null
@@ -435,13 +418,14 @@ internal class PlaybackSessionController(
         if (sessionId != null) resources.endHlsSessionBestEffort(sessionId)
     }
 
-    private fun finishPlayback(resetState: Boolean) {
+    internal fun finishPlayback(resetState: Boolean) {
         generation += 1
         loadJob?.cancel()
         loadJob = null
         collectors.cancel()
         buffering = false
         playIntent = false
+        localPlayback = false
         if (!unauthorizedRouted) {
             requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
         }
@@ -468,6 +452,7 @@ internal class PlaybackSessionController(
         plan = null
         probe = null
         hasFallenBack = false
+        localPlayback = false
         currentItemId = null
         currentTitle = ""
         started = false
@@ -493,7 +478,8 @@ internal class PlaybackSessionController(
             mode = timeline.mode,
             reason = plan?.reason,
             hdrRequested = preparer.hdrRequested,
-            deliveredMode = preparer.deliveredMode
+            deliveredMode = preparer.deliveredMode,
+            isLocal = localPlayback
         )
     }
 }

@@ -114,6 +114,12 @@ class DiscoveryNavigationViewModel @Inject constructor(
         ).joinToString(FIELD_SEPARATOR)
         is DiscoveryDestination.ItemDetail ->
             "item$FIELD_SEPARATOR${encodeField(destination.itemId)}"
+        is DiscoveryDestination.DownloadOptions -> listOf(
+            "download-options",
+            encodeField(destination.itemId),
+            encodeField(destination.title)
+        ).joinToString(FIELD_SEPARATOR)
+        DiscoveryDestination.Downloads -> "downloads"
         is DiscoveryDestination.ShowDetail ->
             "show$FIELD_SEPARATOR${encodeField(destination.showId)}"
         is DiscoveryDestination.SeasonDetail ->
@@ -142,6 +148,15 @@ class DiscoveryNavigationViewModel @Inject constructor(
             "item" -> parts.getOrNull(1)?.let {
                 DiscoveryDestination.ItemDetail(decodeField(it))
             }
+            "download-options" -> if (parts.size == 3) {
+                DiscoveryDestination.DownloadOptions(
+                    itemId = decodeField(parts[1]),
+                    title = decodeField(parts[2])
+                )
+            } else {
+                null
+            }
+            "downloads" -> DiscoveryDestination.Downloads
             "show" -> parts.getOrNull(1)?.let {
                 DiscoveryDestination.ShowDetail(decodeField(it))
             }

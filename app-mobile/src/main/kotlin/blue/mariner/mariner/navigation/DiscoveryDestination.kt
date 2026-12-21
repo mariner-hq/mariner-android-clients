@@ -18,6 +18,14 @@ sealed interface DiscoveryDestination {
         override val key: String = "item:$itemId"
     }
 
+    data class DownloadOptions(val itemId: String, val title: String) : DiscoveryDestination {
+        override val key: String = "download-options:$itemId"
+    }
+
+    data object Downloads : DiscoveryDestination {
+        override val key: String = "downloads"
+    }
+
     data class ShowDetail(val showId: String) : DiscoveryDestination {
         override val key: String = "show:$showId"
     }

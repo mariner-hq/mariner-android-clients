@@ -16,8 +16,19 @@ fun MarinerSecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    destructive: Boolean = false
 ) {
+    val contentColor = when {
+        !enabled -> MarinerPalette.TextMuted
+        destructive -> MarinerPalette.Error
+        else -> MarinerPalette.OnSurface
+    }
+    val borderColor = when {
+        !enabled -> MarinerPalette.OutlineVariant
+        destructive -> MarinerPalette.Error
+        else -> MarinerPalette.Outline
+    }
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = MarinerSpacing.minTouchTarget),
@@ -25,13 +36,13 @@ fun MarinerSecondaryButton(
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MarinerPalette.SurfaceContainerLow,
-            contentColor = MarinerPalette.OnSurface,
+            contentColor = contentColor,
             disabledContainerColor = MarinerPalette.SurfaceContainerLowest,
-            disabledContentColor = MarinerPalette.TextMuted
+            disabledContentColor = contentColor
         ),
         border = BorderStroke(
             width = MarinerSpacing.xs / 2,
-            color = if (enabled) MarinerPalette.Outline else MarinerPalette.OutlineVariant
+            color = borderColor
         )
     ) {
         Text(

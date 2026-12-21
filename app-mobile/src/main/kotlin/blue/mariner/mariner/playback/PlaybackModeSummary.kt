@@ -63,6 +63,12 @@ internal fun PlaybackModeSummary(state: PlaybackUiState, compact: Boolean = fals
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
+        } else if (state.isLocal) {
+            Text(
+                text = stringResource(R.string.playback_localSource),
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         } else if (!compact) {
             state.reason?.let { reason ->
                 Text(

@@ -1,0 +1,322 @@
+package blue.mariner.mariner.downloads
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.DownloadRequest
+import blue.mariner.mariner.core.api.DownloadTierResponse
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.offline.OfflineDownloadEntity
+import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.discovery.testSession
+import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.offline.OfflineDownloadFailure
+import blue.mariner.mariner.offline.OfflineDownloadOptionsOutcome
+import blue.mariner.mariner.offline.OfflineRequestDownloadOutcome
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class DownloadOptionsViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `loads options with sensible tier and codec defaults and original metadata`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = FakeSessionGateway()
+        val viewModel = createViewModel(gateway, session)
+
+        viewModel.load("item-1", "Arrival")
+        val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        val options = (loaded.state as DownloadOptionsState.Loaded).options
+        assertEquals(listOf("1080p", "720p"), options.tiers.map { it.name })
+        assertEquals("720p", options.selectedTierName)
+        assertEquals(listOf("h264", "hevc"), options.codecs.map { it.videoCodec })
+        assertEquals("h264", options.selectedCodecVideo)
+        assertTrue(options.tiers.first { it.name == "720p" }.details.contains("1280 x 720"))
+        assertTrue(options.codecs.first { it.videoCodec == "h264" }.details.contains("mp4"))
+        assertTrue(options.original?.details?.any { it.contains("arrival.mkv") } == true)
+        assertEquals("Arrival", loaded.title)
+        assertEquals(1, gateway.optionsRequests.size)
+        assertEquals("item-1", gateway.optionsRequests.single().second)
+    }
+
+    @Test
+    fun `options failure shows localized message without raw prose and retry loads`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        var calls = 0
+        gateway.optionsHandler = { _, _ ->
+            calls += 1
+            if (calls == 1) {
+                OfflineDownloadOptionsOutcome.Failure(
+                    OfflineDownloadFailure.Api(MarinerError.Server(500, "raw server prose"))
+                )
+            } else {
+                OfflineDownloadOptionsOutcome.Success(sampleDownloadOptions())
+            }
+        }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+
+        val failed = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Error }
+        val message = (failed.state as DownloadOptionsState.Error).message
+        assertEquals(context.getString(R.string.downloads_errorFailed), message)
+        assertFalse(message.contains("raw server prose"))
+
+        viewModel.retry()
+        viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        assertEquals(2, gateway.optionsRequests.size)
+    }
+
+    @Test
+    fun `select tier and codec then submit sends chosen request and shows queued state`() =
+        runTest {
+            val gateway = FakeOfflineDownloadsGateway()
+            val viewModel = createViewModel(gateway, FakeSessionGateway())
+            viewModel.load("item-1", "Arrival")
+            viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+
+            viewModel.selectTier("1080p")
+            viewModel.selectCodec("hevc")
+            viewModel.submit()
+            val queued = viewModel.uiState.awaitState { it.queued != null }
+
+            assertEquals(1, gateway.requestCalls.size)
+            val call = gateway.requestCalls.single()
+            assertEquals("item-1", call.itemId)
+            assertEquals(
+                DownloadRequest(
+                    tier = "1080p",
+                    videoCodec = "hevc",
+                    subtitleTrackId = null,
+                    hdr = false
+                ),
+                call.request
+            )
+            assertFalse(queued.isSubmitting)
+            assertEquals(
+                context.getString(R.string.downloads_statusQueued),
+                queued.queued?.statusLabel
+            )
+            assertTrue(queued.existingLocked)
+            assertNull(queued.submitError)
+        }
+
+    @Test
+    fun `busy submit fences duplicate taps until request completes`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        gateway.requestHandler = { _, itemId, _ ->
+            started.complete(Unit)
+            gate.await()
+            OfflineRequestDownloadOutcome.Accepted(sampleDownloadEntity(itemId = itemId), null)
+        }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+        viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+
+        viewModel.submit()
+        started.await()
+        assertTrue(viewModel.uiState.value.isSubmitting)
+        viewModel.submit()
+        assertEquals(1, gateway.requestCalls.size)
+
+        gate.complete(Unit)
+        viewModel.uiState.awaitState { it.queued != null && !it.isSubmitting }
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertEquals(1, gateway.requestCalls.size)
+    }
+
+    @Test
+    fun `submit failure maps localized text and invalid selections are ignored`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.requestHandler = { _, _, _ ->
+            OfflineRequestDownloadOutcome.Failure(
+                OfflineDownloadFailure.Api(MarinerError.Server(500, "raw server prose"))
+            )
+        }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+        val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        val original = (loaded.state as DownloadOptionsState.Loaded).options
+
+        viewModel.selectTier("not-a-tier")
+        viewModel.selectCodec("not-a-codec")
+        val unchanged = viewModel.uiState.value.state as DownloadOptionsState.Loaded
+        assertEquals(original.selectedTierName, unchanged.options.selectedTierName)
+        assertEquals(original.selectedCodecVideo, unchanged.options.selectedCodecVideo)
+
+        viewModel.submit()
+        val failed = viewModel.uiState.awaitState { it.submitError != null }
+        assertEquals(context.getString(R.string.downloads_errorFailed), failed.submitError)
+        assertFalse(failed.submitError?.contains("raw server prose") == true)
+        assertFalse(failed.isSubmitting)
+        assertNull(failed.queued)
+    }
+
+    @Test
+    fun `existing active download reflects status and blocks new submit while failed allows it`() =
+        runTest {
+            val gateway = FakeOfflineDownloadsGateway()
+            val rows = MutableStateFlow<List<OfflineDownloadEntity>>(emptyList())
+            gateway.observeProvider = { rows }
+            val viewModel = createViewModel(gateway, FakeSessionGateway())
+            viewModel.load("item-1", "Arrival")
+            viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+
+            rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
+            val active = viewModel.uiState.awaitState { it.existingLocked }
+            assertTrue(active.existingLocked)
+            assertEquals(DownloadStatus.Ready, active.existing?.status)
+            viewModel.submit()
+            assertTrue(gateway.requestCalls.isEmpty())
+
+            rows.value = listOf(
+                sampleDownloadEntity(
+                    itemId = "item-1",
+                    localState = blue.mariner.mariner.core.offline.DownloadLocalState.FAILED,
+                    serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.FAILED,
+                    error = "network"
+                )
+            )
+            val failed = viewModel.uiState.awaitState { it.existingLocked.not() }
+            assertEquals(DownloadStatus.Failed, failed.existing?.status)
+            viewModel.submit()
+            viewModel.uiState.awaitState { it.queued != null }
+            assertEquals(1, gateway.requestCalls.size)
+        }
+
+    @Test
+    fun `unauthorized options and submit failures route session expiry`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.optionsHandler = { _, _ ->
+            OfflineDownloadOptionsOutcome.Failure(
+                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+            )
+        }
+        val session = FakeSessionGateway()
+        val viewModel = createViewModel(gateway, session)
+        viewModel.load("item-1", "Arrival")
+        withContext(Dispatchers.Default) {
+            while (session.unauthorizedCalls == 0) delay(10)
+        }
+        assertEquals(1, session.unauthorizedCalls)
+        assertNull(session.session.value)
+
+        val gateway2 = FakeOfflineDownloadsGateway()
+        gateway2.rows.value = emptyList()
+        val session2 = FakeSessionGateway()
+        gateway2.requestHandler = { _, _, _ ->
+            OfflineRequestDownloadOutcome.Failure(
+                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+            )
+        }
+        val viewModel2 = createViewModel(gateway2, session2)
+        viewModel2.load("item-1", "Arrival")
+        viewModel2.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        viewModel2.submit()
+        withContext(Dispatchers.Default) {
+            while (session2.unauthorizedCalls == 0) delay(10)
+        }
+        assertEquals(1, session2.unauthorizedCalls)
+        assertNull(viewModel2.uiState.value.submitError)
+    }
+
+    @Test
+    fun `account switch resets options and fences stale options response`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        gateway.optionsHandler = { session, _ ->
+            if (session.userId == "user-1") {
+                started.complete(Unit)
+                release.await()
+                OfflineDownloadOptionsOutcome.Success(
+                    sampleDownloadOptions(
+                        tiers = listOf(
+                            DownloadTierResponse("old", 640, 360, 500)
+                        )
+                    )
+                )
+            } else {
+                OfflineDownloadOptionsOutcome.Success(
+                    sampleDownloadOptions(
+                        tiers = listOf(
+                            DownloadTierResponse("UHD", 3840, 2160, 15000)
+                        )
+                    )
+                )
+            }
+        }
+        val session = FakeSessionGateway()
+        val viewModel = createViewModel(gateway, session)
+        viewModel.load("item-1", "Arrival")
+        started.await()
+
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewModel.uiState.awaitState {
+            it.itemId.isEmpty() &&
+                it.state is DownloadOptionsState.Loading
+        }
+        viewModel.load("item-1", "Arrival")
+        val loaded = viewModel.uiState.awaitState {
+            (it.state as? DownloadOptionsState.Loaded)?.options?.tiers?.singleOrNull()?.name ==
+                "UHD"
+        }
+        assertEquals(
+            "UHD",
+            (loaded.state as DownloadOptionsState.Loaded).options.tiers.single().name
+        )
+
+        release.complete(Unit)
+        withContext(Dispatchers.Default) { delay(100) }
+        val current = viewModel.uiState.value.state as DownloadOptionsState.Loaded
+        assertEquals("UHD", current.options.tiers.single().name)
+    }
+
+    @Test
+    fun `empty options expose no choices and submit is ignored`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.optionsHandler = { _, _ ->
+            OfflineDownloadOptionsOutcome.Success(
+                sampleDownloadOptions(tiers = emptyList(), codecs = emptyList(), original = null)
+            )
+        }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+        val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        val options = (loaded.state as DownloadOptionsState.Loaded).options
+        assertFalse(options.hasChoices)
+        viewModel.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+    }
+
+    private fun createViewModel(
+        gateway: FakeOfflineDownloadsGateway,
+        session: FakeSessionGateway
+    ): DownloadOptionsViewModel = DownloadOptionsViewModel(
+        sessionGateway = session,
+        downloadsGateway = gateway,
+        optionsMapper = DownloadOptionsMapper(context),
+        contentMapper = DownloadsContentMapper(context),
+        errorMessages = MarinerErrorMessages(context)
+    )
+}

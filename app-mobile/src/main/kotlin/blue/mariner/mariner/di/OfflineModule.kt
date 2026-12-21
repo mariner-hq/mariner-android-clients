@@ -13,12 +13,14 @@ import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import blue.mariner.mariner.core.offline.OfflineStorageRoot
 import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
 import blue.mariner.mariner.offline.AppDownloadWorkRuntime
+import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineRuntimeInstaller
 import blue.mariner.mariner.offline.OfflineSessionHooks
 import blue.mariner.mariner.offline.OfflineSessionLifecycle
 import blue.mariner.mariner.offline.ScopedDownloadFileTransport
 import blue.mariner.mariner.offline.SessionDownloadOwnership
+import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.offline.SessionOfflineDownloadsGateway
 import blue.mariner.mariner.offline.SessionRemoteDownloadCleaner
 import blue.mariner.mariner.session.SessionGateway
@@ -130,4 +132,20 @@ object OfflineModule {
     @Singleton
     fun provideOfflineSessionHooks(lifecycle: OfflineSessionLifecycle): OfflineSessionHooks =
         lifecycle
+
+    @Provides
+    @Singleton
+    fun provideLocalPlaybackAccess(): LocalPlaybackAccess = LocalPlaybackAccess()
+
+    @Provides
+    @Singleton
+    fun provideSessionLifecycleCoordinator(
+        sessionGateway: SessionGateway,
+        hooks: OfflineSessionHooks,
+        localPlaybackAccess: LocalPlaybackAccess
+    ): SessionLifecycleCoordinator = SessionLifecycleCoordinator(
+        sessionGateway = sessionGateway,
+        hooks = hooks,
+        localPlaybackAccess = localPlaybackAccess
+    )
 }

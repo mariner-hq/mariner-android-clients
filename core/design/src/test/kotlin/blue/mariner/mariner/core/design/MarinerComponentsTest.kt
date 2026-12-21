@@ -100,6 +100,27 @@ class MarinerComponentsTest {
     }
 
     @Test
+    fun `secondary button destructive variant keeps accessible clickable target`() {
+        var clicks = 0
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerSecondaryButton(
+                    text = "Delete",
+                    onClick = { clicks += 1 },
+                    destructive = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Delete")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
     fun `text field shows labels and placeholder and reports edits`() {
         var value by mutableStateOf("")
         composeRule.setContent {

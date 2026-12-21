@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +23,7 @@ class PlaybackViewModel @Inject constructor(
     ticker: PlaybackTicker,
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
     timing: PlaybackTiming,
+    localPlaybackAccess: LocalPlaybackAccess,
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val controller = PlaybackSessionController(
@@ -33,6 +35,7 @@ class PlaybackViewModel @Inject constructor(
         ticker = ticker,
         clientSessionIdProvider = clientSessionIdProvider,
         timing = timing,
+        localPlaybackAccess = localPlaybackAccess,
         context = context,
         scope = viewModelScope
     )

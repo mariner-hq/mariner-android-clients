@@ -47,6 +47,7 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     var signOutCalls = 0
     var unauthorizedCalls = 0
     var signInCalls = 0
+    var onSignOut: suspend () -> Unit = {}
 
     override fun authenticatedClient(): MarinerApiClient? = client
 
@@ -60,6 +61,7 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
 
     override suspend fun signOut() {
         signOutCalls += 1
+        onSignOut()
         sessionState.value = null
     }
 
