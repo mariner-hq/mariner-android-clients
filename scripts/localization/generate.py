@@ -53,7 +53,10 @@ def android_escape(text: str) -> str:
         .replace('"', '\\"')
         .replace("\n", "\\n")
     )
-    return escaped.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    escaped = escaped.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    if text != text.strip():
+        return f'"{escaped}"'
+    return escaped
 
 
 def render_strings(entries: dict[str, str]) -> str:

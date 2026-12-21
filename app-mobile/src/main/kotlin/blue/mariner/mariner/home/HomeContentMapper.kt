@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.api.HomeLibraryRow
 import blue.mariner.mariner.core.api.HomeResponse
 import blue.mariner.mariner.core.api.LibraryEntry
 import blue.mariner.mariner.core.api.MediaItem
+import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.api.Show
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -14,11 +15,21 @@ import javax.inject.Inject
 class HomeContentMapper @Inject constructor(@ApplicationContext private val context: Context) {
     fun map(response: HomeResponse): HomeContent = HomeContent(
         hasLibraries = response.libraries.isNotEmpty(),
+        libraries = response.libraries.map(::library),
         featured = response.featured.mapNotNull(::entryCard),
         continueWatching = response.continueWatching.map(::mediaCard),
         upNext = response.upNext.map(::mediaCard),
         favorites = response.favorites.map(::mediaCard),
         recentlyAdded = response.recentlyAdded.mapNotNull(::libraryRow)
+    )
+
+    private fun library(library: MediaLibrary): HomeLibraryUi = HomeLibraryUi(
+        id = library.id,
+        name = library.name.cleaned() ?: unknownLibrary(),
+        type = library.type,
+        typeLabel = libraryTypeLabel(library.type),
+        itemCount = library.itemCount,
+        itemCountLabel = context.getString(R.string.common_itemCount, library.itemCount)
     )
 
     private fun libraryRow(row: HomeLibraryRow): HomeLibraryRowUi? {
@@ -59,7 +70,8 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             progress = progress(item.positionSeconds, item.durationSeconds),
             seasonNumber = item.seasonNumber,
             episodeNumber = item.episodeNumber,
-            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl)
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
+            destination = HomeCardDestination.Item
         )
     }
 
@@ -68,10 +80,13 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         title = show.title.cleaned() ?: unknownTitle(),
         subtitle = show.year?.toString(),
         episodeCount = episodeCount?.takeIf { it > 0 },
-        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
+        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
+        destination = HomeCardDestination.Show
     )
 
     private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)
+
+    private fun unknownLibrary(): String = context.getString(R.string.common_unknownLibrary)
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
 

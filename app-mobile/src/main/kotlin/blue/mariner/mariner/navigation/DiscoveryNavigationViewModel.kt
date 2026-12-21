@@ -1,0 +1,131 @@
+package blue.mariner.mariner.navigation
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.session.SessionGateway
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.net.URLDecoder
+import java.net.URLEncoder
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Owns the discovery back stack, persists it and resets it on session changes. */
+@HiltViewModel
+class DiscoveryNavigationViewModel @Inject constructor(
+    private val sessionGateway: SessionGateway,
+    private val savedStateHandle: SavedStateHandle
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(
+        DiscoveryNavigationState(restoreBackStack())
+    )
+    val uiState: StateFlow<DiscoveryNavigationState> = mutableState.asStateFlow()
+
+    private var observedAccount: AccountIdentity? =
+        sessionGateway.session.value?.let(AccountIdentity::from)
+
+    init {
+        viewModelScope.launch {
+            sessionGateway.session.collect { session ->
+                val account = session?.let(AccountIdentity::from)
+                if (account != observedAccount) {
+                    observedAccount = account
+                    reset()
+                }
+            }
+        }
+    }
+
+    fun navigate(destination: DiscoveryDestination) {
+        val current = mutableState.value
+        if (current.current == destination) return
+        update(current.copy(backStack = current.backStack + destination))
+    }
+
+    fun back(): Boolean {
+        val current = mutableState.value
+        if (!current.canGoBack) return false
+        update(current.copy(backStack = current.backStack.dropLast(1)))
+        return true
+    }
+
+    fun reset() {
+        update(DiscoveryNavigationState())
+    }
+
+    private fun update(next: DiscoveryNavigationState) {
+        mutableState.value = next
+        val encoded = ArrayList(next.backStack.map(::encode))
+        savedStateHandle[BACK_STACK_KEY] = encoded
+    }
+
+    private fun restoreBackStack(): List<DiscoveryDestination> {
+        val encoded = savedStateHandle.get<ArrayList<String>>(BACK_STACK_KEY)
+        val restored = encoded?.mapNotNull(::decode).orEmpty()
+        if (restored.isEmpty() || restored.first() != DiscoveryDestination.Home) {
+            return listOf(DiscoveryDestination.Home)
+        }
+        return restored
+    }
+
+    private fun encode(destination: DiscoveryDestination): String = when (destination) {
+        DiscoveryDestination.Home -> "home"
+        DiscoveryDestination.Search -> "search"
+        is DiscoveryDestination.Browse -> listOf(
+            "browse",
+            encodeField(destination.libraryId),
+            encodeField(destination.libraryName),
+            encodeField(destination.libraryType)
+        ).joinToString(FIELD_SEPARATOR)
+        is DiscoveryDestination.ItemDetail ->
+            "item$FIELD_SEPARATOR${encodeField(destination.itemId)}"
+        is DiscoveryDestination.ShowDetail ->
+            "show$FIELD_SEPARATOR${encodeField(destination.showId)}"
+        is DiscoveryDestination.SeasonDetail ->
+            "season$FIELD_SEPARATOR${encodeField(destination.seasonId)}"
+    }
+
+    private fun decode(value: String): DiscoveryDestination? {
+        val parts = value.split(FIELD_SEPARATOR)
+        return when (parts.firstOrNull()) {
+            "home" -> DiscoveryDestination.Home
+            "search" -> DiscoveryDestination.Search
+            "browse" -> if (parts.size == 4) {
+                DiscoveryDestination.Browse(
+                    libraryId = decodeField(parts[1]),
+                    libraryName = decodeField(parts[2]),
+                    libraryType = decodeField(parts[3])
+                )
+            } else {
+                null
+            }
+            "item" -> parts.getOrNull(1)?.let {
+                DiscoveryDestination.ItemDetail(decodeField(it))
+            }
+            "show" -> parts.getOrNull(1)?.let {
+                DiscoveryDestination.ShowDetail(decodeField(it))
+            }
+            "season" -> parts.getOrNull(1)?.let {
+                DiscoveryDestination.SeasonDetail(decodeField(it))
+            }
+            else -> null
+        }
+    }
+
+    private fun encodeField(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun decodeField(value: String): String = try {
+        URLDecoder.decode(value, "UTF-8")
+    } catch (_: IllegalArgumentException) {
+        value
+    }
+
+    private companion object {
+        const val BACK_STACK_KEY = "discovery_back_stack"
+        const val FIELD_SEPARATOR = "|"
+    }
+}

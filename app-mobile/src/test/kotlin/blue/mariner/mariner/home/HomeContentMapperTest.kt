@@ -132,6 +132,22 @@ class HomeContentMapperTest {
 
         val content = mapper.map(response)
         assertTrue(content.hasLibraries)
+        assertEquals(listOf("Series", "Docs"), content.libraries.map { it.name })
+        assertEquals(listOf("lib-1", "lib-2"), content.libraries.map { it.id })
+        assertEquals(listOf("tv", "documentary"), content.libraries.map { it.type })
+        assertEquals(listOf(12, 1), content.libraries.map { it.itemCount })
+        assertEquals(
+            listOf(
+                context.getString(R.string.home_libraryTypeTv),
+                context.getString(R.string.home_libraryTypeOther)
+            ),
+            content.libraries.map { it.typeLabel }
+        )
+        assertEquals(
+            context.getString(R.string.common_itemCount, 12),
+            content.libraries[0].itemCountLabel
+        )
+        assertFalse(content.isEmpty)
         assertEquals(
             listOf("Series Title", "Podcast Item"),
             content.featured.map { it.title }
@@ -141,12 +157,14 @@ class HomeContentMapperTest {
         assertEquals("2020", series.subtitle)
         assertEquals(12, series.episodeCount)
         assertTrue(series.hasArtwork)
+        assertEquals(HomeCardDestination.Show, series.destination)
 
         val podcast = content.featured[1]
         assertEquals("Podcast Item", podcast.title)
         assertEquals("2024", podcast.subtitle)
         assertNull(podcast.episodeCount)
         assertFalse(podcast.hasArtwork)
+        assertEquals(HomeCardDestination.Item, podcast.destination)
 
         val row = content.recentlyAdded.single()
         assertEquals(context.getString(R.string.home_unknownTitle), row.title)

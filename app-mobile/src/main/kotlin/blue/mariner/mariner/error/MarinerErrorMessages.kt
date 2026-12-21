@@ -20,7 +20,11 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
     }
 
-    fun homeMessage(error: MarinerError): String = when (error) {
+    fun homeMessage(error: MarinerError): String = sessionMessage(error)
+
+    fun discoveryMessage(error: MarinerError): String = sessionMessage(error)
+
+    private fun sessionMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
         is MarinerError.Server -> serverMessage(error.statusCode)

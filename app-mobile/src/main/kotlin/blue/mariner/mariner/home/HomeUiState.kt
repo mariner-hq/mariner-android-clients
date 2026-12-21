@@ -1,5 +1,11 @@
 package blue.mariner.mariner.home
 
+/** Destination opened when a home card has a verified detail target. */
+enum class HomeCardDestination {
+    Item,
+    Show
+}
+
 /** Read-only home card content derived from the server home feed. */
 data class HomeCard(
     val id: String,
@@ -9,7 +15,18 @@ data class HomeCard(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val episodeCount: Int? = null,
-    val hasArtwork: Boolean = false
+    val hasArtwork: Boolean = false,
+    val destination: HomeCardDestination? = null
+)
+
+/** One library available from the home feed with localized type and count labels. */
+data class HomeLibraryUi(
+    val id: String,
+    val name: String,
+    val type: String,
+    val typeLabel: String,
+    val itemCount: Int,
+    val itemCountLabel: String
 )
 
 /** One library's recently added row with its localized type label. */
@@ -23,6 +40,7 @@ data class HomeLibraryRowUi(
 /** Home feed sections that carry content; empty sections are omitted by the screen. */
 data class HomeContent(
     val hasLibraries: Boolean = false,
+    val libraries: List<HomeLibraryUi> = emptyList(),
     val featured: List<HomeCard> = emptyList(),
     val continueWatching: List<HomeCard> = emptyList(),
     val upNext: List<HomeCard> = emptyList(),

@@ -1,0 +1,191 @@
+package blue.mariner.mariner.discovery
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerListRow
+import blue.mariner.mariner.core.design.MarinerLoading
+import blue.mariner.mariner.core.design.MarinerMessage
+import blue.mariner.mariner.core.design.MarinerMetadataRow
+import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerSectionHeader
+import blue.mariner.mariner.core.design.MarinerSpacing
+
+@Composable
+internal fun DetailLoadingState(
+    contentDescription: String,
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(MarinerSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            space = MarinerSpacing.md,
+            alignment = Alignment.CenterVertically
+        )
+    ) {
+        MarinerLoading(contentDescription = contentDescription)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+internal fun DetailErrorState(
+    title: String,
+    message: String,
+    retryText: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(MarinerSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        MarinerMessage(
+            title = title,
+            message = message,
+            actionText = retryText,
+            onAction = onRetry
+        )
+    }
+}
+
+@Composable
+internal fun DetailSectionTitle(title: String) {
+    MarinerSectionHeader(title = title)
+}
+
+@Composable
+internal fun DetailOverviewSection(title: String, overview: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        DetailSectionTitle(title)
+        Text(
+            text = overview,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurfaceVariant
+        )
+    }
+}
+
+@Composable
+internal fun DetailMetadataSection(title: String, rows: List<DetailMetadataUi>) {
+    if (rows.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        DetailSectionTitle(title)
+        rows.forEach { row ->
+            MarinerMetadataRow(label = row.label, value = row.value)
+        }
+    }
+}
+
+@Composable
+internal fun DetailGenresSection(title: String, genres: List<String>) {
+    if (genres.isEmpty()) return
+    val separator = stringResource(R.string.common_listSeparator)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        DetailSectionTitle(title)
+        Text(
+            text = genres.joinToString(separator),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurface
+        )
+    }
+}
+
+@Composable
+internal fun DetailTextListSection(title: String, items: List<String>) {
+    if (items.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        DetailSectionTitle(title)
+        items.forEach { item ->
+            MarinerListRow(title = item)
+        }
+    }
+}
+
+@Composable
+internal fun DetailCreditsSection(title: String, credits: List<CreditUi>) {
+    if (credits.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        DetailSectionTitle(title)
+        credits.forEach { credit ->
+            MarinerListRow(title = credit.name, subtitle = credit.role)
+        }
+    }
+}
+
+@Composable
+internal fun DetailTrailersSection(title: String, trailers: List<TrailerUi>) {
+    if (trailers.isEmpty()) return
+    val officialLabel = stringResource(R.string.detail_officialTrailer)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        DetailSectionTitle(title)
+        trailers.forEach { trailer ->
+            MarinerListRow(
+                title = trailer.name,
+                subtitle = trailer.details,
+                trailingText = if (trailer.isOfficial) officialLabel else null
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DetailSeasonsSection(
+    title: String,
+    seasons: List<SeasonUi>,
+    onOpenSeason: (String) -> Unit
+) {
+    if (seasons.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        DetailSectionTitle(title)
+        seasons.forEach { season ->
+            MarinerListRow(
+                title = season.title,
+                subtitle = season.subtitle,
+                onClick = { onOpenSeason(season.id) }
+            )
+        }
+    }
+}

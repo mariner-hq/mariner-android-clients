@@ -51,6 +51,11 @@ class LocalizationGeneratorTests(unittest.TestCase):
             rendered,
         )
 
+    def test_preserves_edge_whitespace_with_android_quotes(self):
+        self.assertEqual('", "', generate.android_escape(", "))
+        self.assertEqual('"  hello  "', generate.android_escape("  hello  "))
+        self.assertEqual("hello", generate.android_escape("hello"))
+
     def test_render_emits_plain_resources_without_unused_suppression(self):
         rendered = generate.render_strings({"app_name": "Mariner"})
         self.assertIn(
