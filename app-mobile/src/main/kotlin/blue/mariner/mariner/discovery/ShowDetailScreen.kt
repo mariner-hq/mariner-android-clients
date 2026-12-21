@@ -93,6 +93,9 @@ private fun ShowDetailLoaded(
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
     ) {
         item {
+            DetailArtworkHero(hasArtwork = detail.hasArtwork)
+        }
+        item {
             DetailSectionTitle(title = detail.title)
         }
         detail.overview?.let { overview ->

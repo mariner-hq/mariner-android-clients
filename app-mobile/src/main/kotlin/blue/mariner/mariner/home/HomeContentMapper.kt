@@ -29,8 +29,15 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         type = library.type,
         typeLabel = libraryTypeLabel(library.type),
         itemCount = library.itemCount,
-        itemCountLabel = context.getString(R.string.common_itemCount, library.itemCount)
+        itemCountLabel = libraryCountLabel(library.type, library.itemCount)
     )
+
+    private fun libraryCountLabel(type: String, count: Int): String {
+        val normalized = type.trim().lowercase()
+        val isTv = normalized == "tv" || normalized == "show" || normalized == "series"
+        val labelRes = if (isTv) R.string.browse_showCount else R.string.common_itemCount
+        return context.getString(labelRes, count)
+    }
 
     private fun libraryRow(row: HomeLibraryRow): HomeLibraryRowUi? {
         val entries = row.recentlyAdded.mapNotNull(::entryCard)

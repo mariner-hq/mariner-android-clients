@@ -38,11 +38,11 @@ import androidx.compose.ui.unit.LayoutDirection
 @Composable
 fun MarinerTopBar(
     title: String,
+    modifier: Modifier = Modifier,
     backContentDescription: String? = null,
     onBack: (() -> Unit)? = null,
     actionText: String? = null,
-    onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onAction: (() -> Unit)? = null
 ) {
     val handleBack = onBack
     val handleAction = onAction

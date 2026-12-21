@@ -7,6 +7,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Loads one library page by page with offset paging and stale response fencing. */
+/** Loads one library page by page with cursor/offset paging and stale response fencing. */
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
     private val discoveryGateway: DiscoveryGateway,
@@ -75,7 +76,8 @@ class BrowseViewModel @Inject constructor(
         val loaded = mutableState.value.state as? BrowseState.Loaded ?: return
         if (!loaded.hasMore || loaded.isLoadingMore || loaded.isRefreshing) return
         val operation = generation
-        val offset = loaded.nextOffset
+        val requestedOffset = loaded.nextOffset
+        val cursor = loaded.nextCursor
         loadMoreJob?.cancel()
         mutableState.update {
             it.copy(state = loaded.copy(isLoadingMore = true, loadMoreError = null))
@@ -85,23 +87,26 @@ class BrowseViewModel @Inject constructor(
                 val page = discoveryGateway.browse(
                     BrowseRequest(
                         scope = BrowseScope(kind = SCOPE_KIND, id = request.id),
-                        offset = offset,
+                        cursor = cursor,
+                        offset = if (cursor == null) loaded.nextOffset else null,
                         limit = PAGE_SIZE
                     )
                 )
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? BrowseState.Loaded ?: return@launch
-                val nextOffset = offset + page.items.size.toLong()
+                val merged = current.entries.appendDistinctEntries(
+                    page.items.mapNotNull(contentMapper::libraryEntry)
+                )
+                val pageResult = pageState(page, requestedOffset)
                 mutableState.update {
                     it.copy(
                         state = current.copy(
-                            entries =
-                            current.entries + page.items.mapNotNull(
-                                contentMapper::libraryEntry
-                            ),
+                            entries = merged,
                             total = page.total,
-                            nextOffset = nextOffset,
-                            hasMore = page.items.isNotEmpty() && nextOffset < page.total,
+                            nextOffset = pageResult.nextOffset,
+                            hasMore = pageResult.hasMore,
+                            offset = pageResult.offset,
+                            nextCursor = pageResult.nextCursor,
                             isLoadingMore = false,
                             loadMoreError = null
                         )
@@ -146,6 +151,7 @@ class BrowseViewModel @Inject constructor(
             mutableState.value = BrowseUiState(
                 libraryTitle = title,
                 typeLabel = typeLabel,
+                libraryType = request.type,
                 state = previous.copy(
                     isRefreshing = true,
                     refreshError = null,
@@ -157,6 +163,7 @@ class BrowseViewModel @Inject constructor(
             mutableState.value = BrowseUiState(
                 libraryTitle = title,
                 typeLabel = typeLabel,
+                libraryType = request.type,
                 state = BrowseState.Loading
             )
         }
@@ -170,14 +177,17 @@ class BrowseViewModel @Inject constructor(
                     )
                 )
                 if (operation != generation) return@launch
-                val nextOffset = page.items.size.toLong()
+                val pageResult = pageState(page, requestedOffset = 0L)
                 mutableState.update {
                     it.copy(
                         state = BrowseState.Loaded(
-                            entries = page.items.mapNotNull(contentMapper::libraryEntry),
+                            entries = page.items.mapNotNull(contentMapper::libraryEntry)
+                                .firstDistinctEntries(),
                             total = page.total,
-                            nextOffset = nextOffset,
-                            hasMore = page.items.isNotEmpty() && nextOffset < page.total
+                            nextOffset = pageResult.nextOffset,
+                            hasMore = pageResult.hasMore,
+                            offset = pageResult.offset,
+                            nextCursor = pageResult.nextCursor
                         )
                     )
                 }
@@ -204,6 +214,24 @@ class BrowseViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun pageState(page: PaginatedLibraryEntries, requestedOffset: Long): PageState {
+        val returnedOffset = if (page.offset != 0L || requestedOffset == 0L) {
+            page.offset
+        } else {
+            requestedOffset
+        }
+        val nextOffset = returnedOffset + page.items.size.toLong()
+        val nextCursor = page.nextCursor?.trim()?.takeIf(String::isNotEmpty)
+        val hasMore = page.items.isNotEmpty() &&
+            (nextCursor != null || nextOffset < page.total)
+        return PageState(
+            offset = returnedOffset,
+            nextOffset = nextOffset,
+            nextCursor = nextCursor,
+            hasMore = hasMore
+        )
     }
 
     private fun resetForSessionChange() {
@@ -237,6 +265,13 @@ class BrowseViewModel @Inject constructor(
     }
 
     private data class LibraryRequest(val id: String, val name: String?, val type: String)
+
+    private data class PageState(
+        val offset: Long,
+        val nextOffset: Long,
+        val nextCursor: String?,
+        val hasMore: Boolean
+    )
 
     private companion object {
         const val SCOPE_KIND = "library"

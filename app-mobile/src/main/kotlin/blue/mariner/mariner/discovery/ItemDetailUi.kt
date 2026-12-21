@@ -1,19 +1,40 @@
 package blue.mariner.mariner.discovery
 
+import androidx.core.net.toUri
+
 /** One localized metadata label and value on a detail screen. */
 data class DetailMetadataUi(val label: String, val value: String)
 
 /** One localized credit row for cast or crew. */
 data class CreditUi(val id: String, val name: String, val role: String?)
 
-/** Read-only trailer metadata without playback or external navigation. */
-data class TrailerUi(val name: String, val details: String?, val isOfficial: Boolean)
+/** Trailer metadata; HTTP(S) URLs may be opened when actionable. */
+data class TrailerUi(
+    val name: String,
+    val details: String?,
+    val isOfficial: Boolean,
+    val url: String? = null
+) {
+    val actionableUrl: String?
+        get() = url.validHttpUrl()
+}
+
+/** Returns a trimmed HTTP(S) URL with a host, or null for non-openable values. */
+fun String?.validHttpUrl(): String? {
+    val raw = this?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    val uri = raw.toUri()
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    if (uri.host.isNullOrBlank()) return null
+    return raw
+}
 
 /** Immutable item detail content mapped from the server contract. */
 data class ItemDetailUi(
     val id: String,
     val title: String,
     val overview: String? = null,
+    val hasArtwork: Boolean = false,
     val metadata: List<DetailMetadataUi> = emptyList(),
     val genres: List<String> = emptyList(),
     val cast: List<CreditUi> = emptyList(),

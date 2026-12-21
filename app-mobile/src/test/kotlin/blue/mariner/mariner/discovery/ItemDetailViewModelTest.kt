@@ -62,9 +62,10 @@ class ItemDetailViewModelTest {
         assertEquals("7.6", metadata[context.getString(R.string.detail_voteAverage)])
         assertEquals("8", metadata[context.getString(R.string.detail_marinerScore)])
         assertEquals("Released", metadata[context.getString(R.string.detail_status)])
-        assertEquals("en", metadata[context.getString(R.string.detail_language)])
-        assertEquals("US", metadata[context.getString(R.string.detail_country)])
+        assertEquals("English", metadata[context.getString(R.string.detail_language)])
+        assertEquals("United States", metadata[context.getString(R.string.detail_country)])
         assertEquals(listOf("Science fiction", "Drama"), detail.genres)
+        assertTrue(detail.hasArtwork)
         assertEquals("Amy Adams", detail.cast.single().name)
         assertEquals("Louise Banks", detail.cast.single().role)
         assertEquals("Denis Villeneuve", detail.crew.single().name)
@@ -72,6 +73,7 @@ class ItemDetailViewModelTest {
         assertEquals(listOf("Paramount"), detail.companies)
         assertEquals("Official Trailer", detail.trailers.single().name)
         assertTrue(detail.trailers.single().isOfficial)
+        assertEquals("https://example.com/trailer", detail.trailers.single().actionableUrl)
         assertEquals(listOf("item-1"), discovery.itemRequests)
     }
 

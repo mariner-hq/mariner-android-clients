@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerListRow
+import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -40,6 +41,7 @@ fun SeasonDetailRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
+        onRetryEpisodes = viewModel::retryEpisodes,
         onLoadMore = viewModel::loadMore,
         onOpenEpisode = onOpenEpisode
     )
@@ -50,6 +52,7 @@ fun SeasonDetailScreen(
     state: SeasonDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEpisode: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -83,6 +86,7 @@ fun SeasonDetailScreen(
             )
             is SeasonDetailState.Loaded -> SeasonDetailLoaded(
                 content = contentState,
+                onRetryEpisodes = onRetryEpisodes,
                 onLoadMore = onLoadMore,
                 onOpenEpisode = onOpenEpisode,
                 modifier = Modifier
@@ -96,6 +100,7 @@ fun SeasonDetailScreen(
 @Composable
 private fun SeasonDetailLoaded(
     content: SeasonDetailState.Loaded,
+    onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEpisode: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -106,6 +111,9 @@ private fun SeasonDetailLoaded(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
     ) {
+        item {
+            DetailArtworkHero(hasArtwork = detail.hasArtwork)
+        }
         item {
             DetailSectionTitle(title = detail.title)
         }
@@ -150,35 +158,64 @@ private fun SeasonDetailLoaded(
         item {
             DetailSectionTitle(title = stringResource(R.string.detail_episodes))
         }
-        if (content.episodes.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.detail_noEpisodes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
-        } else {
-            items(
-                items = content.episodes,
-                key = { "episode-${it.id}" }
-            ) { episode ->
-                val numberLabel = episode.episodeNumber?.let {
-                    stringResource(R.string.detail_episodeNumber, it)
+        when {
+            content.isLoadingEpisodes -> {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                    ) {
+                        val loadingDescription = stringResource(R.string.common_loading)
+                        MarinerLoading(contentDescription = loadingDescription)
+                        Text(
+                            text = loadingDescription,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.OnSurfaceVariant
+                        )
+                    }
                 }
-                val trailing = numberLabel?.takeIf { it != episode.title }
-                MarinerListRow(
-                    title = episode.title,
-                    subtitle = episode.subtitle,
-                    trailingText = trailing,
-                    onClick = { onOpenEpisode(episode.id) }
-                )
             }
-            item {
-                EpisodesFooter(
-                    content = content,
-                    onLoadMore = onLoadMore
-                )
+            content.episodesError != null -> {
+                item {
+                    MarinerInlineError(
+                        message = content.episodesError,
+                        retryText = stringResource(R.string.common_tryAgain),
+                        onRetry = onRetryEpisodes
+                    )
+                }
+            }
+            content.episodes.isEmpty() -> {
+                item {
+                    Text(
+                        text = stringResource(R.string.detail_noEpisodes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MarinerPalette.OnSurfaceVariant
+                    )
+                }
+            }
+            else -> {
+                itemsIndexed(
+                    items = content.episodes,
+                    key = { index, episode -> "episode-${episode.id}-$index" }
+                ) { _, episode ->
+                    val numberLabel = episode.episodeNumber?.let {
+                        stringResource(R.string.detail_episodeNumber, it)
+                    }
+                    val trailing = numberLabel?.takeIf { it != episode.title }
+                    MarinerListRow(
+                        title = episode.title,
+                        subtitle = episode.subtitle,
+                        trailingText = trailing,
+                        onClick = { onOpenEpisode(episode.id) }
+                    )
+                }
+                item {
+                    EpisodesFooter(
+                        content = content,
+                        onLoadMore = onLoadMore
+                    )
+                }
             }
         }
     }

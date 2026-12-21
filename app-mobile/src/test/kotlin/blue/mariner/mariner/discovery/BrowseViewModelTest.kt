@@ -43,12 +43,15 @@ class BrowseViewModelTest {
 
         val loaded = viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
         assertEquals("Movies", loaded.libraryTitle)
+        assertEquals("movie", loaded.libraryType)
         assertEquals(context.getString(R.string.home_libraryTypeMovie), loaded.typeLabel)
         val page = loaded.state as BrowseState.Loaded
         assertEquals(listOf("Arrival", "The Show"), page.entries.map { it.title })
         assertEquals(DiscoveryEntryKind.Item, page.entries[0].kind)
         assertEquals(DiscoveryEntryKind.Show, page.entries[1].kind)
         assertEquals(3L, page.total)
+        assertEquals(0L, page.offset)
+        assertEquals(null, page.nextCursor)
         assertEquals(2L, page.nextOffset)
         assertTrue(page.hasMore)
 
@@ -99,6 +102,181 @@ class BrowseViewModelTest {
         viewModel.loadMore()
         assertEquals(2, discovery.browseRequests.size)
         assertFalse((viewModel.uiState.value.state as BrowseState.Loaded).hasMore)
+    }
+
+    @Test
+    fun `cursor paging passes the cursor and returns the cursor state`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        discovery.browseHandler = { request ->
+            when {
+                request.cursor == null && request.offset == 0L -> PaginatedLibraryEntries(
+                    items = listOf(
+                        sampleMediaEntry(id = "m1", title = "One"),
+                        sampleMediaEntry(id = "m2", title = "Two")
+                    ),
+                    total = 100,
+                    offset = 0,
+                    limit = 24,
+                    nextCursor = "cursor-1"
+                )
+                request.cursor == "cursor-1" -> PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "m3", title = "Three")),
+                    total = 100,
+                    offset = 24,
+                    limit = 24,
+                    nextCursor = "cursor-2"
+                )
+                else -> error("Unexpected browse request $request")
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.load("lib-1", "Movies", "movie")
+        val first = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.nextCursor == "cursor-1"
+        }.state as BrowseState.Loaded
+        assertTrue(first.hasMore)
+        assertEquals(0L, first.offset)
+
+        viewModel.loadMore()
+
+        val loaded = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.entries.size == 3 && state.nextCursor == "cursor-2"
+        }.state as BrowseState.Loaded
+        assertEquals(listOf("One", "Two", "Three"), loaded.entries.map { it.title })
+        assertEquals(24L, loaded.offset)
+        assertEquals(25L, loaded.nextOffset)
+        assertEquals("cursor-2", loaded.nextCursor)
+        assertTrue(loaded.hasMore)
+        val loadMoreRequest = discovery.browseRequests[1]
+        assertEquals("cursor-1", loadMoreRequest.cursor)
+        assertEquals(null, loadMoreRequest.offset)
+        assertEquals(24L, loadMoreRequest.limit)
+    }
+
+    @Test
+    fun `offset fallback paging omits the cursor when absent`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        discovery.browseHandler = { request ->
+            when (request.offset) {
+                0L -> PaginatedLibraryEntries(
+                    items = listOf(
+                        sampleMediaEntry(id = "m1", title = "One"),
+                        sampleMediaEntry(id = "m2", title = "Two")
+                    ),
+                    total = 3,
+                    offset = 0,
+                    limit = 24
+                )
+                2L -> PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "m3", title = "Three")),
+                    total = 3,
+                    offset = 2,
+                    limit = 24
+                )
+                else -> error("Unexpected offset ${request.offset}")
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.load("lib-1", "Movies", "movie")
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
+
+        viewModel.loadMore()
+
+        viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.entries.size == 3 && !state.hasMore
+        }
+        val secondRequest = discovery.browseRequests[1]
+        assertEquals(null, secondRequest.cursor)
+        assertEquals(2L, secondRequest.offset)
+    }
+
+    @Test
+    fun `overlapping duplicate pages are deduplicated by kind and id`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        discovery.browseHandler = { request ->
+            if (request.offset == 0L) {
+                PaginatedLibraryEntries(
+                    items = listOf(
+                        sampleMediaEntry(id = "m1", title = "One"),
+                        sampleMediaEntry(id = "m1", title = "One duplicate"),
+                        sampleMediaEntry(id = "m2", title = "Two")
+                    ),
+                    total = 6,
+                    offset = 0,
+                    limit = 24
+                )
+            } else {
+                PaginatedLibraryEntries(
+                    items = listOf(
+                        sampleMediaEntry(id = "m2", title = "Two again"),
+                        sampleMediaEntry(id = "m3", title = "Three"),
+                        sampleMediaEntry(id = "m1", title = "One again")
+                    ),
+                    total = 6,
+                    offset = 3,
+                    limit = 24
+                )
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.load("lib-1", "Movies", "movie")
+        val first = viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
+            .state as BrowseState.Loaded
+        assertEquals(listOf("m1", "m2"), first.entries.map { it.id })
+        assertEquals(3L, first.nextOffset)
+        assertTrue(first.hasMore)
+
+        viewModel.loadMore()
+
+        val merged = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && !state.isLoadingMore
+        }.state as BrowseState.Loaded
+        assertEquals(listOf("m1", "m2", "m3"), merged.entries.map { it.id })
+        assertFalse(merged.hasMore)
+        assertEquals(3L, merged.offset)
+        assertEquals(6L, merged.nextOffset)
+    }
+
+    @Test
+    fun `empty page with non-zero total ends paging without looping`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        discovery.browseHandler = { request ->
+            if (request.offset == 0L) {
+                PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "m1", title = "One")),
+                    total = 10,
+                    offset = 0,
+                    limit = 24
+                )
+            } else {
+                PaginatedLibraryEntries(
+                    items = emptyList(),
+                    total = 10,
+                    offset = 1,
+                    limit = 24
+                )
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.load("lib-1", "Movies", "movie")
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
+
+        viewModel.loadMore()
+
+        val ended = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && !state.isLoadingMore
+        }.state as BrowseState.Loaded
+        assertEquals(listOf("m1"), ended.entries.map { it.id })
+        assertFalse(ended.hasMore)
+        assertEquals(10L, ended.total)
+
+        viewModel.loadMore()
+        assertEquals(2, discovery.browseRequests.size)
     }
 
     @Test

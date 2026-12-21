@@ -20,15 +20,17 @@ import androidx.compose.ui.text.style.TextAlign
 
 /**
  * Accessible row for episodes, people and search results. Callers pass localized text and
- * an optional click handler; when [onClick] is null the row is read-only.
+ * an optional click handler; when [onClick] is null the row is read-only. Row descendants
+ * are always merged so screen readers announce title, subtitle and trailing text once.
  */
 @Composable
 fun MarinerListRow(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailingText: String? = null,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onClickLabel: String? = null,
+    onClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
     val handleClick = onClick
@@ -38,13 +40,16 @@ fun MarinerListRow(
         .clip(shape)
         .then(
             if (handleClick != null) {
-                Modifier
-                    .clickable(role = Role.Button, onClick = handleClick)
-                    .semantics(mergeDescendants = true) {}
+                Modifier.clickable(
+                    role = Role.Button,
+                    onClickLabel = onClickLabel,
+                    onClick = handleClick
+                )
             } else {
                 Modifier
             }
         )
+        .semantics(mergeDescendants = true) {}
         .padding(horizontal = MarinerSpacing.sm, vertical = MarinerSpacing.xs)
     Row(
         modifier = rowModifier,

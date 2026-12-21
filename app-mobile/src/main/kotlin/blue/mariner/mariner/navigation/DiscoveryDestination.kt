@@ -33,7 +33,8 @@ sealed interface DiscoveryDestination {
 
 /** Immutable discovery navigation stack with the current destination on top. */
 data class DiscoveryNavigationState(
-    val backStack: List<DiscoveryDestination> = listOf(DiscoveryDestination.Home)
+    val backStack: List<DiscoveryDestination> = listOf(DiscoveryDestination.Home),
+    val sessionEpoch: Long = 0
 ) {
     val current: DiscoveryDestination
         get() = backStack.last()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -209,7 +211,24 @@ class MarinerDiscoveryComponentsTest {
     }
 
     @Test
-    fun `list row without click handler is read only`() {
+    fun `media card accepts a decorative null artwork description`() {
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerMediaCard(
+                    title = "Arrival",
+                    subtitle = "2016",
+                    artworkContentDescription = null,
+                    onClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Arrival").assertCountEquals(0)
+    }
+
+    @Test
+    fun `list row without click handler is read only and merges descendants`() {
         composeRule.setContent {
             MarinerTheme {
                 MarinerListRow(
@@ -221,8 +240,13 @@ class MarinerDiscoveryComponentsTest {
         }
 
         composeRule.onNodeWithText("Ada Lovelace").assertIsDisplayed()
-        composeRule.onNodeWithText("Actor").assertIsDisplayed()
-        composeRule.onNodeWithText("Role").assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("row merges title subtitle and trailing text") { node ->
+                    val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                        .map { it.text }
+                    texts.containsAll(listOf("Ada Lovelace", "Actor", "Role"))
+                }
+            )
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(0)
         composeRule.onAllNodes(
             SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),

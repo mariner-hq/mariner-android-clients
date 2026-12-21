@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
@@ -37,6 +38,7 @@ class SeasonDetailViewModel @Inject constructor(
     private var generation: Long = 0L
     private var currentId: String? = null
     private var loadJob: Job? = null
+    private var episodesJob: Job? = null
     private var loadMoreJob: Job? = null
 
     init {
@@ -62,12 +64,73 @@ class SeasonDetailViewModel @Inject constructor(
         loadDetail(seasonId)
     }
 
+    fun retryEpisodes() {
+        val seasonId = currentId ?: return
+        val loaded = mutableState.value.state as? SeasonDetailState.Loaded ?: return
+        if (loaded.isLoadingEpisodes) return
+        val operation = ++generation
+        loadJob?.cancel()
+        episodesJob?.cancel()
+        loadMoreJob?.cancel()
+        loadMoreJob = null
+        mutableState.value = SeasonDetailUiState(
+            loaded.copy(
+                isLoadingEpisodes = true,
+                episodesError = null,
+                loadMoreError = null
+            )
+        )
+        episodesJob = viewModelScope.launch {
+            try {
+                val page = discoveryGateway.seasonItems(
+                    seasonId,
+                    offset = 0,
+                    limit = PAGE_SIZE
+                )
+                if (operation != generation) return@launch
+                val current = mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
+                val pageState = episodePageState(page, requestedOffset = 0)
+                mutableState.value = SeasonDetailUiState(
+                    current.copy(
+                        episodes = page.items.map(contentMapper::episode).distinctBy { it.id },
+                        total = page.total,
+                        nextOffset = pageState.nextOffset,
+                        hasMore = pageState.hasMore,
+                        isLoadingEpisodes = false,
+                        episodesError = null,
+                        loadMoreError = null
+                    )
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (operation != generation) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorized()
+                    mutableState.value = SeasonDetailUiState(SeasonDetailState.Loading)
+                } else {
+                    val current =
+                        mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
+                    mutableState.value = SeasonDetailUiState(
+                        current.copy(
+                            isLoadingEpisodes = false,
+                            episodesError = context.getString(
+                                R.string.detail_episodesCouldNotLoad
+                            )
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun loadMore() {
         val seasonId = currentId ?: return
         val loaded = mutableState.value.state as? SeasonDetailState.Loaded ?: return
+        if (loaded.episodesError != null || loaded.isLoadingEpisodes) return
         if (!loaded.hasMore || loaded.isLoadingMore) return
         val operation = generation
-        val offset = loaded.nextOffset
+        val requestedOffset = loaded.nextOffset
         loadMoreJob?.cancel()
         mutableState.update {
             it.copy(state = loaded.copy(isLoadingMore = true, loadMoreError = null))
@@ -76,20 +139,22 @@ class SeasonDetailViewModel @Inject constructor(
             try {
                 val page = discoveryGateway.seasonItems(
                     seasonId,
-                    offset = offset,
+                    offset = requestedOffset,
                     limit = PAGE_SIZE
                 )
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
-                val nextOffset = offset + page.items.size
+                val pageState = episodePageState(page, requestedOffset)
+                val knownIds = current.episodes.mapTo(HashSet()) { it.id }
+                val appended = page.items.map(contentMapper::episode)
+                    .filter { knownIds.add(it.id) }
                 mutableState.update {
                     it.copy(
                         state = current.copy(
-                            episodes = current.episodes + page.items.map(contentMapper::episode),
+                            episodes = current.episodes + appended,
                             total = page.total,
-                            nextOffset = nextOffset,
-                            hasMore = page.items.isNotEmpty() &&
-                                nextOffset.toLong() < page.total,
+                            nextOffset = pageState.nextOffset,
+                            hasMore = pageState.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
                         )
@@ -123,28 +188,14 @@ class SeasonDetailViewModel @Inject constructor(
     private fun loadDetail(seasonId: String) {
         val operation = ++generation
         loadJob?.cancel()
+        episodesJob?.cancel()
         loadMoreJob?.cancel()
+        episodesJob = null
         loadMoreJob = null
         mutableState.value = SeasonDetailUiState(SeasonDetailState.Loading)
         loadJob = viewModelScope.launch {
-            try {
-                val detail = discoveryGateway.season(seasonId)
-                val page = discoveryGateway.seasonItems(
-                    seasonId,
-                    offset = 0,
-                    limit = PAGE_SIZE
-                )
-                if (operation != generation) return@launch
-                val nextOffset = page.items.size
-                mutableState.value = SeasonDetailUiState(
-                    SeasonDetailState.Loaded(
-                        detail = contentMapper.seasonDetail(detail),
-                        episodes = page.items.map(contentMapper::episode),
-                        total = page.total,
-                        nextOffset = nextOffset,
-                        hasMore = page.items.isNotEmpty() && nextOffset.toLong() < page.total
-                    )
-                )
+            val detail = try {
+                discoveryGateway.season(seasonId)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
@@ -157,15 +208,71 @@ class SeasonDetailViewModel @Inject constructor(
                         SeasonDetailState.Error(errorMessages.discoveryMessage(error))
                     )
                 }
+                return@launch
             }
+            if (operation != generation) return@launch
+            val mappedDetail = contentMapper.seasonDetail(detail)
+            val page = try {
+                discoveryGateway.seasonItems(
+                    seasonId,
+                    offset = 0,
+                    limit = PAGE_SIZE
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (operation != generation) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorized()
+                    mutableState.value = SeasonDetailUiState(SeasonDetailState.Loading)
+                } else {
+                    mutableState.value = SeasonDetailUiState(
+                        SeasonDetailState.Loaded(
+                            detail = mappedDetail,
+                            episodesError = context.getString(
+                                R.string.detail_episodesCouldNotLoad
+                            )
+                        )
+                    )
+                }
+                return@launch
+            }
+            if (operation != generation) return@launch
+            val pageState = episodePageState(page, requestedOffset = 0)
+            mutableState.value = SeasonDetailUiState(
+                SeasonDetailState.Loaded(
+                    detail = mappedDetail,
+                    episodes = page.items.map(contentMapper::episode).distinctBy { it.id },
+                    total = page.total,
+                    nextOffset = pageState.nextOffset,
+                    hasMore = pageState.hasMore
+                )
+            )
         }
+    }
+
+    private fun episodePageState(
+        page: PaginatedMediaItems,
+        requestedOffset: Int
+    ): EpisodePageState {
+        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
+            page.offset
+        } else {
+            requestedOffset.toLong()
+        }
+        val nextOffsetLong = returnedOffset + page.items.size.toLong()
+        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        val hasMore = page.items.isNotEmpty() && nextOffsetLong < page.total
+        return EpisodePageState(nextOffset = nextOffset, hasMore = hasMore)
     }
 
     private fun resetForSessionChange() {
         generation += 1
         loadJob?.cancel()
+        episodesJob?.cancel()
         loadMoreJob?.cancel()
         loadJob = null
+        episodesJob = null
         loadMoreJob = null
         currentId = null
         mutableState.value = SeasonDetailUiState()
@@ -180,6 +287,8 @@ class SeasonDetailViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
+
+    private data class EpisodePageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 24

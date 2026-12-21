@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -131,6 +131,7 @@ private fun BrowseLoaded(
     Column(modifier = modifier) {
         LibraryHeader(
             typeLabel = state.typeLabel,
+            libraryType = state.libraryType,
             itemCount = content.total,
             isRefreshing = content.isRefreshing,
             onRefresh = onRefresh
@@ -170,10 +171,10 @@ private fun BrowseLoaded(
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
-                items(
+                itemsIndexed(
                     items = content.entries,
-                    key = { "${it.kind}-${it.id}" }
-                ) { entry ->
+                    key = { index, entry -> "${entry.dedupeKey}-$index" }
+                ) { _, entry ->
                     BrowseEntryCard(
                         entry = entry,
                         onOpenItem = onOpenItem,
@@ -194,11 +195,18 @@ private fun BrowseLoaded(
 @Composable
 private fun LibraryHeader(
     typeLabel: String,
+    libraryType: String,
     itemCount: Long,
     isRefreshing: Boolean,
     onRefresh: () -> Unit
 ) {
     val refreshDescription = stringResource(R.string.browse_refreshDescription)
+    val normalizedType = libraryType.trim().lowercase()
+    val isTv = normalizedType == "tv" || normalizedType == "show" || normalizedType == "series"
+    val countLabel = stringResource(
+        if (isTv) R.string.browse_showCount else R.string.common_itemCount,
+        itemCount
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,7 +226,7 @@ private fun LibraryHeader(
                 )
             }
             Text(
-                text = stringResource(R.string.common_itemCount, itemCount),
+                text = countLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MarinerPalette.OnSurfaceVariant
             )
@@ -259,7 +267,7 @@ private fun BrowseEntryCard(
     val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
         .joinToString(separator)
         .takeIf { it.isNotEmpty() }
-    val artworkDescription = if (entry.hasArtwork) entry.title else noArtworkDescription
+    val artworkDescription = if (entry.hasArtwork) null else noArtworkDescription
     MarinerMediaCard(
         title = entry.title,
         subtitle = subtitle,

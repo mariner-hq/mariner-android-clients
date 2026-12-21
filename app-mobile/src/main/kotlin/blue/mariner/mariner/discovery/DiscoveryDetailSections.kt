@@ -1,16 +1,24 @@
 package blue.mariner.mariner.discovery
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
@@ -19,8 +27,10 @@ import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PortLightMark
 
 @Composable
 internal fun DetailLoadingState(
@@ -73,6 +83,33 @@ internal fun DetailErrorState(
 @Composable
 internal fun DetailSectionTitle(title: String) {
     MarinerSectionHeader(title = title)
+}
+
+/** Port Light hero placeholder for detail screens; image transport is deferred. */
+@Composable
+internal fun DetailArtworkHero(hasArtwork: Boolean, modifier: Modifier = Modifier) {
+    val noArtworkDescription = stringResource(R.string.home_noPosterDescription)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f),
+        shape = RoundedCornerShape(MarinerRadius.large),
+        color = MarinerPalette.MaritimeInner,
+        border = BorderStroke(
+            width = MarinerSpacing.xs / 2,
+            color = MarinerPalette.OutlineVariant
+        )
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            PortLightMark(
+                modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
+                contentDescription = if (hasArtwork) null else noArtworkDescription
+            )
+        }
+    }
 }
 
 @Composable
@@ -153,16 +190,30 @@ internal fun DetailCreditsSection(title: String, credits: List<CreditUi>) {
 internal fun DetailTrailersSection(title: String, trailers: List<TrailerUi>) {
     if (trailers.isEmpty()) return
     val officialLabel = stringResource(R.string.detail_officialTrailer)
+    val openLabel = stringResource(R.string.detail_open)
+    val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         DetailSectionTitle(title)
         trailers.forEach { trailer ->
+            val actionableUrl = trailer.actionableUrl
+            val trailing = when {
+                trailer.isOfficial -> officialLabel
+                actionableUrl != null -> openLabel
+                else -> null
+            }
             MarinerListRow(
                 title = trailer.name,
                 subtitle = trailer.details,
-                trailingText = if (trailer.isOfficial) officialLabel else null
+                trailingText = trailing,
+                onClickLabel = actionableUrl?.let {
+                    stringResource(R.string.detail_openTrailer, trailer.name)
+                },
+                onClick = actionableUrl?.let { target ->
+                    { uriHandler.openUri(target) }
+                }
             )
         }
     }

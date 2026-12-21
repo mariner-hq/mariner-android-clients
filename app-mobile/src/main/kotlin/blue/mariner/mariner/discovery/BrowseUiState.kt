@@ -9,6 +9,8 @@ sealed interface BrowseState {
         val total: Long,
         val nextOffset: Long,
         val hasMore: Boolean,
+        val offset: Long = 0,
+        val nextCursor: String? = null,
         val isRefreshing: Boolean = false,
         val refreshError: String? = null,
         val isLoadingMore: Boolean = false,
@@ -22,5 +24,6 @@ sealed interface BrowseState {
 data class BrowseUiState(
     val libraryTitle: String = "",
     val typeLabel: String = "",
+    val libraryType: String = "",
     val state: BrowseState = BrowseState.Loading
 )

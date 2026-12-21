@@ -15,3 +15,25 @@ data class DiscoveryEntryUi(
     val metadata: String? = null,
     val hasArtwork: Boolean = false
 )
+
+internal val DiscoveryEntryUi.dedupeKey: String
+    get() = "${kind.name}-$id"
+
+internal fun List<DiscoveryEntryUi>.firstDistinctEntries(): List<DiscoveryEntryUi> {
+    val seen = HashSet<String>()
+    return filter { seen.add(it.dedupeKey) }
+}
+
+internal fun List<DiscoveryEntryUi>.appendDistinctEntries(
+    incoming: List<DiscoveryEntryUi>
+): List<DiscoveryEntryUi> {
+    val seen = HashSet<String>()
+    val result = ArrayList<DiscoveryEntryUi>(size + incoming.size)
+    for (entry in this) {
+        if (seen.add(entry.dedupeKey)) result += entry
+    }
+    for (entry in incoming) {
+        if (seen.add(entry.dedupeKey)) result += entry
+    }
+    return result
+}

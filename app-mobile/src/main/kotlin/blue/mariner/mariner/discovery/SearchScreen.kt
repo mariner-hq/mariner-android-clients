@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -23,10 +23,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
@@ -44,6 +46,8 @@ fun SearchRoute(
         onQueryChange = viewModel::onQueryChange,
         onSubmit = viewModel::submit,
         onRetry = viewModel::retry,
+        onLoadMore = viewModel::loadMore,
+        onSuggestionClick = viewModel::onSuggestionClick,
         onBack = onBack,
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow
@@ -56,6 +60,8 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
@@ -100,7 +106,7 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .weight(1f)
             )
-            SearchResultState.Loading -> DetailLoadingState(
+            is SearchResultState.Loading -> DetailLoadingState(
                 contentDescription = stringResource(R.string.search_loadingAccessibility),
                 message = stringResource(R.string.search_loading),
                 modifier = Modifier
@@ -117,8 +123,9 @@ fun SearchScreen(
                     .weight(1f)
             )
             is SearchResultState.Success -> SearchSuccess(
-                query = state.query.trim(),
                 result = result,
+                onLoadMore = onLoadMore,
+                onSuggestionClick = onSuggestionClick,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
                 modifier = Modifier
@@ -147,13 +154,20 @@ private fun SearchIdle(modifier: Modifier = Modifier) {
 
 @Composable
 private fun SearchSuccess(
-    query: String,
     result: SearchResultState.Success,
+    onLoadMore: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val separator = stringResource(R.string.common_listSeparator)
+    val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
+    val resultCount = if (result.total > 0) {
+        result.total
+    } else {
+        (result.items.size + result.people.size).toLong()
+    }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -161,10 +175,19 @@ private fun SearchSuccess(
     ) {
         result.suggestion?.let { suggestion ->
             item {
+                MarinerListRow(
+                    title = stringResource(R.string.search_suggestion, suggestion),
+                    onClickLabel = stringResource(R.string.search_suggestionAction, suggestion),
+                    onClick = { onSuggestionClick(suggestion) }
+                )
+            }
+        }
+        if (hasLoadedResults) {
+            item {
                 Text(
-                    text = stringResource(R.string.search_suggestion, suggestion),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.PortLight
+                    text = stringResource(R.string.search_resultCount, resultCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
             }
         }
@@ -172,10 +195,10 @@ private fun SearchSuccess(
             item {
                 DetailSectionTitle(title = stringResource(R.string.search_items))
             }
-            items(
+            itemsIndexed(
                 items = result.items,
-                key = { "${it.kind}-${it.id}" }
-            ) { item ->
+                key = { index, item -> "${item.dedupeKey}-$index" }
+            ) { _, item ->
                 val subtitle = listOfNotNull(item.subtitle, item.metadata)
                     .joinToString(separator)
                     .takeIf { it.isNotEmpty() }
@@ -195,23 +218,62 @@ private fun SearchSuccess(
             item {
                 DetailSectionTitle(title = stringResource(R.string.search_people))
             }
-            items(
+            itemsIndexed(
                 items = result.people,
-                key = { "person-${it.id}" }
-            ) { person ->
+                key = { index, person -> "person-${person.id}-$index" }
+            ) { _, person ->
                 MarinerListRow(
                     title = person.name,
                     subtitle = person.subtitle
                 )
             }
         }
-        if (result.items.isEmpty() && result.people.isEmpty()) {
+        if (!hasLoadedResults) {
             item {
                 MarinerMessage(
                     title = stringResource(R.string.search_noResultsTitle),
-                    message = stringResource(R.string.search_noResultsMessage, query)
+                    message = stringResource(R.string.search_noResultsMessage, result.query)
                 )
             }
+        } else {
+            item {
+                SearchFooter(result = result, onLoadMore = onLoadMore)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFooter(result: SearchResultState.Success, onLoadMore: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = MarinerSpacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        when {
+            result.loadMoreError != null -> MarinerInlineError(
+                message = result.loadMoreError,
+                retryText = stringResource(R.string.common_tryAgain),
+                onRetry = onLoadMore
+            )
+            result.hasMore -> MarinerSecondaryButton(
+                text = stringResource(
+                    if (result.isLoadingMore) {
+                        R.string.common_loadingMore
+                    } else {
+                        R.string.common_loadMore
+                    }
+                ),
+                onClick = onLoadMore,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !result.isLoadingMore
+            )
+            else -> Text(
+                text = stringResource(R.string.search_endOfResults),
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         }
     }
 }

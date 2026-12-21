@@ -5,6 +5,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.CastMember
 import blue.mariner.mariner.core.api.Company
 import blue.mariner.mariner.core.api.CrewMember
+import blue.mariner.mariner.core.api.Genre
 import blue.mariner.mariner.core.api.ItemDetail
 import blue.mariner.mariner.core.api.LibraryEntry
 import blue.mariner.mariner.core.api.MediaItem
@@ -16,10 +17,14 @@ import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.ShowMetadata
 import blue.mariner.mariner.core.api.Trailer
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.text.NumberFormat
+import java.util.Locale
 import javax.inject.Inject
 
 /** Maps discovered server entries and metadata into localized immutable UI models. */
 class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val context: Context) {
+    private val genreLabels = GenreLabels(context)
+
     fun libraryTitle(name: String?): String =
         name.cleaned() ?: context.getString(R.string.common_unknownLibrary)
 
@@ -29,6 +34,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         "music", "audio" -> context.getString(R.string.home_libraryTypeMusic)
         else -> context.getString(R.string.home_libraryTypeOther)
     }
+
+    fun genreLabel(genre: Genre): String = genreLabels.label(genre)
 
     fun libraryEntry(entry: LibraryEntry): DiscoveryEntryUi? {
         val kind = entry.kind.trim().lowercase()
@@ -54,6 +61,7 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         id = detail.id,
         title = detail.title.cleaned() ?: context.getString(R.string.detail_untitled),
         overview = detail.overview.cleaned(),
+        hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
         metadata = buildList {
             detail.year?.let { add(metadata(R.string.detail_year, it.toString())) }
             detail.runtime?.let {
@@ -77,10 +85,14 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
                 add(metadata(R.string.detail_marinerScore, it))
             }
             detail.status.cleaned()?.let { add(metadata(R.string.detail_status, it)) }
-            detail.originalLanguage.cleaned()?.let { add(metadata(R.string.detail_language, it)) }
-            detail.originalCountry.cleaned()?.let { add(metadata(R.string.detail_country, it)) }
+            detail.originalLanguage.cleaned()?.let {
+                add(metadata(R.string.detail_language, languageName(it)))
+            }
+            detail.originalCountry.cleaned()?.let {
+                add(metadata(R.string.detail_country, countryName(it)))
+            }
         },
-        genres = detail.genres.mapNotNull { it.name.cleaned() },
+        genres = detail.genres.map(::genreLabel).distinct(),
         cast = detail.cast.map(::castCredit),
         crew = detail.crew.map(::crewCredit),
         companies = detail.companies.mapNotNull(::companyName),
@@ -93,8 +105,9 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
             id = show.id,
             title = show.title.cleaned() ?: context.getString(R.string.detail_untitled),
             overview = show.overview.cleaned(),
+            hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
             metadata = showMetadata(show),
-            genres = detail.genres.mapNotNull { it.name.cleaned() },
+            genres = detail.genres.map(::genreLabel).distinct(),
             cast = detail.cast.map(::castCredit),
             crew = detail.crew.map(::crewCredit),
             companies = detail.companies.mapNotNull(::companyName),
@@ -107,12 +120,13 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         id = detail.season.id,
         title = seasonTitle(detail.season),
         overview = detail.season.overview.cleaned(),
+        hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
         metadata = buildList {
             detail.show.title.cleaned()?.let { add(metadata(R.string.detail_show, it)) }
             add(metadata(R.string.detail_season, detail.season.seasonNumber.toString()))
             detail.season.year?.let { add(metadata(R.string.detail_year, it.toString())) }
         },
-        genres = detail.genres.mapNotNull { it.name.cleaned() },
+        genres = detail.genres.map(::genreLabel).distinct(),
         cast = detail.cast.map(::castCredit),
         crew = detail.crew.map(::crewCredit),
         trailers = detail.trailers.mapNotNull(::trailer)
@@ -174,8 +188,12 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         show.year?.let { add(metadata(R.string.detail_year, it.toString())) }
         show.contentRating.cleaned()?.let { add(metadata(R.string.detail_contentRating, it)) }
         show.status.cleaned()?.let { add(metadata(R.string.detail_status, it)) }
-        show.originalLanguage.cleaned()?.let { add(metadata(R.string.detail_language, it)) }
-        show.originalCountry.cleaned()?.let { add(metadata(R.string.detail_country, it)) }
+        show.originalLanguage.cleaned()?.let {
+            add(metadata(R.string.detail_language, languageName(it)))
+        }
+        show.originalCountry.cleaned()?.let {
+            add(metadata(R.string.detail_country, countryName(it)))
+        }
         show.originalNetwork.cleaned()?.let { add(metadata(R.string.detail_network, it)) }
         show.score?.let(::formatScore)?.let { add(metadata(R.string.detail_score, it)) }
         show.marinerScore?.let(::formatScore)?.let {
@@ -230,7 +248,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         val url = trailer.url.cleaned()
         val site = trailer.site.cleaned()
         val kind = trailer.kind.cleaned()
-        if (name == null && url == null && site == null && kind == null && !trailer.isOfficial) {
+        val hasMetadata = name != null || site != null || kind != null || trailer.isOfficial
+        if (!hasMetadata && url.validHttpUrl() == null) {
             return null
         }
         val separator = context.getString(R.string.common_listSeparator)
@@ -241,7 +260,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         return TrailerUi(
             name = name ?: site ?: kind ?: context.getString(R.string.detail_trailerFallback),
             details = details,
-            isOfficial = trailer.isOfficial
+            isOfficial = trailer.isOfficial,
+            url = url
         )
     }
 
@@ -250,11 +270,41 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
 
     private fun formatScore(value: Double): String? {
         if (!value.isFinite()) return null
-        return if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+        val format = NumberFormat.getNumberInstance(uiLocale()).apply {
+            maximumFractionDigits = 1
+            minimumFractionDigits = 0
+        }
+        return format.format(value)
+    }
+
+    private fun languageName(code: String): String {
+        val tag = code.trim().replace('_', '-')
+        val display = Locale.forLanguageTag(tag).getDisplayLanguage(uiLocale()).cleaned()
+        return display?.takeIf { !it.equals(tag, ignoreCase = true) } ?: code
+    }
+
+    private fun countryName(code: String): String {
+        val region = code.trim().uppercase(Locale.ROOT)
+        if (!REGION_PATTERN.matches(region)) return code
+        val display = Locale.Builder()
+            .setRegion(region)
+            .build()
+            .getDisplayCountry(uiLocale())
+            .cleaned()
+        return display?.takeIf { !it.equals(region, ignoreCase = true) } ?: code
+    }
+
+    private fun uiLocale(): Locale {
+        val locales = context.resources.configuration.locales
+        return if (locales.size() > 0) locales[0] else Locale.getDefault()
     }
 
     private fun hasArtwork(posterUrl: String?, backdropUrl: String?): Boolean =
         !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private companion object {
+        val REGION_PATTERN = Regex("^[A-Z]{2}$|^[0-9]{3}$")
+    }
 }

@@ -31,17 +31,18 @@ import androidx.compose.ui.semantics.semantics
  * optional finite progress. When [onClick] is null the card is read-only and exposes no
  * click action or button role.
  *
- * @param artworkContentDescription localized description for the artwork placeholder.
+ * @param artworkContentDescription optional localized description for the artwork
+ * placeholder; null when artwork exists or the placeholder is decorative.
  * @param progress optional progress in 0..1; non-finite values are ignored.
  */
 @Composable
 fun MarinerMediaCard(
     title: String,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
-    artworkContentDescription: String,
+    artworkContentDescription: String? = null,
     progress: Float? = null,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
     val clampedProgress = progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)

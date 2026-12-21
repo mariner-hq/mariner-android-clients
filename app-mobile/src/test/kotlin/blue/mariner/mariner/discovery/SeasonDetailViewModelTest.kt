@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,6 +120,7 @@ class SeasonDetailViewModelTest {
         }.state as SeasonDetailState.Loaded
         assertEquals(2, failed.episodes.size)
         assertFalse(failed.isLoadingMore)
+        assertNull(failed.episodesError)
         assertEquals(
             context.getString(R.string.detail_episodesLoadMoreFailed),
             failed.loadMoreError
@@ -218,30 +220,126 @@ class SeasonDetailViewModelTest {
     }
 
     @Test
-    fun `episode page failure maps localized error and retry reloads`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        discovery.seasonHandler = { sampleSeasonDetail(it) }
-        var itemsCalls = 0
-        discovery.seasonItemsHandler = { _, _, _ ->
-            itemsCalls += 1
-            if (itemsCalls == 1) throw MarinerError.Server(500, "raw page error")
-            PaginatedMediaItems(items = listOf(sampleEpisode("ep-1", 1)), total = 1)
+    fun `season detail stays loaded when episode page fails and retryEpisodes recovers`() =
+        runTest {
+            val discovery = FakeDiscoveryGateway()
+            discovery.seasonHandler = { sampleSeasonDetail(it) }
+            val retryStarted = CompletableDeferred<Unit>()
+            val releaseRetry = CompletableDeferred<Unit>()
+            var itemsCalls = 0
+            discovery.seasonItemsHandler = { _, _, _ ->
+                itemsCalls += 1
+                when (itemsCalls) {
+                    1 -> throw MarinerError.Server(500, "raw page error")
+                    2 -> {
+                        retryStarted.complete(Unit)
+                        releaseRetry.await()
+                        PaginatedMediaItems(
+                            items = listOf(sampleEpisode("ep-1", 1)),
+                            total = 1,
+                            offset = 0,
+                            limit = 24
+                        )
+                    }
+                    else -> error("Unexpected episode request")
+                }
+            }
+            val viewModel = createViewModel(discovery)
+
+            viewModel.load("season-1")
+            val failed = viewModel.uiState.awaitState { it.state is SeasonDetailState.Loaded }
+            val failedContent = failed.state as SeasonDetailState.Loaded
+            assertEquals("First Season", failedContent.detail.title)
+            assertTrue(failedContent.episodes.isEmpty())
+            assertEquals(
+                context.getString(R.string.detail_episodesCouldNotLoad),
+                failedContent.episodesError
+            )
+            assertNull(failedContent.loadMoreError)
+            assertEquals(1, discovery.seasonItemRequests.size)
+
+            viewModel.loadMore()
+            assertEquals(1, discovery.seasonItemRequests.size)
+
+            viewModel.retryEpisodes()
+            retryStarted.await()
+            val loading = viewModel.uiState.value.state as SeasonDetailState.Loaded
+            assertTrue(loading.isLoadingEpisodes)
+            assertEquals("First Season", loading.detail.title)
+            releaseRetry.complete(Unit)
+
+            val loaded = viewModel.uiState.awaitState {
+                val state = it.state as? SeasonDetailState.Loaded
+                state != null && !state.isLoadingEpisodes && state.episodes.size == 1
+            }.state as SeasonDetailState.Loaded
+            assertEquals("First Season", loaded.detail.title)
+            assertNull(loaded.episodesError)
+            assertEquals(2, itemsCalls)
         }
-        val viewModel = createViewModel(discovery)
 
-        viewModel.load("season-1")
-        val failed = viewModel.uiState.awaitState { it.state is SeasonDetailState.Error }
-        val message = (failed.state as SeasonDetailState.Error).message
-        assertEquals(context.getString(R.string.errors_requestFailed), message)
-        assertFalse(message.contains("raw page error"))
+    @Test
+    fun `overlapping duplicate episode pages are deduplicated and empty page ends paging`() =
+        runTest {
+            val discovery = FakeDiscoveryGateway()
+            discovery.seasonHandler = { sampleSeasonDetail(it) }
+            discovery.seasonItemsHandler = { _, offset, _ ->
+                when (offset) {
+                    0 -> PaginatedMediaItems(
+                        items = listOf(
+                            sampleEpisode("ep-1", 1),
+                            sampleEpisode("ep-1", 1),
+                            sampleEpisode("ep-2", 2)
+                        ),
+                        total = 6,
+                        offset = 0,
+                        limit = 24
+                    )
+                    3 -> PaginatedMediaItems(
+                        items = listOf(
+                            sampleEpisode("ep-2", 2),
+                            sampleEpisode("ep-3", 3)
+                        ),
+                        total = 6,
+                        offset = 3,
+                        limit = 24
+                    )
+                    5 -> PaginatedMediaItems(
+                        items = emptyList(),
+                        total = 6,
+                        offset = 5,
+                        limit = 24
+                    )
+                    else -> error("Unexpected offset $offset")
+                }
+            }
+            val viewModel = createViewModel(discovery)
+            viewModel.load("season-1")
+            val first = viewModel.uiState.awaitState { it.state is SeasonDetailState.Loaded }
+                .state as SeasonDetailState.Loaded
+            assertEquals(listOf("ep-1", "ep-2"), first.episodes.map { it.id })
+            assertEquals(3, first.nextOffset)
+            assertTrue(first.hasMore)
 
-        viewModel.retry()
-        val loaded = viewModel.uiState.awaitState { it.state is SeasonDetailState.Loaded }
-        val content = loaded.state as SeasonDetailState.Loaded
-        assertEquals("First Season", content.detail.title)
-        assertEquals(1, content.episodes.size)
-        assertEquals(2, itemsCalls)
-    }
+            viewModel.loadMore()
+            val second = viewModel.uiState.awaitState {
+                val state = it.state as? SeasonDetailState.Loaded
+                state != null && state.episodes.size == 3 && !state.isLoadingMore
+            }.state as SeasonDetailState.Loaded
+            assertEquals(listOf("ep-1", "ep-2", "ep-3"), second.episodes.map { it.id })
+            assertEquals(5, second.nextOffset)
+            assertTrue(second.hasMore)
+
+            viewModel.loadMore()
+            val ended = viewModel.uiState.awaitState {
+                val state = it.state as? SeasonDetailState.Loaded
+                state != null && !state.isLoadingMore && !state.hasMore
+            }.state as SeasonDetailState.Loaded
+            assertEquals(listOf("ep-1", "ep-2", "ep-3"), ended.episodes.map { it.id })
+            assertEquals(listOf(0, 3, 5), discovery.seasonItemRequests.map { it.second })
+
+            viewModel.loadMore()
+            assertEquals(3, discovery.seasonItemRequests.size)
+        }
 
     @Test
     fun `account switch clears loaded season detail and episodes`() = runTest {

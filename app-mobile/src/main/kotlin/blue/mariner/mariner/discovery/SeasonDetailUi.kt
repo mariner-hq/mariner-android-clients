@@ -13,6 +13,7 @@ data class SeasonDetailUi(
     val id: String,
     val title: String,
     val overview: String? = null,
+    val hasArtwork: Boolean = false,
     val metadata: List<DetailMetadataUi> = emptyList(),
     val genres: List<String> = emptyList(),
     val cast: List<CreditUi> = emptyList(),
@@ -26,10 +27,12 @@ sealed interface SeasonDetailState {
 
     data class Loaded(
         val detail: SeasonDetailUi,
-        val episodes: List<EpisodeUi>,
-        val total: Long,
-        val nextOffset: Int,
-        val hasMore: Boolean,
+        val episodes: List<EpisodeUi> = emptyList(),
+        val total: Long = 0,
+        val nextOffset: Int = 0,
+        val hasMore: Boolean = false,
+        val isLoadingEpisodes: Boolean = false,
+        val episodesError: String? = null,
         val isLoadingMore: Boolean = false,
         val loadMoreError: String? = null
     ) : SeasonDetailState

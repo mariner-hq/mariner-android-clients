@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -167,6 +168,141 @@ class BrowseScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.common_loadingMore))
             .assertIsDisplayed()
             .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `tv library header uses show count while movie and music use items`() {
+        var state by mutableStateOf(
+            BrowseUiState(
+                libraryTitle = "Series",
+                typeLabel = context.getString(R.string.home_libraryTypeTv),
+                libraryType = "tv",
+                state = BrowseState.Loaded(
+                    entries = listOf(
+                        DiscoveryEntryUi("s1", DiscoveryEntryKind.Show, "The Show")
+                    ),
+                    total = 4,
+                    nextOffset = 1,
+                    hasMore = false
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.browse_showCount, 4))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_itemCount, 4))
+            .assertDoesNotExist()
+
+        state = state.copy(
+            libraryType = "movie",
+            typeLabel = context.getString(R.string.home_libraryTypeMovie)
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.common_itemCount, 4))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_showCount, 4))
+            .assertDoesNotExist()
+
+        state = state.copy(
+            libraryType = "music",
+            typeLabel = context.getString(R.string.home_libraryTypeMusic)
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.common_itemCount, 4))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_showCount, 4))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `duplicate entries render without lazy key collisions`() {
+        val duplicate = DiscoveryEntryUi("movie-1", DiscoveryEntryKind.Item, "Arrival")
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = BrowseUiState(
+                        libraryTitle = "Movies",
+                        typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                        libraryType = "movie",
+                        state = BrowseState.Loaded(
+                            entries = listOf(duplicate, duplicate.copy(title = "Arrival Again")),
+                            total = 2,
+                            nextOffset = 2,
+                            hasMore = false
+                        )
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText("Arrival Again").assertIsDisplayed()
+    }
+
+    @Test
+    fun `artwork descriptions only mention missing art and avoid duplicate titles`() {
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = BrowseUiState(
+                        libraryTitle = "Movies",
+                        typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                        libraryType = "movie",
+                        state = BrowseState.Loaded(
+                            entries = listOf(
+                                DiscoveryEntryUi(
+                                    id = "m1",
+                                    kind = DiscoveryEntryKind.Item,
+                                    title = "With Art",
+                                    hasArtwork = true
+                                ),
+                                DiscoveryEntryUi(
+                                    id = "m2",
+                                    kind = DiscoveryEntryKind.Item,
+                                    title = "No Art",
+                                    hasArtwork = false
+                                )
+                            ),
+                            total = 2,
+                            nextOffset = 2,
+                            hasMore = false
+                        )
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("With Art").assertIsDisplayed()
+        composeRule.onNodeWithText("No Art").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("With Art").assertCountEquals(0)
     }
 
     @Test

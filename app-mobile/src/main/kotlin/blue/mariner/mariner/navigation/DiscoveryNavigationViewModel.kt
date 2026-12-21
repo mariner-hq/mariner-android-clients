@@ -2,6 +2,8 @@ package blue.mariner.mariner.navigation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
@@ -27,6 +29,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
+    private val destinationOwners = mutableMapOf<String, DestinationStoreOwner>()
 
     init {
         viewModelScope.launch {
@@ -54,7 +57,35 @@ class DiscoveryNavigationViewModel @Inject constructor(
     }
 
     fun reset() {
-        update(DiscoveryNavigationState())
+        clearDestinationStores()
+        val current = mutableState.value
+        update(
+            DiscoveryNavigationState(
+                backStack = listOf(DiscoveryDestination.Home),
+                sessionEpoch = current.sessionEpoch + 1
+            )
+        )
+    }
+
+    /** Returns the retained store owner for a destination in the current back stack. */
+    fun ownerFor(destinationKey: String): ViewModelStoreOwner =
+        destinationOwners.getOrPut(destinationKey) { DestinationStoreOwner() }
+
+    /** Clears stores for destinations that left the back stack. */
+    fun retainDestinations(activeKeys: Set<String>) {
+        val staleKeys = destinationOwners.keys.filter { it !in activeKeys }
+        staleKeys.forEach { key ->
+            destinationOwners.remove(key)?.clear()
+        }
+    }
+
+    override fun onCleared() {
+        clearDestinationStores()
+    }
+
+    private fun clearDestinationStores() {
+        destinationOwners.values.forEach { it.clear() }
+        destinationOwners.clear()
     }
 
     private fun update(next: DiscoveryNavigationState) {
@@ -122,6 +153,14 @@ class DiscoveryNavigationViewModel @Inject constructor(
         URLDecoder.decode(value, "UTF-8")
     } catch (_: IllegalArgumentException) {
         value
+    }
+
+    private class DestinationStoreOwner : ViewModelStoreOwner {
+        override val viewModelStore: ViewModelStore = ViewModelStore()
+
+        fun clear() {
+            viewModelStore.clear()
+        }
     }
 
     private companion object {

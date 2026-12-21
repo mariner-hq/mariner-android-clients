@@ -8,7 +8,8 @@
       "login",
       "browse",
       "detail",
-      "search"
+      "search",
+      "genres"
     ],
     "app-tv": [
       "app"
@@ -101,7 +102,8 @@
           "refreshDescription": "Refresh library",
           "refreshFailed": "Could not refresh this library. Check the connection and try again.",
           "loadMoreFailed": "Could not load more items. Check the connection and try again.",
-          "endOfLibrary": "All items loaded"
+          "endOfLibrary": "All items loaded",
+          "showCount": "Shows: %1$d"
         },
         "detail": {
           "itemTitle": "Item details",
@@ -142,7 +144,10 @@
           "untitled": "Untitled",
           "unknownPerson": "Unknown",
           "trailerFallback": "Trailer",
-          "officialTrailer": "Official"
+          "officialTrailer": "Official",
+          "openTrailer": "Open trailer: %1$s",
+          "episodesCouldNotLoad": "Could not load episodes. Check the connection and try again.",
+          "open": "Open"
         },
         "search": {
           "title": "Search",
@@ -159,7 +164,46 @@
           "items": "Items",
           "people": "People",
           "suggestion": "Did you mean: %1$s",
-          "creditCount": "Credits: %1$d"
+          "creditCount": "Credits: %1$d",
+          "loadMoreFailed": "Could not load more results. Check the connection and try again.",
+          "endOfResults": "All results loaded",
+          "resultCount": "Results: %1$d",
+          "suggestionAction": "Search for %1$s"
+        },
+        "genres": {
+          "action": "Action",
+          "actionAdventure": "Action and adventure",
+          "adventure": "Adventure",
+          "animation": "Animation",
+          "anime": "Anime",
+          "biography": "Biography",
+          "comedy": "Comedy",
+          "crime": "Crime",
+          "documentary": "Documentary",
+          "drama": "Drama",
+          "family": "Family",
+          "fantasy": "Fantasy",
+          "filmNoir": "Film noir",
+          "history": "History",
+          "horror": "Horror",
+          "kids": "Kids",
+          "music": "Music",
+          "musical": "Musical",
+          "mystery": "Mystery",
+          "news": "News",
+          "reality": "Reality",
+          "romance": "Romance",
+          "scienceFiction": "Science fiction",
+          "sciFiFantasy": "Sci-fi and fantasy",
+          "soap": "Soap",
+          "sport": "Sport",
+          "talk": "Talk",
+          "thriller": "Thriller",
+          "tvMovie": "TV movie",
+          "war": "War",
+          "warPolitics": "War and politics",
+          "western": "Western",
+          "unknown": "Unknown genre"
         }
       }
     },
@@ -249,7 +293,8 @@
           "refreshDescription": "تحديث المكتبة",
           "refreshFailed": "تعذر تحديث هذه المكتبة. تحقق من الاتصال وحاول مرة أخرى.",
           "loadMoreFailed": "تعذر تحميل المزيد من العناصر. تحقق من الاتصال وحاول مرة أخرى.",
-          "endOfLibrary": "تم تحميل جميع العناصر"
+          "endOfLibrary": "تم تحميل جميع العناصر",
+          "showCount": "المسلسلات: %1$d"
         },
         "detail": {
           "itemTitle": "تفاصيل العنصر",
@@ -290,7 +335,10 @@
           "untitled": "بلا عنوان",
           "unknownPerson": "غير معروف",
           "trailerFallback": "إعلان",
-          "officialTrailer": "رسمي"
+          "officialTrailer": "رسمي",
+          "openTrailer": "فتح الإعلان: %1$s",
+          "episodesCouldNotLoad": "تعذر تحميل الحلقات. تحقق من الاتصال وحاول مرة أخرى.",
+          "open": "فتح"
         },
         "search": {
           "title": "بحث",
@@ -307,7 +355,46 @@
           "items": "العناصر",
           "people": "الأشخاص",
           "suggestion": "هل تقصد: %1$s",
-          "creditCount": "الأعمال: %1$d"
+          "creditCount": "الأعمال: %1$d",
+          "loadMoreFailed": "تعذر تحميل المزيد من النتائج. تحقق من الاتصال وحاول مرة أخرى.",
+          "endOfResults": "تم تحميل جميع النتائج",
+          "resultCount": "النتائج: %1$d",
+          "suggestionAction": "البحث عن %1$s"
+        },
+        "genres": {
+          "action": "أكشن",
+          "actionAdventure": "أكشن ومغامرة",
+          "adventure": "مغامرة",
+          "animation": "رسوم متحركة",
+          "anime": "أنمي",
+          "biography": "سيرة ذاتية",
+          "comedy": "كوميديا",
+          "crime": "جريمة",
+          "documentary": "وثائقي",
+          "drama": "دراما",
+          "family": "عائلي",
+          "fantasy": "فانتازيا",
+          "filmNoir": "فيلم نوار",
+          "history": "تاريخ",
+          "horror": "رعب",
+          "kids": "أطفال",
+          "music": "موسيقى",
+          "musical": "موسيقي",
+          "mystery": "غموض",
+          "news": "أخبار",
+          "reality": "واقعي",
+          "romance": "رومانسي",
+          "scienceFiction": "خيال علمي",
+          "sciFiFantasy": "خيال علمي وفانتازيا",
+          "soap": "مسلسل درامي",
+          "sport": "رياضة",
+          "talk": "حوار",
+          "thriller": "إثارة",
+          "tvMovie": "فيلم تلفزيوني",
+          "war": "حرب",
+          "warPolitics": "حرب وسياسة",
+          "western": "غربي",
+          "unknown": "نوع غير معروف"
         }
       }
     },
@@ -397,7 +484,8 @@
           "refreshDescription": "Bibliothek aktualisieren",
           "refreshFailed": "Diese Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
           "loadMoreFailed": "Weitere Einträge konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
-          "endOfLibrary": "Alle Einträge geladen"
+          "endOfLibrary": "Alle Einträge geladen",
+          "showCount": "Serien: %1$d"
         },
         "detail": {
           "itemTitle": "Eintragsdetails",
@@ -438,7 +526,10 @@
           "untitled": "Ohne Titel",
           "unknownPerson": "Unbekannt",
           "trailerFallback": "Trailer",
-          "officialTrailer": "Offiziell"
+          "officialTrailer": "Offiziell",
+          "openTrailer": "Trailer öffnen: %1$s",
+          "episodesCouldNotLoad": "Folgen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+          "open": "Öffnen"
         },
         "search": {
           "title": "Suche",
@@ -455,7 +546,46 @@
           "items": "Einträge",
           "people": "Personen",
           "suggestion": "Meintest du: %1$s",
-          "creditCount": "Mitwirkungen: %1$d"
+          "creditCount": "Mitwirkungen: %1$d",
+          "loadMoreFailed": "Weitere Ergebnisse konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+          "endOfResults": "Alle Ergebnisse geladen",
+          "resultCount": "Ergebnisse: %1$d",
+          "suggestionAction": "Nach %1$s suchen"
+        },
+        "genres": {
+          "action": "Action",
+          "actionAdventure": "Action und Abenteuer",
+          "adventure": "Abenteuer",
+          "animation": "Animation",
+          "anime": "Anime",
+          "biography": "Biografie",
+          "comedy": "Komödie",
+          "crime": "Krimi",
+          "documentary": "Dokumentation",
+          "drama": "Drama",
+          "family": "Familie",
+          "fantasy": "Fantasy",
+          "filmNoir": "Film noir",
+          "history": "Geschichte",
+          "horror": "Horror",
+          "kids": "Kinder",
+          "music": "Musik",
+          "musical": "Musical",
+          "mystery": "Mystery",
+          "news": "Nachrichten",
+          "reality": "Reality",
+          "romance": "Romantik",
+          "scienceFiction": "Science-Fiction",
+          "sciFiFantasy": "Sci-Fi und Fantasy",
+          "soap": "Soap",
+          "sport": "Sport",
+          "talk": "Talk",
+          "thriller": "Thriller",
+          "tvMovie": "TV-Film",
+          "war": "Krieg",
+          "warPolitics": "Krieg und Politik",
+          "western": "Western",
+          "unknown": "Unbekanntes Genre"
         }
       }
     },
@@ -545,7 +675,8 @@
           "refreshDescription": "Actualizar biblioteca",
           "refreshFailed": "No se pudo actualizar esta biblioteca. Comprueba la conexión e inténtalo de nuevo.",
           "loadMoreFailed": "No se pudieron cargar más elementos. Comprueba la conexión e inténtalo de nuevo.",
-          "endOfLibrary": "Todos los elementos cargados"
+          "endOfLibrary": "Todos los elementos cargados",
+          "showCount": "Series: %1$d"
         },
         "detail": {
           "itemTitle": "Detalles del elemento",
@@ -586,7 +717,10 @@
           "untitled": "Sin título",
           "unknownPerson": "Desconocido",
           "trailerFallback": "Tráiler",
-          "officialTrailer": "Oficial"
+          "officialTrailer": "Oficial",
+          "openTrailer": "Abrir tráiler: %1$s",
+          "episodesCouldNotLoad": "No se pudieron cargar los episodios. Comprueba la conexión e inténtalo de nuevo.",
+          "open": "Abrir"
         },
         "search": {
           "title": "Buscar",
@@ -603,7 +737,46 @@
           "items": "Elementos",
           "people": "Personas",
           "suggestion": "¿Quisiste decir: %1$s?",
-          "creditCount": "Créditos: %1$d"
+          "creditCount": "Créditos: %1$d",
+          "loadMoreFailed": "No se pudieron cargar más resultados. Comprueba la conexión e inténtalo de nuevo.",
+          "endOfResults": "Todos los resultados cargados",
+          "resultCount": "Resultados: %1$d",
+          "suggestionAction": "Buscar %1$s"
+        },
+        "genres": {
+          "action": "Acción",
+          "actionAdventure": "Acción y aventura",
+          "adventure": "Aventura",
+          "animation": "Animación",
+          "anime": "Anime",
+          "biography": "Biografía",
+          "comedy": "Comedia",
+          "crime": "Crimen",
+          "documentary": "Documental",
+          "drama": "Drama",
+          "family": "Familia",
+          "fantasy": "Fantasía",
+          "filmNoir": "Cine negro",
+          "history": "Historia",
+          "horror": "Terror",
+          "kids": "Infantil",
+          "music": "Música",
+          "musical": "Musical",
+          "mystery": "Misterio",
+          "news": "Noticias",
+          "reality": "Reality",
+          "romance": "Romance",
+          "scienceFiction": "Ciencia ficción",
+          "sciFiFantasy": "Ciencia ficción y fantasía",
+          "soap": "Telenovela",
+          "sport": "Deporte",
+          "talk": "Charlas",
+          "thriller": "Suspense",
+          "tvMovie": "Película de TV",
+          "war": "Guerra",
+          "warPolitics": "Guerra y política",
+          "western": "Western",
+          "unknown": "Género desconocido"
         }
       }
     },
@@ -693,7 +866,8 @@
           "refreshDescription": "Actualiser la bibliothèque",
           "refreshFailed": "Impossible d'actualiser cette bibliothèque. Vérifiez la connexion et réessayez.",
           "loadMoreFailed": "Impossible de charger plus d'éléments. Vérifiez la connexion et réessayez.",
-          "endOfLibrary": "Tous les éléments sont chargés"
+          "endOfLibrary": "Tous les éléments sont chargés",
+          "showCount": "Séries : %1$d"
         },
         "detail": {
           "itemTitle": "Détails de l'élément",
@@ -734,7 +908,10 @@
           "untitled": "Sans titre",
           "unknownPerson": "Inconnu",
           "trailerFallback": "Bande-annonce",
-          "officialTrailer": "Officiel"
+          "officialTrailer": "Officiel",
+          "openTrailer": "Ouvrir la bande-annonce : %1$s",
+          "episodesCouldNotLoad": "Impossible de charger les épisodes. Vérifiez la connexion et réessayez.",
+          "open": "Ouvrir"
         },
         "search": {
           "title": "Rechercher",
@@ -751,7 +928,46 @@
           "items": "Éléments",
           "people": "Personnes",
           "suggestion": "Vouliez-vous dire : %1$s ?",
-          "creditCount": "Crédits : %1$d"
+          "creditCount": "Crédits : %1$d",
+          "loadMoreFailed": "Impossible de charger plus de résultats. Vérifiez la connexion et réessayez.",
+          "endOfResults": "Tous les résultats sont chargés",
+          "resultCount": "Résultats : %1$d",
+          "suggestionAction": "Rechercher %1$s"
+        },
+        "genres": {
+          "action": "Action",
+          "actionAdventure": "Action et aventure",
+          "adventure": "Aventure",
+          "animation": "Animation",
+          "anime": "Anime",
+          "biography": "Biographie",
+          "comedy": "Comédie",
+          "crime": "Policier",
+          "documentary": "Documentaire",
+          "drama": "Drame",
+          "family": "Famille",
+          "fantasy": "Fantastique",
+          "filmNoir": "Film noir",
+          "history": "Histoire",
+          "horror": "Horreur",
+          "kids": "Jeunesse",
+          "music": "Musique",
+          "musical": "Comédie musicale",
+          "mystery": "Mystère",
+          "news": "Actualités",
+          "reality": "Télé-réalité",
+          "romance": "Romance",
+          "scienceFiction": "Science-fiction",
+          "sciFiFantasy": "Science-fiction et fantastique",
+          "soap": "Feuilleton",
+          "sport": "Sport",
+          "talk": "Talk-show",
+          "thriller": "Thriller",
+          "tvMovie": "Téléfilm",
+          "war": "Guerre",
+          "warPolitics": "Guerre et politique",
+          "western": "Western",
+          "unknown": "Genre inconnu"
         }
       }
     },
@@ -841,7 +1057,8 @@
           "refreshDescription": "Atualizar biblioteca",
           "refreshFailed": "Não foi possível atualizar esta biblioteca. Verifique a conexão e tente novamente.",
           "loadMoreFailed": "Não foi possível carregar mais itens. Verifique a conexão e tente novamente.",
-          "endOfLibrary": "Todos os itens foram carregados"
+          "endOfLibrary": "Todos os itens foram carregados",
+          "showCount": "Séries: %1$d"
         },
         "detail": {
           "itemTitle": "Detalhes do item",
@@ -882,7 +1099,10 @@
           "untitled": "Sem título",
           "unknownPerson": "Desconhecido",
           "trailerFallback": "Trailer",
-          "officialTrailer": "Oficial"
+          "officialTrailer": "Oficial",
+          "openTrailer": "Abrir trailer: %1$s",
+          "episodesCouldNotLoad": "Não foi possível carregar os episódios. Verifique a conexão e tente novamente.",
+          "open": "Abrir"
         },
         "search": {
           "title": "Pesquisar",
@@ -899,7 +1119,46 @@
           "items": "Itens",
           "people": "Pessoas",
           "suggestion": "Você quis dizer: %1$s?",
-          "creditCount": "Créditos: %1$d"
+          "creditCount": "Créditos: %1$d",
+          "loadMoreFailed": "Não foi possível carregar mais resultados. Verifique a conexão e tente novamente.",
+          "endOfResults": "Todos os resultados foram carregados",
+          "resultCount": "Resultados: %1$d",
+          "suggestionAction": "Pesquisar por %1$s"
+        },
+        "genres": {
+          "action": "Ação",
+          "actionAdventure": "Ação e aventura",
+          "adventure": "Aventura",
+          "animation": "Animação",
+          "anime": "Anime",
+          "biography": "Biografia",
+          "comedy": "Comédia",
+          "crime": "Crime",
+          "documentary": "Documentário",
+          "drama": "Drama",
+          "family": "Família",
+          "fantasy": "Fantasia",
+          "filmNoir": "Noir",
+          "history": "História",
+          "horror": "Terror",
+          "kids": "Infantil",
+          "music": "Música",
+          "musical": "Musical",
+          "mystery": "Mistério",
+          "news": "Notícias",
+          "reality": "Reality",
+          "romance": "Romance",
+          "scienceFiction": "Ficção científica",
+          "sciFiFantasy": "Ficção científica e fantasia",
+          "soap": "Novela",
+          "sport": "Esporte",
+          "talk": "Talk show",
+          "thriller": "Suspense",
+          "tvMovie": "Filme de TV",
+          "war": "Guerra",
+          "warPolitics": "Guerra e política",
+          "western": "Faroeste",
+          "unknown": "Gênero desconhecido"
         }
       }
     }

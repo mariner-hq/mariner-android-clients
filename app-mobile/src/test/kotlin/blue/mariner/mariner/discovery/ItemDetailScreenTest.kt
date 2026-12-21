@@ -1,7 +1,12 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -9,6 +14,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -61,19 +67,25 @@ class ItemDetailScreenTest {
     }
 
     @Test
-    fun `loaded state renders metadata genres credits companies and read-only trailers`() {
+    fun `loaded state renders artwork metadata genres credits companies and actionable trailer`() {
         val detail = mapper.itemDetail(sampleItemDetail())
+        val uriHandler = RecordingUriHandler()
         composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {}
-                )
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                MarinerTheme {
+                    ItemDetailScreen(
+                        state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                        onBack = {},
+                        onRetry = {}
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertCountEquals(0)
         composeRule.onNodeWithText(context.getString(R.string.detail_overview))
             .assertIsDisplayed()
         composeRule.onNodeWithText("A linguist meets visitors.").assertIsDisplayed()
@@ -85,8 +97,8 @@ class ItemDetailScreenTest {
             context.getString(R.string.detail_voteAverage) to "7.6",
             context.getString(R.string.detail_marinerScore) to "8",
             context.getString(R.string.detail_status) to "Released",
-            context.getString(R.string.detail_language) to "en",
-            context.getString(R.string.detail_country) to "US"
+            context.getString(R.string.detail_language) to "English",
+            context.getString(R.string.detail_country) to "United States"
         ).forEach { (label, value) ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
             composeRule.onNodeWithText(value).assertIsDisplayed()
@@ -106,10 +118,56 @@ class ItemDetailScreenTest {
         composeRule.onNodeWithText("Paramount").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_trailers))
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Official Trailer").assertIsDisplayed()
+        composeRule.onNodeWithText("Official Trailer")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assert(
+                SemanticsMatcher("trailer has localized open action label") { node ->
+                    val action = node.config.getOrNull(SemanticsActions.OnClick)
+                    action?.label == context.getString(
+                        R.string.detail_openTrailer,
+                        "Official Trailer"
+                    )
+                }
+            )
+            .performClick()
         composeRule.onNodeWithText("Trailer, YouTube").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_officialTrailer))
             .assertIsDisplayed()
+        assertEquals(listOf("https://example.com/trailer"), uriHandler.opened)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(2)
+    }
+
+    @Test
+    fun `missing artwork shows placeholder copy and invalid trailer URLs stay read-only`() {
+        val detail = mapper.itemDetail(sampleItemDetail()).copy(
+            hasArtwork = false,
+            trailers = listOf(
+                TrailerUi(
+                    name = "Broken Link",
+                    details = "ftp",
+                    isOfficial = false,
+                    url = "ftp://example.com/trailer"
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                ItemDetailScreen(
+                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                    onBack = {},
+                    onRetry = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Broken Link").assertIsDisplayed()
+            .assert(hasClickAction().not())
+        composeRule.onNodeWithText(context.getString(R.string.detail_open))
+            .assertDoesNotExist()
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
     }
 
@@ -161,5 +219,13 @@ class ItemDetailScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText("Overview").assertDoesNotExist()
+    }
+
+    private class RecordingUriHandler : UriHandler {
+        val opened = mutableListOf<String>()
+
+        override fun openUri(uri: String) {
+            opened += uri
+        }
     }
 }

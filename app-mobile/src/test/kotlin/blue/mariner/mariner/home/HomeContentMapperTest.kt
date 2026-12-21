@@ -144,8 +144,12 @@ class HomeContentMapperTest {
             content.libraries.map { it.typeLabel }
         )
         assertEquals(
-            context.getString(R.string.common_itemCount, 12),
+            context.getString(R.string.browse_showCount, 12),
             content.libraries[0].itemCountLabel
+        )
+        assertEquals(
+            context.getString(R.string.common_itemCount, 1),
+            content.libraries[1].itemCountLabel
         )
         assertFalse(content.isEmpty)
         assertEquals(

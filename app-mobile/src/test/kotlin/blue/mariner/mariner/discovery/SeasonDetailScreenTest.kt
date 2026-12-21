@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,6 +61,7 @@ class SeasonDetailScreenTest {
                     state = SeasonDetailUiState(SeasonDetailState.Loading),
                     onBack = {},
                     onRetry = {},
+                    onRetryEpisodes = {},
                     onLoadMore = {},
                     onOpenEpisode = {}
                 )
@@ -85,6 +88,7 @@ class SeasonDetailScreenTest {
                     state = loaded(hasMore = true),
                     onBack = { backs += 1 },
                     onRetry = {},
+                    onRetryEpisodes = {},
                     onLoadMore = { loadMores += 1 },
                     onOpenEpisode = { openedEpisodes += it }
                 )
@@ -130,6 +134,7 @@ class SeasonDetailScreenTest {
                     state = state,
                     onBack = {},
                     onRetry = {},
+                    onRetryEpisodes = {},
                     onLoadMore = {},
                     onOpenEpisode = {}
                 )
@@ -156,6 +161,126 @@ class SeasonDetailScreenTest {
     }
 
     @Test
+    fun `episode error keeps season detail visible and retries episodes inline`() {
+        var episodeRetries = 0
+        var loadMores = 0
+        val state = SeasonDetailUiState(
+            SeasonDetailState.Loaded(
+                detail = mapper.seasonDetail(sampleSeasonDetail()),
+                episodes = emptyList(),
+                episodesError = context.getString(R.string.detail_episodesCouldNotLoad)
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                SeasonDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = { episodeRetries += 1 },
+                    onLoadMore = { loadMores += 1 },
+                    onOpenEpisode = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("First Season").assertIsDisplayed()
+        composeRule.onNodeWithText("The beginning.").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.detail_episodes))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.detail_episodesCouldNotLoad))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, episodeRetries)
+        assertEquals(0, loadMores)
+        composeRule.onNodeWithText(context.getString(R.string.detail_noEpisodes))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `episode loading and paging error stay separate from loaded detail`() {
+        var state by mutableStateOf(
+            SeasonDetailUiState(
+                SeasonDetailState.Loaded(
+                    detail = mapper.seasonDetail(sampleSeasonDetail()),
+                    isLoadingEpisodes = true
+                )
+            )
+        )
+        var episodeRetries = 0
+        var loadMores = 0
+        composeRule.setContent {
+            MarinerTheme {
+                SeasonDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = { episodeRetries += 1 },
+                    onLoadMore = { loadMores += 1 },
+                    onOpenEpisode = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("First Season").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_loading))
+            .assertIsDisplayed()
+
+        state = SeasonDetailUiState(
+            SeasonDetailState.Loaded(
+                detail = mapper.seasonDetail(sampleSeasonDetail()),
+                episodes = listOf(mapper.episode(sampleEpisode("ep-1", 1))),
+                total = 2,
+                nextOffset = 1,
+                hasMore = true,
+                loadMoreError = context.getString(R.string.detail_episodesLoadMoreFailed)
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Episode 1").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.detail_episodesLoadMoreFailed))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, loadMores)
+        assertEquals(0, episodeRetries)
+        composeRule.onNodeWithText(context.getString(R.string.detail_episodesCouldNotLoad))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `duplicate episodes render without lazy key collisions`() {
+        val episode = mapper.episode(sampleEpisode("ep-1", 1))
+        composeRule.setContent {
+            MarinerTheme {
+                SeasonDetailScreen(
+                    state = SeasonDetailUiState(
+                        SeasonDetailState.Loaded(
+                            detail = mapper.seasonDetail(sampleSeasonDetail()),
+                            episodes = listOf(episode, episode),
+                            total = 2,
+                            nextOffset = 2,
+                            hasMore = false
+                        )
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("Episode 1").assertCountEquals(2)
+    }
+
+    @Test
     fun `error state renders localized message and retry`() {
         var retries = 0
         val message = context.getString(R.string.errors_connect)
@@ -165,6 +290,7 @@ class SeasonDetailScreenTest {
                     state = SeasonDetailUiState(SeasonDetailState.Error(message)),
                     onBack = {},
                     onRetry = { retries += 1 },
+                    onRetryEpisodes = {},
                     onLoadMore = {},
                     onOpenEpisode = {}
                 )
@@ -189,6 +315,7 @@ class SeasonDetailScreenTest {
                     state = loaded(hasMore = true),
                     onBack = {},
                     onRetry = {},
+                    onRetryEpisodes = {},
                     onLoadMore = {},
                     onOpenEpisode = {}
                 )

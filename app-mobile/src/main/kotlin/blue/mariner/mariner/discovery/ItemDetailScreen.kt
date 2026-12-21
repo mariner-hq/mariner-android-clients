@@ -85,6 +85,9 @@ private fun ItemDetailLoaded(detail: ItemDetailUi, modifier: Modifier = Modifier
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
     ) {
         item {
+            DetailArtworkHero(hasArtwork = detail.hasArtwork)
+        }
+        item {
             DetailSectionTitle(title = detail.title)
         }
         detail.overview?.let { overview ->

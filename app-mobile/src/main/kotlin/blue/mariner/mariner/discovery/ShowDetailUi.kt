@@ -8,6 +8,7 @@ data class ShowDetailUi(
     val id: String,
     val title: String,
     val overview: String? = null,
+    val hasArtwork: Boolean = false,
     val metadata: List<DetailMetadataUi> = emptyList(),
     val genres: List<String> = emptyList(),
     val cast: List<CreditUi> = emptyList(),
