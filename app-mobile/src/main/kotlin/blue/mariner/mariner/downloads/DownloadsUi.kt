@@ -13,6 +13,18 @@ enum class DownloadStatus {
     Deleting
 }
 
+/** Which operation the row Cancel action targets. */
+enum class DownloadCancelAction {
+    ServerPreparation,
+    LocalTransfer
+}
+
+/** Which operation the row Retry action targets. */
+enum class DownloadRetryAction {
+    ServerPreparation,
+    LocalTransfer
+}
+
 /** Immutable, localized presentation of one offline download row. */
 data class DownloadItemUi(
     val itemId: String,
@@ -25,11 +37,14 @@ data class DownloadItemUi(
     val progressAccessibleLabel: String? = null,
     val showIndeterminateProgress: Boolean = false,
     val errorLabel: String? = null,
-    val canCancel: Boolean = false,
-    val canRetry: Boolean = false,
+    val cancelAction: DownloadCancelAction? = null,
+    val retryAction: DownloadRetryAction? = null,
     val canDelete: Boolean = false,
     val canPlayLocal: Boolean = false
-)
+) {
+    val canCancel: Boolean get() = cancelAction != null
+    val canRetry: Boolean get() = retryAction != null
+}
 
 /** Pending destructive delete confirmation for one download row. */
 data class DownloadDeleteConfirmation(val itemId: String, val title: String)
@@ -44,6 +59,8 @@ sealed interface DownloadsContentState {
     data class Loaded(val items: List<DownloadItemUi>) : DownloadsContentState
 
     data object Empty : DownloadsContentState
+
+    data object PendingDeletion : DownloadsContentState
 
     data class Error(val message: String) : DownloadsContentState
 }

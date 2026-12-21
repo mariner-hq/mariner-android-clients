@@ -61,8 +61,8 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
 
     override suspend fun signOut() {
         signOutCalls += 1
-        onSignOut()
         sessionState.value = null
+        onSignOut()
     }
 
     override suspend fun handleUnauthorized() {

@@ -45,6 +45,7 @@ class DownloadOptionsViewModel @Inject constructor(
     private var observeJob: Job? = null
     private var loadJob: Job? = null
     private var submitJob: Job? = null
+    private var rowObservedAfterSubmit = false
 
     init {
         viewModelScope.launch {
@@ -156,6 +157,7 @@ class DownloadOptionsViewModel @Inject constructor(
             }
             when (outcome) {
                 is OfflineRequestDownloadOutcome.Accepted -> {
+                    rowObservedAfterSubmit = false
                     val item = contentMapper.map(outcome.download)
                     mutableState.update {
                         it.copy(
@@ -196,8 +198,15 @@ class DownloadOptionsViewModel @Inject constructor(
                     return@collect
                 }
                 val existing = rows.firstOrNull { it.itemId == itemId }?.let(contentMapper::map)
+                if (existing != null) rowObservedAfterSubmit = true
                 mutableState.update { current ->
-                    current.copy(existing = existing)
+                    val queued = when {
+                        current.queued == null -> null
+                        existing == null -> if (rowObservedAfterSubmit) null else current.queued
+                        isLockedDownloadStatus(existing.status) -> existing
+                        else -> null
+                    }
+                    current.copy(existing = existing, queued = queued)
                 }
             }
         }
@@ -272,6 +281,7 @@ class DownloadOptionsViewModel @Inject constructor(
         currentItemId = null
         currentTitle = ""
         started = false
+        rowObservedAfterSubmit = false
         mutableState.value = DownloadOptionsUiState()
     }
 

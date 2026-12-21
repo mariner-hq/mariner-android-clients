@@ -54,6 +54,10 @@ class OfflineSessionLifecycle(
         return OfflineSessionSignOutOutcome(purge = purge)
     }
 
+    /**
+     * Reconciles account-scoped local rows on foreground (cleaning expired or
+     * missing copies) and retries pending local and explicit remote deletions.
+     */
     override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
         if (session == null) {
             return repository.retryPendingDeletions(cleaner = null)
@@ -67,6 +71,7 @@ class OfflineSessionLifecycle(
         ) {
             return OfflineRetrySummary(0, 0)
         }
+        downloadsGateway.restoreLocalCatalogue(session)
         return coordinator.retryPendingDeletions()
     }
 

@@ -1,6 +1,9 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -90,7 +93,7 @@ class DownloadOptionsScreenTest {
     }
 
     @Test
-    fun `loaded options render tiers codecs original info selection and submit`() {
+    fun `loaded options render tiers codecs selection and submit without inert original info`() {
         val options = optionsMapper.map(sampleDownloadOptions())
         var selectedTier: String? = null
         var selectedCodec: String? = null
@@ -122,13 +125,6 @@ class DownloadOptionsScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("H.264").assertIsDisplayed()
         composeRule.onNodeWithText("HEVC").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_optionsOriginal))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(
-            context.getString(R.string.downloads_optionsOriginalFilename, "arrival.mkv")
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_optionsOriginalNote))
-            .assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_optionsSelectTier, "1080p")
@@ -205,7 +201,13 @@ class DownloadOptionsScreenTest {
     fun `queued state offers open downloads and hides form`() {
         val options = optionsMapper.map(sampleDownloadOptions())
         var opens = 0
-        val queued = contentMapper.map(sampleDownloadEntity(itemId = "item-1"))
+        val queued = contentMapper.map(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                localState = blue.mariner.mariner.core.offline.DownloadLocalState.QUEUED,
+                serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.QUEUED
+            )
+        )
         composeRule.setContent {
             MarinerTheme {
                 DownloadOptionsScreen(
@@ -213,9 +215,7 @@ class DownloadOptionsScreenTest {
                         itemId = "item-1",
                         title = "Arrival",
                         state = DownloadOptionsState.Loaded(options),
-                        queued = queued.copy(
-                            statusLabel = context.getString(R.string.downloads_statusQueued)
-                        ),
+                        queued = queued,
                         existing = queued
                     ),
                     onBack = {},
@@ -239,6 +239,62 @@ class DownloadOptionsScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_optionsSubmitDescription, "Arrival")
         ).assertDoesNotExist()
+    }
+
+    @Test
+    fun `queued card reflects live downloading and ready statuses`() {
+        val options = optionsMapper.map(sampleDownloadOptions())
+        val downloading = contentMapper.map(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                localState = blue.mariner.mariner.core.offline.DownloadLocalState.DOWNLOADING,
+                serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.READY
+            )
+        )
+        val state = mutableStateOf(
+            DownloadOptionsUiState(
+                itemId = "item-1",
+                title = "Arrival",
+                state = DownloadOptionsState.Loaded(options),
+                queued = downloading,
+                existing = downloading
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadOptionsScreen(
+                    state = state.value,
+                    onBack = {},
+                    onRetry = {},
+                    onOpenDownloads = {},
+                    onSelectTier = {},
+                    onSelectCodec = {},
+                    onSubmit = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsInProgressTitle)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusDownloading))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsQueuedTitle)
+        ).assertDoesNotExist()
+
+        val ready = contentMapper.map(sampleDownloadEntity(itemId = "item-1"))
+        composeRule.runOnUiThread {
+            state.value = state.value.copy(queued = ready, existing = ready)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_optionsReadyTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsReadyMessage, "Arrival")
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusReady))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -309,6 +365,42 @@ class DownloadOptionsScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.downloads_optionsTiers))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.downloads_optionsCodecs))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsUnavailableTitle)
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `original only options explain deferral and hide submit`() {
+        val options = optionsMapper.map(
+            sampleDownloadOptions(tiers = emptyList(), codecs = emptyList())
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadOptionsScreen(
+                    state = DownloadOptionsUiState(
+                        itemId = "item-1",
+                        title = "Arrival",
+                        state = DownloadOptionsState.Loaded(options)
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenDownloads = {},
+                    onSelectTier = {},
+                    onSelectCodec = {},
+                    onSubmit = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsUnavailableTitle)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_optionsOriginalOnly)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_optionsSubmit))
             .assertDoesNotExist()
     }
 

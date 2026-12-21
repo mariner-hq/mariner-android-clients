@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
@@ -35,6 +36,7 @@ class DownloadsViewModel @Inject constructor(
     private val downloadsGateway: OfflineDownloadsGateway,
     private val contentMapper: DownloadsContentMapper,
     private val errorMessages: MarinerErrorMessages,
+    private val refreshTicker: DownloadsRefreshTicker,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(DownloadsUiState())
@@ -46,13 +48,28 @@ class DownloadsViewModel @Inject constructor(
     private var accountGeneration: Long = 0L
     private var observeJob: Job? = null
     private var loadJob: Job? = null
+    private var pollJob: Job? = null
     private var rows: List<OfflineDownloadEntity> = emptyList()
     private var initialSyncDone = false
+    private var foreground = true
+    private var pendingPurge = false
 
     init {
         viewModelScope.launch {
             sessionGateway.session.collect(::onSessionChanged)
         }
+    }
+
+    fun onForeground() {
+        foreground = true
+        val session = currentSession ?: return
+        loadRemote(session, accountGeneration, isRefresh = true)
+        updatePolling(accountGeneration)
+    }
+
+    fun onBackground() {
+        foreground = false
+        stopPolling()
     }
 
     fun refresh() {
@@ -67,22 +84,38 @@ class DownloadsViewModel @Inject constructor(
 
     fun cancel(itemId: String) {
         val item = findItem(itemId) ?: return
-        if (item.downloadId.isBlank()) return
+        if (pendingPurge || item.downloadId.isBlank()) return
+        val action = item.cancelAction ?: return
         performAction(itemId) { session ->
-            mapAction(downloadsGateway.cancelDownload(session, itemId, item.downloadId))
+            when (action) {
+                DownloadCancelAction.ServerPreparation -> mapAction(
+                    downloadsGateway.cancelDownload(session, itemId, item.downloadId)
+                )
+                DownloadCancelAction.LocalTransfer -> mapAction(
+                    downloadsGateway.cancelLocalDownload(session, itemId, item.downloadId)
+                )
+            }
         }
     }
 
     fun retryItem(itemId: String) {
         val item = findItem(itemId) ?: return
-        if (item.downloadId.isBlank()) return
+        if (pendingPurge || item.downloadId.isBlank()) return
+        val action = item.retryAction ?: return
         performAction(itemId) { session ->
-            mapAction(downloadsGateway.retryDownload(session, itemId, item.downloadId))
+            when (action) {
+                DownloadRetryAction.ServerPreparation -> mapAction(
+                    downloadsGateway.retryDownload(session, itemId, item.downloadId)
+                )
+                DownloadRetryAction.LocalTransfer -> mapAction(
+                    downloadsGateway.retryLocalDownload(session, itemId, item.downloadId)
+                )
+            }
         }
     }
 
     fun requestDelete(itemId: String) {
-        if (itemId in mutableState.value.busyItemIds) return
+        if (pendingPurge || itemId in mutableState.value.busyItemIds) return
         val item = findItem(itemId) ?: return
         mutableState.update {
             it.copy(
@@ -99,6 +132,7 @@ class DownloadsViewModel @Inject constructor(
     fun confirmDelete() {
         val pending = mutableState.value.pendingDelete ?: return
         mutableState.update { it.copy(pendingDelete = null) }
+        if (pendingPurge) return
         val item = findItem(pending.itemId)
         val downloadId = item?.downloadId?.takeIf { it.isNotBlank() }
         performAction(pending.itemId) { session ->
@@ -117,7 +151,7 @@ class DownloadsViewModel @Inject constructor(
 
     fun playLocal(itemId: String) {
         val item = findItem(itemId) ?: return
-        if (!item.canPlayLocal) return
+        if (pendingPurge || !item.canPlayLocal) return
         val session = currentSession ?: return
         val operation = accountGeneration
         if (itemId in mutableState.value.busyItemIds) return
@@ -125,24 +159,40 @@ class DownloadsViewModel @Inject constructor(
             it.copy(busyItemIds = it.busyItemIds + itemId, actionError = null)
         }
         viewModelScope.launch {
+            var rejectedLocal = false
             val invalidMessage = try {
                 val copy = downloadsGateway.localCopy(session, itemId)
                 val now = System.currentTimeMillis()
                 when {
                     copy == null ||
                         !copy.file.isFile ||
-                        (copy.sizeBytes > 0L && copy.file.length() != copy.sizeBytes) ->
+                        (copy.sizeBytes > 0L && copy.file.length() != copy.sizeBytes) -> {
+                        rejectedLocal = true
                         context.getString(R.string.downloads_errorLocalMissing)
-                    copy.expiresAt?.let { it <= now } == true ->
+                    }
+                    copy.expiresAt?.let { it <= now } == true -> {
+                        rejectedLocal = true
                         context.getString(R.string.downloads_errorExpired)
+                    }
                     else -> null
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError) {
+                rejectedLocal = true
                 context.getString(R.string.downloads_errorLocalMissing)
             } catch (_: Exception) {
+                rejectedLocal = true
                 context.getString(R.string.downloads_errorLocalMissing)
+            }
+            if (rejectedLocal) {
+                try {
+                    downloadsGateway.restoreLocalCatalogue(session)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // The explicit local-unavailable message below takes precedence.
+                }
             }
             if (operation != accountGeneration || !accountMatches(session)) return@launch
             mutableState.update { state ->
@@ -178,8 +228,10 @@ class DownloadsViewModel @Inject constructor(
         observeJob = null
         loadJob?.cancel()
         loadJob = null
+        stopPolling()
         rows = emptyList()
         initialSyncDone = false
+        pendingPurge = false
         if (session == null) {
             mutableState.value = DownloadsUiState()
             return
@@ -199,18 +251,39 @@ class DownloadsViewModel @Inject constructor(
         loadRemote(session, operation, isRefresh = false)
     }
 
-    private fun loadRemote(session: Session, operation: Long, isRefresh: Boolean) {
+    private fun loadRemote(
+        session: Session,
+        operation: Long,
+        isRefresh: Boolean,
+        silent: Boolean = false
+    ) {
         if (loadJob?.isActive == true) return
-        mutableState.update { state ->
-            state.copy(isRefreshing = true, refreshError = null, actionError = null)
+        if (!silent) {
+            mutableState.update { state ->
+                state.copy(isRefreshing = true, refreshError = null, actionError = null)
+            }
         }
         loadJob = viewModelScope.launch {
             var failure: OfflineDownloadFailure? = null
+            var pending = pendingPurge
+            var pendingKnown = false
             try {
-                downloadsGateway.restoreLocalCatalogue(session)
-                when (val outcome = downloadsGateway.syncServerDownloads(session)) {
-                    is OfflineSyncOutcome.Success -> Unit
-                    is OfflineSyncOutcome.Failure -> failure = outcome.failure
+                val wasPending = pendingPurge
+                if (wasPending) downloadsGateway.retryPendingDeletions(session)
+                val restored = downloadsGateway.restoreLocalCatalogue(session)
+                pending = restored.pendingPurge || downloadsGateway.pendingPurge(session)
+                pendingKnown = true
+                if (pending && wasPending) {
+                    downloadsGateway.retryPendingDeletions(session)
+                    val retried = downloadsGateway.restoreLocalCatalogue(session)
+                    pending = retried.pendingPurge || downloadsGateway.pendingPurge(session)
+                }
+                if (!pending) {
+                    when (val outcome = downloadsGateway.syncServerDownloads(session)) {
+                        is OfflineSyncOutcome.Success -> Unit
+                        is OfflineSyncOutcome.Failure -> failure = outcome.failure
+                    }
+                    pending = downloadsGateway.pendingPurge(session)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -223,6 +296,7 @@ class DownloadsViewModel @Inject constructor(
             }
             if (operation != accountGeneration || !accountMatches(session)) return@launch
             initialSyncDone = true
+            if (pendingKnown) pendingPurge = pending
             val apiFailure = failure as? OfflineDownloadFailure.Api
             if (apiFailure?.error is MarinerError.Unauthorized) {
                 handleUnauthorized()
@@ -231,22 +305,41 @@ class DownloadsViewModel @Inject constructor(
             val message = failure?.let(errorMessages::downloadFailureMessage)
             val items = rows.map(contentMapper::map)
             mutableState.update { state ->
-                val content = when {
-                    items.isNotEmpty() -> DownloadsContentState.Loaded(items)
-                    message != null && !isRefresh -> DownloadsContentState.Error(message)
-                    else -> DownloadsContentState.Empty
+                if (pendingPurge) {
+                    state.copy(
+                        content = DownloadsContentState.PendingDeletion,
+                        isRefreshing = false,
+                        refreshError = null,
+                        pendingDelete = null
+                    )
+                } else {
+                    val content = when {
+                        items.isNotEmpty() -> DownloadsContentState.Loaded(items)
+                        message != null && !isRefresh && !silent ->
+                            DownloadsContentState.Error(message)
+                        else -> DownloadsContentState.Empty
+                    }
+                    state.copy(
+                        content = content,
+                        isRefreshing = if (silent) state.isRefreshing else false,
+                        refreshError = when {
+                            silent -> state.refreshError
+                            items.isNotEmpty() -> message
+                            else -> null
+                        }
+                    )
                 }
-                state.copy(
-                    content = content,
-                    isRefreshing = false,
-                    refreshError = if (items.isNotEmpty()) message else null
-                )
             }
+            updatePolling(operation)
         }
     }
 
     private fun publishRows(operation: Long) {
         if (operation != accountGeneration) return
+        if (pendingPurge) {
+            stopPolling()
+            return
+        }
         val items = rows.map(contentMapper::map)
         mutableState.update { state ->
             val content = when {
@@ -256,11 +349,52 @@ class DownloadsViewModel @Inject constructor(
             }
             state.copy(content = content)
         }
+        updatePolling(operation)
+    }
+
+    private fun updatePolling(operation: Long) {
+        val session = currentSession
+        val active = rows.any(::isActivePreparation)
+        if (!foreground || pendingPurge || session == null || !active) {
+            stopPolling()
+            return
+        }
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch {
+            try {
+                refreshTicker.ticks().collect {
+                    if (operation != accountGeneration ||
+                        !foreground ||
+                        pendingPurge ||
+                        !accountMatches(session)
+                    ) {
+                        return@collect
+                    }
+                    if (!rows.any(::isActivePreparation)) {
+                        stopPolling()
+                        return@collect
+                    }
+                    loadRemote(session, operation, isRefresh = false, silent = true)
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            }
+        }
+    }
+
+    private fun isActivePreparation(entity: OfflineDownloadEntity): Boolean {
+        if (entity.serverStatus !in ACTIVE_SERVER_STATUSES) return false
+        return contentMapper.statusOf(entity) in ACTIVE_PREPARATION_STATUSES
+    }
+
+    private fun stopPolling() {
+        pollJob?.cancel()
+        pollJob = null
     }
 
     private fun performAction(itemId: String, block: suspend (Session) -> ActionOutcome) {
         val session = currentSession ?: return
-        if (itemId in mutableState.value.busyItemIds) return
+        if (pendingPurge || itemId in mutableState.value.busyItemIds) return
         val operation = accountGeneration
         mutableState.update {
             it.copy(busyItemIds = it.busyItemIds + itemId, actionError = null)
@@ -324,9 +458,26 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    override fun onCleared() {
+        stopPolling()
+    }
+
     private sealed interface ActionOutcome {
         data object Success : ActionOutcome
 
         data class Failure(val failure: OfflineDownloadFailure) : ActionOutcome
+    }
+
+    private companion object {
+        val ACTIVE_SERVER_STATUSES = setOf(
+            DownloadServerStatus.QUEUED,
+            DownloadServerStatus.WAITING,
+            DownloadServerStatus.PREPARING
+        )
+        val ACTIVE_PREPARATION_STATUSES = setOf(
+            DownloadStatus.Queued,
+            DownloadStatus.Waiting,
+            DownloadStatus.Preparing
+        )
     }
 }

@@ -44,7 +44,10 @@ fun MarinerRoot(viewModel: AppViewModel = hiltViewModel()) {
             AppUiState.Restoring -> RestoringScreen()
             is AppUiState.SignedOut -> LoginRoute(
                 sessionNotice = current.noticeMessage,
-                onClearSessionNotice = viewModel::clearNotice
+                onClearSessionNotice = viewModel::clearNotice,
+                maintenanceNotice = current.maintenanceNotice,
+                onDismissMaintenanceNotice = viewModel::clearMaintenanceNotice,
+                onRetryMaintenanceNotice = viewModel::retryMaintenance
             )
             is AppUiState.SignedIn -> DiscoveryRoot(
                 onSignOut = viewModel::signOut,

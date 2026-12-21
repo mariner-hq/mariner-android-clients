@@ -127,6 +127,53 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `signed out maintenance failure shows localized notice and retry clears it`() = runTest {
+        val gateway = FakeSessionGateway()
+        var failMaintenance = true
+        val hooks = object : OfflineSessionHooks {
+            override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome {
+                if (failMaintenance) throw IllegalStateException("local cleanup failed")
+                return OfflineSessionActivationOutcome(
+                    restore = OfflineRestoreResult(emptyList(), emptyList(), emptyList(), false),
+                    retry = OfflineRetrySummary(0, 0),
+                    sync = null
+                )
+            }
+
+            override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome =
+                onRestore(session)
+
+            override suspend fun onAccountSwitched(
+                session: Session
+            ): OfflineSessionActivationOutcome = onRestore(session)
+
+            override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome =
+                OfflineSessionSignOutOutcome(OfflinePurgeOutcome(complete = true))
+
+            override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
+                if (failMaintenance) throw IllegalStateException("local cleanup failed")
+                return OfflineRetrySummary(0, 0)
+            }
+        }
+        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+        val viewModel = AppViewModel(gateway, context, coordinator)
+
+        val failed = viewModel.uiState.awaitState {
+            it is AppUiState.SignedOut && it.maintenanceNotice != null
+        } as AppUiState.SignedOut
+        assertEquals(
+            context.getString(R.string.common_maintenancePendingSignedOut),
+            failed.maintenanceNotice
+        )
+        failMaintenance = false
+        viewModel.retryMaintenance()
+        val cleared = viewModel.uiState.awaitState {
+            it is AppUiState.SignedOut && it.maintenanceNotice == null
+        }
+        assertEquals(AppUiState.SignedOut(null), cleared)
+    }
+
+    @Test
     fun `clear notice hides the current notice until a new notice arrives`() = runTest {
         val gateway = FakeSessionGateway()
         gateway.noticeState.value = SessionNotice.SessionExpired

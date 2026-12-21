@@ -1,7 +1,6 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -9,6 +8,7 @@ import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackPlanner
 import blue.mariner.mariner.core.playback.PlaybackProbeSummary
 import blue.mariner.mariner.core.playback.PlaybackReason
+import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import kotlinx.coroutines.CancellationException
 
 /** One resolved playback plan with its start position and known duration. */
@@ -61,8 +61,9 @@ internal class PlaybackAttemptResolver(
 
     /**
      * Prefers a verified ready local copy when its file exists, matches the
-     * recorded size and has not expired. Saved playback state is best effort:
-     * offline failures fall back to position zero without blocking playback.
+     * recorded size and has not expired. Local resume is read from local
+     * storage only so starting or resuming a local copy makes zero network
+     * calls. Rejected expired or missing copies are reconciled for cleanup.
      */
     suspend fun resolveLocal(
         itemId: String,
@@ -78,9 +79,12 @@ internal class PlaybackAttemptResolver(
         } catch (_: RuntimeException) {
             null
         } ?: return null
-        if (!isUsableLocalCopy(copy)) return null
+        if (!isUsableLocalCopy(copy)) {
+            reconcileRejectedCopy()
+            return null
+        }
         if (!isCurrent()) return null
-        val savedState = if (startAtZero) null else bestEffortPlaybackState(itemId)
+        val savedState = if (startAtZero) null else localResume(itemId, copy)
         if (!isCurrent()) return null
         val durationSeconds = savedState?.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
@@ -121,14 +125,41 @@ internal class PlaybackAttemptResolver(
         playWhenReady = playWhenReady
     )
 
-    private suspend fun bestEffortPlaybackState(itemId: String): PlaybackStateResponse? = try {
-        gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: MarinerError) {
-        null
-    } catch (_: RuntimeException) {
-        null
+    private suspend fun localResume(
+        itemId: String,
+        copy: OfflineLocalCopy
+    ): OfflineLocalPlaybackState? {
+        val fromGateway = try {
+            gateway.localResume(itemId)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: MarinerError) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (fromGateway != null) return fromGateway
+        return copy.resume?.let { state ->
+            OfflineLocalPlaybackState(
+                itemId = state.itemId,
+                positionSeconds = state.positionSeconds,
+                durationSeconds = state.durationSeconds,
+                completed = state.completed,
+                updatedAt = state.updatedAt
+            )
+        }
+    }
+
+    private suspend fun reconcileRejectedCopy() {
+        try {
+            gateway.reconcileLocalCopies()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: MarinerError) {
+            // The online fallback remains available even if cleanup fails.
+        } catch (_: RuntimeException) {
+            // The online fallback remains available even if cleanup fails.
+        }
     }
 
     private fun isUsableLocalCopy(copy: OfflineLocalCopy): Boolean {

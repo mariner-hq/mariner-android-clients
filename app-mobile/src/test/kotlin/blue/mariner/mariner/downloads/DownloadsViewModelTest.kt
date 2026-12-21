@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -440,6 +441,7 @@ class DownloadsViewModelTest {
         downloadsGateway = gateway,
         contentMapper = DownloadsContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
+        refreshTicker = DownloadsRefreshTicker { emptyFlow() },
         context = context
     )
 

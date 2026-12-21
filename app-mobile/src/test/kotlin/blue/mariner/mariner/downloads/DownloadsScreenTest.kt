@@ -214,6 +214,8 @@ class DownloadsScreenTest {
         composeRule.onNodeWithText("Heat").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.downloads_statusReady))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_metaNeverExpires))
+            .assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_actionCancelDescription, "Arrival")
@@ -237,6 +239,100 @@ class DownloadsScreenTest {
             context.getString(R.string.downloads_actionDeleteDescription, "Heat")
         ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
         assertEquals(1, deletes)
+    }
+
+    @Test
+    fun `local save rows use honest retry save and cancel save labels`() {
+        val failed = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                title = "Local Failure",
+                localState = DownloadLocalState.FAILED,
+                serverStatus = DownloadServerStatus.READY,
+                error = "network"
+            )
+        )
+        val downloading = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-2",
+                title = "Local Save",
+                localState = DownloadLocalState.DOWNLOADING,
+                serverStatus = DownloadServerStatus.READY
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        content = DownloadsContentState.Loaded(listOf(failed, downloading))
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = {},
+                    onConfirmDelete = {},
+                    onDismissDelete = {},
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(
+                R.string.downloads_actionRetrySaveDescription,
+                "Local Failure"
+            )
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_actionRetrySave))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(
+                R.string.downloads_actionCancelSaveDescription,
+                "Local Save"
+            )
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_actionCancelSave))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_metaNeverExpires))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `pending deletion state explains cleanup and retries`() {
+        var retries = 0
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        content = DownloadsContentState.PendingDeletion
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = { retries += 1 },
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = {},
+                    onConfirmDelete = {},
+                    onDismissDelete = {},
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_pendingDeletionTitle)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_pendingDeletionMessage)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, retries)
     }
 
     @Test

@@ -35,20 +35,23 @@ class AppViewModel @Inject constructor(
         noticeVisible,
         lifecycleCoordinator.maintenanceNotice
     ) { session, notice, restoreFinished, showNotice, maintenanceFailed ->
-        val maintenanceNotice = if (maintenanceFailed) {
-            context.getString(R.string.common_maintenanceFailed)
-        } else {
-            null
-        }
         when {
             session != null -> AppUiState.SignedIn(
                 displayName = session.effectiveDisplayName,
-                maintenanceNotice = maintenanceNotice
+                maintenanceNotice = if (maintenanceFailed) {
+                    context.getString(R.string.common_maintenanceFailed)
+                } else {
+                    null
+                }
             )
             !restoreFinished -> AppUiState.Restoring
             else -> AppUiState.SignedOut(
                 noticeMessage = if (showNotice) notice?.let(::noticeMessage) else null,
-                maintenanceNotice = maintenanceNotice
+                maintenanceNotice = if (maintenanceFailed) {
+                    context.getString(R.string.common_maintenancePendingSignedOut)
+                } else {
+                    null
+                }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AppUiState.Restoring)
@@ -100,6 +103,12 @@ class AppViewModel @Inject constructor(
 
     fun clearMaintenanceNotice() {
         lifecycleCoordinator.clearMaintenanceNotice()
+    }
+
+    fun retryMaintenance() {
+        viewModelScope.launch {
+            lifecycleCoordinator.onForeground()
+        }
     }
 
     private fun noticeMessage(notice: SessionNotice): String = when (notice) {

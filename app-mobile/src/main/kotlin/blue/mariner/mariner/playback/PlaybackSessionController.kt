@@ -37,7 +37,8 @@ internal class PlaybackSessionController(
     timing: PlaybackTiming,
     private val localPlaybackAccess: LocalPlaybackAccess,
     private val context: Context,
-    internal val scope: CoroutineScope
+    internal val scope: CoroutineScope,
+    clock: () -> Long = System::currentTimeMillis
 ) : PlaybackEngineEventHost {
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = mutableState.asStateFlow()
@@ -57,7 +58,9 @@ internal class PlaybackSessionController(
     private val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
         isCurrentAccount = { account -> isCurrentAccount(account) },
-        onUnauthorized = { handleUnauthorizedFailure() }
+        onUnauthorized = { handleUnauthorizedFailure() },
+        timing = timing,
+        clock = clock
     )
     private val eventHandler = PlaybackEngineEventHandler(this, errorMessages, context)
     private val attemptLauncher = PlaybackAttemptLauncher(
@@ -385,7 +388,8 @@ internal class PlaybackSessionController(
             durationMs = durationMs,
             trigger = trigger,
             isOperationCurrent = { operation == generation },
-            account = observedAccount
+            account = observedAccount,
+            local = localPlayback
         )
     }
 
@@ -425,10 +429,10 @@ internal class PlaybackSessionController(
         collectors.cancel()
         buffering = false
         playIntent = false
-        localPlayback = false
         if (!unauthorizedRouted) {
             requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
         }
+        localPlayback = false
         resources.endActiveHlsBestEffort()
         resources.releasePlayer()
         if (resetState) {

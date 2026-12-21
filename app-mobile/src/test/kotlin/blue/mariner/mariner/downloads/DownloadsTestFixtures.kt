@@ -333,7 +333,10 @@ internal fun sampleDownloadEntity(
     readyAt: Long? = null,
     deviceLabel: String = "Pixel 9",
     relativePath: String = "item-$itemId.mp4",
-    deletionRequestedAt: Long? = null
+    deletionRequestedAt: Long? = null,
+    hdr: Boolean = false,
+    deliveredMode: String = "",
+    subtitleTrackId: String = ""
 ): OfflineDownloadEntity = OfflineDownloadEntity(
     serverKey = serverKey,
     accountId = accountId,
@@ -364,7 +367,10 @@ internal fun sampleDownloadEntity(
     deviceLabel = deviceLabel,
     relativePath = relativePath,
     localState = localState,
-    deletionRequestedAt = deletionRequestedAt
+    deletionRequestedAt = deletionRequestedAt,
+    hdr = hdr,
+    deliveredMode = deliveredMode,
+    subtitleTrackId = subtitleTrackId
 )
 
 internal fun sampleDownloadOptions(

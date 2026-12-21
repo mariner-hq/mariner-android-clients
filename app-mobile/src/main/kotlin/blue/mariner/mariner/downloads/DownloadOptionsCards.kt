@@ -43,6 +43,21 @@ internal fun SectionHeading(title: String) {
 
 @Composable
 internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownloads: () -> Unit) {
+    val titleText = stringResource(
+        when (item.status) {
+            DownloadStatus.Queued -> R.string.downloads_optionsQueuedTitle
+            DownloadStatus.Ready -> R.string.downloads_optionsReadyTitle
+            else -> R.string.downloads_optionsInProgressTitle
+        }
+    )
+    val messageText = stringResource(
+        when (item.status) {
+            DownloadStatus.Queued -> R.string.downloads_optionsQueuedMessage
+            DownloadStatus.Ready -> R.string.downloads_optionsReadyMessage
+            else -> R.string.downloads_optionsTrackMessage
+        },
+        title
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
@@ -54,7 +69,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             Text(
-                text = stringResource(R.string.downloads_optionsQueuedTitle),
+                text = titleText,
                 style = MaterialTheme.typography.titleMedium,
                 color = MarinerPalette.PortLight,
                 modifier = Modifier.semantics {
@@ -63,7 +78,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
                 }
             )
             Text(
-                text = stringResource(R.string.downloads_optionsQueuedMessage, title),
+                text = messageText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurface
             )
@@ -155,28 +170,6 @@ internal fun OpenDownloadsButton(onOpenDownloads: () -> Unit) {
             .fillMaxWidth()
             .semantics { contentDescription = description }
     )
-}
-
-@Composable
-internal fun OriginalInfoSection(original: DownloadOriginalUi) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-    ) {
-        SectionHeading(stringResource(R.string.downloads_optionsOriginal))
-        original.details.forEach { line ->
-            Text(
-                text = line,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
-        }
-        Text(
-            text = stringResource(R.string.downloads_optionsOriginalNote),
-            style = MaterialTheme.typography.bodySmall,
-            color = MarinerPalette.TextMuted
-        )
-    }
 }
 
 @Composable

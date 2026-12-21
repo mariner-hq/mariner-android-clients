@@ -1,7 +1,6 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
-import android.text.format.Formatter
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.DownloadOptionsResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,41 +43,10 @@ class DownloadOptionsMapper @Inject constructor(@ApplicationContext private val 
         return DownloadOptionsContent(
             tiers = tiers,
             codecs = codecs,
-            original = options.original?.let(::mapOriginal),
+            originalOnly = options.original != null && tiers.isEmpty() && codecs.isEmpty(),
             selectedTierName = defaultTier(tiers),
             selectedCodecVideo = defaultCodec(codecs)
         )
-    }
-
-    private fun mapOriginal(
-        original: blue.mariner.mariner.core.api.DownloadOriginalResponse
-    ): DownloadOriginalUi {
-        val details = buildList {
-            original.filename.trim().takeIf(String::isNotEmpty)?.let {
-                add(context.getString(R.string.downloads_optionsOriginalFilename, it))
-            }
-            if (original.sizeBytes > 0L) {
-                add(
-                    context.getString(
-                        R.string.downloads_optionsOriginalSize,
-                        Formatter.formatFileSize(context, original.sizeBytes)
-                    )
-                )
-            }
-            original.contentType.trim().takeIf(String::isNotEmpty)?.let {
-                add(context.getString(R.string.downloads_optionsOriginalType, it))
-            }
-            original.container?.trim()?.takeIf(String::isNotEmpty)?.let {
-                add(context.getString(R.string.downloads_optionsOriginalContainer, it))
-            }
-            original.videoCodec?.trim()?.takeIf(String::isNotEmpty)?.let {
-                add(context.getString(R.string.downloads_optionsOriginalVideoCodec, it))
-            }
-            original.audioCodec?.trim()?.takeIf(String::isNotEmpty)?.let {
-                add(context.getString(R.string.downloads_optionsOriginalAudioCodec, it))
-            }
-        }
-        return DownloadOriginalUi(details)
     }
 
     private fun defaultTier(tiers: List<DownloadTierOptionUi>): String? {

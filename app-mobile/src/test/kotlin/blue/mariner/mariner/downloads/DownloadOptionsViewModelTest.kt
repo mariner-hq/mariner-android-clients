@@ -38,7 +38,7 @@ class DownloadOptionsViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `loads options with sensible tier and codec defaults and original metadata`() = runTest {
+    fun `loads options with sensible tier and codec defaults`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         val session = FakeSessionGateway()
         val viewModel = createViewModel(gateway, session)
@@ -52,7 +52,7 @@ class DownloadOptionsViewModelTest {
         assertEquals("h264", options.selectedCodecVideo)
         assertTrue(options.tiers.first { it.name == "720p" }.details.contains("1280 x 720"))
         assertTrue(options.codecs.first { it.videoCodec == "h264" }.details.contains("mp4"))
-        assertTrue(options.original?.details?.any { it.contains("arrival.mkv") } == true)
+        assertFalse(options.originalOnly)
         assertEquals("Arrival", loaded.title)
         assertEquals(1, gateway.optionsRequests.size)
         assertEquals("item-1", gateway.optionsRequests.single().second)
@@ -305,8 +305,93 @@ class DownloadOptionsViewModelTest {
         val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
         val options = (loaded.state as DownloadOptionsState.Loaded).options
         assertFalse(options.hasChoices)
+        assertFalse(options.originalOnly)
         viewModel.submit()
         assertTrue(gateway.requestCalls.isEmpty())
+    }
+
+    @Test
+    fun `original only options stay honest and submit is ignored`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.optionsHandler = { _, _ ->
+            OfflineDownloadOptionsOutcome.Success(
+                sampleDownloadOptions(tiers = emptyList(), codecs = emptyList())
+            )
+        }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+        val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        val options = (loaded.state as DownloadOptionsState.Loaded).options
+        assertFalse(options.hasChoices)
+        assertTrue(options.originalOnly)
+        viewModel.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+    }
+
+    @Test
+    fun `queued card reconciles live row transitions through ready failed and expired`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val rows = MutableStateFlow<List<OfflineDownloadEntity>>(emptyList())
+        gateway.observeProvider = { rows }
+        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        viewModel.load("item-1", "Arrival")
+        viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+
+        viewModel.submit()
+        val accepted = viewModel.uiState.awaitState { it.queued != null }
+        assertEquals(DownloadStatus.Queued, accepted.queued?.status)
+
+        rows.value = listOf(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                localState = blue.mariner.mariner.core.offline.DownloadLocalState.QUEUED,
+                serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.PREPARING
+            )
+        )
+        val preparing = viewModel.uiState.awaitState {
+            it.queued?.status == DownloadStatus.Preparing
+        }
+        assertEquals(preparing.existing?.status, preparing.queued?.status)
+
+        rows.value = listOf(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                localState = blue.mariner.mariner.core.offline.DownloadLocalState.DOWNLOADING,
+                serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.READY
+            )
+        )
+        val downloading = viewModel.uiState.awaitState {
+            it.queued?.status == DownloadStatus.Downloading
+        }
+        assertTrue(downloading.existingLocked)
+
+        rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
+        val ready = viewModel.uiState.awaitState {
+            it.queued?.status == DownloadStatus.Ready
+        }
+        assertTrue(ready.existingLocked)
+        assertEquals(1, gateway.requestCalls.size)
+
+        rows.value = listOf(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                localState = blue.mariner.mariner.core.offline.DownloadLocalState.FAILED,
+                serverStatus = blue.mariner.mariner.core.offline.DownloadServerStatus.FAILED,
+                error = "network"
+            )
+        )
+        val failed = viewModel.uiState.awaitState {
+            it.queued == null && it.existing?.status == DownloadStatus.Failed
+        }
+        assertFalse(failed.existingLocked)
+
+        rows.value = listOf(
+            sampleDownloadEntity(itemId = "item-1", expiresAt = 1L)
+        )
+        val expired = viewModel.uiState.awaitState {
+            it.queued == null && it.existing?.status == DownloadStatus.Expired
+        }
+        assertFalse(expired.existingLocked)
     }
 
     private fun createViewModel(

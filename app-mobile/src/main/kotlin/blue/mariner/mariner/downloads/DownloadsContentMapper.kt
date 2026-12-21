@@ -32,6 +32,15 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             entity.audioCodec.cleaned()?.let {
                 add(context.getString(R.string.downloads_metaAudioCodec, it))
             }
+            if (entity.hdr) {
+                add(context.getString(R.string.downloads_metaHdr))
+            }
+            entity.deliveredMode.cleaned()?.let {
+                add(context.getString(R.string.downloads_metaDeliveredMode, deliveredModeLabel(it)))
+            }
+            entity.subtitleTrackId.cleaned()?.let {
+                add(context.getString(R.string.downloads_metaSubtitle, it))
+            }
             val bytes = entity.finalSizeBytes.takeIf { it > 0L }
                 ?: entity.expectedSizeBytes.takeIf { it > 0L }
             bytes?.let {
@@ -45,12 +54,15 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             if (percentInt != null) {
                 add(context.getString(R.string.downloads_metaProgress, percentInt))
             }
-            entity.expiresAt?.takeIf { it > 0L }?.let { expiresAt ->
+            val expiresAt = entity.expiresAt?.takeIf { it > 0L }
+            if (expiresAt != null) {
                 val formatted = DateFormat.getDateTimeInstance(
                     DateFormat.MEDIUM,
                     DateFormat.SHORT
                 ).format(Date(expiresAt))
                 add(context.getString(R.string.downloads_metaExpires, formatted))
+            } else if (status == DownloadStatus.Ready) {
+                add(context.getString(R.string.downloads_metaNeverExpires))
             }
             entity.deviceLabel.cleaned()?.let {
                 add(context.getString(R.string.downloads_metaDevice, it))
@@ -79,11 +91,44 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             },
             showIndeterminateProgress = activeProgress && percent == null,
             errorLabel = errorLabel(status, entity.error),
-            canCancel = status in CANCELLABLE_STATUSES && entity.downloadId.isNotBlank(),
-            canRetry = status in RETRYABLE_STATUSES && entity.downloadId.isNotBlank(),
+            cancelAction = cancelActionOf(entity, status),
+            retryAction = retryActionOf(entity, status),
             canDelete = status != DownloadStatus.Deleting,
             canPlayLocal = status == DownloadStatus.Ready
         )
+    }
+
+    private fun cancelActionOf(
+        entity: OfflineDownloadEntity,
+        status: DownloadStatus
+    ): DownloadCancelAction? {
+        if (entity.downloadId.isBlank()) return null
+        return when {
+            status in SERVER_PREPARATION_STATUSES -> DownloadCancelAction.ServerPreparation
+            status == DownloadStatus.Downloading -> when (entity.serverStatus) {
+                DownloadServerStatus.READY -> DownloadCancelAction.LocalTransfer
+                DownloadServerStatus.QUEUED,
+                DownloadServerStatus.WAITING,
+                DownloadServerStatus.PREPARING ->
+                    DownloadCancelAction.ServerPreparation
+                else -> DownloadCancelAction.LocalTransfer
+            }
+            else -> null
+        }
+    }
+
+    private fun retryActionOf(
+        entity: OfflineDownloadEntity,
+        status: DownloadStatus
+    ): DownloadRetryAction? {
+        if (entity.downloadId.isBlank()) return null
+        if (status !in RETRYABLE_STATUSES) return null
+        return when (entity.serverStatus) {
+            DownloadServerStatus.READY -> DownloadRetryAction.LocalTransfer
+            DownloadServerStatus.FAILED,
+            DownloadServerStatus.CANCELLED -> DownloadRetryAction.ServerPreparation
+            else -> null
+        }
     }
 
     fun statusLabel(status: DownloadStatus): String = context.getString(
@@ -167,6 +212,15 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         else -> context.getString(R.string.downloads_errorFailed)
     }
 
+    private fun deliveredModeLabel(raw: String): String = when (raw.trim().lowercase()) {
+        "sdr" -> context.getString(R.string.downloads_deliveredSdr)
+        "sdr_tone_mapped" -> context.getString(R.string.downloads_deliveredSdrToneMapped)
+        "hdr10" -> context.getString(R.string.downloads_deliveredHdr10)
+        "hlg" -> context.getString(R.string.downloads_deliveredHlg)
+        "sdr10" -> context.getString(R.string.downloads_deliveredSdr10)
+        else -> raw
+    }
+
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
 
     private companion object {
@@ -177,11 +231,10 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             DownloadStatus.Preparing,
             DownloadStatus.Downloading
         )
-        val CANCELLABLE_STATUSES = setOf(
+        val SERVER_PREPARATION_STATUSES = setOf(
             DownloadStatus.Queued,
             DownloadStatus.Waiting,
-            DownloadStatus.Preparing,
-            DownloadStatus.Downloading
+            DownloadStatus.Preparing
         )
         val RETRYABLE_STATUSES = setOf(
             DownloadStatus.Failed,

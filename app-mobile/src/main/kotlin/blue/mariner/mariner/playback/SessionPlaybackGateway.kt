@@ -12,6 +12,8 @@ import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
+import blue.mariner.mariner.offline.OfflineLocalPlaybackState
+import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 
 /**
@@ -76,6 +78,40 @@ class SessionPlaybackGateway(
     override suspend fun localCopy(itemId: String): OfflineLocalCopy? {
         val session = sessionGateway.session.value ?: return null
         return offlineDownloadsGateway.localCopy(session, itemId)
+    }
+
+    override suspend fun localResume(itemId: String): OfflineLocalPlaybackState? {
+        val session = sessionGateway.session.value ?: return null
+        return offlineDownloadsGateway.localResume(session, itemId)
+    }
+
+    override suspend fun saveLocalResume(
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean,
+        expectedAccount: PlaybackLocalAccount?
+    ): Boolean {
+        val session = sessionGateway.session.value ?: return false
+        if (expectedAccount == null) return false
+        val active = AccountIdentity.from(session)
+        if (active.serverUrl != expectedAccount.serverUrl ||
+            active.userId != expectedAccount.userId
+        ) {
+            return false
+        }
+        return offlineDownloadsGateway.saveLocalResume(
+            session,
+            itemId,
+            positionSeconds,
+            durationSeconds,
+            completed
+        )
+    }
+
+    override suspend fun reconcileLocalCopies() {
+        val session = sessionGateway.session.value ?: return
+        offlineDownloadsGateway.restoreLocalCatalogue(session)
     }
 
     override fun localMediaRequest(copy: OfflineLocalCopy): PlaybackMediaRequest =

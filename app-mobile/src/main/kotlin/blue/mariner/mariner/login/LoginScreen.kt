@@ -3,6 +3,7 @@ package blue.mariner.mariner.login
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.PortLightMark
@@ -46,12 +48,18 @@ import blue.mariner.mariner.core.design.PortLightMark
 fun LoginRoute(
     sessionNotice: String? = null,
     onClearSessionNotice: () -> Unit = {},
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {},
+    onRetryMaintenanceNotice: () -> Unit = {},
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LoginScreen(
         state = state,
         sessionNotice = sessionNotice,
+        maintenanceNotice = maintenanceNotice,
+        onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+        onRetryMaintenanceNotice = onRetryMaintenanceNotice,
         onServerAddressChange = {
             onClearSessionNotice()
             viewModel.onServerAddressChange(it)
@@ -76,7 +84,10 @@ fun LoginScreen(
     onPasswordChange: (String) -> Unit,
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
-    sessionNotice: String? = null
+    sessionNotice: String? = null,
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {},
+    onRetryMaintenanceNotice: () -> Unit = {}
 ) {
     val notice = state.noticeMessage ?: sessionNotice
     val usernameFocusRequester = remember { FocusRequester() }
@@ -166,6 +177,13 @@ fun LoginScreen(
         notice?.let { message ->
             LoginBanner(message = message, accent = MarinerPalette.PortLight)
         }
+        maintenanceNotice?.let { message ->
+            LoginMaintenanceNotice(
+                message = message,
+                onDismiss = onDismissMaintenanceNotice,
+                onRetry = onRetryMaintenanceNotice
+            )
+        }
         Spacer(modifier = Modifier.height(MarinerSpacing.xs))
         MarinerPrimaryButton(
             text = stringResource(
@@ -184,6 +202,44 @@ fun LoginScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun LoginMaintenanceNotice(message: String, onDismiss: () -> Unit, onRetry: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        color = MarinerPalette.SurfaceContainerLow,
+        border = BorderStroke(width = MarinerSpacing.xs / 2, color = MarinerPalette.Warning)
+    ) {
+        Column(
+            modifier = Modifier.padding(MarinerSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurface
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.common_dismiss),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.common_tryAgain),
+                    onClick = onRetry,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 

@@ -193,14 +193,15 @@ private fun DownloadOptionsLoaded(
                         onSelectCodec = onSelectCodec,
                         onSubmit = onSubmit
                     )
+                } else if (options.originalOnly) {
+                    MarinerMessage(
+                        title = stringResource(R.string.downloads_optionsUnavailableTitle),
+                        message = stringResource(R.string.downloads_optionsOriginalOnly)
+                    )
                 } else {
-                    options.original?.let { original ->
-                        OriginalInfoSection(original)
-                    }
-                    Text(
-                        text = stringResource(R.string.downloads_optionsNoOptions),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MarinerPalette.OnSurfaceVariant
+                    MarinerMessage(
+                        title = stringResource(R.string.downloads_optionsUnavailableTitle),
+                        message = stringResource(R.string.downloads_optionsNoOptions)
                     )
                 }
             }
@@ -252,9 +253,6 @@ private fun DownloadOptionsForm(
                     onClick = { onSelectCodec(codec.videoCodec) }
                 )
             }
-        }
-        options.original?.let { original ->
-            OriginalInfoSection(original)
         }
         state.submitError?.let { message ->
             MarinerInlineError(

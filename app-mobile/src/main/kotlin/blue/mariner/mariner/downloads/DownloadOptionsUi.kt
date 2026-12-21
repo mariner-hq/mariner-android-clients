@@ -6,14 +6,11 @@ data class DownloadTierOptionUi(val name: String, val details: String)
 /** One selectable codec/container choice with localized details. */
 data class DownloadCodecOptionUi(val videoCodec: String, val label: String, val details: String)
 
-/** Read-only original file metadata; direct transport is deferred. */
-data class DownloadOriginalUi(val details: List<String>)
-
 /** Verified options offered by the server for one item. */
 data class DownloadOptionsContent(
     val tiers: List<DownloadTierOptionUi>,
     val codecs: List<DownloadCodecOptionUi>,
-    val original: DownloadOriginalUi?,
+    val originalOnly: Boolean,
     val selectedTierName: String?,
     val selectedCodecVideo: String?
 ) {

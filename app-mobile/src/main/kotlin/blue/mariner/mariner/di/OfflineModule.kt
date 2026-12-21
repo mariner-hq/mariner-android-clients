@@ -12,6 +12,8 @@ import blue.mariner.mariner.core.offline.OfflineFileStore
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import blue.mariner.mariner.core.offline.OfflineStorageRoot
 import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
+import blue.mariner.mariner.downloads.CoroutineDownloadsRefreshTicker
+import blue.mariner.mariner.downloads.DownloadsRefreshTicker
 import blue.mariner.mariner.offline.AppDownloadWorkRuntime
 import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
@@ -138,6 +140,10 @@ object OfflineModule {
     @Provides
     @Singleton
     fun provideLocalPlaybackAccess(): LocalPlaybackAccess = LocalPlaybackAccess()
+
+    @Provides
+    @Singleton
+    fun provideDownloadsRefreshTicker(): DownloadsRefreshTicker = CoroutineDownloadsRefreshTicker()
 
     @Provides
     @Singleton

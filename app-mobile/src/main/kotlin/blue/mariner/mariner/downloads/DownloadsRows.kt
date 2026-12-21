@@ -148,12 +148,23 @@ private fun DownloadActions(
             )
         }
         if (item.canCancel) {
+            val local = item.cancelAction == DownloadCancelAction.LocalTransfer
             val description = stringResource(
-                R.string.downloads_actionCancelDescription,
+                if (local) {
+                    R.string.downloads_actionCancelSaveDescription
+                } else {
+                    R.string.downloads_actionCancelDescription
+                },
                 item.title
             )
             MarinerSecondaryButton(
-                text = stringResource(R.string.downloads_actionCancel),
+                text = stringResource(
+                    if (local) {
+                        R.string.downloads_actionCancelSave
+                    } else {
+                        R.string.downloads_actionCancel
+                    }
+                ),
                 onClick = onCancel,
                 enabled = !busy,
                 modifier = Modifier
@@ -162,12 +173,23 @@ private fun DownloadActions(
             )
         }
         if (item.canRetry) {
+            val local = item.retryAction == DownloadRetryAction.LocalTransfer
             val description = stringResource(
-                R.string.downloads_actionRetryDescription,
+                if (local) {
+                    R.string.downloads_actionRetrySaveDescription
+                } else {
+                    R.string.downloads_actionRetryDescription
+                },
                 item.title
             )
             MarinerSecondaryButton(
-                text = stringResource(R.string.downloads_actionRetry),
+                text = stringResource(
+                    if (local) {
+                        R.string.downloads_actionRetrySave
+                    } else {
+                        R.string.downloads_actionRetry
+                    }
+                ),
                 onClick = onRetry,
                 enabled = !busy,
                 modifier = Modifier

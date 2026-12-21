@@ -4,6 +4,9 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,8 +15,10 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Wires offline session hooks around the app session lifecycle and fences
- * hook work against sign-out and account changes. Hook failures are reduced to
- * one boolean maintenance notice so no exception text or token can reach UI.
+ * hook work against sign-out and account changes. Sign-out clears local
+ * credentials first, then purges the captured account locally without any
+ * remote download cleanup. Hook failures and pending local cleanup reduce to
+ * one boolean maintenance notice so no exception text or token reaches UI.
  */
 class SessionLifecycleCoordinator(
     private val sessionGateway: SessionGateway,
@@ -39,10 +44,11 @@ class SessionLifecycleCoordinator(
             val error = ++generation
             val session = sessionGateway.session.value
             val identity = session?.let(AccountIdentity::from)
-            val failed = invoke { hooks.onRestore(session) }
+            val invocation = invoke { hooks.onRestore(session) }
             lastAccount = identity
-            if (failed && error == generation && currentIdentity() == identity) {
-                mutableMaintenanceNotice.value = true
+            if (error == generation && currentIdentity() == identity) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.hasPendingMaintenance() == true
             }
         }
     }
@@ -55,7 +61,7 @@ class SessionLifecycleCoordinator(
             val previous = lastAccount
             if (identity == previous) return
             val operation = ++generation
-            val failed = when {
+            val invocation = when {
                 identity == null -> {
                     localPlaybackAccess.releaseLocalPlayback()
                     lastAccount = null
@@ -71,30 +77,44 @@ class SessionLifecycleCoordinator(
                     invoke { hooks.onAccountSwitched(session) }
                 }
             }
-            if (failed && operation == generation && currentIdentity() == identity) {
-                mutableMaintenanceNotice.value = true
+            if (operation == generation && currentIdentity() == identity) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.hasPendingMaintenance() == true
             }
         }
     }
 
-    /** Purges with the active token before sign-out, then runs signed-out cleanup. */
+    /**
+     * Starts the local-first credential clear, then purges the captured account
+     * locally while best-effort server logout may still be in flight. The local
+     * purge never calls remote download cleanup and receives the captured
+     * session so it still runs after the session flow is cleared.
+     */
     suspend fun signOut() {
         localPlaybackAccess.releaseLocalPlayback()
         mutex.withLock {
             val captured = sessionGateway.session.value
             ++generation
-            invoke { hooks.onSignOut(captured) }
             var signOutFailure: Throwable? = null
-            try {
-                sessionGateway.signOut()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                signOutFailure = error
+            coroutineScope {
+                val signOutJob = async(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        sessionGateway.signOut()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        signOutFailure = error
+                    }
+                }
+                lastAccount = null
+                val purge = invoke { hooks.onSignOut(captured) }
+                val cleanup = invoke { hooks.onRestore(null) }
+                mutableMaintenanceNotice.value = purge.failed ||
+                    purge.value?.hasPendingMaintenance() == true ||
+                    cleanup.failed ||
+                    cleanup.value?.hasPendingMaintenance() == true
+                signOutJob.await()
             }
-            lastAccount = null
-            mutableMaintenanceNotice.value = false
-            invoke { hooks.onRestore(null) }
             signOutFailure?.let { throw it }
         }
     }
@@ -105,20 +125,22 @@ class SessionLifecycleCoordinator(
             if (restoring) return
             val session = sessionGateway.session.value
             val operation = ++generation
-            val failed = invoke { hooks.retryPendingMaintenance(session) }
-            if (failed && operation == generation && currentIdentity() == identityOf(session)) {
-                mutableMaintenanceNotice.value = true
+            val invocation = invoke { hooks.retryPendingMaintenance(session) }
+            if (operation == generation && currentIdentity() == identityOf(session)) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.let {
+                        it.pendingPurges > 0 || it.pendingItems > 0
+                    } == true
             }
         }
     }
 
-    private suspend fun invoke(block: suspend () -> Unit): Boolean = try {
-        block()
-        false
+    private suspend fun <T> invoke(block: suspend () -> T): Invocation<T> = try {
+        Invocation(failed = false, value = block())
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
-        true
+        Invocation(failed = true, value = null)
     }
 
     private fun currentIdentity(): AccountIdentity? =
@@ -126,4 +148,15 @@ class SessionLifecycleCoordinator(
 
     private fun identityOf(session: Session?): AccountIdentity? =
         session?.let(AccountIdentity::from)
+
+    private data class Invocation<T>(val failed: Boolean, val value: T?)
+
+    private fun OfflineSessionActivationOutcome.hasPendingMaintenance(): Boolean =
+        restore?.pendingPurge == true ||
+            restore?.pendingDeletionItemIds?.isNotEmpty() == true ||
+            retry.pendingPurges > 0 ||
+            retry.pendingItems > 0
+
+    private fun OfflineSessionSignOutOutcome.hasPendingMaintenance(): Boolean =
+        purge?.let { !it.complete || it.localCleanupPending || it.remoteCleanupPending } == true
 }

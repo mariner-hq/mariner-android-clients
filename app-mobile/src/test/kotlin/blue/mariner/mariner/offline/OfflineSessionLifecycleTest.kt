@@ -420,6 +420,43 @@ class OfflineSessionLifecycleTest {
         }
     }
 
+    @Test
+    fun `foreground maintenance cleans expired local copies and resume without network`() =
+        runBlocking {
+            MockWebServer().use { server ->
+                server.start()
+                val session = connectTo(server)
+                val key = keyFor(session)
+                repository.seedReadyCopy(
+                    key.serverKey,
+                    key.accountId,
+                    "item-1",
+                    "download-1",
+                    byteArrayOf(1, 2),
+                    expiresAt = now + 100L
+                )
+                assertNotNull(
+                    repository.saveLocalPlaybackState(
+                        key.serverKey,
+                        key.accountId,
+                        "item-1",
+                        positionSeconds = 30.0,
+                        durationSeconds = 100.0
+                    )
+                )
+                now += 1_000L
+
+                val summary = lifecycle.retryPendingMaintenance(session)
+
+                assertEquals(0, summary.pendingItems)
+                assertEquals(0, summary.pendingPurges)
+                assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
+                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
+                assertNull(repository.readLocalResume(key.serverKey, key.accountId, "item-1"))
+                assertEquals(0, server.requestCount)
+            }
+        }
+
     private fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
         val base = server.url("/").toString().trimEnd('/')
         val session = offlineTestSession(serverUrl = base, userId = userId)

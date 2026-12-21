@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,6 +30,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
@@ -45,6 +49,22 @@ fun DownloadsRoute(
     viewModel: DownloadsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onForeground()
+                Lifecycle.Event.ON_STOP -> viewModel.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        viewModel.onForeground()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onBackground()
+        }
+    }
     val play = state.playRequest
     LaunchedEffect(play) {
         if (play != null) {
@@ -126,6 +146,12 @@ fun DownloadsScreen(
                 state = state,
                 onRefresh = onRefresh,
                 onDismissActionError = onDismissActionError,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+            DownloadsContentState.PendingDeletion -> DownloadsPendingDeletion(
+                onRetry = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -266,6 +292,24 @@ private fun DownloadsEmpty(
         MarinerMessage(
             title = stringResource(R.string.downloads_emptyTitle),
             message = stringResource(R.string.downloads_emptyMessage)
+        )
+    }
+}
+
+@Composable
+private fun DownloadsPendingDeletion(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(MarinerSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        MarinerMessage(
+            title = stringResource(R.string.downloads_pendingDeletionTitle),
+            message = stringResource(R.string.downloads_pendingDeletionMessage),
+            actionText = stringResource(R.string.common_tryAgain),
+            onAction = onRetry
         )
     }
 }

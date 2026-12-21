@@ -227,6 +227,69 @@ class SessionPlaybackGatewayTest {
             }
         }
 
+    @Test
+    fun `local resume save and reconcile stay fenced by active account`() = runTest {
+        val offline = FakeOfflineDownloadsGateway()
+        val session = FakeSessionGateway(initialSession = null)
+        val gateway = SessionPlaybackGateway(session, offline)
+        val matching = PlaybackLocalAccount("https://media.example.com", "user-1")
+
+        assertNull(gateway.localResume("item-1"))
+        assertFalse(
+            gateway.saveLocalResume("item-1", 10.0, 100.0, false, matching)
+        )
+        session.sessionState.value =
+            blue.mariner.mariner.discovery.testSession()
+        assertFalse(
+            gateway.saveLocalResume(
+                "item-1",
+                10.0,
+                100.0,
+                false,
+                PlaybackLocalAccount("https://media.example.com", "user-2")
+            )
+        )
+        assertTrue(offline.localResumeCalls.isEmpty())
+        assertTrue(offline.saveLocalResumeCalls.isEmpty())
+
+        offline.localResumeHandler = { _, itemId ->
+            blue.mariner.mariner.offline.OfflineLocalPlaybackState(
+                itemId = itemId,
+                positionSeconds = 12.0,
+                durationSeconds = 100.0,
+                completed = false,
+                updatedAt = 1L
+            )
+        }
+        val resumed = requireNotNull(gateway.localResume("item-1"))
+        assertEquals("item-1", offline.localResumeCalls.single().second)
+        assertEquals(12.0, resumed.positionSeconds, 0.0)
+
+        assertTrue(gateway.saveLocalResume("item-1", 20.0, 100.0, false, matching))
+        assertEquals(1, offline.saveLocalResumeCalls.size)
+        assertEquals(20.0, offline.saveLocalResumeCalls.single().positionSeconds, 0.0)
+        assertFalse(
+            gateway.saveLocalResume(
+                "item-1",
+                25.0,
+                100.0,
+                false,
+                PlaybackLocalAccount("https://other.example.com", "user-1")
+            )
+        )
+        assertEquals(1, offline.saveLocalResumeCalls.size)
+
+        gateway.reconcileLocalCopies()
+        assertEquals(1, offline.restoreRequests.size)
+        assertEquals(session.session.value, offline.restoreRequests.single())
+
+        session.sessionState.value = null
+        assertNull(gateway.localResume("item-1"))
+        assertFalse(gateway.saveLocalResume("item-1", 30.0, 100.0, false, matching))
+        gateway.reconcileLocalCopies()
+        assertEquals(1, offline.restoreRequests.size)
+    }
+
     private fun technicalInfoJson(): String =
         """{"probe_state":"ok","source_hdr":false,"high_bit_depth":false,""" +
             """"hdr_output_available":false,"probe_attempts":0,"audio_tracks":[],""" +

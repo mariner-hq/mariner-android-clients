@@ -31,6 +31,7 @@ import blue.mariner.mariner.home.HomeState
 import blue.mariner.mariner.home.HomeUiState
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,6 +106,7 @@ class DownloadsNavigationTest {
             downloadsGateway = gateway,
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context),
+            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
             context = context
         )
         composeRule.setContent {
@@ -156,6 +158,7 @@ class DownloadsNavigationTest {
             downloadsGateway = gateway,
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context),
+            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
             context = context
         )
         composeRule.setContent {
