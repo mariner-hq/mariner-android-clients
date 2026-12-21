@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.api
 
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import okhttp3.CookieJar
@@ -26,22 +27,28 @@ fun interface AuthCredentialsProvider {
 }
 
 /**
- * Attaches Mariner credentials only to requests inside the configured server
- * scope and strips them from every other origin, mount or redirect target.
+ * Attaches Mariner credentials and the viewer's Accept-Language only to
+ * requests inside the configured server scope and strips them from every
+ * other origin, mount or redirect target.
  */
 class AuthInterceptor(
     private val scope: ServerScope,
-    private val credentials: AuthCredentialsProvider
+    private val credentials: AuthCredentialsProvider,
+    private val languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() }
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val builder = request.newBuilder()
             .removeHeader(AUTHORIZATION)
             .removeHeader(DEVICE)
+            .removeHeader(ACCEPT_LANGUAGE)
         if (scope.contains(request.url)) {
             credentials.current()?.let { current ->
                 builder.header(AUTHORIZATION, "Bearer ${current.sessionToken}")
                 current.deviceToken?.let { builder.header(DEVICE, it) }
+            }
+            languageProvider()?.trim()?.takeIf(String::isNotEmpty)?.let { language ->
+                builder.header(ACCEPT_LANGUAGE, language)
             }
         }
         return chain.proceed(builder.build())
@@ -50,6 +57,7 @@ class AuthInterceptor(
     private companion object {
         const val AUTHORIZATION = "Authorization"
         const val DEVICE = "X-Mariner-Device"
+        const val ACCEPT_LANGUAGE = "Accept-Language"
     }
 }
 
@@ -57,9 +65,11 @@ class AuthInterceptor(
 class MarinerApiClient(
     baseUrl: String,
     credentials: AuthCredentialsProvider = AuthCredentialsProvider { null },
-    okHttpClient: OkHttpClient = OkHttpClient()
+    okHttpClient: OkHttpClient = OkHttpClient(),
+    languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() }
 ) {
     private val base: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
+    private val scope: ServerScope = ServerScope(base)
 
     val retrofit: Retrofit = Retrofit.Builder()
         .baseUrl(base)
@@ -67,8 +77,8 @@ class MarinerApiClient(
             okHttpClient.newBuilder()
                 .cache(null)
                 .cookieJar(CookieJar.NO_COOKIES)
-                .addInterceptor(AuthInterceptor(ServerScope(base), credentials))
-                .addNetworkInterceptor(AuthInterceptor(ServerScope(base), credentials))
+                .addInterceptor(AuthInterceptor(scope, credentials, languageProvider))
+                .addNetworkInterceptor(AuthInterceptor(scope, credentials, languageProvider))
                 .build()
         )
         .addConverterFactory(MarinerJson.asConverterFactory("application/json".toMediaType()))
