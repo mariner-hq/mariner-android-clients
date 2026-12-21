@@ -6,7 +6,9 @@ import androidx.room.Index
 
 /**
  * One downloaded or pending local copy owned by a server and signed-in account.
- * Existing v1 columns keep their names and meaning; v2 fields are additive.
+ * Existing v1 columns keep their names and meaning; v2 and v3 fields are
+ * additive. The item key stays single-copy-per-item in M4: a different server
+ * downloadId never overwrites a committed READY local copy during sync.
  */
 @Entity(
     tableName = "offline_downloads",
@@ -63,5 +65,13 @@ data class OfflineDownloadEntity(
     val relativePath: String = "",
     @ColumnInfo(defaultValue = "'ready'")
     val localState: DownloadLocalState = DownloadLocalState.READY,
-    val deletionRequestedAt: Long? = null
+    val deletionRequestedAt: Long? = null,
+    @ColumnInfo(defaultValue = "0")
+    val hdr: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
+    val deliveredMode: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val subtitleTrackId: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val remoteCleanupPending: Boolean = false
 )

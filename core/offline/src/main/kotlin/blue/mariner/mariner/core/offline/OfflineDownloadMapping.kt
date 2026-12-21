@@ -38,7 +38,11 @@ internal object OfflineDownloadMapping {
             deviceLabel = metadata.deviceLabel.orEmpty(),
             relativePath = "",
             localState = localState,
-            deletionRequestedAt = null
+            deletionRequestedAt = null,
+            hdr = metadata.hdr,
+            deliveredMode = metadata.deliveredMode.orEmpty(),
+            subtitleTrackId = metadata.subtitleTrackId.orEmpty(),
+            remoteCleanupPending = false
         )
     }
 
@@ -88,7 +92,11 @@ internal object OfflineDownloadMapping {
             deviceLabel = metadata.deviceLabel ?: existing.deviceLabel,
             relativePath = if (serverFailed) "" else existing.relativePath,
             localState = nextLocalState,
-            deletionRequestedAt = existing.deletionRequestedAt
+            deletionRequestedAt = existing.deletionRequestedAt,
+            hdr = metadata.hdr,
+            deliveredMode = metadata.deliveredMode.orEmpty(),
+            subtitleTrackId = metadata.subtitleTrackId.orEmpty(),
+            remoteCleanupPending = existing.remoteCleanupPending
         )
     }
 }

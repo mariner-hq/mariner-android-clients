@@ -5,6 +5,10 @@ import java.util.UUID
 /**
  * App-facing coordination between the WorkManager queue and the account-scoped
  * repository for enqueue, cancel, sign-out purge and launch restore.
+ *
+ * Sign-out and launch restore purge local copies only and never call
+ * [OfflineRemoteDownloadCleaner]; the remote cleaner is reserved for explicit
+ * user-initiated item deletion.
  */
 class OfflineDownloadCoordinator(
     private val repository: OfflineDownloadRepository,
@@ -40,12 +44,12 @@ class OfflineDownloadCoordinator(
 
     suspend fun signOutPurge(serverKey: String, accountId: String): OfflinePurgeOutcome {
         queue.cancelAccount(serverKey, accountId)
-        return repository.purgeAccount(serverKey, accountId, remoteCleaner)
+        return repository.purgeAccount(serverKey, accountId)
     }
 
     suspend fun retryPendingDeletions(): OfflineRetrySummary =
         repository.retryPendingDeletions(remoteCleaner)
 
     suspend fun restoreLocalCatalogue(serverKey: String, accountId: String): OfflineRestoreResult =
-        repository.restoreLocalCatalogue(serverKey, accountId, remoteCleaner)
+        repository.restoreLocalCatalogue(serverKey, accountId)
 }

@@ -14,6 +14,7 @@ internal class OfflineDownloadReader(
 ) {
     private val downloads = database.downloads()
     private val purgeRequests = database.purgeRequests()
+    private val playbackStates = database.playbackState()
 
     suspend fun lookupLocalCopy(
         serverKey: String,
@@ -74,7 +75,8 @@ internal class OfflineDownloadReader(
             relativePath = row.relativePath,
             file = file,
             sizeBytes = file.length(),
-            expiresAt = row.expiresAt
+            expiresAt = row.expiresAt,
+            resume = playbackStates.find(row.serverKey, row.accountId, row.itemId)
         )
     }
 

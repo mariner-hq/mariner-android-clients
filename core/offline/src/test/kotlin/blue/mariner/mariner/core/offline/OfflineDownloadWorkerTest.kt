@@ -3,6 +3,8 @@ package blue.mariner.mariner.core.offline
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
+import androidx.work.ListenableWorker
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -43,6 +45,30 @@ class OfflineDownloadWorkerTest {
     fun tearDown() {
         database.close()
         root.deleteRecursively()
+    }
+
+    @Test
+    fun `worker retries when runtime is unavailable and rejects invalid input`() = runTest {
+        val request = workRequest("item-1", "download-1")
+
+        assertEquals(
+            ListenableWorker.Result.retry(),
+            OfflineDownloadWorker.runWork(
+                runtimeProvider = { null },
+                input = request.toWorkData(),
+                isCancelled = { false }
+            )
+        )
+        assertEquals(
+            ListenableWorker.Result.failure(
+                OfflineDownloadWorker.errorData("invalid_request")
+            ),
+            OfflineDownloadWorker.runWork(
+                runtimeProvider = { null },
+                input = Data.EMPTY,
+                isCancelled = { false }
+            )
+        )
     }
 
     @Test

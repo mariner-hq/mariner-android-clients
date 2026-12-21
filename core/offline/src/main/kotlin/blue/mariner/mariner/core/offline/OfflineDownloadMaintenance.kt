@@ -4,8 +4,9 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 
 /**
- * Internal purge, retry and restore reconciliation helpers. Callers serialize
- * these operations with the repository mutation mutex.
+ * Internal purge, retry and restore reconciliation helpers. Account purge and
+ * restore are local-only per ADR-010; the remote cleaner is used only by
+ * explicit item deletion retries.
  */
 internal class OfflineDownloadMaintenance(
     private val database: OfflineDatabase,
@@ -14,28 +15,10 @@ internal class OfflineDownloadMaintenance(
 ) {
     private val downloads = database.downloads()
     private val purgeRequests = database.purgeRequests()
+    private val playbackStates = database.playbackState()
 
-    suspend fun executePurgeLocked(
-        marker: OfflinePurgeEntity,
-        cleaner: OfflineRemoteDownloadCleaner?,
-        now: Long
-    ): OfflinePurgeOutcome {
+    suspend fun executePurgeLocked(marker: OfflinePurgeEntity, now: Long): OfflinePurgeOutcome {
         val rows = downloads.listAll(marker.serverKey, marker.accountId)
-        var remotePending = marker.remoteCleanupPending
-        var errorCode = ""
-        if (remotePending && cleaner != null) {
-            val remoteOk = if (rows.isEmpty()) {
-                true
-            } else {
-                runRemoteCleaner(cleaner, marker.serverKey, marker.accountId, rows)
-            }
-            if (remoteOk) {
-                remotePending = false
-            } else {
-                errorCode = OfflineDownloadErrorCodes.REMOTE_CLEANUP_FAILED
-            }
-        }
-        if (rows.isEmpty()) remotePending = false
         var localPending = false
         val remaining = mutableListOf<OfflineDownloadEntity>()
         for (row in rows) {
@@ -47,15 +30,11 @@ internal class OfflineDownloadMaintenance(
             if (!localOk) {
                 localPending = true
                 remaining.add(row)
-            } else if (remotePending) {
-                remaining.add(
-                    row.copy(relativePath = "", finalSizeBytes = 0, sizeBytes = 0)
-                )
             }
         }
         fileStore.cleanupStaging(marker.serverKey, marker.accountId, maxAgeMillis = null)
-        if (localPending) errorCode = OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED
-        if (!localPending && !remotePending) {
+        playbackStates.clear(marker.serverKey, marker.accountId)
+        if (!localPending) {
             database.withTransaction {
                 downloads.clear(marker.serverKey, marker.accountId)
                 purgeRequests.delete(marker)
@@ -70,17 +49,17 @@ internal class OfflineDownloadMaintenance(
             for (row in remaining) downloads.upsert(row)
             purgeRequests.upsert(
                 marker.copy(
-                    localCleanupPending = localPending,
-                    remoteCleanupPending = remotePending,
+                    localCleanupPending = true,
+                    remoteCleanupPending = false,
                     attempts = marker.attempts + 1,
-                    lastError = errorCode
+                    lastError = OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED
                 )
             )
         }
         return OfflinePurgeOutcome(
             complete = false,
-            localCleanupPending = localPending,
-            remoteCleanupPending = remotePending
+            localCleanupPending = true,
+            remoteCleanupPending = false
         )
     }
 
@@ -106,15 +85,35 @@ internal class OfflineDownloadMaintenance(
                 )
             }
         }
-        val remoteOk = runRemoteCleaner(cleaner, serverKey, accountId, deletingRows)
+        val remoteRows = deletingRows.filter { it.remoteCleanupPending }
+        val remoteOk = when {
+            remoteRows.isEmpty() -> true
+            cleaner == null -> false
+            else -> runRemoteCleaner(cleaner, serverKey, accountId, remoteRows)
+        }
         for (row in deletingRows) {
             downloads.upsert(row)
+            playbackStates.delete(serverKey, accountId, row.itemId)
             val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
-            if (remoteOk && localOk) {
+            val remoteDone = remoteOk || !row.remoteCleanupPending
+            if (localOk && remoteDone) {
                 downloads.delete(row)
-            } else if (localOk) {
+            } else {
+                val errorCode = when {
+                    !localOk -> OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED
+                    !remoteDone -> OfflineDownloadErrorCodes.REMOTE_CLEANUP_FAILED
+                    else -> row.error
+                }
                 downloads.upsert(
-                    row.copy(relativePath = "", finalSizeBytes = 0, sizeBytes = 0)
+                    row.copy(
+                        relativePath = if (localOk) "" else row.relativePath,
+                        finalSizeBytes = if (localOk) 0 else row.finalSizeBytes,
+                        sizeBytes = if (localOk) 0 else row.sizeBytes,
+                        deletionRequestedAt = row.deletionRequestedAt ?: now,
+                        updatedAt = now,
+                        remoteCleanupPending = !remoteDone,
+                        error = errorCode
+                    )
                 )
             }
         }
@@ -130,81 +129,62 @@ internal class OfflineDownloadMaintenance(
         val removed = mutableListOf<String>()
         val pendingDeletion = mutableListOf<String>()
         for (row in rows) {
-            when {
-                row.localState == DownloadLocalState.DELETING ||
-                    row.deletionRequestedAt != null -> {
-                    val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
-                    if (localOk) {
-                        downloads.delete(row)
-                        removed.add(row.itemId)
-                    } else {
-                        pendingDeletion.add(row.itemId)
-                        downloads.upsert(
-                            row.copy(
-                                localState = DownloadLocalState.DELETING,
-                                state = DownloadLocalState.DELETING.wire,
-                                deletionRequestedAt = row.deletionRequestedAt ?: now,
-                                updatedAt = now
-                            )
-                        )
-                    }
-                }
-                row.localState == DownloadLocalState.READY -> reconcileReadyLocked(
+            when (row.localState) {
+                DownloadLocalState.DELETING -> reconcileDeletingLocked(
+                    row,
+                    serverKey,
+                    accountId,
+                    now,
+                    removed,
+                    pendingDeletion
+                )
+                DownloadLocalState.READY -> reconcileReadyLocked(
                     row,
                     serverKey,
                     accountId,
                     now,
                     ready,
-                    removed
+                    removed,
+                    pendingDeletion
                 )
-                row.localState == DownloadLocalState.EXPIRED -> {
-                    deleteLocalVerified(serverKey, accountId, row.relativePath)
-                    downloads.delete(row)
-                    removed.add(row.itemId)
-                }
-                row.localState == DownloadLocalState.FAILED -> {
-                    if (row.relativePath.isNotBlank()) {
-                        deleteLocalVerified(serverKey, accountId, row.relativePath)
-                        downloads.upsert(
-                            row.copy(
-                                relativePath = "",
-                                finalSizeBytes = 0,
-                                sizeBytes = 0,
-                                updatedAt = now
-                            )
+                DownloadLocalState.EXPIRED -> {
+                    playbackStates.delete(serverKey, accountId, row.itemId)
+                    val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+                    if (localOk) {
+                        downloads.delete(row)
+                        removed.add(row.itemId)
+                    } else {
+                        retainPendingDeletionLocked(
+                            row,
+                            serverKey,
+                            accountId,
+                            now,
+                            pendingDeletion
                         )
                     }
                 }
-                row.localState == DownloadLocalState.DOWNLOADING -> {
-                    if (row.relativePath.isNotBlank()) {
-                        deleteLocalVerified(serverKey, accountId, row.relativePath)
-                    }
-                    downloads.upsert(
-                        row.copy(
-                            localState = DownloadLocalState.FAILED,
-                            state = DownloadLocalState.FAILED.wire,
-                            relativePath = "",
-                            finalSizeBytes = 0,
-                            sizeBytes = 0,
-                            error = OfflineDownloadErrorCodes.INTERRUPTED,
-                            updatedAt = now
-                        )
-                    )
-                    removed.add(row.itemId)
-                }
-                row.localState == DownloadLocalState.QUEUED -> {
-                    if (row.relativePath.isNotBlank()) {
-                        deleteLocalVerified(serverKey, accountId, row.relativePath)
-                        downloads.upsert(
-                            row.copy(
-                                relativePath = "",
-                                finalSizeBytes = 0,
-                                sizeBytes = 0,
-                                updatedAt = now
-                            )
-                        )
-                    }
-                }
+                DownloadLocalState.FAILED -> reconcileFailedLocked(
+                    row,
+                    serverKey,
+                    accountId,
+                    now,
+                    pendingDeletion
+                )
+                DownloadLocalState.DOWNLOADING -> reconcileDownloadingLocked(
+                    row,
+                    serverKey,
+                    accountId,
+                    now,
+                    removed,
+                    pendingDeletion
+                )
+                DownloadLocalState.QUEUED -> reconcileQueuedLocked(
+                    row,
+                    serverKey,
+                    accountId,
+                    now,
+                    pendingDeletion
+                )
             }
         }
         return OfflineRestoreResult(
@@ -215,33 +195,77 @@ internal class OfflineDownloadMaintenance(
         )
     }
 
+    private suspend fun reconcileDeletingLocked(
+        row: OfflineDownloadEntity,
+        serverKey: String,
+        accountId: String,
+        now: Long,
+        removed: MutableList<String>,
+        pendingDeletion: MutableList<String>
+    ) {
+        playbackStates.delete(serverKey, accountId, row.itemId)
+        val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+        if (localOk && !row.remoteCleanupPending) {
+            downloads.delete(row)
+            removed.add(row.itemId)
+            return
+        }
+        pendingDeletion.add(row.itemId)
+        downloads.upsert(
+            row.copy(
+                localState = DownloadLocalState.DELETING,
+                state = DownloadLocalState.DELETING.wire,
+                deletionRequestedAt = row.deletionRequestedAt ?: now,
+                updatedAt = now,
+                relativePath = if (localOk) "" else row.relativePath,
+                finalSizeBytes = if (localOk) 0 else row.finalSizeBytes,
+                sizeBytes = if (localOk) 0 else row.sizeBytes
+            )
+        )
+    }
+
     private suspend fun reconcileReadyLocked(
         row: OfflineDownloadEntity,
         serverKey: String,
         accountId: String,
         now: Long,
         ready: MutableList<OfflineDownloadEntity>,
-        removed: MutableList<String>
+        removed: MutableList<String>,
+        pendingDeletion: MutableList<String>
     ) {
-        val expired = row.expiresAt?.let { it <= now } == true
-        val file = if (row.relativePath.isNotBlank()) {
-            fileStore.resolveCommittedFile(serverKey, accountId, row.relativePath)
-        } else {
-            null
+        if (row.relativePath.isBlank()) {
+            // Legacy v1 READY rows have no account-relative path; remove the
+            // index row and never touch the legacy absolute filePath.
+            downloads.delete(row)
+            playbackStates.delete(serverKey, accountId, row.itemId)
+            removed.add(row.itemId)
+            return
         }
+        val expired = row.expiresAt?.let { it <= now } == true
+        val file = fileStore.resolveCommittedFile(serverKey, accountId, row.relativePath)
         val validSize = file != null &&
             (row.finalSizeBytes <= 0 || file.length() == row.finalSizeBytes)
         if (expired || file == null || !validSize) {
-            if (file != null) deleteLocalVerified(serverKey, accountId, row.relativePath)
-            downloads.delete(row)
-            removed.add(row.itemId)
+            val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+            if (localOk) {
+                downloads.delete(row)
+                playbackStates.delete(serverKey, accountId, row.itemId)
+                removed.add(row.itemId)
+            } else {
+                retainPendingDeletionLocked(row, serverKey, accountId, now, pendingDeletion)
+            }
             return
         }
         if (
             row.serverStatus == DownloadServerStatus.FAILED ||
             row.serverStatus == DownloadServerStatus.CANCELLED
         ) {
-            deleteLocalVerified(serverKey, accountId, row.relativePath)
+            val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+            if (!localOk) {
+                retainPendingDeletionLocked(row, serverKey, accountId, now, pendingDeletion)
+                return
+            }
+            playbackStates.delete(serverKey, accountId, row.itemId)
             downloads.upsert(
                 row.copy(
                     localState = DownloadLocalState.FAILED,
@@ -257,6 +281,106 @@ internal class OfflineDownloadMaintenance(
             return
         }
         ready.add(row)
+    }
+
+    private suspend fun reconcileFailedLocked(
+        row: OfflineDownloadEntity,
+        serverKey: String,
+        accountId: String,
+        now: Long,
+        pendingDeletion: MutableList<String>
+    ) {
+        playbackStates.delete(serverKey, accountId, row.itemId)
+        if (row.relativePath.isBlank()) return
+        val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+        if (localOk) {
+            downloads.upsert(
+                row.copy(
+                    relativePath = "",
+                    finalSizeBytes = 0,
+                    sizeBytes = 0,
+                    updatedAt = now
+                )
+            )
+        } else {
+            retainPendingDeletionLocked(row, serverKey, accountId, now, pendingDeletion)
+        }
+    }
+
+    private suspend fun reconcileDownloadingLocked(
+        row: OfflineDownloadEntity,
+        serverKey: String,
+        accountId: String,
+        now: Long,
+        removed: MutableList<String>,
+        pendingDeletion: MutableList<String>
+    ) {
+        playbackStates.delete(serverKey, accountId, row.itemId)
+        val localOk = row.relativePath.isBlank() ||
+            deleteLocalVerified(serverKey, accountId, row.relativePath)
+        if (!localOk) {
+            retainPendingDeletionLocked(row, serverKey, accountId, now, pendingDeletion)
+            return
+        }
+        downloads.upsert(
+            row.copy(
+                localState = DownloadLocalState.FAILED,
+                state = DownloadLocalState.FAILED.wire,
+                relativePath = "",
+                finalSizeBytes = 0,
+                sizeBytes = 0,
+                error = OfflineDownloadErrorCodes.INTERRUPTED,
+                updatedAt = now
+            )
+        )
+        removed.add(row.itemId)
+    }
+
+    private suspend fun reconcileQueuedLocked(
+        row: OfflineDownloadEntity,
+        serverKey: String,
+        accountId: String,
+        now: Long,
+        pendingDeletion: MutableList<String>
+    ) {
+        if (row.relativePath.isBlank()) {
+            playbackStates.delete(serverKey, accountId, row.itemId)
+            return
+        }
+        val localOk = deleteLocalVerified(serverKey, accountId, row.relativePath)
+        if (localOk) {
+            playbackStates.delete(serverKey, accountId, row.itemId)
+            downloads.upsert(
+                row.copy(
+                    relativePath = "",
+                    finalSizeBytes = 0,
+                    sizeBytes = 0,
+                    updatedAt = now
+                )
+            )
+        } else {
+            retainPendingDeletionLocked(row, serverKey, accountId, now, pendingDeletion)
+        }
+    }
+
+    private suspend fun retainPendingDeletionLocked(
+        row: OfflineDownloadEntity,
+        serverKey: String,
+        accountId: String,
+        now: Long,
+        pendingDeletion: MutableList<String>
+    ) {
+        pendingDeletion.add(row.itemId)
+        playbackStates.delete(serverKey, accountId, row.itemId)
+        downloads.upsert(
+            row.copy(
+                localState = DownloadLocalState.DELETING,
+                state = DownloadLocalState.DELETING.wire,
+                deletionRequestedAt = row.deletionRequestedAt ?: now,
+                updatedAt = now,
+                error = OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED
+            )
+        )
     }
 
     suspend fun deleteLocalVerified(

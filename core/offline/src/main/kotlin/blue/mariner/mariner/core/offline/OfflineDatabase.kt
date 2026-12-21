@@ -9,9 +9,10 @@ import androidx.room.TypeConverters
 @Database(
     entities = [
         OfflineDownloadEntity::class,
-        OfflinePurgeEntity::class
+        OfflinePurgeEntity::class,
+        OfflinePlaybackStateEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(OfflineConverters::class)
@@ -20,12 +21,14 @@ abstract class OfflineDatabase : RoomDatabase() {
 
     abstract fun purgeRequests(): OfflinePurgeDao
 
+    abstract fun playbackState(): OfflinePlaybackStateDao
+
     companion object {
         const val DATABASE_NAME = "offline.db"
 
         fun open(context: Context, name: String = DATABASE_NAME): OfflineDatabase =
             Room.databaseBuilder(context.applicationContext, OfflineDatabase::class.java, name)
-                .addMigrations(OfflineMigrations.MIGRATION_1_2)
+                .addMigrations(OfflineMigrations.MIGRATION_1_2, OfflineMigrations.MIGRATION_2_3)
                 .build()
     }
 }

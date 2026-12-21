@@ -98,4 +98,36 @@ object OfflineMigrations {
             )
         }
     }
+
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN hdr INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN deliveredMode TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN subtitleTrackId TEXT NOT NULL DEFAULT ''"
+            )
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN " +
+                    "remoteCleanupPending INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "UPDATE offline_purge_requests SET remoteCleanupPending = 0"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS offline_playback_state (" +
+                    "serverKey TEXT NOT NULL, " +
+                    "accountId TEXT NOT NULL, " +
+                    "itemId TEXT NOT NULL, " +
+                    "positionSeconds REAL NOT NULL DEFAULT 0, " +
+                    "durationSeconds REAL, " +
+                    "completed INTEGER NOT NULL DEFAULT 0, " +
+                    "updatedAt INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY(serverKey, accountId, itemId))"
+            )
+        }
+    }
 }

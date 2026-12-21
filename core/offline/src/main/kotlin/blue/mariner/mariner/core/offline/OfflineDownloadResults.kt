@@ -23,7 +23,8 @@ data class OfflineLocalCopy(
     val relativePath: String,
     val file: File,
     val sizeBytes: Long,
-    val expiresAt: Long?
+    val expiresAt: Long?,
+    val resume: OfflinePlaybackStateEntity? = null
 )
 
 /** A download operation with its existing row and uncommitted staging file. */
@@ -58,7 +59,11 @@ data class OfflineRestoreResult(
 /** Remaining durable cleanup work after a retry pass. */
 data class OfflineRetrySummary(val pendingPurges: Int, val pendingItems: Int)
 
-/** Best-effort remote cancel/delete callback used while purging downloads. */
+/**
+ * Best-effort remote cancel/delete callback used only for explicit
+ * user-initiated item deletion. Sign-out and expiry purges are local-only per
+ * ADR-010 and never invoke this callback.
+ */
 fun interface OfflineRemoteDownloadCleaner {
     suspend fun cleanup(
         serverKey: String,

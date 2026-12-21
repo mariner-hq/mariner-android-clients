@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,12 +23,29 @@ class OfflineDownloadRepository(
 ) {
     private val downloads = database.downloads()
     private val purgeRequests = database.purgeRequests()
+    private val playbackStates = database.playbackState()
     private val mutation = Mutex()
     private val maintenance = OfflineDownloadMaintenance(database, fileStore, clock)
     private val reader = OfflineDownloadReader(database, fileStore, mutation, ioDispatcher)
+    private val sync = OfflineDownloadSync(database, fileStore, mutation, ioDispatcher, clock)
+    private val playbackStore = OfflinePlaybackStateStore(
+        database,
+        fileStore,
+        mutation,
+        ioDispatcher,
+        clock
+    )
 
     fun observeDownloads(serverKey: String, accountId: String): Flow<List<OfflineDownloadEntity>> =
         downloads.observeAll(serverKey, accountId).flowOn(ioDispatcher)
+
+    fun observePurgePending(serverKey: String, accountId: String): Flow<Boolean> =
+        purgeRequests.observe(serverKey, accountId).map { it != null }.flowOn(ioDispatcher)
+
+    suspend fun isPurgePending(serverKey: String, accountId: String): Boolean =
+        withContext(ioDispatcher) {
+            purgeRequests.find(serverKey, accountId) != null
+        }
 
     suspend fun listDownloads(serverKey: String, accountId: String): List<OfflineDownloadEntity> =
         withContext(ioDispatcher) {
@@ -65,63 +83,52 @@ class OfflineDownloadRepository(
     suspend fun readLocalBytes(serverKey: String, accountId: String, itemId: String): ByteArray? =
         reader.readLocalBytes(serverKey, accountId, itemId)
 
-    suspend fun upsertServerDownload(metadata: OfflineDownloadMetadata): OfflineDownloadEntity =
-        withContext(ioDispatcher) {
-            mutation.withLock {
-                val now = clock()
-                val existing = downloads.find(
-                    metadata.serverKey,
-                    metadata.accountId,
-                    metadata.itemId
-                )
-                val entity = if (existing == null) {
-                    OfflineDownloadMapping.newFromServer(metadata, now)
-                } else if (existing.downloadId == metadata.downloadId) {
-                    val serverFailed =
-                        metadata.serverStatus == DownloadServerStatus.FAILED ||
-                            metadata.serverStatus == DownloadServerStatus.CANCELLED
-                    if (serverFailed && existing.relativePath.isNotBlank()) {
-                        fileStore.deleteCommitted(
-                            existing.serverKey,
-                            existing.accountId,
-                            existing.relativePath
-                        )
-                    }
-                    OfflineDownloadMapping.updatedFromServer(existing, metadata, now)
-                } else {
-                    if (existing.relativePath.isNotBlank()) {
-                        fileStore.deleteCommitted(
-                            existing.serverKey,
-                            existing.accountId,
-                            existing.relativePath
-                        )
-                    }
-                    OfflineDownloadMapping.newFromServer(metadata, now)
-                        .copy(createdAt = existing.createdAt)
-                }
-                downloads.upsert(entity)
-                entity
-            }
-        }
+    suspend fun saveLocalPlaybackState(
+        serverKey: String,
+        accountId: String,
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double? = null,
+        completed: Boolean = false
+    ): OfflinePlaybackStateEntity? = playbackStore.save(
+        serverKey,
+        accountId,
+        itemId,
+        positionSeconds,
+        durationSeconds,
+        completed
+    )
+
+    suspend fun readLocalPlaybackState(
+        serverKey: String,
+        accountId: String,
+        itemId: String
+    ): OfflinePlaybackStateEntity? = playbackStore.read(serverKey, accountId, itemId)
+
+    suspend fun readLocalResume(
+        serverKey: String,
+        accountId: String,
+        itemId: String
+    ): OfflinePlaybackStateEntity? = readLocalPlaybackState(serverKey, accountId, itemId)
+
+    suspend fun clearLocalPlaybackState(
+        serverKey: String,
+        accountId: String,
+        itemId: String
+    ): Boolean = playbackStore.clear(serverKey, accountId, itemId)
+
+    suspend fun clearAccountPlaybackState(serverKey: String, accountId: String): Int =
+        playbackStore.clearAccount(serverKey, accountId)
+
+    suspend fun upsertServerDownload(metadata: OfflineDownloadMetadata): OfflineDownloadEntity? =
+        sync.upsertServerDownload(metadata)
 
     suspend fun updateProgress(
         serverKey: String,
         accountId: String,
         itemId: String,
         progress: DownloadProgress
-    ): Boolean = withContext(ioDispatcher) {
-        downloads.updateProgress(
-            serverKey = serverKey,
-            accountId = accountId,
-            itemId = itemId,
-            done = progress.done,
-            total = progress.total,
-            percent = progress.percent,
-            rate = progress.rate,
-            unit = progress.unit,
-            updatedAt = clock()
-        ) > 0
-    }
+    ): Boolean = sync.updateProgress(serverKey, accountId, itemId, progress)
 
     suspend fun updateServerState(
         serverKey: String,
@@ -132,27 +139,24 @@ class OfflineDownloadRepository(
         expiresAt: Long? = null,
         readyAt: Long? = null,
         waitingReason: String? = null,
-        progress: DownloadProgress? = null
-    ): OfflineDownloadEntity? = withContext(ioDispatcher) {
-        mutation.withLock {
-            val row = downloads.find(serverKey, accountId, itemId) ?: return@withLock null
-            val updated = row.copy(
-                serverStatus = serverStatus,
-                error = error.orEmpty(),
-                expiresAt = expiresAt,
-                readyAt = readyAt,
-                waitingReason = waitingReason.orEmpty(),
-                progressDone = progress?.done ?: row.progressDone,
-                progressTotal = if (progress != null) progress.total else row.progressTotal,
-                progressPercent = if (progress != null) progress.percent else row.progressPercent,
-                progressRate = if (progress != null) progress.rate else row.progressRate,
-                progressUnit = progress?.unit ?: row.progressUnit,
-                updatedAt = clock()
-            )
-            downloads.upsert(updated)
-            updated
-        }
-    }
+        progress: DownloadProgress? = null,
+        hdr: Boolean? = null,
+        deliveredMode: String? = null,
+        subtitleTrackId: String? = null
+    ): OfflineDownloadEntity? = sync.updateServerState(
+        serverKey,
+        accountId,
+        itemId,
+        serverStatus,
+        error,
+        expiresAt,
+        readyAt,
+        waitingReason,
+        progress,
+        hdr,
+        deliveredMode,
+        subtitleTrackId
+    )
 
     suspend fun updateLocalState(
         serverKey: String,
@@ -161,32 +165,14 @@ class OfflineDownloadRepository(
         localState: DownloadLocalState,
         error: String? = null,
         expiresAt: Long? = null
-    ): OfflineDownloadEntity? = withContext(ioDispatcher) {
-        mutation.withLock {
-            if (purgeRequests.find(serverKey, accountId) != null) return@withLock null
-            val row = downloads.find(serverKey, accountId, itemId) ?: return@withLock null
-            if (row.localState == DownloadLocalState.DELETING &&
-                localState != DownloadLocalState.DELETING
-            ) {
-                return@withLock row
-            }
-            val now = clock()
-            val updated = row.copy(
-                localState = localState,
-                state = localState.wire,
-                error = error.orEmpty(),
-                expiresAt = expiresAt ?: row.expiresAt,
-                deletionRequestedAt = if (localState == DownloadLocalState.DELETING) {
-                    row.deletionRequestedAt ?: now
-                } else {
-                    null
-                },
-                updatedAt = now
-            )
-            downloads.upsert(updated)
-            updated
-        }
-    }
+    ): OfflineDownloadEntity? = sync.updateLocalState(
+        serverKey,
+        accountId,
+        itemId,
+        localState,
+        error,
+        expiresAt
+    )
 
     suspend fun beginDownload(
         serverKey: String,
@@ -345,6 +331,7 @@ class OfflineDownloadRepository(
                 deletionRequestedAt = null
             )
             downloads.upsert(updated)
+            playbackStates.delete(serverKey, accountId, itemId)
             updated
         }
     }
@@ -356,14 +343,19 @@ class OfflineDownloadRepository(
         cleaner: OfflineRemoteDownloadCleaner? = null
     ): OfflineDeleteOutcome = withContext(ioDispatcher) {
         mutation.withLock {
+            if (purgeRequests.find(serverKey, accountId) != null) {
+                return@withLock OfflineDeleteOutcome(deleted = false, pending = true)
+            }
             val row = downloads.find(serverKey, accountId, itemId)
                 ?: return@withLock OfflineDeleteOutcome(deleted = true, pending = false)
             val now = clock()
+            playbackStates.delete(serverKey, accountId, itemId)
             val deleting = row.copy(
                 localState = DownloadLocalState.DELETING,
                 state = DownloadLocalState.DELETING.wire,
                 deletionRequestedAt = row.deletionRequestedAt ?: now,
-                updatedAt = now
+                updatedAt = now,
+                remoteCleanupPending = false
             )
             downloads.upsert(deleting)
             val remoteOk = maintenance.runRemoteCleaner(
@@ -381,39 +373,43 @@ class OfflineDownloadRepository(
                 downloads.delete(deleting)
                 OfflineDeleteOutcome(deleted = true, pending = false)
             } else {
-                val retained = if (localOk) {
-                    deleting.copy(relativePath = "", finalSizeBytes = 0, sizeBytes = 0)
-                } else {
-                    deleting
-                }
+                val retained = deleting.copy(
+                    relativePath = if (localOk) "" else deleting.relativePath,
+                    finalSizeBytes = if (localOk) 0 else deleting.finalSizeBytes,
+                    sizeBytes = if (localOk) 0 else deleting.sizeBytes,
+                    remoteCleanupPending = !remoteOk,
+                    error = if (!localOk) {
+                        OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED
+                    } else {
+                        OfflineDownloadErrorCodes.REMOTE_CLEANUP_FAILED
+                    }
+                )
                 downloads.upsert(retained)
                 OfflineDeleteOutcome(deleted = false, pending = true)
             }
         }
     }
 
-    suspend fun purgeAccount(
-        serverKey: String,
-        accountId: String,
-        cleaner: OfflineRemoteDownloadCleaner? = null
-    ): OfflinePurgeOutcome = withContext(ioDispatcher) {
-        mutation.withLock {
-            val now = clock()
-            val existing = purgeRequests.find(serverKey, accountId)
-            val marker = OfflinePurgeEntity(
-                serverKey = serverKey,
-                accountId = accountId,
-                requestedAt = existing?.requestedAt ?: now,
-                localCleanupPending = true,
-                remoteCleanupPending = existing?.remoteCleanupPending == true || cleaner != null,
-                attempts = existing?.attempts ?: 0,
-                lastError = existing?.lastError.orEmpty()
-            )
-            purgeRequests.upsert(marker)
-            downloads.markAccountDeleting(serverKey, accountId, now)
-            maintenance.executePurgeLocked(marker, cleaner, now)
+    suspend fun purgeAccount(serverKey: String, accountId: String): OfflinePurgeOutcome =
+        withContext(ioDispatcher) {
+            mutation.withLock {
+                val now = clock()
+                val existing = purgeRequests.find(serverKey, accountId)
+                val marker = OfflinePurgeEntity(
+                    serverKey = serverKey,
+                    accountId = accountId,
+                    requestedAt = existing?.requestedAt ?: now,
+                    localCleanupPending = true,
+                    remoteCleanupPending = false,
+                    attempts = existing?.attempts ?: 0,
+                    lastError = existing?.lastError.orEmpty()
+                )
+                purgeRequests.upsert(marker)
+                downloads.markAccountDeleting(serverKey, accountId, now)
+                playbackStates.clear(serverKey, accountId)
+                maintenance.executePurgeLocked(marker, now)
+            }
         }
-    }
 
     suspend fun retryPendingDeletions(
         cleaner: OfflineRemoteDownloadCleaner? = null
@@ -422,7 +418,7 @@ class OfflineDownloadRepository(
             val now = clock()
             for (marker in purgeRequests.listAll()) {
                 downloads.markAccountDeleting(marker.serverKey, marker.accountId, now)
-                maintenance.executePurgeLocked(marker, cleaner, now)
+                maintenance.executePurgeLocked(marker, now)
             }
             val markerKeys = purgeRequests.listAll()
                 .map { it.serverKey to it.accountId }
@@ -440,29 +436,26 @@ class OfflineDownloadRepository(
         }
     }
 
-    suspend fun restoreLocalCatalogue(
-        serverKey: String,
-        accountId: String,
-        cleaner: OfflineRemoteDownloadCleaner? = null
-    ): OfflineRestoreResult = withContext(ioDispatcher) {
-        mutation.withLock {
-            val now = clock()
-            fileStore.cleanupStaging(serverKey, accountId, stagingMaxAgeMillis)
-            val marker = purgeRequests.find(serverKey, accountId)
-            if (marker != null) {
-                downloads.markAccountDeleting(serverKey, accountId, now)
-                val outcome = maintenance.executePurgeLocked(marker, cleaner, now)
-                val remaining = downloads.listAll(serverKey, accountId)
-                return@withLock OfflineRestoreResult(
-                    ready = emptyList(),
-                    removedItemIds = emptyList(),
-                    pendingDeletionItemIds = remaining.map { it.itemId },
-                    pendingPurge = !outcome.complete
-                )
+    suspend fun restoreLocalCatalogue(serverKey: String, accountId: String): OfflineRestoreResult =
+        withContext(ioDispatcher) {
+            mutation.withLock {
+                val now = clock()
+                fileStore.cleanupStaging(serverKey, accountId, stagingMaxAgeMillis)
+                val marker = purgeRequests.find(serverKey, accountId)
+                if (marker != null) {
+                    downloads.markAccountDeleting(serverKey, accountId, now)
+                    val outcome = maintenance.executePurgeLocked(marker, now)
+                    val remaining = downloads.listAll(serverKey, accountId)
+                    return@withLock OfflineRestoreResult(
+                        ready = emptyList(),
+                        removedItemIds = emptyList(),
+                        pendingDeletionItemIds = remaining.map { it.itemId },
+                        pendingPurge = !outcome.complete
+                    )
+                }
+                maintenance.reconcileLocked(serverKey, accountId, now)
             }
-            maintenance.reconcileLocked(serverKey, accountId, now)
         }
-    }
 
     private suspend fun downloadStillEligible(staged: OfflineStagedDownload): Boolean {
         if (purgeRequests.find(staged.serverKey, staged.accountId) != null) return false

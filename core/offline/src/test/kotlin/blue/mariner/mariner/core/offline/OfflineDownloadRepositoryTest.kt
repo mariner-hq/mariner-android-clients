@@ -67,7 +67,10 @@ class OfflineDownloadRepositoryTest {
                     unit = "bytes"
                 ),
                 waitingReason = "playback_active",
-                expiresAt = 9_000
+                expiresAt = 9_000,
+                hdr = true,
+                deliveredMode = "remux",
+                subtitleTrackId = "subtitle-1"
             )
         )
 
@@ -81,6 +84,9 @@ class OfflineDownloadRepositoryTest {
         assertEquals(10L, queued.progressDone)
         assertEquals("playback_active", queued.waitingReason)
         assertEquals(DownloadLocalState.QUEUED, queued.localState)
+        assertTrue(queued.hdr)
+        assertEquals("remux", queued.deliveredMode)
+        assertEquals("subtitle-1", queued.subtitleTrackId)
 
         assertTrue(
             repository.updateProgress(
@@ -180,7 +186,7 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
-    fun `new download id replaces old local copy and resets local state`() = runTest {
+    fun `sync with different download id preserves committed ready local copy`() = runTest {
         val old = publishReady(
             "server-a",
             "account-1",
@@ -193,22 +199,77 @@ class OfflineDownloadRepositoryTest {
         )
         assertTrue(oldFile.exists())
 
-        val replacement = repository.upsertServerDownload(
-            metadata(
-                itemId = "item-1",
-                downloadId = "download-2",
-                serverStatus = DownloadServerStatus.QUEUED,
-                expectedSizeBytes = 50,
-                finalSizeBytes = 0
+        val retained = requireNotNull(
+            repository.upsertServerDownload(
+                metadata(
+                    itemId = "item-1",
+                    downloadId = "download-2",
+                    serverStatus = DownloadServerStatus.PREPARING,
+                    expectedSizeBytes = 50,
+                    finalSizeBytes = 0
+                )
+            )
+        )
+        val retainedForFailedServer = requireNotNull(
+            repository.upsertServerDownload(
+                metadata(
+                    itemId = "item-1",
+                    downloadId = "download-3",
+                    serverStatus = DownloadServerStatus.FAILED,
+                    expectedSizeBytes = 50,
+                    finalSizeBytes = 0
+                )
             )
         )
 
-        assertEquals("download-2", replacement.downloadId)
+        assertEquals(old.downloadId, retained.downloadId)
+        assertEquals(DownloadLocalState.READY, retained.localState)
+        assertEquals(old.relativePath, retained.relativePath)
+        assertEquals(DownloadServerStatus.READY, retained.serverStatus)
+        assertEquals(old.downloadId, retainedForFailedServer.downloadId)
+        assertEquals(DownloadLocalState.READY, retainedForFailedServer.localState)
+        assertTrue(oldFile.exists())
+        assertArrayEquals(
+            byteArrayOf(1, 2),
+            repository.readLocalBytes("server-a", "account-1", "item-1")
+        )
+        val copy = requireNotNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
+        assertEquals("download-1", copy.downloadId)
+        assertEquals(oldFile.canonicalFile, copy.file.canonicalFile)
+    }
+
+    @Test
+    fun `sync adopts new download id when existing row has no committed local copy`() = runTest {
+        repository.upsertServerDownload(
+            metadata(
+                itemId = "item-1",
+                downloadId = "download-old",
+                serverStatus = DownloadServerStatus.FAILED,
+                expectedSizeBytes = 10,
+                error = "prepare_failed"
+            )
+        )
+        val failed = requireNotNull(repository.findItem("server-a", "account-1", "item-1"))
+        assertEquals(DownloadLocalState.FAILED, failed.localState)
+
+        val replacement = requireNotNull(
+            repository.upsertServerDownload(
+                metadata(
+                    itemId = "item-1",
+                    downloadId = "download-new",
+                    serverStatus = DownloadServerStatus.READY,
+                    expectedSizeBytes = 20,
+                    finalSizeBytes = 20
+                )
+            )
+        )
+
+        assertEquals("download-new", replacement.downloadId)
+        assertEquals(DownloadServerStatus.READY, replacement.serverStatus)
         assertEquals(DownloadLocalState.QUEUED, replacement.localState)
         assertEquals("", replacement.relativePath)
-        assertFalse(oldFile.exists())
+        assertEquals("Title item-1", replacement.title)
         assertNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
-        assertEquals(old.createdAt, replacement.createdAt)
     }
 
     @Test
@@ -326,6 +387,70 @@ class OfflineDownloadRepositoryTest {
             )
         }
 
+    @Test
+    fun `legacy v1 ready row with empty relative path is removed without touching legacy path`() =
+        runTest {
+            val legacyFile = File(root, "legacy.mp4")
+            legacyFile.writeBytes(byteArrayOf(9, 9))
+            val legacy = OfflineDownloadEntity(
+                serverKey = "server-a",
+                accountId = "account-1",
+                itemId = "legacy-item",
+                title = "Legacy",
+                filePath = legacyFile.absolutePath,
+                sizeBytes = 2,
+                state = "ready",
+                createdAt = 1,
+                updatedAt = 1,
+                serverStatus = DownloadServerStatus.READY,
+                localState = DownloadLocalState.READY,
+                relativePath = ""
+            )
+            database.downloads().upsert(legacy)
+
+            val restored = repository.restoreLocalCatalogue("server-a", "account-1")
+
+            assertTrue(restored.ready.isEmpty())
+            assertTrue(restored.removedItemIds.contains("legacy-item"))
+            assertNull(repository.findItem("server-a", "account-1", "legacy-item"))
+            assertTrue(legacyFile.exists())
+            legacyFile.delete()
+        }
+
+    @Test
+    fun `reconcile retains pending deleting row when expired file deletion fails`() = runTest {
+        publishReady(
+            "server-a",
+            "account-1",
+            "item-1",
+            "download-1",
+            byteArrayOf(1, 2),
+            expiresAt = 500L
+        )
+        repository.saveLocalPlaybackState("server-a", "account-1", "item-1", 30.0, 100.0)
+        val copy = requireNotNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
+        val obstacle = copy.file
+        assertTrue(obstacle.delete())
+        assertTrue(obstacle.mkdir())
+
+        val restored = repository.restoreLocalCatalogue("server-a", "account-1")
+
+        assertTrue(restored.ready.isEmpty())
+        assertTrue(restored.removedItemIds.isEmpty())
+        assertEquals(listOf("item-1"), restored.pendingDeletionItemIds)
+        val pending = requireNotNull(repository.findItem("server-a", "account-1", "item-1"))
+        assertEquals(DownloadLocalState.DELETING, pending.localState)
+        assertEquals(copy.relativePath, pending.relativePath)
+        assertEquals(OfflineDownloadErrorCodes.LOCAL_DELETE_FAILED, pending.error)
+        assertNull(repository.readLocalResume("server-a", "account-1", "item-1"))
+        assertTrue(obstacle.exists())
+
+        assertEquals(1, repository.retryPendingDeletions().pendingItems)
+        assertTrue(obstacle.delete())
+        assertEquals(0, repository.retryPendingDeletions().pendingItems)
+        assertNull(repository.findItem("server-a", "account-1", "item-1"))
+    }
+
     private suspend fun publishReady(
         serverKey: String,
         accountId: String,
@@ -381,7 +506,10 @@ class OfflineDownloadRepositoryTest {
         waitingReason: String? = null,
         error: String? = null,
         expiresAt: Long? = null,
-        readyAt: Long? = null
+        readyAt: Long? = null,
+        hdr: Boolean = false,
+        deliveredMode: String? = null,
+        subtitleTrackId: String? = null
     ) = OfflineDownloadMetadata(
         serverKey = serverKey,
         accountId = accountId,
@@ -399,6 +527,9 @@ class OfflineDownloadRepositoryTest {
         waitingReason = waitingReason,
         error = error,
         readyAt = readyAt,
-        expiresAt = expiresAt
+        expiresAt = expiresAt,
+        hdr = hdr,
+        deliveredMode = deliveredMode,
+        subtitleTrackId = subtitleTrackId
     )
 }

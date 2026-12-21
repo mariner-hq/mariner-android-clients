@@ -20,5 +20,8 @@ data class OfflineDownloadMetadata(
     val readyAt: Long? = null,
     val expiresAt: Long? = null,
     val deviceLabel: String? = null,
-    val createdAt: Long? = null
+    val createdAt: Long? = null,
+    val hdr: Boolean = false,
+    val deliveredMode: String? = null,
+    val subtitleTrackId: String? = null
 )
