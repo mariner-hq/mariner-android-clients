@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.playback
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +41,23 @@ class PlaybackMediaRequestTest {
 
         assertTrue(request.headerMap().isEmpty())
         assertEquals("PlaybackMediaRequest(source=$source, headerCount=0)", request.toString())
+    }
+
+    @Test
+    fun `accepts a scoped http client without exposing it in text`() {
+        val client = ScopedTestHttpClient.create("https://media.example.com/".toHttpUrl())
+        val request = PlaybackMediaRequest(
+            source = source,
+            headers = mapOf("Authorization" to "Bearer secret-session-token"),
+            httpClient = client
+        )
+
+        assertEquals(client, request.httpClient)
+        assertEquals(
+            "PlaybackMediaRequest(source=$source, headerCount=1)",
+            request.toString()
+        )
+        assertFalse(request.toString().contains("secret-session-token"))
     }
 
     @Test(expected = IllegalArgumentException::class)

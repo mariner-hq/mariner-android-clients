@@ -1,15 +1,27 @@
 package blue.mariner.mariner.core.playback
 
+import okhttp3.OkHttpClient
+
 /**
- * A Media3-ready playback request pairing a typed [PlaybackSource] with the
- * scoped headers supplied by the caller's request builder.
+ * A Media3-ready playback request pairing a typed [PlaybackSource] with either
+ * a scoped OkHttp client or, for header-free and local tests, static headers.
  *
- * Headers are copied into an immutable map and are never included in
- * [toString], so logging the request cannot leak tokens. The caller's scoped
- * request model owns header scoping; this type never expands or derives
- * credentials and requires no headers for local or other-header-free media.
+ * For authenticated server media pass [httpClient] from the core/api scoped
+ * media client (for example `MediaRequestResolver.mediaHttpClient()`). The
+ * client's interceptors attach and strip credentials per actual request URL and
+ * redirect hop; [headers] are ignored when [httpClient] is present so static
+ * credentials can never leak to cross-origin redirects or out-of-scope HLS
+ * playlist and segment URLs.
+ *
+ * [headers] remain supported for header-free/local tests and callers without an
+ * OkHttp client. Header values are copied into an immutable map and are never
+ * included in [toString], so logging the request cannot leak tokens.
  */
-class PlaybackMediaRequest(val source: PlaybackSource, headers: Map<String, String> = emptyMap()) {
+class PlaybackMediaRequest(
+    val source: PlaybackSource,
+    headers: Map<String, String> = emptyMap(),
+    val httpClient: OkHttpClient? = null
+) {
     private val scopedHeaders: Map<String, String> = buildMap {
         headers.forEach { (name, value) ->
             require(name.isNotBlank()) { "header name must not be blank" }

@@ -15,13 +15,20 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
  * [PlaybackMediaRequest] into Media3 data sources, media sources and an
  * ExoPlayer setup.
  *
- * Headers come only from the caller's [PlaybackMediaRequest] and are passed to
- * `DefaultHttpDataSource.Factory` for that request. Nothing here stores the
- * request or logs header values. Cross-protocol redirects stay disabled.
+ * When the request carries a scoped OkHttp client, all media bytes, HLS
+ * playlists and HLS segments load through [PlaybackOkHttpDataSource], so the
+ * client's interceptors scope credentials per URL and redirect hop. Static
+ * headers are used only by the [DefaultHttpDataSource] fallback for header-free
+ * or local test requests and are never applied alongside the OkHttp client.
+ * Nothing here stores the request or logs header values.
  */
 object PlaybackMedia3Boundary {
-    /** Builds the HTTP data source factory carrying the request's scoped headers. */
+    /** Builds the HTTP data source factory carrying the request's transport. */
     fun createDataSourceFactory(request: PlaybackMediaRequest): HttpDataSource.Factory {
+        val client = request.httpClient
+        if (client != null) {
+            return PlaybackOkHttpDataSourceFactory(client)
+        }
         val factory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(false)
         val headers = request.headerMap()
@@ -49,6 +56,11 @@ object PlaybackMedia3Boundary {
     /**
      * Builds an ExoPlayer with the request's media source attached and prepared.
      * The caller owns the returned player and its lifecycle.
+     *
+     * Always seeks to [startPositionMs] after attaching the source and before
+     * preparing, including 0. Growing HLS playlists are live to Media3, whose
+     * live-window default would otherwise start after the session anchor; an
+     * explicit pending seek anchors playback to the session start.
      */
     fun createPlayer(
         context: Context,
@@ -59,9 +71,7 @@ object PlaybackMedia3Boundary {
         require(startPositionMs >= 0L) { "start position must be non-negative" }
         val player = createPlayerBuilder(context).build()
         player.setMediaSource(createMediaSource(request))
-        if (startPositionMs > 0L) {
-            player.seekTo(startPositionMs)
-        }
+        player.seekTo(startPositionMs)
         player.playWhenReady = playWhenReady
         player.prepare()
         return player
