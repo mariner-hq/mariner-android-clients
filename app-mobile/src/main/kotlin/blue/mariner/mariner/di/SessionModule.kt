@@ -1,0 +1,35 @@
+package blue.mariner.mariner.di
+
+import android.content.Context
+import blue.mariner.mariner.core.session.ServerAddressPreferences
+import blue.mariner.mariner.core.session.SessionPersistence
+import blue.mariner.mariner.core.session.SessionStorageFactory
+import blue.mariner.mariner.core.session.SessionStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object SessionModule {
+    @Provides
+    @Singleton
+    fun provideSessionPersistence(@ApplicationContext context: Context): SessionPersistence =
+        SessionStorageFactory.createSessionPersistence(context)
+
+    @Provides
+    @Singleton
+    fun provideServerAddressPreferences(
+        @ApplicationContext context: Context
+    ): ServerAddressPreferences = SessionStorageFactory.createServerAddressPreferences(context)
+
+    @Provides
+    @Singleton
+    fun provideSessionStore(
+        persistence: SessionPersistence,
+        serverAddressPreferences: ServerAddressPreferences
+    ): SessionStore = SessionStore(persistence, serverAddressPreferences)
+}

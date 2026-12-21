@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.session
 
+import android.util.Base64
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,8 +21,11 @@ class EncryptedSessionPersistenceTest {
         serverUrl = "https://media.example.com/mariner",
         sessionToken = "session-token",
         deviceToken = "device-token",
+        userId = "user-1",
         username = "viewer",
-        isAdmin = false
+        displayName = "Viewer",
+        isAdmin = false,
+        profileKind = "standard"
     )
 
     @Test
@@ -58,6 +62,37 @@ class EncryptedSessionPersistenceTest {
 
             assertNull(persistence.read())
             assertNull(preferences.data.first()[stringPreferencesKey("encrypted_session")])
+        }
+    }
+
+    @Test
+    fun `legacy stored sessions decode with additive identity defaults`() = runTest {
+        withPersistence { persistence, preferences ->
+            val legacy = """
+                {
+                  "serverUrl": "https://media.example.com/mariner",
+                  "sessionToken": "legacy-token",
+                  "deviceToken": "legacy-device",
+                  "username": "viewer",
+                  "isAdmin": false
+                }
+            """.trimIndent()
+            val encrypted = FakeCipher().encrypt(legacy.encodeToByteArray())
+            preferences.edit {
+                it[stringPreferencesKey("encrypted_session")] =
+                    Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            }
+
+            val restored = persistence.read()
+
+            assertEquals("https://media.example.com/mariner", restored?.serverUrl)
+            assertEquals("legacy-token", restored?.sessionToken)
+            assertEquals("legacy-device", restored?.deviceToken)
+            assertEquals("", restored?.userId)
+            assertEquals("viewer", restored?.username)
+            assertNull(restored?.displayName)
+            assertEquals("viewer", restored?.effectiveDisplayName)
+            assertEquals("", restored?.profileKind)
         }
     }
 
