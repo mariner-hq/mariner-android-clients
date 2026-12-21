@@ -8,12 +8,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -108,6 +110,104 @@ class LoginScreenTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(1, connects)
+    }
+
+    @Test
+    fun `ime next moves focus through fields and password done submits valid form`() {
+        var state by mutableStateOf(
+            LoginUiState(
+                serverAddress = "https://media.example.com",
+                username = "alex",
+                password = "secret"
+            )
+        )
+        var connects = 0
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = state,
+                    onServerAddressChange = { state = state.copy(serverAddress = it) },
+                    onUsernameChange = { state = state.copy(username = it) },
+                    onPasswordChange = { state = state.copy(password = it) },
+                    onConnect = { connects += 1 }
+                )
+            }
+        }
+
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields[0].performClick()
+        fields[0].performImeAction()
+        composeRule.waitForIdle()
+        fields[1].assertIsFocused()
+
+        fields[1].performImeAction()
+        composeRule.waitForIdle()
+        fields[2].assertIsFocused()
+        assertEquals(0, connects)
+
+        fields[2].performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, connects)
+    }
+
+    @Test
+    fun `password done does not submit when the form is incomplete`() {
+        var state by mutableStateOf(
+            LoginUiState(username = "alex", password = "secret")
+        )
+        var connects = 0
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = state,
+                    onServerAddressChange = { state = state.copy(serverAddress = it) },
+                    onUsernameChange = { state = state.copy(username = it) },
+                    onPasswordChange = { state = state.copy(password = it) },
+                    onConnect = { connects += 1 }
+                )
+            }
+        }
+
+        val password = composeRule.onAllNodes(hasSetTextAction())[2]
+        password.performClick()
+        password.performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(0, connects)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1600dp", fontScale = 1.3f)
+    fun `large font scale keeps login content and touch targets reachable`() {
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(
+                        serverAddress = "https://media.example.com",
+                        username = "alex",
+                        password = "secret"
+                    ),
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.login_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_selfHostedNote))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(3)
+        fields[0].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[1].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[2].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
     }
 
     @Test

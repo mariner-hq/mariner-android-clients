@@ -57,7 +57,10 @@ class HomeViewModelTest {
             assertEquals(listOf("Arrival"), loaded.content.featured.map { it.title })
             assertEquals(listOf("2016"), loaded.content.featured.map { it.subtitle })
             assertEquals(listOf("Dune"), loaded.content.continueWatching.map { it.title })
-            assertEquals(0.5f, loaded.content.continueWatching.single().progress)
+            val continueWatching = loaded.content.continueWatching.single()
+            assertEquals(0.5f, continueWatching.progress)
+            assertEquals(2, continueWatching.seasonNumber)
+            assertEquals(3, continueWatching.episodeNumber)
             assertEquals(listOf("Next"), loaded.content.upNext.map { it.title })
             assertEquals(listOf("Arrival"), loaded.content.favorites.map { it.title })
             val row = loaded.content.recentlyAdded.single()
@@ -347,6 +350,7 @@ class HomeViewModelTest {
           "featured": [{"kind":"movie","item":{"id":"m1","title":"$featuredTitle","year":2016}}],
           "continue_watching": [{
             "id":"m2","title":"Dune","show_title":"Dune",
+            "season_number":2,"episode_number":3,
             "position_seconds":600,"duration_seconds":1200
           }],
           "up_next": [{"id":"m3","title":"Next","year":2024}],

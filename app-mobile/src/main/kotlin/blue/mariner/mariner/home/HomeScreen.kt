@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeRoute(onSignOut: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
@@ -172,7 +174,12 @@ private fun HomeLoaded(
     modifier: Modifier = Modifier
 ) {
     if (state.content.isEmpty) {
-        EmptyHome(hasLibraries = state.content.hasLibraries, modifier = modifier)
+        EmptyHome(
+            hasLibraries = state.content.hasLibraries,
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier
+        )
         return
     }
     val loadingDescription = stringResource(R.string.home_loadingAccessibility)
@@ -181,6 +188,17 @@ private fun HomeLoaded(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xxl)
     ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                HomeRefreshButton(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = onRefresh
+                )
+            }
+        }
         if (state.isRefreshing) {
             item {
                 LinearProgressIndicator(
@@ -246,7 +264,12 @@ private fun HomeLoaded(
 }
 
 @Composable
-private fun EmptyHome(hasLibraries: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyHome(
+    hasLibraries: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -260,7 +283,24 @@ private fun EmptyHome(hasLibraries: Boolean, modifier: Modifier = Modifier) {
                 if (hasLibraries) R.string.home_emptyNoItems else R.string.home_emptyNoLibraries
             )
         )
+        Spacer(modifier = Modifier.height(MarinerSpacing.sm))
+        HomeRefreshButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
     }
+}
+
+@Composable
+private fun HomeRefreshButton(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val description = stringResource(R.string.home_refreshDescription)
+    MarinerSecondaryButton(
+        text = stringResource(R.string.home_refresh),
+        onClick = onRefresh,
+        modifier = modifier.semantics { contentDescription = description },
+        enabled = !isRefreshing
+    )
 }
 
 @Composable
@@ -309,6 +349,24 @@ private fun RecentlyAddedRow(row: HomeLibraryRowUi) {
 @Composable
 private fun HomeCardView(card: HomeCard) {
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
+    val seasonNumber = card.seasonNumber
+    val episodeNumber = card.episodeNumber
+    val metadata = when {
+        seasonNumber != null && episodeNumber != null -> stringResource(
+            R.string.home_seasonEpisode,
+            seasonNumber,
+            episodeNumber
+        )
+        episodeNumber != null -> stringResource(R.string.home_episode, episodeNumber)
+        seasonNumber != null -> stringResource(R.string.home_season, seasonNumber)
+        else -> null
+    }
+    val progressLabel = card.progress?.let { progress ->
+        stringResource(
+            R.string.home_progressPercentage,
+            (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+        )
+    }
     val cardWidth = MarinerSpacing.minTouchTarget * 3
     val artworkHeight = MarinerSpacing.minTouchTarget * 4
     Column(
@@ -346,6 +404,13 @@ private fun HomeCardView(card: HomeCard) {
                 trackColor = MarinerPalette.SurfaceContainerHigh
             )
         }
+        progressLabel?.let { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MarinerPalette.PortLight
+            )
+        }
         Text(
             text = card.title,
             style = MaterialTheme.typography.titleMedium,
@@ -354,6 +419,13 @@ private fun HomeCardView(card: HomeCard) {
         card.subtitle?.let { subtitle ->
             Text(
                 text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+        metadata?.let { label ->
+            Text(
+                text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = MarinerPalette.OnSurfaceVariant
             )

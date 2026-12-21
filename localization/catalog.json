@@ -1,4 +1,16 @@
 {
+  "app_sections": {
+    "app-mobile": [
+      "app",
+      "common",
+      "errors",
+      "home",
+      "login"
+    ],
+    "app-tv": [
+      "app"
+    ]
+  },
   "locales": [
     {
       "code": "en",
@@ -9,9 +21,7 @@
         "common": {
           "tryAgain": "Try again",
           "loading": "Loading",
-          "signOut": "Sign out",
-          "close": "Close",
-          "unknownError": "Something went wrong. Please try again."
+          "signOut": "Sign out"
         },
         "login": {
           "title": "Sign in to Mariner",
@@ -38,8 +48,13 @@
           "emptyTitle": "Nothing to watch yet",
           "emptyNoLibraries": "No libraries are available on this server yet. Add a library in Mariner and refresh.",
           "emptyNoItems": "This library is empty. Add media to it and check back soon.",
-          "emptyNoArt": "No artwork is available for this item.",
           "refreshFailed": "Could not refresh your library. Check the connection and try again.",
+          "refresh": "Refresh",
+          "refreshDescription": "Refresh your library",
+          "seasonEpisode": "Season %1$d, Episode %2$d",
+          "season": "Season %1$d",
+          "episode": "Episode %1$d",
+          "progressPercentage": "%1$d%% watched",
           "featured": "Featured",
           "continueWatching": "Continue watching",
           "upNext": "Up next",
@@ -49,7 +64,6 @@
           "libraryTypeTv": "TV shows",
           "libraryTypeMusic": "Music",
           "libraryTypeOther": "Other",
-          "signOut": "Sign out",
           "noPosterDescription": "No poster artwork available",
           "title": "Home"
         },
@@ -72,9 +86,7 @@
         "common": {
           "tryAgain": "إعادة المحاولة",
           "loading": "جارٍ التحميل",
-          "signOut": "تسجيل الخروج",
-          "close": "إغلاق",
-          "unknownError": "حدث خطأ ما. يُرجى المحاولة مرة أخرى."
+          "signOut": "تسجيل الخروج"
         },
         "login": {
           "title": "تسجيل الدخول إلى Mariner",
@@ -101,8 +113,13 @@
           "emptyTitle": "لا يوجد شيء للمشاهدة بعد",
           "emptyNoLibraries": "لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.",
           "emptyNoItems": "هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.",
-          "emptyNoArt": "لا يتوفر عمل فني لهذا العنصر.",
           "refreshFailed": "تعذر تحديث مكتبتك. تحقق من الاتصال وحاول مرة أخرى.",
+          "refresh": "تحديث",
+          "refreshDescription": "تحديث مكتبتك",
+          "seasonEpisode": "الموسم %1$d، الحلقة %2$d",
+          "season": "الموسم %1$d",
+          "episode": "الحلقة %1$d",
+          "progressPercentage": "تمت مشاهدة %1$d%%",
           "featured": "مميز",
           "continueWatching": "متابعة المشاهدة",
           "upNext": "التالي",
@@ -112,7 +129,6 @@
           "libraryTypeTv": "برامج تلفزيونية",
           "libraryTypeMusic": "موسيقى",
           "libraryTypeOther": "أخرى",
-          "signOut": "تسجيل الخروج",
           "noPosterDescription": "لا يتوفر ملصق فني",
           "title": "الرئيسية"
         },
@@ -135,9 +151,7 @@
         "common": {
           "tryAgain": "Erneut versuchen",
           "loading": "Wird geladen",
-          "signOut": "Abmelden",
-          "close": "Schließen",
-          "unknownError": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+          "signOut": "Abmelden"
         },
         "login": {
           "title": "Bei Mariner anmelden",
@@ -164,8 +178,13 @@
           "emptyTitle": "Noch nichts zu sehen",
           "emptyNoLibraries": "Auf diesem Server sind noch keine Bibliotheken verfügbar. Füge in Mariner eine Bibliothek hinzu und aktualisiere.",
           "emptyNoItems": "Diese Bibliothek ist leer. Füge Medien hinzu und schau bald wieder vorbei.",
-          "emptyNoArt": "Für dieses Element ist kein Artwork verfügbar.",
           "refreshFailed": "Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
+          "refresh": "Aktualisieren",
+          "refreshDescription": "Bibliothek aktualisieren",
+          "seasonEpisode": "Staffel %1$d, Folge %2$d",
+          "season": "Staffel %1$d",
+          "episode": "Folge %1$d",
+          "progressPercentage": "%1$d%% angesehen",
           "featured": "Empfohlen",
           "continueWatching": "Weiterschauen",
           "upNext": "Als Nächstes",
@@ -175,7 +194,6 @@
           "libraryTypeTv": "Serien",
           "libraryTypeMusic": "Musik",
           "libraryTypeOther": "Sonstiges",
-          "signOut": "Abmelden",
           "noPosterDescription": "Kein Poster-Artwork verfügbar",
           "title": "Start"
         },
@@ -198,9 +216,7 @@
         "common": {
           "tryAgain": "Reintentar",
           "loading": "Cargando",
-          "signOut": "Cerrar sesión",
-          "close": "Cerrar",
-          "unknownError": "Algo salió mal. Inténtalo de nuevo."
+          "signOut": "Cerrar sesión"
         },
         "login": {
           "title": "Iniciar sesión en Mariner",
@@ -227,8 +243,13 @@
           "emptyTitle": "Aún no hay nada que ver",
           "emptyNoLibraries": "Aún no hay bibliotecas disponibles en este servidor. Añade una biblioteca en Mariner y actualiza.",
           "emptyNoItems": "Esta biblioteca está vacía. Añade medios y vuelve pronto.",
-          "emptyNoArt": "No hay ilustración disponible para este elemento.",
           "refreshFailed": "No se pudo actualizar tu biblioteca. Comprueba la conexión e inténtalo de nuevo.",
+          "refresh": "Actualizar",
+          "refreshDescription": "Actualizar tu biblioteca",
+          "seasonEpisode": "Temporada %1$d, episodio %2$d",
+          "season": "Temporada %1$d",
+          "episode": "Episodio %1$d",
+          "progressPercentage": "%1$d%% visto",
           "featured": "Destacado",
           "continueWatching": "Seguir viendo",
           "upNext": "A continuación",
@@ -238,7 +259,6 @@
           "libraryTypeTv": "Series",
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Otros",
-          "signOut": "Cerrar sesión",
           "noPosterDescription": "No hay cartel disponible",
           "title": "Inicio"
         },
@@ -261,9 +281,7 @@
         "common": {
           "tryAgain": "Réessayer",
           "loading": "Chargement",
-          "signOut": "Se déconnecter",
-          "close": "Fermer",
-          "unknownError": "Un problème est survenu. Veuillez réessayer."
+          "signOut": "Se déconnecter"
         },
         "login": {
           "title": "Se connecter à Mariner",
@@ -290,8 +308,13 @@
           "emptyTitle": "Rien à regarder pour le moment",
           "emptyNoLibraries": "Aucune bibliothèque n'est encore disponible sur ce serveur. Ajoutez une bibliothèque dans Mariner puis actualisez.",
           "emptyNoItems": "Cette bibliothèque est vide. Ajoutez-y des médias et revenez bientôt.",
-          "emptyNoArt": "Aucune illustration n'est disponible pour cet élément.",
           "refreshFailed": "Impossible d'actualiser votre bibliothèque. Vérifiez la connexion et réessayez.",
+          "refresh": "Actualiser",
+          "refreshDescription": "Actualiser votre bibliothèque",
+          "seasonEpisode": "Saison %1$d, épisode %2$d",
+          "season": "Saison %1$d",
+          "episode": "Épisode %1$d",
+          "progressPercentage": "%1$d%% regardé",
           "featured": "À la une",
           "continueWatching": "Reprendre la lecture",
           "upNext": "À suivre",
@@ -301,7 +324,6 @@
           "libraryTypeTv": "Séries",
           "libraryTypeMusic": "Musique",
           "libraryTypeOther": "Autres",
-          "signOut": "Se déconnecter",
           "noPosterDescription": "Aucune affiche disponible",
           "title": "Accueil"
         },
@@ -324,9 +346,7 @@
         "common": {
           "tryAgain": "Tentar novamente",
           "loading": "Carregando",
-          "signOut": "Sair",
-          "close": "Fechar",
-          "unknownError": "Algo deu errado. Tente novamente."
+          "signOut": "Sair"
         },
         "login": {
           "title": "Entrar no Mariner",
@@ -353,8 +373,13 @@
           "emptyTitle": "Nada para assistir ainda",
           "emptyNoLibraries": "Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.",
           "emptyNoItems": "Esta biblioteca está vazia. Adicione mídias e volte em breve.",
-          "emptyNoArt": "Nenhuma arte disponível para este item.",
           "refreshFailed": "Não foi possível atualizar sua biblioteca. Verifique a conexão e tente novamente.",
+          "refresh": "Atualizar",
+          "refreshDescription": "Atualizar sua biblioteca",
+          "seasonEpisode": "Temporada %1$d, episódio %2$d",
+          "season": "Temporada %1$d",
+          "episode": "Episódio %1$d",
+          "progressPercentage": "%1$d%% assistido",
           "featured": "Destaques",
           "continueWatching": "Continuar assistindo",
           "upNext": "A seguir",
@@ -364,7 +389,6 @@
           "libraryTypeTv": "Séries",
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Outros",
-          "signOut": "Sair",
           "noPosterDescription": "Nenhum pôster disponível",
           "title": "Início"
         },

@@ -5,7 +5,9 @@ data class HomeCard(
     val id: String,
     val title: String,
     val subtitle: String? = null,
-    val progress: Float? = null
+    val progress: Float? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null
 )
 
 /** One library's recently added row with its localized type label. */

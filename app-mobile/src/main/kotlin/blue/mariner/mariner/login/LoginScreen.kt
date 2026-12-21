@@ -19,9 +19,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -76,6 +79,9 @@ fun LoginScreen(
     sessionNotice: String? = null
 ) {
     val notice = state.noticeMessage ?: sessionNotice
+    val usernameFocusRequester = remember { FocusRequester() }
+    val passwordFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -114,7 +120,8 @@ fun LoginScreen(
             enabled = !state.isSubmitting,
             keyboardType = KeyboardType.Uri,
             imeAction = ImeAction.Next,
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            onImeAction = { usernameFocusRequester.requestFocus() }
         )
         if (state.isCleartextRemote) {
             LoginBanner(
@@ -131,7 +138,9 @@ fun LoginScreen(
             enabled = !state.isSubmitting,
             keyboardType = KeyboardType.Text,
             imeAction = ImeAction.Next,
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            focusRequester = usernameFocusRequester,
+            onImeAction = { passwordFocusRequester.requestFocus() }
         )
         MarinerTextField(
             value = state.password,
@@ -142,7 +151,14 @@ fun LoginScreen(
             enabled = !state.isSubmitting,
             isPassword = true,
             imeAction = ImeAction.Done,
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            focusRequester = passwordFocusRequester,
+            onImeAction = {
+                if (state.canSubmit) {
+                    focusManager.clearFocus()
+                    onConnect()
+                }
+            }
         )
         state.errorMessage?.let { message ->
             LoginBanner(message = message, accent = MarinerPalette.Error)

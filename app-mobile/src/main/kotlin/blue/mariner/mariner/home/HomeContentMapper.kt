@@ -54,7 +54,9 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             id = item.id,
             title = title,
             subtitle = subtitle,
-            progress = progress(item.positionSeconds, item.durationSeconds)
+            progress = progress(item.positionSeconds, item.durationSeconds),
+            seasonNumber = item.seasonNumber,
+            episodeNumber = item.episodeNumber
         )
     }
 

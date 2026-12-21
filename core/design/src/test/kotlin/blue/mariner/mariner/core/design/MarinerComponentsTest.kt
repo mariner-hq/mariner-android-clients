@@ -1,22 +1,27 @@
 package blue.mariner.mariner.core.design
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -164,6 +169,61 @@ class MarinerComponentsTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("secret")
         composeRule.waitForIdle()
         assertEquals("secret", value)
+    }
+
+    @Test
+    fun `text field invokes ime action and accepts focus request`() {
+        val focusRequester = FocusRequester()
+        var actions = 0
+        composeRule.setContent {
+            MarinerTheme {
+                Column {
+                    MarinerTextField(
+                        value = "",
+                        onValueChange = {},
+                        label = "Username",
+                        imeAction = ImeAction.Next,
+                        focusRequester = focusRequester,
+                        onImeAction = { actions += 1 }
+                    )
+                    LaunchedEffect(Unit) {
+                        focusRequester.requestFocus()
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        field.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, actions)
+    }
+
+    @Test
+    fun `password field forwards ime submit action`() {
+        var value by mutableStateOf("")
+        var actions = 0
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = "Password",
+                    isPassword = true,
+                    imeAction = ImeAction.Done,
+                    onImeAction = { actions += 1 }
+                )
+            }
+        }
+
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("secret")
+        composeRule.waitForIdle()
+        field.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, actions)
     }
 
     @Test

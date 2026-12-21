@@ -2,7 +2,10 @@ package blue.mariner.mariner.core.design
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActionScope
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.flow.collect
@@ -33,7 +38,9 @@ fun MarinerTextField(
     isPassword: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
-    isError: Boolean = false
+    isError: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    onImeAction: (() -> Unit)? = null
 ) {
     if (isPassword) {
         MarinerSecureTextField(
@@ -44,14 +51,43 @@ fun MarinerTextField(
             placeholder = placeholder,
             enabled = enabled,
             imeAction = imeAction,
-            isError = isError
+            isError = isError,
+            focusRequester = focusRequester,
+            onImeAction = onImeAction
         )
         return
+    }
+    val latestOnImeAction = rememberUpdatedState(onImeAction)
+    val hasImeAction = onImeAction != null
+    val keyboardActions = remember(hasImeAction) {
+        if (hasImeAction) {
+            val handleAction: KeyboardActionScope.() -> Unit = {
+                latestOnImeAction.value?.invoke()
+            }
+            KeyboardActions(
+                onDone = handleAction,
+                onGo = handleAction,
+                onNext = handleAction,
+                onPrevious = handleAction,
+                onSearch = handleAction,
+                onSend = handleAction
+            )
+        } else {
+            KeyboardActions.Default
+        }
     }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.heightIn(min = MarinerSpacing.minTouchTarget),
+        modifier = modifier
+            .then(
+                if (focusRequester != null) {
+                    Modifier.focusRequester(focusRequester)
+                } else {
+                    Modifier
+                }
+            )
+            .heightIn(min = MarinerSpacing.minTouchTarget),
         enabled = enabled,
         label = { Text(text = label) },
         placeholder = placeholder?.let { text ->
@@ -63,6 +99,7 @@ fun MarinerTextField(
             keyboardType = keyboardType,
             imeAction = imeAction
         ),
+        keyboardActions = keyboardActions,
         shape = RoundedCornerShape(MarinerRadius.medium),
         textStyle = MaterialTheme.typography.bodyLarge,
         colors = marinerTextFieldColors()
@@ -78,11 +115,22 @@ private fun MarinerSecureTextField(
     placeholder: String?,
     enabled: Boolean,
     imeAction: ImeAction,
-    isError: Boolean
+    isError: Boolean,
+    focusRequester: FocusRequester?,
+    onImeAction: (() -> Unit)?
 ) {
     val state = remember { TextFieldState(initialText = value) }
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestValue by rememberUpdatedState(value)
+    val latestOnImeAction = rememberUpdatedState(onImeAction)
+    val hasImeAction = onImeAction != null
+    val keyboardActionHandler = remember(hasImeAction) {
+        if (hasImeAction) {
+            KeyboardActionHandler { latestOnImeAction.value?.invoke() }
+        } else {
+            null
+        }
+    }
     LaunchedEffect(value) {
         if (state.text.toString() != value) {
             state.setTextAndPlaceCursorAtEnd(value)
@@ -97,7 +145,15 @@ private fun MarinerSecureTextField(
     }
     OutlinedSecureTextField(
         state = state,
-        modifier = modifier.heightIn(min = MarinerSpacing.minTouchTarget),
+        modifier = modifier
+            .then(
+                if (focusRequester != null) {
+                    Modifier.focusRequester(focusRequester)
+                } else {
+                    Modifier
+                }
+            )
+            .heightIn(min = MarinerSpacing.minTouchTarget),
         enabled = enabled,
         textStyle = MaterialTheme.typography.bodyLarge,
         label = { Text(text = label) },
@@ -109,6 +165,7 @@ private fun MarinerSecureTextField(
             keyboardType = KeyboardType.Password,
             imeAction = imeAction
         ),
+        onKeyboardAction = keyboardActionHandler,
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = marinerTextFieldColors()
     )
