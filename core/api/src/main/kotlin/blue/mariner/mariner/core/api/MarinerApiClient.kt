@@ -11,6 +11,7 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import okhttp3.ResponseBody
 import retrofit2.HttpException
 import retrofit2.Response as RetrofitResponse
 import retrofit2.Retrofit
@@ -293,6 +294,85 @@ class MarinerApiClient(
         response.body()?.close()
     }
 
+    /** `GET /api/v1/items/{id}/subtitles` -- discoverable subtitle tracks (200). */
+    suspend fun subtitles(itemId: String): List<SubtitleResponse> {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.subtitles(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}/subtitles/search` -- provider candidates (200). */
+    suspend fun searchSubtitles(itemId: String): List<SubtitleCandidateResponse> {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.searchSubtitles(encoded)
+        }
+        return requireBody(response)
+    }
+
+    /**
+     * `POST /api/v1/items/{id}/subtitles/preview` -- previews a provider
+     * candidate as WebVTT without storing it (200 text/vtt, no-store).
+     */
+    suspend fun previewSubtitle(itemId: String, request: SubtitleDownloadRequest): String {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.previewSubtitle(encoded, request)
+        }
+        return requireText(response)
+    }
+
+    /** `POST /api/v1/items/{id}/subtitles/download` -- stores a track (200). */
+    suspend fun downloadSubtitle(
+        itemId: String,
+        request: SubtitleDownloadRequest
+    ): SubtitleResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.downloadSubtitle(encoded, request)
+        }
+        return requireBody(response)
+    }
+
+    /** `DELETE /api/v1/items/{id}/subtitles/{track_id}` -- deletes (204). */
+    suspend fun deleteSubtitle(itemId: String, trackId: String) {
+        val encodedId = MarinerPathSegment.encode(itemId)
+        val encodedTrack = MarinerPathSegment.encode(trackId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.deleteSubtitle(encodedId, encodedTrack)
+        }
+        response.errorBody()?.close()
+        response.body()?.close()
+    }
+
+    /** `GET /api/v1/items/{item_id}/markers` -- all markers (200, may be empty). */
+    suspend fun markers(itemId: String): MarkersResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.markers(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{item_id}/trickplay` -- trickplay manifest (200). */
+    suspend fun trickplay(itemId: String): TrickplayManifestResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.trickplay(encoded) }
+        return requireBody(response)
+    }
+
+    /**
+     * `GET /api/v1/items/{id}/next-up` -- next episode, or null when the
+     * server answers 204 No Content (end of show or not an episode).
+     */
+    suspend fun nextUp(itemId: String): ItemDetail? {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.nextUp(encoded) }
+        if (response.code() == 204) {
+            response.errorBody()?.close()
+            return null
+        }
+        return requireBody(response)
+    }
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),
@@ -311,6 +391,22 @@ class MarinerApiClient(
 
     private fun <T> requireBody(response: RetrofitResponse<T>): T = response.body()
         ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
+
+    private fun requireText(response: RetrofitResponse<ResponseBody>): String {
+        val body = response.body()
+            ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
+        val text = try {
+            body.use { it.string() }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            throw MarinerError.from(error)
+        }
+        if (text.isEmpty()) {
+            throw MarinerError.Decoding(SerializationException("Empty response body"))
+        }
+        return text
+    }
 
     private fun deviceTokenFrom(headers: Headers): String? {
         for (header in headers.values(SET_COOKIE_HEADER)) {

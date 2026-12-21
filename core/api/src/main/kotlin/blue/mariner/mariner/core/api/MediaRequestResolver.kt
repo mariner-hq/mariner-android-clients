@@ -91,6 +91,26 @@ class MediaRequestResolver(
         return requestFor(resolved)
     }
 
+    /**
+     * Resolves `GET /api/v1/items/{id}/subtitles/{track_id}`, the served
+     * WebVTT subtitle track, and scopes headers to it.
+     */
+    fun subtitleRequest(itemId: String, trackId: String): MediaRequest {
+        val path = MarinerEndpoint.Subtitle.concretePath(itemId, trackId)
+        val resolved = checkNotNull(base.resolve(path)) { "Invalid subtitle track path" }
+        return requestFor(resolved)
+    }
+
+    /**
+     * Resolves `GET /api/v1/items/{item_id}/trickplay/sprite.jpg`, the
+     * trickplay sprite sheet image, and scopes headers to it.
+     */
+    fun trickplaySpriteRequest(itemId: String): MediaRequest {
+        val path = MarinerEndpoint.TrickplaySprite.concretePath(itemId)
+        val resolved = checkNotNull(base.resolve(path)) { "Invalid trickplay sprite path" }
+        return requestFor(resolved)
+    }
+
     /** Attaches the scoped headers for an already parsed media URL. */
     fun requestFor(url: HttpUrl): MediaRequest {
         require(ServerScope.isWebUrl(url)) {

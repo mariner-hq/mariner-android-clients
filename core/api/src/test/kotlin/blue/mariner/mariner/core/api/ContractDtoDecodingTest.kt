@@ -143,6 +143,39 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `pre 0_4_0 subtitle payloads decode with additive defaults`() {
+        val legacy = MarinerJson.decodeFromString<SubtitleResponse>(
+            """{"id":"subtitle-1","media_item_id":"item-1","format":"srt",""" +
+                """"source":"external","servable":true,"forced":false,""" +
+                """"is_default":false,"hearing_impaired":false,""" +
+                """"created_at":1704067200,"updated_at":1704067200}"""
+        )
+        assertEquals("subtitle-1", legacy.id)
+        assertEquals("item-1", legacy.mediaItemId)
+        assertEquals("srt", legacy.format)
+        assertEquals("external", legacy.source)
+        assertTrue(legacy.servable)
+        assertFalse(legacy.burnable)
+        assertFalse(legacy.forced)
+        assertFalse(legacy.isDefault)
+        assertFalse(legacy.hearingImpaired)
+        assertNull(legacy.language)
+        assertNull(legacy.title)
+        assertNull(legacy.trackIndex)
+        assertEquals(1_704_067_200L, legacy.createdAt)
+        assertEquals(1_704_067_200L, legacy.updatedAt)
+
+        val request = MarinerJson.decodeFromString<SubtitleDownloadRequest>(
+            """{"provider":"opensubtitles","provider_file_id":"file-1"}"""
+        )
+        assertNull(request.language)
+        assertNull(request.title)
+        assertNull(request.releaseName)
+        assertFalse(request.forced)
+        assertFalse(request.hearingImpaired)
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)
@@ -197,6 +230,24 @@ class ContractDtoDecodingTest {
                 val decoded = MarinerJson.decodeFromString<LoginRequest>(payload)
                 assertEquals("alex", decoded.username)
                 assertEquals("correct horse battery staple", decoded.password)
+            }
+            "MarkerDto" -> {
+                val decoded = MarinerJson.decodeFromString<MarkerDto>(payload)
+                assertEquals("marker-1", decoded.id)
+                assertEquals("intro", decoded.kind)
+                assertEquals(5.0, decoded.startSeconds, 0.0)
+                assertEquals(95.0, decoded.endSeconds ?: 0.0, 0.0)
+                assertEquals("Opening", decoded.title)
+                assertEquals("manual", decoded.source)
+                assertEquals(0.9, decoded.confidence ?: 0.0, 0.0)
+            }
+            "MarkersResponse" -> {
+                val decoded = MarinerJson.decodeFromString<MarkersResponse>(payload)
+                assertEquals("completed", decoded.analysisStatus)
+                assertEquals(1, decoded.markers.size)
+                assertEquals("marker-1", decoded.markers.single().id)
+                assertEquals("intro", decoded.markers.single().kind)
+                assertEquals("manual", decoded.markers.single().source)
             }
             "MediaItem" -> {
                 val decoded = MarinerJson.decodeFromString<MediaItem>(payload)
@@ -486,12 +537,77 @@ class ContractDtoDecodingTest {
                 assertEquals("Trailer", decoded.kind)
                 assertTrue(decoded.isOfficial)
             }
+            "TrickplayFrame" -> {
+                val decoded = MarinerJson.decodeFromString<TrickplayFrame>(payload)
+                assertEquals(0.0, decoded.timestamp, 0.0)
+                assertEquals(0L, decoded.x)
+                assertEquals(0L, decoded.y)
+            }
+            "TrickplayManifestResponse" -> {
+                val decoded = MarinerJson.decodeFromString<TrickplayManifestResponse>(payload)
+                assertEquals(
+                    "/api/v1/items/item-1/trickplay/sprite.jpg",
+                    decoded.spriteUrl
+                )
+                assertEquals(320L, decoded.thumbWidth)
+                assertEquals(180L, decoded.thumbHeight)
+                assertEquals(5L, decoded.tileColumns)
+                assertEquals(2L, decoded.tileRows)
+                assertEquals(10L, decoded.intervalSeconds)
+                assertEquals(2L, decoded.frameCount)
+                assertEquals(2, decoded.frames.size)
+                assertEquals(0.0, decoded.frames[0].timestamp, 0.0)
+                assertEquals(320L, decoded.frames[1].x)
+                assertEquals(0L, decoded.frames[1].y)
+            }
             "AudioTrackResponse" -> {
                 val decoded = MarinerJson.decodeFromString<AudioTrackResponse>(payload)
                 assertEquals(1L, decoded.trackIndex)
                 assertEquals("aac", decoded.codec)
                 assertEquals("eng", decoded.language)
                 assertEquals(6L, decoded.channels)
+            }
+            "SubtitleCandidateResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SubtitleCandidateResponse>(payload)
+                assertEquals("opensubtitles", decoded.provider)
+                assertEquals("file-1", decoded.providerFileId)
+                assertEquals("eng", decoded.language)
+                assertEquals("srt", decoded.format)
+                assertEquals("English", decoded.title)
+                assertEquals("Sample.Movie.2024.1080p", decoded.releaseName)
+                assertFalse(decoded.hearingImpaired)
+                assertFalse(decoded.forced)
+                assertEquals(1200L, decoded.downloads)
+                assertEquals(23.976, decoded.fps ?: 0.0, 0.0)
+                assertEquals("uploader-1", decoded.uploader)
+                assertEquals(2024L, decoded.year)
+            }
+            "SubtitleDownloadRequest" -> {
+                val decoded = MarinerJson.decodeFromString<SubtitleDownloadRequest>(payload)
+                assertEquals("opensubtitles", decoded.provider)
+                assertEquals("file-1", decoded.providerFileId)
+                assertEquals("eng", decoded.language)
+                assertEquals("English", decoded.title)
+                assertEquals("Sample.Movie.2024.1080p", decoded.releaseName)
+                assertFalse(decoded.forced)
+                assertFalse(decoded.hearingImpaired)
+            }
+            "SubtitleResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SubtitleResponse>(payload)
+                assertEquals("subtitle-1", decoded.id)
+                assertEquals("item-1", decoded.mediaItemId)
+                assertEquals("eng", decoded.language)
+                assertEquals("English", decoded.title)
+                assertEquals("vtt", decoded.format)
+                assertEquals("embedded", decoded.source)
+                assertTrue(decoded.servable)
+                assertFalse(decoded.burnable)
+                assertFalse(decoded.forced)
+                assertTrue(decoded.isDefault)
+                assertFalse(decoded.hearingImpaired)
+                assertEquals(2L, decoded.trackIndex)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_200L, decoded.updatedAt)
             }
             "SubtitleTrackResponse" -> {
                 val decoded = MarinerJson.decodeFromString<SubtitleTrackResponse>(payload)

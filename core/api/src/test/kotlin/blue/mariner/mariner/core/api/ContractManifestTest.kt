@@ -67,7 +67,17 @@ class ContractManifestTest {
                 "POST api/v1/downloads/{}/cancel",
                 "POST api/v1/downloads/{}/retry",
                 "DELETE api/v1/downloads/{}",
-                "GET api/v1/downloads/{}/file"
+                "GET api/v1/downloads/{}/file",
+                "GET api/v1/items/{}/subtitles",
+                "GET api/v1/items/{}/subtitles/search",
+                "POST api/v1/items/{}/subtitles/preview",
+                "POST api/v1/items/{}/subtitles/download",
+                "GET api/v1/items/{}/subtitles/{}",
+                "DELETE api/v1/items/{}/subtitles/{}",
+                "GET api/v1/items/{}/markers",
+                "GET api/v1/items/{}/trickplay",
+                "GET api/v1/items/{}/trickplay/sprite.jpg",
+                "GET api/v1/items/{}/next-up"
             ),
             clientEndpoints
         )
@@ -129,6 +139,8 @@ class ContractManifestTest {
             "ItemDetail" to ItemDetail.serializer(),
             "LibraryEntry" to LibraryEntry.serializer(),
             "LoginRequest" to LoginRequest.serializer(),
+            "MarkerDto" to MarkerDto.serializer(),
+            "MarkersResponse" to MarkersResponse.serializer(),
             "MediaItem" to MediaItem.serializer(),
             "MediaLibrary" to MediaLibrary.serializer(),
             "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
@@ -143,10 +155,15 @@ class ContractManifestTest {
             "ShowDetail" to ShowDetail.serializer(),
             "ShowMetadata" to ShowMetadata.serializer(),
             "ShowReference" to ShowReference.serializer(),
+            "SubtitleCandidateResponse" to SubtitleCandidateResponse.serializer(),
+            "SubtitleDownloadRequest" to SubtitleDownloadRequest.serializer(),
+            "SubtitleResponse" to SubtitleResponse.serializer(),
             "SubtitleTrackResponse" to SubtitleTrackResponse.serializer(),
             "TechnicalInfoResponse" to TechnicalInfoResponse.serializer(),
             "TechnicalSummaryResponse" to TechnicalSummaryResponse.serializer(),
             "Trailer" to Trailer.serializer(),
+            "TrickplayFrame" to TrickplayFrame.serializer(),
+            "TrickplayManifestResponse" to TrickplayManifestResponse.serializer(),
             "User" to User.serializer(),
             "UserProfile" to UserProfile.serializer()
         )
@@ -258,6 +275,46 @@ class ContractManifestTest {
             "api/v1/downloads/download%2F1/file",
             MarinerEndpoint.DownloadFile.concretePath("download/1")
         )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles",
+            MarinerEndpoint.Subtitles.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles/search",
+            MarinerEndpoint.SubtitleSearch.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles/preview",
+            MarinerEndpoint.SubtitlePreview.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles/download",
+            MarinerEndpoint.SubtitleDownload.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles/track%2F1",
+            MarinerEndpoint.Subtitle.concretePath("item/1", "track/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/subtitles/track%2F1",
+            MarinerEndpoint.DeleteSubtitle.concretePath("item/1", "track/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/markers",
+            MarinerEndpoint.Markers.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/trickplay",
+            MarinerEndpoint.Trickplay.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/trickplay/sprite.jpg",
+            MarinerEndpoint.TrickplaySprite.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/next-up",
+            MarinerEndpoint.NextUp.concretePath("item/1")
+        )
         assertEquals("api/v1/downloads", MarinerEndpoint.Downloads.concretePath())
         assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
         assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
@@ -267,6 +324,12 @@ class ContractManifestTest {
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
         assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
+        assertRejected { MarinerEndpoint.Subtitle.concretePath("item-1") }
+        assertRejected { MarinerEndpoint.Subtitle.concretePath("item-1", "track-1", "extra") }
+        assertRejected { MarinerEndpoint.DeleteSubtitle.concretePath("item-1") }
+        assertRejected {
+            MarinerEndpoint.DeleteSubtitle.concretePath("item-1", "track-1", "extra")
+        }
         assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1") }
         assertRejected { MarinerEndpoint.HlsFile.concretePath("session-1", "master.m3u8", "extra") }
         val unsafe = listOf("", ".", "..", "../secret", "a/../b", "a\\b", "a%2Fb", "a\u0000b")
@@ -287,11 +350,25 @@ class ContractManifestTest {
             MarinerEndpoint.CancelDownload,
             MarinerEndpoint.RetryDownload,
             MarinerEndpoint.DeleteDownload,
-            MarinerEndpoint.DownloadFile
+            MarinerEndpoint.DownloadFile,
+            MarinerEndpoint.Subtitles,
+            MarinerEndpoint.SubtitleSearch,
+            MarinerEndpoint.SubtitlePreview,
+            MarinerEndpoint.SubtitleDownload,
+            MarinerEndpoint.Markers,
+            MarinerEndpoint.Trickplay,
+            MarinerEndpoint.TrickplaySprite,
+            MarinerEndpoint.NextUp
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->
                 assertRejected { endpoint.concretePath(value) }
+            }
+        }
+        listOf(MarinerEndpoint.Subtitle, MarinerEndpoint.DeleteSubtitle).forEach { endpoint ->
+            unsafe.forEach { value ->
+                assertRejected { endpoint.concretePath(value, "track-1") }
+                assertRejected { endpoint.concretePath("item-1", value) }
             }
         }
         unsafe.forEach { value ->

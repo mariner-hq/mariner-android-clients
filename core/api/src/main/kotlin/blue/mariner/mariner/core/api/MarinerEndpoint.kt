@@ -227,6 +227,100 @@ sealed interface MarinerEndpoint {
         override fun concretePath(vararg parameters: String): String =
             MarinerApiPaths.downloadFile(singleParameter(parameters, "DownloadFile"))
     }
+
+    data object Subtitles : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles"
+        override val path: String = MarinerApiPaths.SUBTITLES
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.subtitles(singleParameter(parameters, "Subtitles"))
+    }
+
+    data object SubtitleSearch : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles/search"
+        override val path: String = MarinerApiPaths.SUBTITLE_SEARCH
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.subtitleSearch(singleParameter(parameters, "SubtitleSearch"))
+    }
+
+    data object SubtitlePreview : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles/preview"
+        override val path: String = MarinerApiPaths.SUBTITLE_PREVIEW
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.subtitlePreview(singleParameter(parameters, "SubtitlePreview"))
+    }
+
+    data object SubtitleDownload : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles/download"
+        override val path: String = MarinerApiPaths.SUBTITLE_DOWNLOAD
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.subtitleDownload(singleParameter(parameters, "SubtitleDownload"))
+    }
+
+    data object Subtitle : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles/{track_id}"
+        override val path: String = MarinerApiPaths.SUBTITLE
+
+        override fun concretePath(vararg parameters: String): String {
+            require(parameters.size == 2) { "Subtitle expects exactly two path parameters" }
+            return MarinerApiPaths.subtitle(parameters[0], parameters[1])
+        }
+    }
+
+    data object DeleteSubtitle : MarinerEndpoint {
+        override val method: String = "DELETE"
+        override val pathTemplate: String = "/api/v1/items/{id}/subtitles/{track_id}"
+        override val path: String = MarinerApiPaths.SUBTITLE
+
+        override fun concretePath(vararg parameters: String): String {
+            require(parameters.size == 2) { "DeleteSubtitle expects exactly two path parameters" }
+            return MarinerApiPaths.subtitle(parameters[0], parameters[1])
+        }
+    }
+
+    data object Markers : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{item_id}/markers"
+        override val path: String = MarinerApiPaths.MARKERS
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.markers(singleParameter(parameters, "Markers"))
+    }
+
+    data object Trickplay : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{item_id}/trickplay"
+        override val path: String = MarinerApiPaths.TRICKPLAY
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.trickplay(singleParameter(parameters, "Trickplay"))
+    }
+
+    data object TrickplaySprite : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{item_id}/trickplay/sprite.jpg"
+        override val path: String = MarinerApiPaths.TRICKPLAY_SPRITE
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.trickplaySprite(singleParameter(parameters, "TrickplaySprite"))
+    }
+
+    data object NextUp : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/items/{id}/next-up"
+        override val path: String = MarinerApiPaths.NEXT_UP
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.nextUp(singleParameter(parameters, "NextUp"))
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
@@ -259,6 +353,15 @@ internal object MarinerApiPaths {
     const val DOWNLOAD_RETRY = "api/v1/downloads/{id}/retry"
     const val DOWNLOAD = "api/v1/downloads/{id}"
     const val DOWNLOAD_FILE = "api/v1/downloads/{id}/file"
+    const val SUBTITLES = "api/v1/items/{id}/subtitles"
+    const val SUBTITLE_SEARCH = "api/v1/items/{id}/subtitles/search"
+    const val SUBTITLE_PREVIEW = "api/v1/items/{id}/subtitles/preview"
+    const val SUBTITLE_DOWNLOAD = "api/v1/items/{id}/subtitles/download"
+    const val SUBTITLE = "api/v1/items/{id}/subtitles/{track_id}"
+    const val MARKERS = "api/v1/items/{item_id}/markers"
+    const val TRICKPLAY = "api/v1/items/{item_id}/trickplay"
+    const val TRICKPLAY_SPRITE = "api/v1/items/{item_id}/trickplay/sprite.jpg"
+    const val NEXT_UP = "api/v1/items/{id}/next-up"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -305,6 +408,32 @@ internal object MarinerApiPaths {
     fun deleteDownload(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}"
 
     fun downloadFile(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}/file"
+
+    fun subtitles(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles"
+
+    fun subtitleSearch(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/search"
+
+    fun subtitlePreview(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/preview"
+
+    fun subtitleDownload(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/download"
+
+    fun subtitle(id: String, trackId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/" +
+            MarinerPathSegment.encode(trackId)
+
+    fun markers(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/markers"
+
+    fun trickplay(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay"
+
+    fun trickplaySprite(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay/sprite.jpg"
+
+    fun nextUp(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/next-up"
 }
 
 /** Single catalog of endpoints implemented by the Android client. */
@@ -334,6 +463,16 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.CancelDownload,
         MarinerEndpoint.RetryDownload,
         MarinerEndpoint.DeleteDownload,
-        MarinerEndpoint.DownloadFile
+        MarinerEndpoint.DownloadFile,
+        MarinerEndpoint.Subtitles,
+        MarinerEndpoint.SubtitleSearch,
+        MarinerEndpoint.SubtitlePreview,
+        MarinerEndpoint.SubtitleDownload,
+        MarinerEndpoint.Subtitle,
+        MarinerEndpoint.DeleteSubtitle,
+        MarinerEndpoint.Markers,
+        MarinerEndpoint.Trickplay,
+        MarinerEndpoint.TrickplaySprite,
+        MarinerEndpoint.NextUp
     )
 }
