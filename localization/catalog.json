@@ -1,0 +1,52 @@
+{
+  "locales": [
+    {
+      "code": "en",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    },
+    {
+      "code": "ar",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    },
+    {
+      "code": "de",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    },
+    {
+      "code": "es",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    },
+    {
+      "code": "fr",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    },
+    {
+      "code": "pt",
+      "values": {
+        "app": {
+          "name": "Mariner"
+        }
+      }
+    }
+  ]
+}

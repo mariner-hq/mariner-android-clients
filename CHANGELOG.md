@@ -6,6 +6,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Foundation hardening adapted from the Apple client: mount-scoped API
+  credentials, retry policy, contextual 401 mapping, clear-text remote warning,
+  Android Keystore encrypted session persistence, server/account-scoped offline
+  paths, semantic typography/spacing/radius tokens, generated localization
+  catalogues, OpenAPI contract manifest workflow, release build gate, pinned
+  CI actions and stronger ADR guards.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

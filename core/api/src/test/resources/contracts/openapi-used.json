@@ -1,0 +1,9 @@
+{
+  "manifest_version": 1,
+  "openapi": "3.1.0",
+  "spec_version": "0.4.3",
+  "source": "mariner/openapi/spec.json",
+  "endpoints": [],
+  "dtos": {},
+  "schemas": {}
+}

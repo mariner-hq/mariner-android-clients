@@ -7,9 +7,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
 private val MarinerDarkColorScheme = darkColorScheme(
     primary = MarinerPalette.Primary,
@@ -27,42 +24,24 @@ private val MarinerDarkColorScheme = darkColorScheme(
     error = MarinerPalette.Error
 )
 
-private val MarinerTypography = Typography(
-    displayLarge = TextStyle(
-        fontSize = 40.sp,
-        lineHeight = 48.sp,
-        fontWeight = FontWeight.Bold
-    ),
-    headlineLarge = TextStyle(
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
-        fontWeight = FontWeight.SemiBold
-    ),
-    headlineMedium = TextStyle(
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.SemiBold
-    ),
-    bodyLarge = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 24.sp
-    ),
-    bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelMedium = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Medium
-    )
+private val MarinerMaterialTypography = Typography(
+    displayLarge = MarinerTypography.displayLarge,
+    headlineLarge = MarinerTypography.headlineLarge,
+    headlineMedium = MarinerTypography.headlineMedium,
+    titleLarge = MarinerTypography.titleLarge,
+    titleMedium = MarinerTypography.titleMedium,
+    bodyLarge = MarinerTypography.bodyLarge,
+    bodyMedium = MarinerTypography.bodyMedium,
+    bodySmall = MarinerTypography.bodySmall,
+    labelLarge = MarinerTypography.labelLarge,
+    labelMedium = MarinerTypography.labelMedium
 )
 
 @Composable
 fun MarinerTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = MarinerDarkColorScheme,
-        typography = MarinerTypography,
+        typography = MarinerMaterialTypography,
         content = content
     )
 }

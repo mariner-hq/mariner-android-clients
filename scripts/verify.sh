@@ -37,7 +37,7 @@ if ! git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1; then
     fail "--base ref '$BASE' is not a commit"
 fi
 
-ALL_GATES=(guards lint unit-test assemble-mobile assemble-tv)
+ALL_GATES=(guards lint unit-test assemble-mobile assemble-tv release-build)
 
 valid_gate() {
     local candidate="$1" gate
@@ -81,19 +81,33 @@ has_change() {
 HAS_CORE=0
 HAS_MOBILE=0
 HAS_TV=0
-if [ "$ALL" = "1" ] || [ "$SCOPE" = "all" ]; then
-    HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1
-elif [ "$SCOPE" = "core" ]; then
-    HAS_CORE=1
-else
-    has_change "core/" && HAS_CORE=1
-    has_change "build-logic/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
-    has_change "gradle/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
-    has_change "build.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
-    has_change "settings.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
-    has_change "app-mobile/" && HAS_MOBILE=1
-    has_change "app-tv/" && HAS_TV=1
-fi
+case "$SCOPE" in
+    all)
+        HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1
+        ;;
+    core)
+        HAS_CORE=1
+        ;;
+    app)
+        HAS_MOBILE=1; HAS_TV=1
+        ;;
+    docs)
+        ;;
+    "")
+        if [ "$ALL" = "1" ]; then
+            HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1
+        else
+            has_change "core/" && HAS_CORE=1
+            has_change "build-logic/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "gradle/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "build.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "settings.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "localization/" && { HAS_MOBILE=1; HAS_TV=1; }
+            has_change "app-mobile/" && HAS_MOBILE=1
+            has_change "app-tv/" && HAS_TV=1
+        fi
+        ;;
+esac
 
 gates=()
 add_gate() { gates+=("$1"); }
@@ -109,6 +123,9 @@ else
     fi
     [ "$HAS_MOBILE" = "1" ] && add_gate assemble-mobile
     [ "$HAS_TV" = "1" ] && add_gate assemble-tv
+    if [ "$HAS_MOBILE" = "1" ] || [ "$HAS_TV" = "1" ]; then
+        add_gate release-build
+    fi
 fi
 
 if [ -n "$SKIP" ]; then

@@ -1,10 +1,11 @@
 ---
 id: 007
 title: "Dependencies require justification and a compatible license"
-status: policy
+status: accepted
 area: process
 date: 2026-12-21
-enforced_by: []
+enforced_by:
+  - scripts/adr/guards/adr-007.sh
 ---
 
 # ADR-007: Dependencies require justification and a compatible license
@@ -23,9 +24,10 @@ enforced_by: []
 
 ## Enforcement
 
-- Policy rule, reviewed in dependency-changing pull requests. The version
-  catalog and dependency justification are part of review; no automated guard
-  can judge justification quality.
+- `scripts/adr/guards/adr-007.sh` checks dependency groups against
+  `scripts/adr/dependency-allowlist.txt`, rejects unpinned or dynamic versions
+  and requires module dependencies to come from the version catalog or project
+  modules. Justification quality stays a review decision.
 
 ## Consequences
 

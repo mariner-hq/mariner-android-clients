@@ -19,12 +19,25 @@ object ServerAddress {
 
         val path = url.encodedPath.trimEnd('/')
         val normalizedPath = if (path.isEmpty()) "/" else path
-        return url.newBuilder()
+        val normalized = url.newBuilder()
             .encodedPath(normalizedPath)
             .query(null)
             .fragment(null)
             .build()
             .toString()
             .trimEnd('/')
+        return normalized
+    }
+
+    /** True for plain HTTP hosts that are not loopback or local network names. */
+    fun isCleartextRemote(raw: String): Boolean {
+        val normalized = normalize(raw) ?: return false
+        val url = normalized.toHttpUrlOrNull() ?: return false
+        if (url.scheme != "http") return false
+        val host = url.host.lowercase()
+        return host != "localhost" &&
+            host != "127.0.0.1" &&
+            host != "::1" &&
+            !host.endsWith(".local")
     }
 }

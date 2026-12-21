@@ -2,30 +2,88 @@
 
 ## Current state
 
-The repository is an initial scaffold. There are no signed builds or store
-listings yet. The release pipeline will be added with the first runnable
-feature milestone.
+The repository is an initial scaffold with an unsigned release build gate.
+There are no signed builds or store listings yet. Release signing and store
+submission are deliberate local actions; CI validates unsigned artifacts only.
 
 ## Store targets
 
-- Google Play: `app-tv` `playstore` flavor and `app-mobile`.
+- Google Play: `app-mobile` and `app-tv` `playstore` flavor.
 - Amazon Appstore: `app-tv` `amazon` flavor for Fire TV.
 - Package IDs use the placeholder domain `https://mariner.blue`:
   `blue.mariner.mariner` (mobile) and `blue.mariner.mariner.tv` (TV).
 
 ## Signing and secrets
 
-- Never commit keystores, signing properties, passwords or service credentials.
-- Release signing configuration comes from CI secrets or a local ignored
-  properties file.
-- The `android` GitHub Actions workflow and store credentials are added when
-  release packaging lands.
+- Never commit keystores, `local.properties`, signing passwords, service
+  credentials or upload keys.
+- Release signing configuration comes from CI secrets or an ignored local
+  properties file; local signing state must not be written into tracked build
+  files.
+- `scripts/verify/release-build.sh` builds unsigned release artifacts for
+  mobile and both TV flavors. Store upload signing is a separate local step.
+
+## Privacy and permissions
+
+- No tracking SDK, advertising SDK or analytics dependency is present. Any
+  addition requires a new ADR and a privacy review.
+- Both manifests disable automatic backup and device-transfer extraction
+  (`allowBackup="false"` with `backup_rules.xml` and `data_extraction_rules.xml`)
+  so encrypted session data and offline copies do not leave the device through
+  backups.
+- Self-hosted cleartext HTTP is explicitly allowed for LAN servers; the sign-in
+  surface must warn on non-local plain HTTP addresses. Keep cleartext support
+  documented in the Play data-safety and review notes.
+- Every Android runtime permission requires an in-context explanation and a
+  localized rationale string in `localization/catalog.json` before it ships.
+- Review the Play data-safety form and Amazon privacy disclosures before each
+  submission; do not claim features or data use that the build does not have.
+- Keep dependency licenses and `NOTICE` current before distribution.
 
 ## Release checklist
 
-- Applicable verification gates pass on the release commit.
-- App version codes increase monotonically per store.
-- Privacy declarations, store metadata and screenshots are updated.
-- Version and notable changes are recorded in `CHANGELOG.md`.
-- Signed artifacts are built from a clean tag and smoke-tested on phone,
-  tablet and TV targets.
+1. Run `bash scripts/verify.sh --all` on the release commit; every gate,
+   including `release-build`, must pass.
+2. Confirm the version code increases monotonically per store and the version
+   name matches the release record.
+3. Review the privacy and permissions sections above, store metadata,
+   screenshots and localized app strings (`python3 scripts/localization/generate.py --check`).
+4. Build signed artifacts from a clean tag or clean checkout with secrets
+   supplied by environment or CI; keep keystores and credentials out of git.
+5. Smoke-test the release artifact on phone, tablet, Android TV and Fire TV
+   targets; archive the signed artifacts and mapping files in restricted
+   storage.
+6. Record the release commit, tool versions, version code and notable changes
+   in `CHANGELOG.md` and the release record.
+
+## Physical device sign-off
+
+Record model, OS, server revision, network, candidate build, tester, date,
+pass/fail and redacted evidence for each row. Block release on unexplained
+crashes, data loss, account isolation failures or missing coverage.
+
+| Hardware | Required checks |
+|---|---|
+| Phone on oldest supported Android and current Android | Fresh install and upgrade over previous build; saved server address, session restore, encrypted persistence, sign-out clears local session, cleartext HTTP warning, HTTPS, direct/HLS playback, subtitles, offline copy purge. |
+| Tablet | Rotation, split screen, RTL, largest font scale, TalkBack, reduced motion, focus and touch target checks. |
+| Android TV and Google TV | Remote focus order, leanback launcher banner, session restore, playback, HLS, subtitles and sign-out. |
+| Fire TV | Amazon flavor install, remote navigation, leanback launcher, playback and sign-out. |
+| Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. |
+
+Simulator and debug checks do not prove signing, store processing, TV remote
+behavior or device playback; manual checks remain release requirements.
+
+## Crash triage and rollback
+
+1. Collect the crash report, affected build, version code, Android/TV OS and
+   device model; keep tokens, server addresses and private media titles out of
+   reports.
+2. Symbolicate using the archived mapping file and group crashes by stack,
+   build and frequency; reproduce on matching hardware where possible.
+3. For a bad beta or staged rollout, halt distribution, pause rollout where
+   possible and direct testers to a still-valid compatible previous build if
+   safe. Installed apps are not downgraded remotely.
+4. Fix forward on a branch with a regression test, bump the version code and
+   repeat verification and upgrade checks from the affected version.
+5. Never ask users to delete app data or reinstall as the only rollback;
+   persistence and offline data must migrate forward compatibly.

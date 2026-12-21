@@ -7,6 +7,7 @@ import org.junit.Test
 
 class SessionStoreTest {
     private val session = Session(
+        serverUrl = "http://mariner.local:8097",
         sessionToken = "session-token",
         deviceToken = "device-token",
         username = "viewer",

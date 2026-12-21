@@ -2,15 +2,21 @@
 
 ## Test strategy
 
-- Pure Kotlin logic (server address normalization, JSON configuration, session
-  state, playback source selection) runs as JVM unit tests with JUnit4.
-- Android-backed logic (Room database, resources) uses Robolectric on the JVM.
+- Pure Kotlin logic (server address normalization, scope validation, retry
+  policy, JSON configuration, session state, playback source selection,
+  offline path safety) runs as JVM unit tests with JUnit4.
+- Android-backed logic (Room database, DataStore session persistence,
+  resources) uses Robolectric on the JVM.
 - Coroutines and flows are tested with `kotlinx-coroutines-test` and Turbine.
-- Network boundary tests use MockWebServer when HTTP endpoints land.
+- Network boundary tests use MockWebServer, including credential scope,
+  cross-origin redirect stripping and mount-boundary isolation.
 - Compose UI tests cover screen behavior as screens land. Emulator
   instrumentation is a later gate and never replaces JVM tests.
 - Prefer fakes and test doubles over mocking frameworks. No disabled, skipped
-  or focused tests.
+  or focused tests. Every test file carries `@Test`; key boundary symbols must
+  be exercised by tests.
+- Contract and localization generators have stdlib Python unit tests that run
+  in the guards gate, including drift and mutation probes.
 
 Every behavior change adds or updates tests. Test source directories exist in
 every module so the pattern has one obvious home.
@@ -22,9 +28,12 @@ every module so the pattern has one obvious home.
 - Run all guards: `bash scripts/adr/run-guards.sh`
 
 Guards cover the Gradle toolchain and wrapper, module boundaries, networking
-isolation, session ownership, test directories, design tokens (Kotlin and XML),
-locale scaffolding, RTL, Kotlin safety and package naming, verification wiring,
-documentation/ADR hygiene and account-scoped offline isolation.
+isolation and credential scope, encrypted session ownership, test presence and
+enabled tests, design tokens (Kotlin and XML), generated localization parity,
+RTL, Kotlin safety, package naming and file-size budgets, dependency allowlist
+and pinned catalog, verification wiring, documentation/ADR hygiene,
+server/account-scoped offline isolation, accessible typography/touch tokens,
+release privacy and pinned CI, and the OpenAPI contract manifest.
 
 ## Verification gates
 
@@ -35,12 +44,15 @@ runnable:
 | Gate | Command | Covers |
 |---|---|---|
 | `guards` | `bash scripts/verify/guards.sh` | ADR checks and static guards |
-| `lint` | `bash scripts/verify/lint.sh` | ktlint and Android lint |
+| `lint` | `bash scripts/verify/lint.sh` | ktlint and Android lint (warnings are errors) |
 | `unit-test` | `bash scripts/verify/unit-test.sh` | `./gradlew test` across modules |
 | `assemble-mobile` | `bash scripts/verify/assemble-mobile.sh` | `:app-mobile:assembleDebug` |
 | `assemble-tv` | `bash scripts/verify/assemble-tv.sh` | both `app-tv` debug flavors |
+| `release-build` | `bash scripts/verify/release-build.sh` | unsigned release builds for mobile and both TV flavors |
 
-Flags: `--all`, `--only=a,b`, `--skip=a,b`, `--scope=core|app|docs|all`,
+Scopes: `--scope=core` forces core gates, `--scope=app` forces app/lint/test/
+assemble/release gates, `--scope=docs` runs guards only, and `--scope=all` or
+`--all` runs everything. Other flags: `--only=a,b`, `--skip=a,b`,
 `--base=<ref>`, `--list`.
 
 A task is not done until applicable gates pass. Never disable a check to
@@ -50,5 +62,10 @@ silence a warning; fix the violation or amend the ADR and guard together.
 
 `.github/workflows/verify.yml` runs on `ubuntu-latest` with Temurin JDK 25,
 installs Android platform 37.2 and build-tools 37.0.0, validates the Gradle
-wrapper and runs `bash scripts/verify.sh --all`. Emulator instrumentation is
-not yet part of CI.
+wrapper and runs `bash scripts/verify.sh --all`. Every GitHub Action is pinned
+to a full commit SHA and the workflow requests read-only contents access.
+
+`.github/workflows/upstream-contract.yml` runs weekly and manually: it checks
+out server `main`, logs its revision and compares the pinned OpenAPI manifest
+against `upstream/openapi/spec.json`. Emulator instrumentation is not yet part
+of CI.

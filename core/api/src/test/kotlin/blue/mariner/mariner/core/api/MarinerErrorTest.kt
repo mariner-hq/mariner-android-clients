@@ -12,9 +12,15 @@ import retrofit2.Response
 
 class MarinerErrorTest {
     @Test
-    fun `maps unauthorized HTTP responses to Unauthorized`() {
+    fun `maps session HTTP 401 responses to Unauthorized`() {
         val error = MarinerError.from(httpException(401))
         assertTrue(error is MarinerError.Unauthorized)
+    }
+
+    @Test
+    fun `keeps login HTTP 401 responses as Server errors`() {
+        val error = MarinerError.from(httpException(401), UnauthorizedContext.Credentials)
+        assertEquals(MarinerError.Server(401), error)
     }
 
     @Test

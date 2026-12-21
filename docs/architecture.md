@@ -9,13 +9,19 @@ app-tv (Android TV / Google TV / Fire TV, Compose + Compose for TV dependency + 
         v
 core/
   api          Retrofit/OkHttp boundary, MarinerJson, MarinerError, ServerAddress,
-               AuthInterceptor, AuthCredentialsProvider
-  session      Session, SessionPersistence, SessionStore (@Hilt-ready credential owner)
+               ServerScope, RetryPolicy, AuthInterceptor, AuthCredentialsProvider,
+               MarinerEndpoint catalog
+  session      Session, SessionPersistence, EncryptedSessionPersistence,
+               AndroidKeystoreSessionCipher, SessionStore
   playback     PlaybackMode, PlaybackSource, Media3/ExoPlayer boundary
-  offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, WorkManager sync boundary
-  design       MarinerPalette, MarinerTheme, typography, Port Light drawable
+  offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, OfflineStoragePaths,
+               WorkManager sync boundary
+  design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
+               MarinerRadius, Port Light assets
   testing      Shared test rules and dispatchers
 build-logic/   mariner.android.application and mariner.android.library convention plugins
+localization/  catalog.json source for generated app string resources
+scripts/       verification, ADR guards, contract manifest and localization generators
 ```
 
 Decisions behind this layout are recorded in `.agents/decisions/` (read the
@@ -35,8 +41,13 @@ Decisions behind this layout are recorded in `.agents/decisions/` (read the
 - **ADR-006** -- package by capability; no `utils`/`helpers`/`common`; Kotlin
   safety and no em dashes.
 - **ADR-008** -- change-scoped verification through `scripts/verify.sh`.
-- **ADR-010** -- offline storage and background sync are account-scoped and
-  isolated in `core:offline`.
+- **ADR-010** -- offline storage and background sync are server/account-scoped,
+  path-safe and isolated in `core:offline`.
+- **ADR-011** -- accessibility, honest states and native phone/TV idioms.
+- **ADR-012** -- shared semantic typography, spacing and 48dp touch tokens.
+- **ADR-013** -- release privacy, unsigned release build gate and pinned CI.
+- **ADR-014** -- OpenAPI contract manifest and DTO fixtures.
+- **ADR-015** -- generated localization resources from one JSON catalog.
 
 ## Server contract
 
@@ -46,33 +57,49 @@ The server owns the API and data contract. The client uses:
 - `X-Mariner-Device` with the server-issued device token.
 - `ServerAddress.normalize` before creating a Retrofit client, defaulting a
   scheme-less address to `http://`, preserving path prefixes and stripping
-  query/fragment/trailing slashes.
+  query/fragment/trailing slashes. Embedded credentials and unsupported schemes
+  are rejected; `isCleartextRemote` flags non-local plain HTTP for warning.
+- `ServerScope` restricts credentials to the configured scheme, host,
+  effective port and base mount path. Safe path validation rejects traversal
+  and nested encoding; credentials are stripped on cross-origin or out-of-mount
+  requests and redirects. Cookies and the HTTP response cache are disabled.
+- `RetryPolicy` retries only bodyless GET requests on transient failures,
+  capped at eight attempts and 30 seconds; mutations are never retried.
+- `MarinerError.from` maps HTTP, serialization and IO failures; a
+  `UnauthorizedContext` distinguishes credential rejection from session expiry.
 
 The scaffold defines the boundary and typed errors only. No server endpoint or
 DTO is invented before the corresponding API feature and contract fixtures
-land. DTO models are generated or mirrored from the server OpenAPI document,
-and the hand-written boundary owns headers, retries, cancellation, streaming,
-downloads and error mapping.
+land. `MarinerEndpointCatalog` and the checked-in manifest at
+`core/api/src/test/resources/contracts/openapi-used.json` are verified by
+`ContractManifestTest`; DTO models mirror the server OpenAPI document, and the
+hand-written boundary owns headers, retries, cancellation, streaming, downloads
+and error mapping.
 
 ## Design system and localization
 
 `core:design` holds the `mariner-dark` palette tokens, Material 3 theme mapping,
-XML colour and theme resources, typography scale and the Port Light vector mark
-and app icon. Apps use `MarinerTheme`, `MarinerPalette` and the shared theme;
-raw colour literals belong only in `core:design`.
+XML colour and theme resources, `MarinerTypography`, `MarinerSpacing`
+(including the 48dp minimum touch target), `MarinerRadius` and the Port Light
+vector mark and app icon. Apps use `MarinerTheme`, `MarinerPalette` and shared
+tokens; raw colour or typography literals belong only in `core:design`.
 
-Locale directories exist for `en` (default), `ar`, `de`, `es`, `fr` and `pt`,
-with RTL support enabled in the app manifests. They are seeded with `app_name`
-only; feature strings and a shared localization catalog/generator land with
-the first features.
+Localization resources for `en` (default), `ar`, `de`, `es`, `fr` and `pt`
+are generated for both apps from `localization/catalog.json` by
+`scripts/localization/generate.py`; generated XML files are not hand-edited.
+Keys and format placeholders must match across all locales. Feature strings
+land in the catalog as features ship; RTL is enabled in both manifests.
 
 ## Offline storage
 
-`core:offline` owns the account-scoped Room database and download index with
-exported schemas. Android Keystore-backed encrypted persistence for session
-tokens is the required implementation behind `SessionPersistence`; the scaffold
-ships the in-memory test implementation and the ownership boundary. WorkManager
-drives background synchronization when the offline contract lands.
+`core:offline` owns the Room database and download index with exported schemas,
+keyed by normalized server key, account ID and item ID. `OfflineStoragePaths`
+hashes server/account partitions into directories, sanitizes identifiers and
+rejects any path escaping its owning root. Android Keystore-backed AES-GCM
+`EncryptedSessionPersistence` stores the serialized session as ciphertext in
+DataStore; corrupt records are cleared fail-closed, and passwords are never
+persisted. WorkManager drives background synchronization when the offline
+usage contract lands.
 
 ## Placeholder identifiers
 
@@ -81,3 +108,12 @@ Application IDs and namespaces use the placeholder domain
 
 - mobile: `blue.mariner.mariner`
 - TV: `blue.mariner.mariner.tv`
+
+## Localization, privacy and release
+
+`localization/catalog.json` is generated into both apps' `values*/strings.xml`.
+Both manifests explicitly allow self-hosted cleartext HTTP
+(`usesCleartextTraffic="true"`), disable automatic backup/device-transfer data
+extraction, and carry RTL support. No tracking SDK or analytics dependency is
+present. See [release.md](release.md) for signing, store, privacy and device
+sign-off procedures.

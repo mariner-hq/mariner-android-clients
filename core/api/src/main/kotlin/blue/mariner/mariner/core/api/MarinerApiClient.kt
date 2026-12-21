@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.api
 
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -17,11 +18,11 @@ fun interface AuthCredentialsProvider {
 }
 
 /**
- * Attaches Mariner credentials only to requests for the configured server
- * origin and strips them from every other origin, including redirects.
+ * Attaches Mariner credentials only to requests inside the configured server
+ * scope and strips them from every other origin, mount or redirect target.
  */
 class AuthInterceptor(
-    private val allowedOrigin: HttpUrl,
+    private val scope: ServerScope,
     private val credentials: AuthCredentialsProvider
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -29,7 +30,7 @@ class AuthInterceptor(
         val builder = request.newBuilder()
             .removeHeader(AUTHORIZATION)
             .removeHeader(DEVICE)
-        if (request.url.sameOriginAs(allowedOrigin)) {
+        if (scope.contains(request.url)) {
             credentials.current()?.let { current ->
                 builder.header(AUTHORIZATION, "Bearer ${current.sessionToken}")
                 current.deviceToken?.let { builder.header(DEVICE, it) }
@@ -37,9 +38,6 @@ class AuthInterceptor(
         }
         return chain.proceed(builder.build())
     }
-
-    private fun HttpUrl.sameOriginAs(origin: HttpUrl): Boolean =
-        scheme == origin.scheme && host == origin.host && port == origin.port
 
     private companion object {
         const val AUTHORIZATION = "Authorization"
@@ -53,14 +51,16 @@ class MarinerApiClient(
     credentials: AuthCredentialsProvider = AuthCredentialsProvider { null },
     okHttpClient: OkHttpClient = OkHttpClient()
 ) {
-    private val origin: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
+    private val base: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
 
     val retrofit: Retrofit = Retrofit.Builder()
-        .baseUrl(origin)
+        .baseUrl(base)
         .client(
             okHttpClient.newBuilder()
-                .addInterceptor(AuthInterceptor(origin, credentials))
-                .addNetworkInterceptor(AuthInterceptor(origin, credentials))
+                .cache(null)
+                .cookieJar(CookieJar.NO_COOKIES)
+                .addInterceptor(AuthInterceptor(ServerScope(base), credentials))
+                .addNetworkInterceptor(AuthInterceptor(ServerScope(base), credentials))
                 .build()
         )
         .addConverterFactory(MarinerJson.asConverterFactory("application/json".toMediaType()))

@@ -3,13 +3,24 @@
 The Mariner server owns the OpenAPI contract:
 <https://github.com/mariner-hq/mariner/blob/main/openapi/spec.json>.
 
-The Android client uses a hybrid boundary:
+The Android client keeps a reviewed slice of that contract:
 
-- DTOs mirror or are generated from the checked-in server contract.
-- `core:api` hand-writes the transport boundary for headers, retries,
-  cancellation, streaming, downloads and typed errors.
-- Every endpoint or DTO added to the client gets contract fixtures/tests
-  against a pinned spec revision.
+- `MarinerEndpoint` / `MarinerEndpointCatalog` in `core:api` are the single
+  typed endpoint catalog.
+- `core/api/src/test/resources/contracts/openapi-used.json` pins the used
+  endpoints, DTO fields, required/optional relationships and transitive schemas.
+- `core/api/src/test/resources/contracts/openapi-dto-fixtures.json` holds a
+  decoding fixture per manifest DTO.
+- `ContractManifestTest` and `scripts/contracts/test_openapi_manifest.py` fail
+  when the manifest, endpoint catalog, fixtures or generator behavior drift.
+- `scripts/contracts/refresh_openapi_manifest.py --pinned` verifies offline;
+  pass `--spec PATH --check` to compare against a server spec and `--spec PATH`
+  to refresh after reconciling changes. `MARINER_OPENAPI_SPEC` is honoured for
+  explicit checks.
+- `.github/workflows/upstream-contract.yml` compares the pin with server
+  `main` weekly/manually and logs the upstream commit.
 
-The pinned manifest and generator workflow are added with the first API
-feature; no endpoint is invented before then.
+When the first API feature lands, add its endpoints to `USED_ENDPOINTS` and
+its DTO mappings/fixtures to `DTO_SCHEMAS` in the generator, refresh the
+manifest, and commit the manifest plus fixtures together. No endpoint or DTO
+field is invented without reading the server spec and source.

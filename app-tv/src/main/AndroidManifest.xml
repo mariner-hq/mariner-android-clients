@@ -10,6 +10,9 @@
     <application
         android:name=".MarinerTvApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:usesCleartextTraffic="true"
         android:banner="@drawable/tv_banner"
         android:icon="@drawable/ic_port_light_app_icon"
         android:label="@string/app_name"

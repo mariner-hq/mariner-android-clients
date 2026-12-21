@@ -48,4 +48,13 @@ class ServerAddressTest {
         assertNull(ServerAddress.normalize("https://"))
         assertNull(ServerAddress.normalize("http://exa mple.com"))
     }
+
+    @Test
+    fun `warns only for remote plain HTTP addresses`() {
+        assertEquals(true, ServerAddress.isCleartextRemote("http://media.example.com"))
+        assertEquals(false, ServerAddress.isCleartextRemote("http://localhost:7797"))
+        assertEquals(false, ServerAddress.isCleartextRemote("http://192.168.1.10.local:7797"))
+        assertEquals(false, ServerAddress.isCleartextRemote("https://media.example.com"))
+        assertEquals(false, ServerAddress.isCleartextRemote("not a host"))
+    }
 }

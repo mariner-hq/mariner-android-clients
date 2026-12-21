@@ -15,7 +15,7 @@ enforced_by:
 1. `scripts/verify.sh` is the single entry point after every change. It detects
    changed paths against `HEAD` and runs applicable gates.
 2. Each gate lives in `scripts/verify/` and runs standalone: `guards`, `lint`,
-   `unit-test`, `assemble-mobile`, `assemble-tv`.
+   `unit-test`, `assemble-mobile`, `assemble-tv`, `release-build`.
 3. `--all` runs every gate; `--only=`, `--skip=`, `--base=`, `--scope=` and
    `--list` are supported. CI runs the same scripts.
 4. A task is not done until applicable gates pass. Never disable a warning or

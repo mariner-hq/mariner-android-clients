@@ -2,12 +2,13 @@ package blue.mariner.mariner.core.offline
 
 import androidx.room.Entity
 
-/** One downloaded or pending local copy owned by the signed-in account. */
+/** One downloaded or pending local copy owned by a server and signed-in account. */
 @Entity(
     tableName = "offline_downloads",
-    primaryKeys = ["accountId", "itemId"]
+    primaryKeys = ["serverKey", "accountId", "itemId"]
 )
 data class OfflineDownloadEntity(
+    val serverKey: String,
     val accountId: String,
     val itemId: String,
     val title: String,

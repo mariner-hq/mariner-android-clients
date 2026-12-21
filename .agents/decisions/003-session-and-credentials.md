@@ -6,6 +6,8 @@ area: core
 date: 2026-12-21
 enforced_by:
   - scripts/adr/guards/adr-003.sh
+  - core/session/src/test/kotlin/blue/mariner/mariner/core/session/AesGcmSessionCipherTest.kt
+  - core/session/src/test/kotlin/blue/mariner/mariner/core/session/EncryptedSessionPersistenceTest.kt
 ---
 
 # ADR-003: Session state has one owner and secrets live only in encrypted storage
@@ -28,6 +30,13 @@ enforced_by:
 
 - `scripts/adr/guards/adr-003.sh` checks `core:session` ownership files and
   bans `SharedPreferences` usage in production source.
+
+## Amendments
+
+- 2026-12-21 -- `EncryptedSessionPersistence` stores a serialized session as
+  AES-GCM ciphertext in DataStore using an AndroidKeyStore key; corrupt
+  ciphertext is cleared fail-closed; `Session` carries the normalized server
+  address and never a password.
 
 ## Consequences
 

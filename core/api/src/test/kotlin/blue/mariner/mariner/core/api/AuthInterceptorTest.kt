@@ -51,6 +51,33 @@ class AuthInterceptorTest {
     }
 
     @Test
+    fun `does not attach credentials outside the configured mount`() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+            server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+            val origin = server.url("/mariner/")
+            val client = OkHttpClient.Builder()
+                .addInterceptor(AuthInterceptor(ServerScope(origin), credentials))
+                .addNetworkInterceptor(AuthInterceptor(ServerScope(origin), credentials))
+                .build()
+
+            client.newCall(Request.Builder().url(server.url("/mariner/api/v1/items")).build())
+                .execute()
+                .use { assertEquals(200, it.code) }
+            client.newCall(Request.Builder().url(server.url("/other/api/v1/items")).build())
+                .execute()
+                .use { assertEquals(200, it.code) }
+
+            val inside = server.takeRequest()
+            assertEquals("Bearer session-token", inside.headers["Authorization"])
+            val outside = server.takeRequest()
+            assertNull(outside.headers["Authorization"])
+            assertNull(outside.headers["X-Mariner-Device"])
+        }
+    }
+
+    @Test
     fun `strips credentials on cross-origin redirect`() {
         MockWebServer().use { allowed ->
             MockWebServer().use { other ->
@@ -121,10 +148,10 @@ class AuthInterceptorTest {
         server: MockWebServer,
         credentials: AuthCredentialsProvider
     ): OkHttpClient {
-        val origin = server.url("/")
+        val scope = ServerScope(server.url("/"))
         return OkHttpClient.Builder()
-            .addInterceptor(AuthInterceptor(origin, credentials))
-            .addNetworkInterceptor(AuthInterceptor(origin, credentials))
+            .addInterceptor(AuthInterceptor(scope, credentials))
+            .addNetworkInterceptor(AuthInterceptor(scope, credentials))
             .build()
     }
 }

@@ -6,6 +6,8 @@ area: core
 date: 2026-12-21
 enforced_by:
   - scripts/adr/guards/adr-002.sh
+  - core/api/src/test/kotlin/blue/mariner/mariner/core/api/AuthInterceptorTest.kt
+  - core/api/src/test/kotlin/blue/mariner/mariner/core/api/ServerScopeTest.kt
 ---
 
 # ADR-002: Networking has one boundary and DTOs follow the server OpenAPI contract
@@ -34,6 +36,16 @@ enforced_by:
 
 - `scripts/adr/guards/adr-002.sh` checks that Retrofit, OkHttp and networking
   primitives stay in `core:api` and that the boundary files exist.
+
+## Amendments
+
+- 2026-12-21 -- credential scope covers scheme, host, effective port and base
+  mount path; safe path validation rejects traversal and nested encoding;
+  cross-origin and out-of-mount redirects strip auth headers; HTTP cache and
+  cookies stay disabled; retry only bodyless GETs capped at eight attempts and
+  30 seconds; 401 handling distinguishes credential failures from session
+  expiry; self-hosted cleartext HTTP is explicitly allowed and warned for
+  remote hosts.
 
 ## Consequences
 

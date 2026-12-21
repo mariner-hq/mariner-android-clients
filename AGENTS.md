@@ -23,18 +23,21 @@ Write `// NOT FOUND; needs human confirmation` when blocked.
 ```
 app-mobile/                 Phone and tablet app shell (Compose + Hilt)
 app-tv/                     Android TV, Google TV and Fire TV shell (Compose for TV, store flavors)
-core/api/                   Only networking boundary: Retrofit, OkHttp, JSON, typed errors, server address
-core/session/               Session state and encrypted persistence boundary
+core/api/                   Only networking boundary: Retrofit, OkHttp, JSON, typed errors, server scope, retry policy, endpoint catalog
+core/session/               Session state and Android Keystore encrypted persistence
 core/playback/              Media3/ExoPlayer playback boundary and source models
-core/offline/               Room offline index and WorkManager background sync
-core/design/                Mariner palette, theme, typography and Port Light assets
+core/offline/               Server/account-scoped Room offline index, safe paths, WorkManager boundary
+core/design/                Mariner palette, theme, semantic typography/spacing/radius and Port Light assets
 core/testing/               Shared test rules and test helpers
 build-logic/                Gradle convention plugins for Android modules
+localization/catalog.json   Single source for generated app string resources (ADR-015)
 gradle/libs.versions.toml   Single dependency and plugin version catalog
 scripts/verify.sh           Scoped verification orchestrator (ADR-008)
 scripts/verify/*.sh         Independently runnable gates
 scripts/adr/adr.py          ADR format, index and enforcement checker
 scripts/adr/guards/*.sh     Executable ADR guards
+scripts/contracts/          OpenAPI manifest generator, mutation tests and fixtures
+scripts/localization/       Localization resource generator and tests
 .agents/decisions/          ADRs and generated index (README.md); read README first
 docs/                       Architecture, testing and release documentation
 ```
@@ -58,6 +61,9 @@ Commands:
 - Lint: `./gradlew ktlintCheck`
 - Build mobile: `./gradlew :app-mobile:assembleDebug`
 - Build TV: `./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug`
+- Release build: `bash scripts/verify/release-build.sh`
+- Localization: `python3 scripts/localization/generate.py` (edit `localization/catalog.json` first)
+- Contract manifest: `python3 scripts/contracts/refresh_openapi_manifest.py --spec PATH --check`
 - ADR check: `python3 scripts/adr/adr.py check`
 - ADR index: `python3 scripts/adr/adr.py index --write`
 - Guards only: `bash scripts/adr/run-guards.sh`
@@ -109,8 +115,13 @@ Commands:
   kebab-case.
 - Accessibility: descriptive labels where ambiguous, readable touch targets,
   text scaling, RTL support and reduced motion as screens land.
-- User-facing strings live in Android string resources; no hardcoded UI strings
-  in composables or shared models.
+- User-facing strings live in generated Android string resources from
+  `localization/catalog.json`; no hardcoded UI strings in composables or shared
+  models. Edit the catalog and run `python3 scripts/localization/generate.py`,
+  never hand-edit generated `strings.xml` files.
+- Use `MarinerTypography`, `MarinerSpacing`, `MarinerRadius` and
+  `MarinerPalette` tokens; no raw typography, colour or spacing literals outside
+  `core:design` (ADR-012). Minimum touch target is 48dp.
 - No em dashes (ADR-009). Use commas, colons, parentheses or `--`.
 
 ### Project and dependencies
@@ -123,6 +134,9 @@ Commands:
   CI secrets.
 - Docs and infra changes update the owning doc (`docs/architecture.md`,
   `docs/testing.md`, `docs/release.md`, `README.md`) in the same change.
+- New server endpoints or DTOs must be added to `MarinerEndpointCatalog`,
+  `scripts/contracts/refresh_openapi_manifest.py` mappings and pointed at
+  fixtures; refresh the manifest and commit it with the change (ADR-014).
 
 ## ADR format and tooling
 
@@ -149,6 +163,7 @@ against `HEAD` (including staged/untracked) and runs the applicable gates;
 - `unit-test` -- JVM unit tests across every module
 - `assemble-mobile` -- debug build for `app-mobile`
 - `assemble-tv` -- Play Store and Amazon debug builds for `app-tv`
+- `release-build` -- unsigned release builds for mobile and both TV flavors
 - `--only=a,b`, `--skip=a,b`, `--scope=core|app|docs|all`, `--base=<ref>`, `--list`
 
 A task is not done until applicable gates pass. Never disable a check or suppress

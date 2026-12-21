@@ -30,6 +30,14 @@ class MarinerAndroidLibraryConventionPlugin : Plugin<Project> {
                         isIncludeAndroidResources = true
                     }
                 }
+
+                lint {
+                    warningsAsErrors = true
+                    abortOnError = true
+                    // Versions stay pinned by the version catalog policy; the
+                    // advisory upgrade reminder is not a build warning.
+                    disable += setOf("NewerVersionAvailable", "GradleDependency")
+                }
             }
         }
     }
