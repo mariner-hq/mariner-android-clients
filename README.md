@@ -24,9 +24,22 @@ Connect to your own Mariner server, browse your collection, pick up where you le
 
 ## Project status
 
-The repository is being set up. Project structure, build tooling, architecture decisions and development instructions will land with the initial Android scaffold.
+Initial Android scaffold is in place: shared core modules, Compose mobile and TV shells, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3 and the networking boundary. Features are landing next.
 
 The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
+
+## Development
+
+Requirements: JDK 25, Android SDK with platform 37.2 and build-tools 37.0.0, and the committed Gradle wrapper.
+
+```sh
+./gradlew test
+./gradlew :app-mobile:assembleDebug
+./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug
+bash scripts/verify.sh --all
+```
+
+[Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Release](docs/release.md) · [Decisions](.agents/decisions/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Contributing
 

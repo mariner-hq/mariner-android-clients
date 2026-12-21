@@ -1,0 +1,12 @@
+plugins {
+    alias(libs.plugins.mariner.android.library)
+}
+
+android {
+    namespace = "blue.mariner.mariner.core.testing"
+}
+
+dependencies {
+    api(libs.junit)
+    api(libs.kotlinx.coroutines.test)
+}

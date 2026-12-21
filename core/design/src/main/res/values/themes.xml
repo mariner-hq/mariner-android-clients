@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Mariner" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mariner_background</item>
+        <item name="android:statusBarColor">@color/mariner_background</item>
+        <item name="android:navigationBarColor">@color/mariner_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

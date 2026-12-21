@@ -1,9 +1,10 @@
 # Contributing to Mariner for Android
 
 Thanks for considering a contribution. Mariner is a long-term, single-maintainer
-project opening its doors to outside contributions. The Android clients are in
-initial setup, so project conventions, architecture decisions and verification
-gates will be documented as the scaffold lands.
+project opening its doors to outside contributions. Read
+[`.agents/decisions/README.md`](.agents/decisions/README.md) and
+[`docs/architecture.md`](docs/architecture.md) before making architectural
+changes.
 
 ## Licensing
 
@@ -19,11 +20,13 @@ under those terms.
 
 1. Search existing issues and pull requests before starting work.
 2. Keep changes focused. Do not mix unrelated refactors with feature work.
-3. Follow the code style and architecture conventions documented in the
-   repository once the Android scaffold is in place.
+3. Follow the code style and architecture conventions in
+   [`AGENTS.md`](AGENTS.md) and the ADRs.
 4. Add or update tests for new behavior and bug fixes.
-5. Keep documentation in sync with behavior and tooling changes.
-6. Report security vulnerabilities privately as described in
+5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates
+   are documented in [`docs/testing.md`](docs/testing.md).
+6. Keep documentation in sync with behavior and tooling changes.
+7. Report security vulnerabilities privately as described in
    [SECURITY.md](SECURITY.md), never in a public issue.
 
 ## Project references

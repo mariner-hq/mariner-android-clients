@@ -11,9 +11,11 @@ Closes MAR-
 
 ## Checklist
 
-- [ ] I read `CONTRIBUTING.md`.
+- [ ] I read `CONTRIBUTING.md` and the ADRs in `.agents/decisions/README.md`.
 - [ ] Tests cover the new behavior and edge cases.
+- [ ] `bash scripts/verify.sh --all` passes locally.
 - [ ] Docs are updated for behavior, tooling or architecture changes.
+- [ ] New or changed ADRs have a guard or policy note, and the index is regenerated.
 - [ ] No credentials, tokens, server addresses or signing secrets are included.
 - [ ] No em dashes were introduced.
 

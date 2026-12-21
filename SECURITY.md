@@ -42,7 +42,7 @@ disclosure norms.
 
 ## Scope
 
-In scope once client code lands:
+In scope:
 
 - the Android phone/tablet, Android TV, Google TV and Fire TV applications;
 - shared Android modules for networking, authentication, playback, offline
