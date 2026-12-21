@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,44 @@ class ContractManifestTest {
             "${it.method} ${normalizeTemplate(it.pathTemplate)}"
         }.toSet()
         assertEquals(clientEndpoints, templates)
+        assertEquals(
+            setOf(
+                "POST api/v1/auth/login",
+                "GET api/v1/auth/me",
+                "POST api/v1/auth/logout",
+                "GET api/v1/home"
+            ),
+            clientEndpoints
+        )
+    }
+
+    @Test
+    fun `endpoint catalog concrete paths match their templates`() {
+        val manifest = load("contracts/openapi-used.json").jsonObject
+        val manifestByKey = manifest.getValue("endpoints").jsonArray.associate { endpoint ->
+            val entry = endpoint.jsonObject
+            val key = "${entry.getValue("method").jsonPrimitive.content} " +
+                normalizeTemplate(entry.getValue("path").jsonPrimitive.content)
+            key to entry
+        }
+
+        MarinerEndpointCatalog.all.forEach { endpoint ->
+            assertTrue(endpoint.pathTemplate.startsWith("/"))
+            assertFalse(endpoint.path.startsWith("/"))
+            assertEquals(
+                normalizeTemplate(endpoint.pathTemplate),
+                normalizeTemplate(endpoint.path)
+            )
+            val key = "${endpoint.method} ${normalizeTemplate(endpoint.pathTemplate)}"
+            val manifestEntry = checkNotNull(manifestByKey[key]) {
+                "manifest missing concrete path for $key"
+            }
+            assertEquals(
+                normalizeTemplate(manifestEntry.getValue("path").jsonPrimitive.content),
+                normalizeTemplate(endpoint.path)
+            )
+            assertTrue(manifestEntry.getValue("used_by").jsonArray.isNotEmpty())
+        }
     }
 
     @Test

@@ -11,8 +11,9 @@ The Android client keeps a reviewed slice of that contract:
   endpoints, DTO fields, required/optional relationships and transitive schemas.
 - `core/api/src/test/resources/contracts/openapi-dto-fixtures.json` holds a
   decoding fixture per manifest DTO.
-- `ContractManifestTest` and `scripts/contracts/test_openapi_manifest.py` fail
-  when the manifest, endpoint catalog, fixtures or generator behavior drift.
+- `ContractManifestTest`, `ContractDtoDecodingTest` and
+  `scripts/contracts/test_openapi_manifest.py` fail when the manifest, endpoint
+  catalog, fixtures or generator behavior drift.
 - `scripts/contracts/refresh_openapi_manifest.py --pinned` verifies offline;
   pass `--spec PATH --check` to compare against a server spec and `--spec PATH`
   to refresh after reconciling changes. `MARINER_OPENAPI_SPEC` is honoured for
@@ -20,7 +21,10 @@ The Android client keeps a reviewed slice of that contract:
 - `.github/workflows/upstream-contract.yml` compares the pin with server
   `main` weekly/manually and logs the upstream commit.
 
-When the first API feature lands, add its endpoints to `USED_ENDPOINTS` and
-its DTO mappings/fixtures to `DTO_SCHEMAS` in the generator, refresh the
+The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
+`POST /api/v1/auth/logout` and `GET /api/v1/home`, including the
+`LibraryItemResponse` `oneOf` movie/music/tv variants and all transitive
+schemas. When a new API feature lands, add its endpoints to `USED_ENDPOINTS`
+and its DTO mappings/fixtures to `DTO_SCHEMAS` in the generator, refresh the
 manifest, and commit the manifest plus fixtures together. No endpoint or DTO
 field is invented without reading the server spec and source.

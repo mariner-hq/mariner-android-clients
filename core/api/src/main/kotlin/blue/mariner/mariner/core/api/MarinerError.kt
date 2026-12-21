@@ -1,8 +1,10 @@
 package blue.mariner.mariner.core.api
 
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
+import retrofit2.Response
 
 /** The endpoint context that decides how an HTTP 401 is interpreted. */
 enum class UnauthorizedContext {
@@ -10,17 +12,19 @@ enum class UnauthorizedContext {
     Session
 }
 
-/** Typed failures surfaced by the networking boundary. */
-sealed interface MarinerError {
-    data class InvalidServerAddress(val input: String) : MarinerError
+/** Typed failures thrown by the networking boundary. */
+sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
+    Exception(message, cause) {
+    data class InvalidServerAddress(val input: String) : MarinerError()
 
-    data class Unauthorized(val message: String? = null) : MarinerError
+    data class Unauthorized(override val message: String? = null) : MarinerError(message)
 
-    data class Server(val statusCode: Int, val message: String? = null) : MarinerError
+    data class Server(val statusCode: Int, override val message: String? = null) :
+        MarinerError(message)
 
-    data class Network(val cause: Throwable) : MarinerError
+    data class Network(override val cause: Throwable) : MarinerError(cause.message, cause)
 
-    data class Decoding(val cause: Throwable) : MarinerError
+    data class Decoding(override val cause: Throwable) : MarinerError(cause.message, cause)
 
     companion object {
         /** Maps transport, HTTP and decoding failures to typed boundary errors. */
@@ -28,17 +32,36 @@ sealed interface MarinerError {
             cause: Throwable,
             unauthorizedContext: UnauthorizedContext = UnauthorizedContext.Session
         ): MarinerError = when (cause) {
+            is CancellationException -> throw cause
             is HttpException -> {
                 val code = cause.code()
                 if (code == 401 && unauthorizedContext == UnauthorizedContext.Session) {
                     Unauthorized()
                 } else {
-                    Server(code)
+                    Server(code, errorBodyMessage(cause.response()))
                 }
             }
             is SerializationException -> Decoding(cause)
             is IOException -> Network(cause)
             else -> Network(cause)
+        }
+
+        private fun errorBodyMessage(response: Response<*>?): String? {
+            val body = response?.errorBody() ?: return null
+            val raw = try {
+                body.string()
+            } catch (_: IOException) {
+                return null
+            }
+            if (raw.isBlank()) return null
+            val decoded = try {
+                MarinerJson.decodeFromString<ErrorBody>(raw)
+            } catch (_: SerializationException) {
+                return null
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            return decoded.message.trim().takeIf(String::isNotEmpty)
         }
     }
 }

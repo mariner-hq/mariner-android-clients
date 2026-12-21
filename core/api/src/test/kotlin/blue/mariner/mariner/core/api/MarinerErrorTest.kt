@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.api
 
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -30,6 +31,23 @@ class MarinerErrorTest {
     }
 
     @Test
+    fun `decodes the server error body message`() {
+        val body = """{"code":"internal_error","message":"The request could not be completed."}"""
+        val error = MarinerError.from(httpException(500, body))
+        assertEquals(
+            MarinerError.Server(500, "The request could not be completed."),
+            error
+        )
+    }
+
+    @Test
+    fun `preserves cancellation instead of mapping it`() {
+        val cause = CancellationException("cancelled")
+        val error = runCatching { MarinerError.from(cause) }.exceptionOrNull()
+        assertEquals(cause, error)
+    }
+
+    @Test
     fun `maps serialization failures to Decoding`() {
         val cause = SerializationException("bad json")
         assertEquals(MarinerError.Decoding(cause), MarinerError.from(cause))
@@ -47,10 +65,10 @@ class MarinerErrorTest {
         assertTrue(failure is IllegalArgumentException)
     }
 
-    private fun httpException(code: Int): HttpException = HttpException(
+    private fun httpException(code: Int, body: String = "{}"): HttpException = HttpException(
         Response.error<Any>(
             code,
-            "{}".toResponseBody("application/json".toMediaType())
+            body.toResponseBody("application/json".toMediaType())
         )
     )
 }

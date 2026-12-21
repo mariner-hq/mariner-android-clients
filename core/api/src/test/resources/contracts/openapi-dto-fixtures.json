@@ -1,1 +1,263 @@
-{}
+{
+  "AuthResponse": {
+    "token": "session-token",
+    "user": {
+      "display_name": "Alex",
+      "id": "user-1",
+      "is_admin": true,
+      "profile": {
+        "avatar_key": "1",
+        "display_name": "Alex",
+        "id": "profile-1",
+        "kind": "standard",
+        "max_content_rating": "PG-13",
+        "theme_id": "mariner-dark"
+      },
+      "username": "alex"
+    }
+  },
+  "ErrorBody": {
+    "code": "internal_error",
+    "message": "The request could not be completed."
+  },
+  "HomeLibraryRow": {
+    "library": {
+      "id": "library-1",
+      "item_count": 12,
+      "name": "Movies",
+      "type": "movie"
+    },
+    "recently_added": [
+      {
+        "episode_count": 12,
+        "item": {
+          "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+          "duration_seconds": 7200.0,
+          "episode_number": 3,
+          "favorited": true,
+          "id": "item-1",
+          "overview": "A sample movie.",
+          "position_seconds": 120.5,
+          "poster_url": "/api/v1/items/item-1/images/poster",
+          "season_number": 1,
+          "show_title": "Sample Show",
+          "title": "Sample Movie",
+          "year": 2024
+        },
+        "kind": "movie",
+        "show": {
+          "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+          "id": "show-1",
+          "overview": "A sample show.",
+          "poster_url": "/api/v1/shows/show-1/images/poster",
+          "title": "Sample Show",
+          "year": 2024
+        }
+      }
+    ]
+  },
+  "HomeResponse": {
+    "continue_watching": [
+      {
+        "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+        "duration_seconds": 7200.0,
+        "episode_number": 3,
+        "favorited": true,
+        "id": "item-1",
+        "overview": "A sample movie.",
+        "position_seconds": 120.5,
+        "poster_url": "/api/v1/items/item-1/images/poster",
+        "season_number": 1,
+        "show_title": "Sample Show",
+        "title": "Sample Movie",
+        "year": 2024
+      }
+    ],
+    "favorites": [
+      {
+        "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+        "duration_seconds": 7200.0,
+        "episode_number": 3,
+        "favorited": true,
+        "id": "item-1",
+        "overview": "A sample movie.",
+        "position_seconds": 120.5,
+        "poster_url": "/api/v1/items/item-1/images/poster",
+        "season_number": 1,
+        "show_title": "Sample Show",
+        "title": "Sample Movie",
+        "year": 2024
+      }
+    ],
+    "featured": [
+      {
+        "episode_count": 12,
+        "item": {
+          "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+          "duration_seconds": 7200.0,
+          "episode_number": 3,
+          "favorited": true,
+          "id": "item-1",
+          "overview": "A sample movie.",
+          "position_seconds": 120.5,
+          "poster_url": "/api/v1/items/item-1/images/poster",
+          "season_number": 1,
+          "show_title": "Sample Show",
+          "title": "Sample Movie",
+          "year": 2024
+        },
+        "kind": "movie",
+        "show": {
+          "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+          "id": "show-1",
+          "overview": "A sample show.",
+          "poster_url": "/api/v1/shows/show-1/images/poster",
+          "title": "Sample Show",
+          "year": 2024
+        }
+      }
+    ],
+    "libraries": [
+      {
+        "id": "library-1",
+        "item_count": 12,
+        "name": "Movies",
+        "type": "movie"
+      }
+    ],
+    "recently_added": [
+      {
+        "library": {
+          "id": "library-1",
+          "item_count": 12,
+          "name": "Movies",
+          "type": "movie"
+        },
+        "recently_added": [
+          {
+            "episode_count": 12,
+            "item": {
+              "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+              "duration_seconds": 7200.0,
+              "episode_number": 3,
+              "favorited": true,
+              "id": "item-1",
+              "overview": "A sample movie.",
+              "position_seconds": 120.5,
+              "poster_url": "/api/v1/items/item-1/images/poster",
+              "season_number": 1,
+              "show_title": "Sample Show",
+              "title": "Sample Movie",
+              "year": 2024
+            },
+            "kind": "movie",
+            "show": {
+              "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+              "id": "show-1",
+              "overview": "A sample show.",
+              "poster_url": "/api/v1/shows/show-1/images/poster",
+              "title": "Sample Show",
+              "year": 2024
+            }
+          }
+        ]
+      }
+    ],
+    "up_next": [
+      {
+        "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+        "duration_seconds": 7200.0,
+        "episode_number": 3,
+        "favorited": true,
+        "id": "item-1",
+        "overview": "A sample movie.",
+        "position_seconds": 120.5,
+        "poster_url": "/api/v1/items/item-1/images/poster",
+        "season_number": 1,
+        "show_title": "Sample Show",
+        "title": "Sample Movie",
+        "year": 2024
+      }
+    ]
+  },
+  "LibraryEntry": {
+    "episode_count": 12,
+    "item": {
+      "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+      "duration_seconds": 7200.0,
+      "episode_number": 3,
+      "favorited": true,
+      "id": "item-1",
+      "overview": "A sample movie.",
+      "position_seconds": 120.5,
+      "poster_url": "/api/v1/items/item-1/images/poster",
+      "season_number": 1,
+      "show_title": "Sample Show",
+      "title": "Sample Movie",
+      "year": 2024
+    },
+    "kind": "movie",
+    "show": {
+      "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+      "id": "show-1",
+      "overview": "A sample show.",
+      "poster_url": "/api/v1/shows/show-1/images/poster",
+      "title": "Sample Show",
+      "year": 2024
+    }
+  },
+  "LoginRequest": {
+    "password": "correct horse battery staple",
+    "username": "alex"
+  },
+  "MediaItem": {
+    "backdrop_url": "/api/v1/items/item-1/images/backdrop",
+    "duration_seconds": 7200.0,
+    "episode_number": 3,
+    "favorited": true,
+    "id": "item-1",
+    "overview": "A sample movie.",
+    "position_seconds": 120.5,
+    "poster_url": "/api/v1/items/item-1/images/poster",
+    "season_number": 1,
+    "show_title": "Sample Show",
+    "title": "Sample Movie",
+    "year": 2024
+  },
+  "MediaLibrary": {
+    "id": "library-1",
+    "item_count": 12,
+    "name": "Movies",
+    "type": "movie"
+  },
+  "Show": {
+    "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
+    "id": "show-1",
+    "overview": "A sample show.",
+    "poster_url": "/api/v1/shows/show-1/images/poster",
+    "title": "Sample Show",
+    "year": 2024
+  },
+  "User": {
+    "display_name": "Alex",
+    "id": "user-1",
+    "is_admin": true,
+    "profile": {
+      "avatar_key": "1",
+      "display_name": "Alex",
+      "id": "profile-1",
+      "kind": "standard",
+      "max_content_rating": "PG-13",
+      "theme_id": "mariner-dark"
+    },
+    "username": "alex"
+  },
+  "UserProfile": {
+    "avatar_key": "1",
+    "display_name": "Alex",
+    "id": "profile-1",
+    "kind": "standard",
+    "max_content_rating": "PG-13",
+    "theme_id": "mariner-dark"
+  }
+}
