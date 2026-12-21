@@ -1,6 +1,9 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -242,9 +245,85 @@ class HomeScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_loadingAccessibility)
         ).assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_refresh))
             .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `loaded state exposes heading and progress semantics`() {
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(sampleContent())
+                    ),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.home_featured))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        composeRule.onNodeWithText(context.getString(R.string.home_recentlyAdded))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_progressPercentage, 50)
+        ).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+    }
+
+    @Test
+    fun `artwork cards keep the placeholder without announcing missing artwork`() {
+        val content = HomeContent(
+            hasLibraries = true,
+            featured = listOf(
+                HomeCard(id = "m1", title = "With Art", hasArtwork = true),
+                HomeCard(id = "m2", title = "No Art", hasArtwork = false)
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("With Art").assertIsDisplayed()
+        composeRule.onNodeWithText("No Art").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertCountEquals(1)
+    }
+
+    @Test
+    fun `tv entries render localized episode count metadata`() {
+        val content = HomeContent(
+            hasLibraries = true,
+            featured = listOf(
+                HomeCard(id = "s1", title = "Series", episodeCount = 12)
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.home_episodeCount, 12))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -332,7 +411,7 @@ class HomeScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "ar-w600dp-h1600dp")
+    @Config(qualifiers = "ar-w600dp-h1600dp", fontScale = 1.3f)
     fun `arabic locale renders localized home strings instead of hardcoded text`() {
         composeRule.setContent {
             MarinerTheme {
@@ -355,6 +434,7 @@ class HomeScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.home_seasonEpisode, 2, 3))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertDoesNotExist()

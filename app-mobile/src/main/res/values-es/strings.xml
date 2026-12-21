@@ -7,6 +7,7 @@
     <string name="errors_connect">No se pudo conectar con el servidor. Comprueba la dirección e inténtalo de nuevo.</string>
     <string name="errors_invalidCredentialsFallback">No se aceptó el nombre de usuario o la contraseña. Revisa tus datos e inténtalo de nuevo.</string>
     <string name="errors_offline">Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="errors_rateLimited">Demasiados intentos. Espera un momento e inténtalo de nuevo.</string>
     <string name="errors_requestFailed">No se pudo completar la solicitud. Inténtalo de nuevo.</string>
     <string name="errors_timeout">El servidor tardó demasiado en responder. Inténtalo de nuevo.</string>
     <string name="errors_tlsHint">No se pudo verificar el certificado de seguridad del servidor. Comprueba la dirección o instala un certificado de confianza.</string>
@@ -16,6 +17,7 @@
     <string name="home_emptyNoLibraries">Aún no hay bibliotecas disponibles en este servidor. Añade una biblioteca en Mariner y actualiza.</string>
     <string name="home_emptyTitle">Aún no hay nada que ver</string>
     <string name="home_episode">Episodio %1$d</string>
+    <string name="home_episodeCount">Episodios: %1$d</string>
     <string name="home_favorites">Favoritos</string>
     <string name="home_featured">Destacado</string>
     <string name="home_libraryTypeMovie">Películas</string>
@@ -33,6 +35,7 @@
     <string name="home_season">Temporada %1$d</string>
     <string name="home_seasonEpisode">Temporada %1$d, episodio %2$d</string>
     <string name="home_title">Inicio</string>
+    <string name="home_unknownTitle">Sin título</string>
     <string name="home_upNext">A continuación</string>
     <string name="login_cleartextWarning">Este servidor usa una conexión HTTP sin cifrar. Usa HTTPS salvo que sea una red local de confianza.</string>
     <string name="login_connect">Conectar</string>

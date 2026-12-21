@@ -89,7 +89,9 @@ class HomeViewModelTest {
             val viewModel = createViewModel(gateway)
 
             val errorState = viewModel.awaitState { it is HomeState.Error }
-            assertEquals("server busy", (errorState.state as HomeState.Error).message)
+            val error = errorState.state as HomeState.Error
+            assertEquals(context.getString(R.string.errors_requestFailed), error.message)
+            assertFalse(error.message.contains("server busy"))
 
             viewModel.retry()
 
@@ -98,6 +100,23 @@ class HomeViewModelTest {
             }
             assertTrue(loaded.state is HomeState.Loaded)
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `rate limited home response maps to a localized message without server prose`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(429, """{"code":"rate_limited","message":"slow down"}""")
+            )
+            server.start()
+            val gateway = authenticatedGateway(server)
+            val viewModel = createViewModel(gateway)
+
+            val errorState = viewModel.awaitState { it is HomeState.Error }
+            val message = (errorState.state as HomeState.Error).message
+            assertEquals(context.getString(R.string.errors_rateLimited), message)
+            assertFalse(message.contains("slow down"))
         }
     }
 
@@ -256,6 +275,57 @@ class HomeViewModelTest {
             }.state as HomeState.Loaded
             assertTrue(noItems.content.isEmpty)
             assertTrue(noItems.content.hasLibraries)
+        }
+    }
+
+    @Test
+    fun `switching accounts clears previous content before the new account loads`() = runTest {
+        MockWebServer().use { server ->
+            val secondStarted = CountDownLatch(1)
+            val releaseSecond = CountDownLatch(1)
+            val requests = AtomicInteger(0)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return if (requests.incrementAndGet() == 1) {
+                        jsonResponse(200, homeJson(featuredTitle = "First"))
+                    } else {
+                        secondStarted.countDown()
+                        if (!releaseSecond.await(5, TimeUnit.SECONDS)) {
+                            return MockResponse.Builder().code(500).build()
+                        }
+                        jsonResponse(200, homeJson(featuredTitle = "Second"))
+                    }
+                }
+            }
+            server.start()
+            val gateway = authenticatedGateway(server)
+            val viewModel = createViewModel(gateway)
+            viewModel.awaitState {
+                it is HomeState.Loaded && it.content.featured.single().title == "First"
+            }
+
+            gateway.sessionState.value = session(
+                server = server,
+                userId = "user-2",
+                username = "other",
+                displayName = "Other"
+            )
+
+            awaitCondition { viewModel.uiState.value.displayName == "Other" }
+            val switched = viewModel.uiState.value
+            assertEquals("Other", switched.displayName)
+            assertEquals(HomeState.Loading, switched.state)
+            val secondRequestStarted = withContext(Dispatchers.Default) {
+                secondStarted.await(5, TimeUnit.SECONDS)
+            }
+            assertTrue(secondRequestStarted)
+            releaseSecond.countDown()
+
+            val loaded = viewModel.awaitState {
+                it is HomeState.Loaded && it.content.featured.single().title == "Second"
+            }
+            assertEquals("Other", loaded.displayName)
+            assertEquals(2, server.requestCount)
         }
     }
 

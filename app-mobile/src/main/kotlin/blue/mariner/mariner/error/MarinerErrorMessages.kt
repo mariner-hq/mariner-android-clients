@@ -15,15 +15,7 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
     fun loginMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
-        is MarinerError.Server -> {
-            val message = error.message?.trim()?.takeIf(String::isNotEmpty)
-            when {
-                error.statusCode == 401 ->
-                    message ?: context.getString(R.string.errors_invalidCredentialsFallback)
-                message != null -> message
-                else -> context.getString(R.string.errors_requestFailed)
-            }
-        }
+        is MarinerError.Server -> serverMessage(error.statusCode)
         is MarinerError.Network -> networkMessage(error.cause)
         is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
     }
@@ -31,10 +23,15 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
     fun homeMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
-        is MarinerError.Server -> error.message?.trim()?.takeIf(String::isNotEmpty)
-            ?: context.getString(R.string.errors_requestFailed)
+        is MarinerError.Server -> serverMessage(error.statusCode)
         is MarinerError.Network -> networkMessage(error.cause)
         is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
+    }
+
+    private fun serverMessage(statusCode: Int): String = when (statusCode) {
+        401 -> context.getString(R.string.errors_invalidCredentialsFallback)
+        429 -> context.getString(R.string.errors_rateLimited)
+        else -> context.getString(R.string.errors_requestFailed)
     }
 
     private fun networkMessage(cause: Throwable): String {

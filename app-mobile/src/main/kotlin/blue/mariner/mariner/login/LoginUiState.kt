@@ -15,4 +15,10 @@ data class LoginUiState(
             username.isNotBlank() &&
             password.isNotEmpty() &&
             !isSubmitting
+
+    override fun toString(): String =
+        "LoginUiState(serverAddress=$serverAddress, username=$username, " +
+            "password=<redacted>, isSubmitting=$isSubmitting, " +
+            "errorMessage=$errorMessage, noticeMessage=$noticeMessage, " +
+            "isCleartextRemote=$isCleartextRemote)"
 }

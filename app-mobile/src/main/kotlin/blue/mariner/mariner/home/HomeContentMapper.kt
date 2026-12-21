@@ -26,7 +26,7 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         if (entries.isEmpty()) return null
         return HomeLibraryRowUi(
             libraryId = row.library.id,
-            title = row.library.name,
+            title = row.library.name.cleaned() ?: unknownTitle(),
             typeLabel = libraryTypeLabel(row.library.type),
             entries = entries
         )
@@ -40,15 +40,17 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
     }
 
     private fun entryCard(entry: LibraryEntry): HomeCard? = when (entry.kind.trim().lowercase()) {
-        "tv", "show", "series" -> entry.show?.let(::showCard) ?: entry.item?.let(::mediaCard)
-        else -> entry.item?.let(::mediaCard) ?: entry.show?.let(::showCard)
+        "tv", "show", "series" -> entry.show?.let { show ->
+            showCard(show, entry.episodeCount)
+        } ?: entry.item?.let(::mediaCard)
+        else -> entry.item?.let(::mediaCard) ?: entry.show?.let { show ->
+            showCard(show, entry.episodeCount)
+        }
     }
 
     private fun mediaCard(item: MediaItem): HomeCard {
-        val title = item.title?.trim()?.takeIf(String::isNotEmpty)
-            ?: item.showTitle?.trim()?.takeIf(String::isNotEmpty)
-            ?: item.id
-        val showTitle = item.showTitle?.trim()?.takeIf(String::isNotEmpty)
+        val title = item.title.cleaned() ?: item.showTitle.cleaned() ?: unknownTitle()
+        val showTitle = item.showTitle.cleaned()
         val subtitle = showTitle?.takeIf { it != title } ?: item.year?.toString()
         return HomeCard(
             id = item.id,
@@ -56,15 +58,25 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             subtitle = subtitle,
             progress = progress(item.positionSeconds, item.durationSeconds),
             seasonNumber = item.seasonNumber,
-            episodeNumber = item.episodeNumber
+            episodeNumber = item.episodeNumber,
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl)
         )
     }
 
-    private fun showCard(show: Show): HomeCard = HomeCard(
+    private fun showCard(show: Show, episodeCount: Int?): HomeCard = HomeCard(
         id = show.id,
-        title = show.title,
-        subtitle = show.year?.toString()
+        title = show.title.cleaned() ?: unknownTitle(),
+        subtitle = show.year?.toString(),
+        episodeCount = episodeCount?.takeIf { it > 0 },
+        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
     )
+
+    private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)
+
+    private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun hasArtwork(posterUrl: String?, backdropUrl: String?): Boolean =
+        !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
 
     private fun progress(position: Double?, duration: Double?): Float? {
         if (position == null || duration == null) return null

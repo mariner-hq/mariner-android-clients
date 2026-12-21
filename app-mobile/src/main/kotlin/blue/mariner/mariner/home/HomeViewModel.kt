@@ -54,11 +54,18 @@ class HomeViewModel @Inject constructor(
             mutableState.value = HomeUiState()
             return
         }
-        mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
         val account = AccountKey(session.serverUrl, session.userId, session.username)
         if (account != loadedAccount) {
             loadedAccount = account
+            mutableState.value = HomeUiState(
+                displayName = session.effectiveDisplayName,
+                state = HomeState.Loading
+            )
             loadHome()
+            return
+        }
+        if (mutableState.value.displayName != session.effectiveDisplayName) {
+            mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
         }
     }
 

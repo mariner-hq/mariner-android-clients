@@ -7,7 +7,9 @@ data class HomeCard(
     val subtitle: String? = null,
     val progress: Float? = null,
     val seasonNumber: Int? = null,
-    val episodeNumber: Int? = null
+    val episodeNumber: Int? = null,
+    val episodeCount: Int? = null,
+    val hasArtwork: Boolean = false
 )
 
 /** One library's recently added row with its localized type label. */

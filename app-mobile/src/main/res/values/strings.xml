@@ -7,6 +7,7 @@
     <string name="errors_connect">Could not connect to the server. Check the address and try again.</string>
     <string name="errors_invalidCredentialsFallback">The username or password was not accepted. Check your details and try again.</string>
     <string name="errors_offline">You appear to be offline. Check your connection and try again.</string>
+    <string name="errors_rateLimited">Too many attempts. Please wait a moment and try again.</string>
     <string name="errors_requestFailed">The request could not be completed. Please try again.</string>
     <string name="errors_timeout">The server took too long to respond. Please try again.</string>
     <string name="errors_tlsHint">The server\'s security certificate could not be verified. Check the address or install a trusted certificate.</string>
@@ -16,6 +17,7 @@
     <string name="home_emptyNoLibraries">No libraries are available on this server yet. Add a library in Mariner and refresh.</string>
     <string name="home_emptyTitle">Nothing to watch yet</string>
     <string name="home_episode">Episode %1$d</string>
+    <string name="home_episodeCount">Episodes: %1$d</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_featured">Featured</string>
     <string name="home_libraryTypeMovie">Movies</string>
@@ -33,6 +35,7 @@
     <string name="home_season">Season %1$d</string>
     <string name="home_seasonEpisode">Season %1$d, Episode %2$d</string>
     <string name="home_title">Home</string>
+    <string name="home_unknownTitle">Untitled</string>
     <string name="home_upNext">Up next</string>
     <string name="login_cleartextWarning">This server uses an unencrypted HTTP connection. Use HTTPS unless this is a trusted local network.</string>
     <string name="login_connect">Connect</string>

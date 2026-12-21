@@ -351,6 +351,7 @@ private fun HomeCardView(card: HomeCard) {
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
     val seasonNumber = card.seasonNumber
     val episodeNumber = card.episodeNumber
+    val episodeCount = card.episodeCount
     val metadata = when {
         seasonNumber != null && episodeNumber != null -> stringResource(
             R.string.home_seasonEpisode,
@@ -359,14 +360,10 @@ private fun HomeCardView(card: HomeCard) {
         )
         episodeNumber != null -> stringResource(R.string.home_episode, episodeNumber)
         seasonNumber != null -> stringResource(R.string.home_season, seasonNumber)
+        episodeCount != null -> stringResource(R.string.home_episodeCount, episodeCount)
         else -> null
     }
-    val progressLabel = card.progress?.let { progress ->
-        stringResource(
-            R.string.home_progressPercentage,
-            (progress.coerceIn(0f, 1f) * 100f).roundToInt()
-        )
-    }
+    val artworkDescription = if (card.hasArtwork) null else noPosterDescription
     val cardWidth = MarinerSpacing.minTouchTarget * 3
     val artworkHeight = MarinerSpacing.minTouchTarget * 4
     Column(
@@ -390,21 +387,24 @@ private fun HomeCardView(card: HomeCard) {
             ) {
                 PortLightMark(
                     modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                    contentDescription = noPosterDescription
+                    contentDescription = artworkDescription
                 )
             }
         }
         card.progress?.let { progress ->
+            val label = stringResource(
+                R.string.home_progressPercentage,
+                (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+            )
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(MarinerSpacing.xs),
+                    .height(MarinerSpacing.xs)
+                    .semantics { contentDescription = label },
                 color = MarinerPalette.PortLight,
                 trackColor = MarinerPalette.SurfaceContainerHigh
             )
-        }
-        progressLabel?.let { label ->
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,

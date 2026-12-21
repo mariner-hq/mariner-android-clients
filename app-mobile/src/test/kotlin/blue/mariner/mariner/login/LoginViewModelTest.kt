@@ -17,6 +17,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -110,25 +111,83 @@ class LoginViewModelTest {
         }
 
     @Test
-    fun `server 401 uses server message when present and localized fallback when blank`() =
+    fun `server errors map to localized messages without exposing server prose`() = runTest {
+        val gateway = FakeSessionGateway()
+        val viewModel = createViewModel(gateway, InMemoryServerAddressPreferences())
+        fillForm(viewModel)
+
+        gateway.signInHandler = { _, _, _ ->
+            throw MarinerError.Server(401, "invalid username or password")
+        }
+        viewModel.submit()
+        assertEquals(
+            context.getString(R.string.errors_invalidCredentialsFallback),
+            viewModel.uiState.value.errorMessage
+        )
+        assertFalse(viewModel.uiState.value.errorMessage.orEmpty().contains("invalid username"))
+        assertNull(viewModel.uiState.value.noticeMessage)
+
+        gateway.signInHandler = { _, _, _ ->
+            throw MarinerError.Server(429, "slow down")
+        }
+        viewModel.submit()
+        assertEquals(
+            context.getString(R.string.errors_rateLimited),
+            viewModel.uiState.value.errorMessage
+        )
+        assertFalse(viewModel.uiState.value.errorMessage.orEmpty().contains("slow down"))
+
+        gateway.signInHandler = { _, _, _ ->
+            throw MarinerError.Server(500, "server busy")
+        }
+        viewModel.submit()
+        assertEquals(
+            context.getString(R.string.errors_requestFailed),
+            viewModel.uiState.value.errorMessage
+        )
+        assertFalse(viewModel.uiState.value.errorMessage.orEmpty().contains("server busy"))
+
+        gateway.signInHandler = { _, _, _ ->
+            throw MarinerError.Server(403, "forbidden prose")
+        }
+        viewModel.submit()
+        assertEquals(
+            context.getString(R.string.errors_requestFailed),
+            viewModel.uiState.value.errorMessage
+        )
+        assertFalse(viewModel.uiState.value.errorMessage.orEmpty().contains("forbidden"))
+    }
+
+    @Test
+    fun `state toString redacts a non empty password while typing submitting and failed`() =
         runTest {
             val gateway = FakeSessionGateway()
             val viewModel = createViewModel(gateway, InMemoryServerAddressPreferences())
-            fillForm(viewModel)
+            val secret = "very-secret-password"
+            viewModel.onPasswordChange(secret)
+            assertFalse(viewModel.uiState.value.toString().contains(secret))
 
+            val signInStarted = CompletableDeferred<Unit>()
+            val releaseSignIn = CompletableDeferred<Unit>()
             gateway.signInHandler = { _, _, _ ->
+                signInStarted.complete(Unit)
+                releaseSignIn.await()
                 throw MarinerError.Server(401, "invalid username or password")
             }
+            viewModel.onServerAddressChange("https://media.example.com")
+            viewModel.onUsernameChange("alex")
             viewModel.submit()
-            assertEquals("invalid username or password", viewModel.uiState.value.errorMessage)
-            assertNull(viewModel.uiState.value.noticeMessage)
+            assertTrue(signInStarted.isCompleted)
+            assertTrue(viewModel.uiState.value.isSubmitting)
+            assertFalse(viewModel.uiState.value.toString().contains(secret))
 
-            gateway.signInHandler = { _, _, _ -> throw MarinerError.Server(401, "   ") }
-            viewModel.submit()
+            releaseSignIn.complete(Unit)
+            assertFalse(viewModel.uiState.value.isSubmitting)
             assertEquals(
                 context.getString(R.string.errors_invalidCredentialsFallback),
                 viewModel.uiState.value.errorMessage
             )
+            assertFalse(viewModel.uiState.value.toString().contains(secret))
         }
 
     @Test

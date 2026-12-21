@@ -262,7 +262,7 @@ class LoginScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "ar-w600dp-h1600dp")
+    @Config(qualifiers = "ar-w600dp-h1600dp", fontScale = 1.3f)
     fun `arabic locale renders localized resources instead of hardcoded text`() {
         composeRule.setContent {
             MarinerTheme {
@@ -279,6 +279,12 @@ class LoginScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.login_connect))
             .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(3)
+        fields[0].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[1].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        fields[2].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onAllNodesWithText("Sign in to Mariner").assertCountEquals(0)
     }
 }

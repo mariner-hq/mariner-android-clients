@@ -7,6 +7,7 @@
     <string name="errors_connect">Não foi possível conectar ao servidor. Verifique o endereço e tente novamente.</string>
     <string name="errors_invalidCredentialsFallback">O nome de usuário ou a senha não foi aceito. Verifique seus dados e tente novamente.</string>
     <string name="errors_offline">Parece que você está offline. Verifique sua conexão e tente novamente.</string>
+    <string name="errors_rateLimited">Muitas tentativas. Aguarde um momento e tente novamente.</string>
     <string name="errors_requestFailed">Não foi possível concluir a solicitação. Tente novamente.</string>
     <string name="errors_timeout">O servidor demorou muito para responder. Tente novamente.</string>
     <string name="errors_tlsHint">Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço ou instale um certificado confiável.</string>
@@ -16,6 +17,7 @@
     <string name="home_emptyNoLibraries">Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.</string>
     <string name="home_emptyTitle">Nada para assistir ainda</string>
     <string name="home_episode">Episódio %1$d</string>
+    <string name="home_episodeCount">Episódios: %1$d</string>
     <string name="home_favorites">Favoritos</string>
     <string name="home_featured">Destaques</string>
     <string name="home_libraryTypeMovie">Filmes</string>
@@ -33,6 +35,7 @@
     <string name="home_season">Temporada %1$d</string>
     <string name="home_seasonEpisode">Temporada %1$d, episódio %2$d</string>
     <string name="home_title">Início</string>
+    <string name="home_unknownTitle">Sem título</string>
     <string name="home_upNext">A seguir</string>
     <string name="login_cleartextWarning">Este servidor usa uma conexão HTTP sem criptografia. Use HTTPS, a menos que seja uma rede local confiável.</string>
     <string name="login_connect">Conectar</string>

@@ -55,6 +55,7 @@
           "season": "Season %1$d",
           "episode": "Episode %1$d",
           "progressPercentage": "%1$d%% watched",
+          "episodeCount": "Episodes: %1$d",
           "featured": "Featured",
           "continueWatching": "Continue watching",
           "upNext": "Up next",
@@ -65,6 +66,7 @@
           "libraryTypeMusic": "Music",
           "libraryTypeOther": "Other",
           "noPosterDescription": "No poster artwork available",
+          "unknownTitle": "Untitled",
           "title": "Home"
         },
         "errors": {
@@ -73,7 +75,8 @@
           "connect": "Could not connect to the server. Check the address and try again.",
           "tlsHint": "The server's security certificate could not be verified. Check the address or install a trusted certificate.",
           "invalidCredentialsFallback": "The username or password was not accepted. Check your details and try again.",
-          "requestFailed": "The request could not be completed. Please try again."
+          "requestFailed": "The request could not be completed. Please try again.",
+          "rateLimited": "Too many attempts. Please wait a moment and try again."
         }
       }
     },
@@ -120,6 +123,7 @@
           "season": "الموسم %1$d",
           "episode": "الحلقة %1$d",
           "progressPercentage": "تمت مشاهدة %1$d%%",
+          "episodeCount": "الحلقات: %1$d",
           "featured": "مميز",
           "continueWatching": "متابعة المشاهدة",
           "upNext": "التالي",
@@ -130,6 +134,7 @@
           "libraryTypeMusic": "موسيقى",
           "libraryTypeOther": "أخرى",
           "noPosterDescription": "لا يتوفر ملصق فني",
+          "unknownTitle": "بلا عنوان",
           "title": "الرئيسية"
         },
         "errors": {
@@ -138,7 +143,8 @@
           "connect": "تعذر الاتصال بالخادم. تحقق من العنوان وحاول مرة أخرى.",
           "tlsHint": "تعذر التحقق من شهادة أمان الخادم. تحقق من العنوان أو ثبّت شهادة موثوقة.",
           "invalidCredentialsFallback": "لم يتم قبول اسم المستخدم أو كلمة المرور. تحقق من بياناتك وحاول مرة أخرى.",
-          "requestFailed": "تعذر إكمال الطلب. يُرجى المحاولة مرة أخرى."
+          "requestFailed": "تعذر إكمال الطلب. يُرجى المحاولة مرة أخرى.",
+          "rateLimited": "محاولات كثيرة جدًا. يُرجى الانتظار لحظة ثم المحاولة مرة أخرى."
         }
       }
     },
@@ -185,6 +191,7 @@
           "season": "Staffel %1$d",
           "episode": "Folge %1$d",
           "progressPercentage": "%1$d%% angesehen",
+          "episodeCount": "Folgen: %1$d",
           "featured": "Empfohlen",
           "continueWatching": "Weiterschauen",
           "upNext": "Als Nächstes",
@@ -195,6 +202,7 @@
           "libraryTypeMusic": "Musik",
           "libraryTypeOther": "Sonstiges",
           "noPosterDescription": "Kein Poster-Artwork verfügbar",
+          "unknownTitle": "Ohne Titel",
           "title": "Start"
         },
         "errors": {
@@ -203,7 +211,8 @@
           "connect": "Verbindung zum Server nicht möglich. Prüfe die Adresse und versuche es erneut.",
           "tlsHint": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Adresse oder installiere ein vertrauenswürdiges Zertifikat.",
           "invalidCredentialsFallback": "Benutzername oder Passwort wurde nicht akzeptiert. Prüfe deine Angaben und versuche es erneut.",
-          "requestFailed": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuche es erneut."
+          "requestFailed": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuche es erneut.",
+          "rateLimited": "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut."
         }
       }
     },
@@ -250,6 +259,7 @@
           "season": "Temporada %1$d",
           "episode": "Episodio %1$d",
           "progressPercentage": "%1$d%% visto",
+          "episodeCount": "Episodios: %1$d",
           "featured": "Destacado",
           "continueWatching": "Seguir viendo",
           "upNext": "A continuación",
@@ -260,6 +270,7 @@
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Otros",
           "noPosterDescription": "No hay cartel disponible",
+          "unknownTitle": "Sin título",
           "title": "Inicio"
         },
         "errors": {
@@ -268,7 +279,8 @@
           "connect": "No se pudo conectar con el servidor. Comprueba la dirección e inténtalo de nuevo.",
           "tlsHint": "No se pudo verificar el certificado de seguridad del servidor. Comprueba la dirección o instala un certificado de confianza.",
           "invalidCredentialsFallback": "No se aceptó el nombre de usuario o la contraseña. Revisa tus datos e inténtalo de nuevo.",
-          "requestFailed": "No se pudo completar la solicitud. Inténtalo de nuevo."
+          "requestFailed": "No se pudo completar la solicitud. Inténtalo de nuevo.",
+          "rateLimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo."
         }
       }
     },
@@ -315,6 +327,7 @@
           "season": "Saison %1$d",
           "episode": "Épisode %1$d",
           "progressPercentage": "%1$d%% regardé",
+          "episodeCount": "Épisodes : %1$d",
           "featured": "À la une",
           "continueWatching": "Reprendre la lecture",
           "upNext": "À suivre",
@@ -325,6 +338,7 @@
           "libraryTypeMusic": "Musique",
           "libraryTypeOther": "Autres",
           "noPosterDescription": "Aucune affiche disponible",
+          "unknownTitle": "Sans titre",
           "title": "Accueil"
         },
         "errors": {
@@ -333,7 +347,8 @@
           "connect": "Impossible de se connecter au serveur. Vérifiez l'adresse et réessayez.",
           "tlsHint": "Le certificat de sécurité du serveur n'a pas pu être vérifié. Vérifiez l'adresse ou installez un certificat de confiance.",
           "invalidCredentialsFallback": "Le nom d'utilisateur ou le mot de passe n'a pas été accepté. Vérifiez vos informations et réessayez.",
-          "requestFailed": "La demande n'a pas pu être terminée. Veuillez réessayer."
+          "requestFailed": "La demande n'a pas pu être terminée. Veuillez réessayer.",
+          "rateLimited": "Trop de tentatives. Veuillez patienter un instant et réessayer."
         }
       }
     },
@@ -380,6 +395,7 @@
           "season": "Temporada %1$d",
           "episode": "Episódio %1$d",
           "progressPercentage": "%1$d%% assistido",
+          "episodeCount": "Episódios: %1$d",
           "featured": "Destaques",
           "continueWatching": "Continuar assistindo",
           "upNext": "A seguir",
@@ -390,6 +406,7 @@
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Outros",
           "noPosterDescription": "Nenhum pôster disponível",
+          "unknownTitle": "Sem título",
           "title": "Início"
         },
         "errors": {
@@ -398,7 +415,8 @@
           "connect": "Não foi possível conectar ao servidor. Verifique o endereço e tente novamente.",
           "tlsHint": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço ou instale um certificado confiável.",
           "invalidCredentialsFallback": "O nome de usuário ou a senha não foi aceito. Verifique seus dados e tente novamente.",
-          "requestFailed": "Não foi possível concluir a solicitação. Tente novamente."
+          "requestFailed": "Não foi possível concluir a solicitação. Tente novamente.",
+          "rateLimited": "Muitas tentativas. Aguarde um momento e tente novamente."
         }
       }
     }

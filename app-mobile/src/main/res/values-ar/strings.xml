@@ -7,6 +7,7 @@
     <string name="errors_connect">تعذر الاتصال بالخادم. تحقق من العنوان وحاول مرة أخرى.</string>
     <string name="errors_invalidCredentialsFallback">لم يتم قبول اسم المستخدم أو كلمة المرور. تحقق من بياناتك وحاول مرة أخرى.</string>
     <string name="errors_offline">يبدو أنك غير متصل. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="errors_rateLimited">محاولات كثيرة جدًا. يُرجى الانتظار لحظة ثم المحاولة مرة أخرى.</string>
     <string name="errors_requestFailed">تعذر إكمال الطلب. يُرجى المحاولة مرة أخرى.</string>
     <string name="errors_timeout">استغرق الخادم وقتًا طويلاً للرد. يُرجى المحاولة مرة أخرى.</string>
     <string name="errors_tlsHint">تعذر التحقق من شهادة أمان الخادم. تحقق من العنوان أو ثبّت شهادة موثوقة.</string>
@@ -16,6 +17,7 @@
     <string name="home_emptyNoLibraries">لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.</string>
     <string name="home_emptyTitle">لا يوجد شيء للمشاهدة بعد</string>
     <string name="home_episode">الحلقة %1$d</string>
+    <string name="home_episodeCount">الحلقات: %1$d</string>
     <string name="home_favorites">المفضلة</string>
     <string name="home_featured">مميز</string>
     <string name="home_libraryTypeMovie">أفلام</string>
@@ -33,6 +35,7 @@
     <string name="home_season">الموسم %1$d</string>
     <string name="home_seasonEpisode">الموسم %1$d، الحلقة %2$d</string>
     <string name="home_title">الرئيسية</string>
+    <string name="home_unknownTitle">بلا عنوان</string>
     <string name="home_upNext">التالي</string>
     <string name="login_cleartextWarning">يستخدم هذا الخادم اتصال HTTP غير مشفر. استخدم HTTPS ما لم تكن هذه شبكة محلية موثوقة.</string>
     <string name="login_connect">اتصال</string>
