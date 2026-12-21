@@ -92,7 +92,8 @@ class OfflineModuleTest {
                         sessionGateway,
                         gateway,
                         coordinator,
-                        queue
+                        queue,
+                        repository
                     )
                     val hooks = OfflineModule.provideOfflineSessionHooks(lifecycle)
                     assertNotNull(gateway)

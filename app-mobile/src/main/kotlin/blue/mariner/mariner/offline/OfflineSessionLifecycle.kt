@@ -3,19 +3,22 @@ package blue.mariner.mariner.offline
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadWorkQueue
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
+import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.session.SessionGateway
 
 /**
  * Coordinates offline catalogue restore, remote reconciliation, pending work
- * and sign-out purge around the session lifecycle.
+ * and sign-out purge around the session lifecycle. Sign-out and expiry purges
+ * are local-only and never call the remote download cleaner.
  */
 class OfflineSessionLifecycle(
     private val sessionGateway: SessionGateway,
     private val downloadsGateway: OfflineDownloadsGateway,
     private val coordinator: OfflineDownloadCoordinator,
-    private val queue: DownloadWorkQueue
+    private val queue: DownloadWorkQueue,
+    private val repository: OfflineDownloadRepository
 ) : OfflineSessionHooks {
     @Volatile
     private var lastAccount: OfflineAccountKey? = null
@@ -30,7 +33,7 @@ class OfflineSessionLifecycle(
             }
             return OfflineSessionActivationOutcome(
                 restore = null,
-                retry = coordinator.retryPendingDeletions(),
+                retry = repository.retryPendingDeletions(cleaner = null),
                 sync = null
             )
         }
@@ -51,8 +54,21 @@ class OfflineSessionLifecycle(
         return OfflineSessionSignOutOutcome(purge = purge)
     }
 
-    override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary =
-        coordinator.retryPendingDeletions()
+    override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
+        if (session == null) {
+            return repository.retryPendingDeletions(cleaner = null)
+        }
+        val key = OfflineAccountIdentity.from(session) ?: return OfflineRetrySummary(0, 0)
+        if (!OfflineAccountIdentity.matches(
+                sessionGateway.session.value,
+                key.serverKey,
+                key.accountId
+            )
+        ) {
+            return OfflineRetrySummary(0, 0)
+        }
+        return coordinator.retryPendingDeletions()
+    }
 
     private suspend fun activate(session: Session): OfflineSessionActivationOutcome {
         val key = OfflineAccountIdentity.from(session)

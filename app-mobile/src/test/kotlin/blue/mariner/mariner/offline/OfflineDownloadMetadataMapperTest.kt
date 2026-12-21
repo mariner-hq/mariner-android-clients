@@ -76,6 +76,9 @@ class OfflineDownloadMetadataMapperTest {
         assertEquals(1_704_153_600L, metadata.expiresAt)
         assertEquals("Pixel 9", metadata.deviceLabel)
         assertEquals(1_704_067_200L, metadata.createdAt)
+        assertEquals(true, metadata.hdr)
+        assertEquals("hdr10", metadata.deliveredMode)
+        assertEquals("subtitle-1", metadata.subtitleTrackId)
     }
 
     @Test
@@ -97,5 +100,8 @@ class OfflineDownloadMetadataMapperTest {
         assertEquals(0L, metadata.progress.done)
         assertNull(metadata.progress.total)
         assertNull(metadata.error)
+        assertEquals(false, metadata.hdr)
+        assertEquals("sdr", metadata.deliveredMode)
+        assertNull(metadata.subtitleTrackId)
     }
 }

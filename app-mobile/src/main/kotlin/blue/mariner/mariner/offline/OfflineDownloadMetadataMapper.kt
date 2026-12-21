@@ -36,7 +36,10 @@ internal object OfflineDownloadMetadataMapper {
             readyAt = response.readyAt,
             expiresAt = response.expiresAt,
             deviceLabel = response.deviceLabel,
-            createdAt = response.createdAt
+            createdAt = response.createdAt,
+            hdr = response.hdr,
+            deliveredMode = response.deliveredMode,
+            subtitleTrackId = response.subtitleTrackId
         )
     }
 }

@@ -20,6 +20,11 @@ sealed interface OfflineDownloadFailure {
 object OfflineDownloadLocalErrorCodes {
     const val ACCOUNT_UNAVAILABLE = "account_unavailable"
     const val DOWNLOAD_ID_REQUIRED = "download_id_required"
+    const val PURGE_PENDING = "purge_pending"
+    const val ACCOUNT_MISMATCH = "account_mismatch"
+    const val DOWNLOAD_NOT_FOUND = "download_not_found"
+    const val SERVER_NOT_READY = "server_not_ready"
+    const val INVALID_LOCAL_STATE = "invalid_local_state"
 }
 
 data class OfflineSyncResult(

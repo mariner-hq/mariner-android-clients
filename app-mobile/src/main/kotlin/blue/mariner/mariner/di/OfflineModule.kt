@@ -120,12 +120,14 @@ object OfflineModule {
         sessionGateway: SessionGateway,
         downloadsGateway: OfflineDownloadsGateway,
         coordinator: OfflineDownloadCoordinator,
-        queue: DownloadWorkQueue
+        queue: DownloadWorkQueue,
+        repository: OfflineDownloadRepository
     ): OfflineSessionLifecycle = OfflineSessionLifecycle(
         sessionGateway = sessionGateway,
         downloadsGateway = downloadsGateway,
         coordinator = coordinator,
-        queue = queue
+        queue = queue,
+        repository = repository
     )
 
     @Provides

@@ -6,10 +6,19 @@ import blue.mariner.mariner.core.offline.DownloadWorkQueue
 import blue.mariner.mariner.core.offline.DownloadWorkRequest
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
+import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
 import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 
-/** Reconciles a fetched server download list with local rows, files and work. */
+/**
+ * Reconciles a fetched server download list with local rows, files and work.
+ *
+ * M4 single-copy-per-item invariant: the server list may contain several
+ * renditions for one item. A committed READY local copy is never replaced,
+ * deleted or auto-enqueued over by a different server downloadId, and a
+ * locally cancelled transfer is never auto-enqueued again until the user
+ * explicitly retries or starts a download.
+ */
 internal class OfflineDownloadSync(
     private val repository: OfflineDownloadRepository,
     private val coordinator: OfflineDownloadCoordinator,
@@ -20,35 +29,59 @@ internal class OfflineDownloadSync(
         key: OfflineAccountKey,
         metadataList: List<OfflineDownloadMetadata>
     ): OfflineSyncResult {
+        if (repository.isPurgePending(key.serverKey, key.accountId)) {
+            return emptyResult()
+        }
         val existingRows = repository.listDownloads(key.serverKey, key.accountId)
         val existingByItem = existingRows.associateBy { it.itemId }
+        val metadataByItem = metadataList.groupBy { it.itemId }
         val now = clock()
         var upserted = 0
         var enqueued = 0
         var cancelledWork = 0
         var removedStale = 0
-        val serverItemIds = metadataList.map { it.itemId }.toSet()
-        for (metadata in metadataList) {
-            val existing = existingByItem[metadata.itemId]
+        for ((itemId, candidates) in metadataByItem) {
+            val existing = existingByItem[itemId]
+            val metadata = selectMetadata(candidates, existing)
+            val existingCommittedReady = existing != null &&
+                existing.localState == DownloadLocalState.READY &&
+                existing.relativePath.isNotBlank()
+            val wasLocallyCancelled = existing != null &&
+                existing.localState == DownloadLocalState.FAILED &&
+                existing.error == OfflineDownloadErrorCodes.CANCELLED
             val row = repository.upsertServerDownload(metadata)
+            if (row == null) {
+                if (repository.isPurgePending(key.serverKey, key.accountId)) {
+                    return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
+                }
+                continue
+            }
             upserted++
+            val cancelledIds = mutableSetOf<String>()
+            fun cancelWork(downloadId: String) {
+                if (downloadId.isBlank() || !cancelledIds.add(downloadId)) return
+                queue.cancel(key.serverKey, key.accountId, itemId, downloadId)
+                cancelledWork++
+            }
             if (
                 existing != null &&
                 existing.downloadId.isNotBlank() &&
                 existing.downloadId != metadata.downloadId
             ) {
-                queue.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    existing.downloadId
-                )
-                cancelledWork++
+                cancelWork(existing.downloadId)
+            }
+            for (other in candidates) {
+                if (
+                    other.downloadId != metadata.downloadId &&
+                    other.downloadId != existing?.downloadId
+                ) {
+                    cancelWork(other.downloadId)
+                }
             }
             val request = DownloadWorkRequest(
                 serverKey = key.serverKey,
                 accountId = key.accountId,
-                itemId = metadata.itemId,
+                itemId = itemId,
                 downloadId = metadata.downloadId,
                 container = metadata.container
             )
@@ -56,37 +89,70 @@ internal class OfflineDownloadSync(
             when {
                 row.localState == DownloadLocalState.DELETING ||
                     row.deletionRequestedAt != null -> {
-                    queue.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
-                    cancelledWork++
-                }
-                metadata.serverStatus == DownloadServerStatus.READY && !expired -> {
-                    val scheduled = reconcileReadyDownload(key, metadata, request)
-                    if (scheduled) {
-                        enqueued++
-                    } else {
-                        cancelledWork++
-                    }
+                    cancelWork(metadata.downloadId)
                 }
                 expired -> {
-                    repository.updateLocalState(
+                    val updated = repository.updateLocalState(
                         key.serverKey,
                         key.accountId,
-                        metadata.itemId,
+                        itemId,
                         DownloadLocalState.EXPIRED,
                         error = ERROR_EXPIRED
                     )
-                    queue.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
-                    cancelledWork++
+                    if (updated == null &&
+                        repository.isPurgePending(key.serverKey, key.accountId)
+                    ) {
+                        return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
+                    }
+                    cancelWork(metadata.downloadId)
+                }
+                existingCommittedReady &&
+                    row.localState == DownloadLocalState.READY &&
+                    row.relativePath.isNotBlank() &&
+                    metadata.downloadId != row.downloadId -> {
+                    cancelWork(metadata.downloadId)
+                }
+                wasLocallyCancelled -> {
+                    val restored = if (
+                        row.localState != DownloadLocalState.FAILED ||
+                        row.error != OfflineDownloadErrorCodes.CANCELLED
+                    ) {
+                        repository.updateLocalState(
+                            key.serverKey,
+                            key.accountId,
+                            itemId,
+                            DownloadLocalState.FAILED,
+                            error = OfflineDownloadErrorCodes.CANCELLED
+                        )
+                    } else {
+                        row
+                    }
+                    if (restored == null &&
+                        repository.isPurgePending(key.serverKey, key.accountId)
+                    ) {
+                        return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
+                    }
+                    cancelWork(metadata.downloadId)
+                }
+                metadata.serverStatus == DownloadServerStatus.READY -> {
+                    val scheduled = reconcileReadyDownload(key, metadata, row, request)
+                    if (scheduled) {
+                        enqueued++
+                    } else {
+                        cancelWork(metadata.downloadId)
+                    }
                 }
                 else -> {
                     reconcileServerPending(key, metadata, row)
-                    queue.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
-                    cancelledWork++
+                    cancelWork(metadata.downloadId)
                 }
             }
         }
         for (row in existingRows) {
-            if (row.itemId in serverItemIds) continue
+            if (row.itemId in metadataByItem.keys) continue
+            if (repository.isPurgePending(key.serverKey, key.accountId)) {
+                return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
+            }
             if (row.downloadId.isNotBlank()) {
                 queue.cancel(key.serverKey, key.accountId, row.itemId, row.downloadId)
             }
@@ -111,15 +177,42 @@ internal class OfflineDownloadSync(
         )
     }
 
+    private fun selectMetadata(
+        candidates: List<OfflineDownloadMetadata>,
+        existing: OfflineDownloadEntity?
+    ): OfflineDownloadMetadata {
+        val existingDownloadId = existing?.downloadId?.takeIf { it.isNotBlank() }
+        val matching = existingDownloadId?.let { id ->
+            candidates.firstOrNull { it.downloadId == id }
+        }
+        if (matching != null) {
+            val failed = matching.serverStatus == DownloadServerStatus.FAILED ||
+                matching.serverStatus == DownloadServerStatus.CANCELLED
+            if (!failed) return matching
+            return candidates.firstOrNull { it.serverStatus == DownloadServerStatus.READY }
+                ?: candidates.firstOrNull { !it.isFailedStatus() }
+                ?: matching
+        }
+        return candidates.firstOrNull { it.serverStatus == DownloadServerStatus.READY }
+            ?: candidates.firstOrNull { !it.isFailedStatus() }
+            ?: candidates.first()
+    }
+
+    private fun OfflineDownloadMetadata.isFailedStatus(): Boolean =
+        serverStatus == DownloadServerStatus.FAILED ||
+            serverStatus == DownloadServerStatus.CANCELLED
+
     private suspend fun reconcileReadyDownload(
         key: OfflineAccountKey,
         metadata: OfflineDownloadMetadata,
+        row: OfflineDownloadEntity,
         request: DownloadWorkRequest
     ): Boolean {
         val copy = repository.lookupLocalCopy(key.serverKey, key.accountId, metadata.itemId)
-        if (copy != null && copy.downloadId == metadata.downloadId) {
-            val row = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-            if (row != null && row.localState != DownloadLocalState.READY) {
+        if (copy != null) {
+            if (copy.downloadId == metadata.downloadId &&
+                row.localState != DownloadLocalState.READY
+            ) {
                 repository.updateLocalState(
                     key.serverKey,
                     key.accountId,
@@ -128,19 +221,21 @@ internal class OfflineDownloadSync(
                     error = ""
                 )
             }
-            queue.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
             return false
         }
-        val row = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-        if (row != null && row.localState != DownloadLocalState.QUEUED) {
-            repository.updateLocalState(
+        if (row.localState != DownloadLocalState.QUEUED) {
+            val updated = repository.updateLocalState(
                 key.serverKey,
                 key.accountId,
                 metadata.itemId,
                 DownloadLocalState.QUEUED,
                 error = ""
             )
+            if (updated == null && repository.isPurgePending(key.serverKey, key.accountId)) {
+                return false
+            }
         }
+        if (repository.isPurgePending(key.serverKey, key.accountId)) return false
         coordinator.enqueue(request)
         return true
     }
@@ -150,9 +245,7 @@ internal class OfflineDownloadSync(
         metadata: OfflineDownloadMetadata,
         row: OfflineDownloadEntity
     ) {
-        val serverFailed = metadata.serverStatus == DownloadServerStatus.FAILED ||
-            metadata.serverStatus == DownloadServerStatus.CANCELLED
-        if (serverFailed) return
+        if (metadata.isFailedStatus()) return
         if (row.localState == DownloadLocalState.READY) return
         if (row.localState != DownloadLocalState.QUEUED) {
             repository.updateLocalState(
@@ -164,6 +257,13 @@ internal class OfflineDownloadSync(
             )
         }
     }
+
+    private fun emptyResult(): OfflineSyncResult = OfflineSyncResult(
+        upserted = 0,
+        enqueued = 0,
+        cancelledWork = 0,
+        removedStale = 0
+    )
 
     private companion object {
         const val ERROR_EXPIRED = "expired"

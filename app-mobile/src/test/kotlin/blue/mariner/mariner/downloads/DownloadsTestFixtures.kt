@@ -20,6 +20,7 @@ import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import blue.mariner.mariner.offline.OfflineDownloadOptionsOutcome
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
+import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import blue.mariner.mariner.offline.OfflineRequestDownloadOutcome
 import blue.mariner.mariner.offline.OfflineSyncOutcome
 import blue.mariner.mariner.offline.OfflineSyncResult
@@ -27,6 +28,7 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -84,6 +86,24 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
     }
 
+    val retryLocalCalls = CopyOnWriteArrayList<Triple<Session, String, String>>()
+    var retryLocalHandler: suspend (Session, String, String) -> OfflineDownloadActionOutcome = {
+            _,
+            itemId,
+            _
+        ->
+        OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
+    }
+
+    val cancelLocalCalls = CopyOnWriteArrayList<Triple<Session, String, String>>()
+    var cancelLocalHandler: suspend (Session, String, String) -> OfflineDownloadActionOutcome = {
+            _,
+            itemId,
+            _
+        ->
+        OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
+    }
+
     val deleteCalls = CopyOnWriteArrayList<Triple<Session, String, String?>>()
     var deleteHandler: suspend (
         Session,
@@ -95,6 +115,31 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
 
     val localCopyCalls = CopyOnWriteArrayList<Pair<Session, String>>()
     var localCopyHandler: suspend (Session, String) -> OfflineLocalCopy? = { _, _ -> null }
+
+    val localResumeCalls = CopyOnWriteArrayList<Pair<Session, String>>()
+    var localResumeHandler: suspend (
+        Session,
+        String
+    ) -> OfflineLocalPlaybackState? = { _, _ -> null }
+
+    data class SaveResumeCall(
+        val session: Session,
+        val itemId: String,
+        val positionSeconds: Double,
+        val durationSeconds: Double?,
+        val completed: Boolean
+    )
+
+    val saveLocalResumeCalls = CopyOnWriteArrayList<SaveResumeCall>()
+    var saveLocalResumeHandler: suspend (SaveResumeCall) -> Boolean = { true }
+
+    val clearLocalResumeCalls = CopyOnWriteArrayList<Pair<Session, String>>()
+    var clearLocalResumeHandler: suspend (Session, String) -> Boolean = { _, _ -> true }
+
+    val pendingPurgeCalls = CopyOnWriteArrayList<Session>()
+    var pendingPurgeHandler: suspend (Session) -> Boolean = { false }
+    val observePendingPurgeSessions = CopyOnWriteArrayList<Session>()
+    var observePendingPurgeProvider: (Session) -> Flow<Boolean> = { flowOf(false) }
 
     val rows = MutableStateFlow<List<OfflineDownloadEntity>>(emptyList())
     val observeSessions = CopyOnWriteArrayList<Session>()
@@ -160,6 +205,24 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         return retryHandler(session, itemId, downloadId)
     }
 
+    override suspend fun retryLocalDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome {
+        retryLocalCalls += Triple(session, itemId, downloadId)
+        return retryLocalHandler(session, itemId, downloadId)
+    }
+
+    override suspend fun cancelLocalDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome {
+        cancelLocalCalls += Triple(session, itemId, downloadId)
+        return cancelLocalHandler(session, itemId, downloadId)
+    }
+
     override suspend fun deleteDownload(
         session: Session,
         itemId: String,
@@ -172,6 +235,38 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
     override suspend fun localCopy(session: Session, itemId: String): OfflineLocalCopy? {
         localCopyCalls += session to itemId
         return localCopyHandler(session, itemId)
+    }
+
+    override suspend fun localResume(session: Session, itemId: String): OfflineLocalPlaybackState? {
+        localResumeCalls += session to itemId
+        return localResumeHandler(session, itemId)
+    }
+
+    override suspend fun saveLocalResume(
+        session: Session,
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean
+    ): Boolean {
+        val call = SaveResumeCall(session, itemId, positionSeconds, durationSeconds, completed)
+        saveLocalResumeCalls += call
+        return saveLocalResumeHandler(call)
+    }
+
+    override suspend fun clearLocalResume(session: Session, itemId: String): Boolean {
+        clearLocalResumeCalls += session to itemId
+        return clearLocalResumeHandler(session, itemId)
+    }
+
+    override suspend fun pendingPurge(session: Session): Boolean {
+        pendingPurgeCalls += session
+        return pendingPurgeHandler(session)
+    }
+
+    override fun observePendingPurge(session: Session): Flow<Boolean> {
+        observePendingPurgeSessions += session
+        return observePendingPurgeProvider(session)
     }
 
     override fun observeDownloads(session: Session): Flow<List<OfflineDownloadEntity>> {

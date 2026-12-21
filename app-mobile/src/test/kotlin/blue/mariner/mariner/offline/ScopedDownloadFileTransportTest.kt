@@ -268,6 +268,56 @@ class ScopedDownloadFileTransportTest {
     }
 
     @Test
+    fun `rejects invalid partial content range and no content responses`() = runBlocking {
+        val responses = listOf(
+            "missing-range" to MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Length", "4")
+                .body("data")
+                .build(),
+            "malformed-range" to MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Range", "bytes 0-3")
+                .body("data")
+                .build(),
+            "bad-total-range" to MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Range", "bytes 0-3/3")
+                .body("data")
+                .build(),
+            "empty-partial" to MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Length", "0")
+                .addHeader("Content-Range", "bytes 0-3/4")
+                .body("")
+                .build(),
+            "no-content" to MockResponse.Builder().code(204).build(),
+            "reset-content" to MockResponse.Builder().code(205).build()
+        )
+        MockWebServer().use { server ->
+            responses.forEach { (_, response) -> server.enqueue(response) }
+            server.start()
+            val gateway = gatewayFor(server)
+            val session = requireNotNull(gateway.session.value)
+            val transport = ScopedDownloadFileTransport(gateway)
+            for ((name, _) in responses) {
+                val destination = File(root, "$name.bin")
+                val error = expectFailure {
+                    transport.download(transportRequest(session, expected = 4), destination, {})
+                }
+                assertEquals(
+                    "case $name",
+                    ScopedDownloadFileTransport.ERROR_INVALID_RESPONSE,
+                    error.errorCode
+                )
+                assertFalse(error.retryable)
+                assertFalse(destination.exists())
+            }
+            assertEquals(responses.size, server.requestCount)
+        }
+    }
+
+    @Test
     fun `cancellation cancels the blocked request and removes staging bytes`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(

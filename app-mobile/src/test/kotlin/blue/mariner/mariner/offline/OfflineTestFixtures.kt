@@ -130,7 +130,10 @@ internal fun downloadResponse(
     error: String? = null,
     deviceLabel: String? = "Pixel 9",
     createdAt: Long = 100,
-    userId: String = "user-1"
+    userId: String = "user-1",
+    hdr: Boolean = false,
+    deliveredMode: String = "sdr",
+    subtitleTrackId: String? = null
 ): DownloadResponse = DownloadResponse(
     id = id,
     userId = userId,
@@ -144,6 +147,9 @@ internal fun downloadResponse(
     container = container,
     videoCodec = videoCodec,
     audioCodec = audioCodec,
+    subtitleTrackId = subtitleTrackId,
+    hdr = hdr,
+    deliveredMode = deliveredMode,
     fileSize = fileSize,
     estimatedBytes = estimatedBytes,
     createdAt = createdAt,

@@ -72,7 +72,8 @@ class OfflineSessionLifecycleTest {
             sessionGateway = sessionGateway,
             downloadsGateway = gateway,
             coordinator = coordinator,
-            queue = queue
+            queue = queue,
+            repository = repository
         )
     }
 
@@ -167,7 +168,16 @@ class OfflineSessionLifecycleTest {
             server.enqueue(
                 offlineJsonResponse(
                     200,
-                    downloadListJson(listOf(downloadResponse("download-2", "item-2", fileSize = 4)))
+                    downloadListJson(
+                        listOf(
+                            downloadResponse(
+                                "download-2",
+                                "item-2",
+                                fileSize = 4,
+                                userId = "user-2"
+                            )
+                        )
+                    )
                 )
             )
             server.start()
@@ -194,10 +204,9 @@ class OfflineSessionLifecycleTest {
     }
 
     @Test
-    fun `on sign out purges active account cancels work and clears tracked session`() =
+    fun `on sign out purges active account locally cancels work and makes no remote calls`() =
         runBlocking {
             MockWebServer().use { server ->
-                server.enqueue(MockResponse.Builder().code(204).build())
                 server.start()
                 val session = connectTo(server)
                 val key = keyFor(session)
@@ -223,6 +232,8 @@ class OfflineSessionLifecycleTest {
 
                 val purge = requireNotNull(outcome.purge)
                 assertTrue(purge.complete)
+                assertFalse(purge.localCleanupPending)
+                assertFalse(purge.remoteCleanupPending)
                 assertTrue(
                     scheduler.cancelledTags.contains(
                         DownloadWorkIdentity.accountTag(key.serverKey, key.accountId)
@@ -230,20 +241,15 @@ class OfflineSessionLifecycleTest {
                 )
                 assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
                 assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
-                val deleteRequest = server.takeRequest()
-                assertEquals("DELETE", deleteRequest.method)
-                assertEquals("/api/v1/downloads/download-1", deleteRequest.target)
+                assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
+                assertEquals(0, server.requestCount)
                 assertNull(lifecycle.onSignOut(null).purge)
             }
         }
 
     @Test
-    fun `pending sign out marker is retried on next sign in before syncing`() = runBlocking {
+    fun `pending sign out local marker is retried on next sign in before syncing`() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse.Builder().code(500).build())
-            server.enqueue(MockResponse.Builder().code(204).build())
-            server.enqueue(MockResponse.Builder().code(204).build())
-            server.enqueue(MockResponse.Builder().code(204).build())
             server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
             server.start()
             val session = connectTo(server)
@@ -262,16 +268,23 @@ class OfflineSessionLifecycleTest {
                 "download-2",
                 byteArrayOf(2)
             )
+            val blockedFile = requireNotNull(
+                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
+            )
+            assertTrue(blockedFile.delete())
+            assertTrue(blockedFile.mkdir())
 
             val first = lifecycle.onSignOut(session)
 
             val purge = requireNotNull(first.purge)
             assertFalse(purge.complete)
-            assertTrue(purge.remoteCleanupPending)
-            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
-            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-2"))
-            assertEquals(2, server.requestCount)
+            assertTrue(purge.localCleanupPending)
+            assertFalse(purge.remoteCleanupPending)
+            assertTrue(repository.isPurgePending(key.serverKey, key.accountId))
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
+            assertEquals(0, server.requestCount)
 
+            assertTrue(blockedFile.delete())
             sessionGateway.sessionState.value = null
             connectTo(server)
             val second = lifecycle.onSignedIn(session)
@@ -282,11 +295,66 @@ class OfflineSessionLifecycleTest {
             val sync = second.sync as OfflineSyncOutcome.Success
             assertEquals(0, sync.result.upserted)
             assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
-            assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
             assertEquals(0, repository.listDownloads(key.serverKey, key.accountId).size)
-            assertEquals(5, server.requestCount)
+            assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
+            assertEquals(1, server.requestCount)
+            val recorded = server.takeRequest()
+            assertEquals("GET", recorded.method)
+            assertEquals("/api/v1/downloads", recorded.target)
         }
     }
+
+    @Test
+    fun `expiry purge removes local copies and remote cleanup markers without remote calls`() =
+        runBlocking {
+            MockWebServer().use { server ->
+                server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
+                server.start()
+                val session = connectTo(server)
+                val key = keyFor(session)
+                assertTrue(lifecycle.onSignedIn(session).sync is OfflineSyncOutcome.Success)
+                repository.seedReadyCopy(
+                    key.serverKey,
+                    key.accountId,
+                    "item-1",
+                    "download-1",
+                    byteArrayOf(1)
+                )
+                repository.seedReadyCopy(
+                    key.serverKey,
+                    key.accountId,
+                    "item-2",
+                    "download-2",
+                    byteArrayOf(2)
+                )
+                val pendingDelete = repository.deleteDownload(
+                    key.serverKey,
+                    key.accountId,
+                    "item-2",
+                    OfflineRemoteDownloadCleaner { _, _, _ -> false }
+                )
+                assertTrue(pendingDelete.pending)
+                assertTrue(
+                    repository.findItem(key.serverKey, key.accountId, "item-2")
+                        ?.remoteCleanupPending == true
+                )
+                sessionGateway.sessionState.value = null
+
+                val outcome = lifecycle.onRestore(null)
+
+                assertNull(outcome.restore)
+                assertNull(outcome.sync)
+                assertEquals(0, outcome.retry.pendingItems)
+                assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
+                assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
+                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
+                assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
+                assertEquals(1, server.requestCount)
+                val recorded = server.takeRequest()
+                assertEquals("GET", recorded.method)
+                assertEquals("/api/v1/downloads", recorded.target)
+            }
+        }
 
     @Test
     fun `on restore without session after tracked account cancels work and purges local copies`() =

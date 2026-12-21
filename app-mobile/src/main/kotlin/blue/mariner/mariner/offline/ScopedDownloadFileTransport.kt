@@ -2,6 +2,7 @@ package blue.mariner.mariner.offline
 
 import androidx.core.net.toUri
 import androidx.media3.common.C
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import blue.mariner.mariner.core.api.MediaRequest
@@ -127,12 +128,18 @@ class ScopedDownloadFileTransport(
             throw mapIoFailure(error)
         }
         val code = dataSource.responseCode
+        if (code == HTTP_NO_CONTENT || code == HTTP_RESET_CONTENT) {
+            throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
+        }
         if (code != HTTP_OK && code != HTTP_PARTIAL_CONTENT) {
             throw responseFailure(code)
         }
         val responseHeaders = dataSource.responseHeaders
         val contentRange = parseContentRange(responseHeaders)
-        if (code == HTTP_PARTIAL_CONTENT && contentRange != null && contentRange.start != 0L) {
+        if (
+            code == HTTP_PARTIAL_CONTENT &&
+            (contentRange == null || contentRange.start != 0L)
+        ) {
             throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
         }
         val responseTotal = contentRange?.total ?: contentLength(responseHeaders)
@@ -149,6 +156,18 @@ class ScopedDownloadFileTransport(
                     dataSource.read(buffer, 0, buffer.size)
                 } catch (error: IOException) {
                     currentCoroutineContext().ensureActive()
+                    if (DataSourceException.isCausedByPositionOutOfRange(error)) {
+                        if (code == HTTP_PARTIAL_CONTENT && bytesWritten == 0L) {
+                            throw DownloadTransferException(
+                                ERROR_INVALID_RESPONSE,
+                                retryable = false
+                            )
+                        }
+                        throw DownloadTransferException(
+                            OfflineDownloadErrorCodes.SIZE_MISMATCH,
+                            retryable = false
+                        )
+                    }
                     throw mapIoFailure(error)
                 }
                 if (read == C.RESULT_END_OF_INPUT || read < 0) break
@@ -174,6 +193,9 @@ class ScopedDownloadFileTransport(
             }
         }
         currentCoroutineContext().ensureActive()
+        if (code == HTTP_PARTIAL_CONTENT && bytesWritten == 0L) {
+            throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
+        }
         if (responseTotal != null && bytesWritten != responseTotal) {
             throw DownloadTransferException(
                 OfflineDownloadErrorCodes.SIZE_MISMATCH,
@@ -298,6 +320,8 @@ class ScopedDownloadFileTransport(
         private const val BUFFER_BYTES = 8 * 1024
         private const val MAX_CAUSE_DEPTH = 12
         private const val HTTP_OK = 200
+        private const val HTTP_NO_CONTENT = 204
+        private const val HTTP_RESET_CONTENT = 205
         private const val HTTP_PARTIAL_CONTENT = 206
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_REQUEST_TIMEOUT = 408

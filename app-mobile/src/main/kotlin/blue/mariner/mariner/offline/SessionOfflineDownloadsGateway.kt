@@ -3,10 +3,7 @@ package blue.mariner.mariner.offline
 import blue.mariner.mariner.core.api.DownloadRequest
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.offline.DownloadLocalState
-import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.DownloadWorkQueue
-import blue.mariner.mariner.core.offline.DownloadWorkRequest
 import blue.mariner.mariner.core.offline.OfflineDeleteOutcome
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
@@ -18,7 +15,6 @@ import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -35,14 +31,23 @@ class SessionOfflineDownloadsGateway(
     private val clock: () -> Long = System::currentTimeMillis
 ) : OfflineDownloadsGateway {
     private val sync = OfflineDownloadSync(repository, coordinator, queue, clock)
+    private val serverActions = ServerDownloadActions(
+        sessionGateway,
+        repository,
+        coordinator,
+        queue,
+        clock
+    )
+    private val localActions = LocalDownloadActions(sessionGateway, repository, queue, clock)
 
     override suspend fun syncServerDownloads(session: Session): OfflineSyncOutcome {
         val key = OfflineAccountIdentity.from(session)
-            ?: return failure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        val client = activeClient(key)
-            ?: return OfflineSyncOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
+            ?: return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
+        if (!isActive(key)) return syncUnauthorized()
+        if (repository.isPurgePending(key.serverKey, key.accountId)) {
+            return OfflineSyncOutcome.Success(emptySyncResult())
+        }
+        val client = activeClient(key) ?: return syncUnauthorized()
         val responses = try {
             client.downloads()
         } catch (cancellation: CancellationException) {
@@ -50,15 +55,15 @@ class SessionOfflineDownloadsGateway(
         } catch (error: MarinerError) {
             return OfflineSyncOutcome.Failure(handleApiFailure(error))
         }
-        if (!isActive(key)) {
-            return OfflineSyncOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
+        if (!isActive(key)) return syncUnauthorized()
+        if (repository.isPurgePending(key.serverKey, key.accountId)) {
+            return OfflineSyncOutcome.Success(emptySyncResult())
         }
-        val metadataList = responses
-            .filter { it.id.isNotBlank() && it.mediaItemId.isNotBlank() }
-            .distinctBy { it.mediaItemId }
-            .map { OfflineDownloadMetadataMapper.map(it, key) }
+        val valid = responses.filter { it.id.isNotBlank() && it.mediaItemId.isNotBlank() }
+        if (valid.any { it.userId != key.accountId }) {
+            return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
+        }
+        val metadataList = valid.map { OfflineDownloadMetadataMapper.map(it, key) }
         return OfflineSyncOutcome.Success(sync.sync(key, metadataList))
     }
 
@@ -85,300 +90,31 @@ class SessionOfflineDownloadsGateway(
         session: Session,
         itemId: String,
         request: DownloadRequest
-    ): OfflineRequestDownloadOutcome {
-        val key = OfflineAccountIdentity.from(session)
-            ?: return requestFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        val client = activeClient(key)
-            ?: return OfflineRequestDownloadOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        val response = try {
-            client.requestDownload(itemId, request)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: MarinerError) {
-            return OfflineRequestDownloadOutcome.Failure(handleApiFailure(error))
-        }
-        if (!isActive(key)) {
-            return OfflineRequestDownloadOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        }
-        val metadata = OfflineDownloadMetadataMapper.map(response, key)
-        if (metadata.itemId.isBlank() || metadata.downloadId.isBlank()) {
-            return requestFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED)
-        }
-        val existing = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-        val row = repository.upsertServerDownload(metadata)
-        if (
-            existing != null &&
-            existing.downloadId.isNotBlank() &&
-            existing.downloadId != metadata.downloadId
-        ) {
-            coordinator.cancel(
-                key.serverKey,
-                key.accountId,
-                metadata.itemId,
-                existing.downloadId
-            )
-        }
-        val workRequest = DownloadWorkRequest(
-            serverKey = key.serverKey,
-            accountId = key.accountId,
-            itemId = metadata.itemId,
-            downloadId = metadata.downloadId,
-            container = metadata.container
-        )
-        val expired = metadata.expiresAt?.let { it <= clock() } == true
-        var workId: UUID? = null
-        val latest: OfflineDownloadEntity
-        when {
-            row.localState == DownloadLocalState.DELETING ||
-                row.deletionRequestedAt != null -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = row
-            }
-            expired -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = repository.updateLocalState(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    DownloadLocalState.EXPIRED,
-                    error = ERROR_EXPIRED
-                ) ?: row
-            }
-            metadata.serverStatus == DownloadServerStatus.READY -> {
-                val copy = repository.lookupLocalCopy(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId
-                )
-                if (copy != null && copy.downloadId == metadata.downloadId) {
-                    latest = row
-                } else {
-                    if (row.localState != DownloadLocalState.QUEUED) {
-                        repository.updateLocalState(
-                            key.serverKey,
-                            key.accountId,
-                            metadata.itemId,
-                            DownloadLocalState.QUEUED,
-                            error = ""
-                        )
-                    }
-                    workId = coordinator.enqueue(workRequest)
-                    latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-                        ?: row
-                }
-            }
-            metadata.serverStatus == DownloadServerStatus.FAILED ||
-                metadata.serverStatus == DownloadServerStatus.CANCELLED -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
-            }
-            else -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                if (row.localState != DownloadLocalState.QUEUED) {
-                    repository.updateLocalState(
-                        key.serverKey,
-                        key.accountId,
-                        metadata.itemId,
-                        DownloadLocalState.QUEUED,
-                        error = ""
-                    )
-                }
-                latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
-            }
-        }
-        return OfflineRequestDownloadOutcome.Accepted(latest, workId)
-    }
+    ): OfflineRequestDownloadOutcome = serverActions.requestDownload(session, itemId, request)
 
     override suspend fun cancelDownload(
         session: Session,
         itemId: String,
         downloadId: String
-    ): OfflineDownloadActionOutcome {
-        val key = OfflineAccountIdentity.from(session)
-            ?: return actionFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        if (downloadId.isBlank()) {
-            return actionFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED)
-        }
-        val client = activeClient(key)
-            ?: return OfflineDownloadActionOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        val response = try {
-            client.cancelDownload(downloadId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: MarinerError) {
-            return OfflineDownloadActionOutcome.Failure(handleApiFailure(error))
-        }
-        if (!isActive(key)) {
-            return OfflineDownloadActionOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        }
-        val metadata = OfflineDownloadMetadataMapper.map(response, key)
-        val existing = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-        if (
-            existing != null &&
-            existing.downloadId.isNotBlank() &&
-            existing.downloadId != metadata.downloadId
-        ) {
-            coordinator.cancel(
-                key.serverKey,
-                key.accountId,
-                metadata.itemId,
-                existing.downloadId
-            )
-        }
-        val row = repository.upsertServerDownload(metadata)
-        coordinator.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
-        val latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
-        return OfflineDownloadActionOutcome.Success(latest)
-    }
+    ): OfflineDownloadActionOutcome = serverActions.cancelDownload(session, itemId, downloadId)
 
     override suspend fun retryDownload(
         session: Session,
         itemId: String,
         downloadId: String
-    ): OfflineDownloadActionOutcome {
-        val key = OfflineAccountIdentity.from(session)
-            ?: return actionFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        if (downloadId.isBlank()) {
-            return actionFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED)
-        }
-        val client = activeClient(key)
-            ?: return OfflineDownloadActionOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        val response = try {
-            client.retryDownload(downloadId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: MarinerError) {
-            return OfflineDownloadActionOutcome.Failure(handleApiFailure(error))
-        }
-        if (!isActive(key)) {
-            return OfflineDownloadActionOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
-        }
-        val metadata = OfflineDownloadMetadataMapper.map(response, key)
-        val existing = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-        if (
-            existing != null &&
-            existing.downloadId.isNotBlank() &&
-            existing.downloadId != metadata.downloadId
-        ) {
-            coordinator.cancel(
-                key.serverKey,
-                key.accountId,
-                metadata.itemId,
-                existing.downloadId
-            )
-        }
-        val row = repository.upsertServerDownload(metadata)
-        val workRequest = DownloadWorkRequest(
-            serverKey = key.serverKey,
-            accountId = key.accountId,
-            itemId = metadata.itemId,
-            downloadId = metadata.downloadId,
-            container = metadata.container
-        )
-        val expired = metadata.expiresAt?.let { it <= clock() } == true
-        var workId: UUID? = null
-        val latest: OfflineDownloadEntity
-        when {
-            row.localState == DownloadLocalState.DELETING ||
-                row.deletionRequestedAt != null -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = row
-            }
-            expired -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = repository.updateLocalState(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    DownloadLocalState.EXPIRED,
-                    error = ERROR_EXPIRED
-                ) ?: row
-            }
-            metadata.serverStatus == DownloadServerStatus.READY -> {
-                val copy = repository.lookupLocalCopy(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId
-                )
-                if (copy != null && copy.downloadId == metadata.downloadId) {
-                    latest = row
-                } else {
-                    workId = coordinator.retry(workRequest)
-                    latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
-                        ?: row
-                }
-            }
-            metadata.serverStatus == DownloadServerStatus.FAILED ||
-                metadata.serverStatus == DownloadServerStatus.CANCELLED -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
-            }
-            else -> {
-                coordinator.cancel(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    metadata.downloadId
-                )
-                repository.updateLocalState(
-                    key.serverKey,
-                    key.accountId,
-                    metadata.itemId,
-                    DownloadLocalState.QUEUED,
-                    error = ""
-                )
-                latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
-            }
-        }
-        return OfflineDownloadActionOutcome.Success(latest, workId)
-    }
+    ): OfflineDownloadActionOutcome = serverActions.retryDownload(session, itemId, downloadId)
+
+    override suspend fun retryLocalDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome = localActions.retryLocalDownload(session, itemId, downloadId)
+
+    override suspend fun cancelLocalDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome = localActions.cancelLocalDownload(session, itemId, downloadId)
 
     override suspend fun deleteDownload(
         session: Session,
@@ -391,6 +127,9 @@ class SessionOfflineDownloadsGateway(
             return OfflineDeleteDownloadOutcome.Failure(
                 OfflineDownloadFailure.Api(MarinerError.Unauthorized())
             )
+        }
+        if (repository.isPurgePending(key.serverKey, key.accountId)) {
+            return deleteFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         }
         val row = repository.findItem(key.serverKey, key.accountId, itemId)
         val effectiveId = row?.downloadId?.takeIf { it.isNotBlank() }
@@ -413,7 +152,57 @@ class SessionOfflineDownloadsGateway(
     override suspend fun localCopy(session: Session, itemId: String): OfflineLocalCopy? {
         val key = OfflineAccountIdentity.from(session) ?: return null
         if (!isActive(key)) return null
-        return repository.lookupLocalCopy(key.serverKey, key.accountId, itemId)
+        val copy = repository.lookupLocalCopy(key.serverKey, key.accountId, itemId)
+            ?: return null
+        val validatedResume = repository.readLocalResume(key.serverKey, key.accountId, itemId)
+        return copy.copy(resume = validatedResume)
+    }
+
+    override suspend fun localResume(session: Session, itemId: String): OfflineLocalPlaybackState? {
+        val key = OfflineAccountIdentity.from(session) ?: return null
+        if (!isActive(key) || itemId.isBlank()) return null
+        if (repository.isPurgePending(key.serverKey, key.accountId)) return null
+        return repository.readLocalResume(key.serverKey, key.accountId, itemId)
+            ?.toLocalPlaybackState()
+    }
+
+    override suspend fun saveLocalResume(
+        session: Session,
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean
+    ): Boolean {
+        val key = OfflineAccountIdentity.from(session) ?: return false
+        if (!isActive(key) || itemId.isBlank()) return false
+        if (repository.isPurgePending(key.serverKey, key.accountId)) return false
+        return repository.saveLocalPlaybackState(
+            serverKey = key.serverKey,
+            accountId = key.accountId,
+            itemId = itemId,
+            positionSeconds = positionSeconds,
+            durationSeconds = durationSeconds,
+            completed = completed
+        ) != null
+    }
+
+    override suspend fun clearLocalResume(session: Session, itemId: String): Boolean {
+        val key = OfflineAccountIdentity.from(session) ?: return false
+        if (!isActive(key) || itemId.isBlank()) return false
+        if (repository.isPurgePending(key.serverKey, key.accountId)) return false
+        return repository.clearLocalPlaybackState(key.serverKey, key.accountId, itemId)
+    }
+
+    override suspend fun pendingPurge(session: Session): Boolean {
+        val key = OfflineAccountIdentity.from(session) ?: return false
+        if (!isActive(key)) return false
+        return repository.isPurgePending(key.serverKey, key.accountId)
+    }
+
+    override fun observePendingPurge(session: Session): Flow<Boolean> {
+        val key = OfflineAccountIdentity.from(session) ?: return flowOf(false)
+        if (!isActive(key)) return flowOf(false)
+        return repository.observePurgePending(key.serverKey, key.accountId)
     }
 
     override fun observeDownloads(session: Session): Flow<List<OfflineDownloadEntity>> {
@@ -428,8 +217,12 @@ class SessionOfflineDownloadsGateway(
         return coordinator.restoreLocalCatalogue(key.serverKey, key.accountId)
     }
 
-    override suspend fun retryPendingDeletions(session: Session): OfflineRetrySummary =
-        coordinator.retryPendingDeletions()
+    override suspend fun retryPendingDeletions(session: Session): OfflineRetrySummary {
+        val key = OfflineAccountIdentity.from(session)
+            ?: return OfflineRetrySummary(0, 0)
+        if (!isActive(key)) return OfflineRetrySummary(0, 0)
+        return coordinator.retryPendingDeletions()
+    }
 
     override suspend fun signOutPurge(session: Session): OfflinePurgeOutcome {
         val key = OfflineAccountIdentity.from(session)
@@ -459,17 +252,22 @@ class SessionOfflineDownloadsGateway(
         return OfflineDownloadFailure.Api(error)
     }
 
-    private fun failure(code: String): OfflineSyncOutcome =
+    private fun emptySyncResult(): OfflineSyncResult = OfflineSyncResult(
+        upserted = 0,
+        enqueued = 0,
+        cancelledWork = 0,
+        removedStale = 0
+    )
+
+    private fun syncUnauthorized(): OfflineSyncOutcome = OfflineSyncOutcome.Failure(
+        OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+    )
+
+    private fun syncFailure(code: String): OfflineSyncOutcome =
         OfflineSyncOutcome.Failure(OfflineDownloadFailure.Local(code))
 
     private fun optionsFailure(code: String): OfflineDownloadOptionsOutcome =
         OfflineDownloadOptionsOutcome.Failure(OfflineDownloadFailure.Local(code))
-
-    private fun requestFailure(code: String): OfflineRequestDownloadOutcome =
-        OfflineRequestDownloadOutcome.Failure(OfflineDownloadFailure.Local(code))
-
-    private fun actionFailure(code: String): OfflineDownloadActionOutcome =
-        OfflineDownloadActionOutcome.Failure(OfflineDownloadFailure.Local(code))
 
     private fun deleteFailure(code: String): OfflineDeleteDownloadOutcome =
         OfflineDeleteDownloadOutcome.Failure(OfflineDownloadFailure.Local(code))
@@ -480,8 +278,4 @@ class SessionOfflineDownloadsGateway(
         pendingDeletionItemIds = emptyList(),
         pendingPurge = false
     )
-
-    private companion object {
-        const val ERROR_EXPIRED = "expired"
-    }
 }

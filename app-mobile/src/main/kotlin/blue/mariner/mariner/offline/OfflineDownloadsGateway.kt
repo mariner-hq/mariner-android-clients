@@ -21,13 +21,36 @@ interface OfflineDownloadsGateway {
         request: DownloadRequest = DownloadRequest()
     ): OfflineRequestDownloadOutcome
 
+    /** Cancels a server preparation record (queued, waiting or preparing). */
     suspend fun cancelDownload(
         session: Session,
         itemId: String,
         downloadId: String
     ): OfflineDownloadActionOutcome
 
+    /** Retries a failed or cancelled server preparation record. */
     suspend fun retryDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome
+
+    /**
+     * Re-enqueues a local transfer for a server READY copy without calling
+     * server preparation retry. Suppressed local cancellations are cleared.
+     */
+    suspend fun retryLocalDownload(
+        session: Session,
+        itemId: String,
+        downloadId: String
+    ): OfflineDownloadActionOutcome
+
+    /**
+     * Cancels local transfer work and suppresses automatic re-enqueue until
+     * an explicit retry or new download action. A committed READY local copy
+     * is never deleted by this action.
+     */
+    suspend fun cancelLocalDownload(
         session: Session,
         itemId: String,
         downloadId: String
@@ -40,6 +63,22 @@ interface OfflineDownloadsGateway {
     ): OfflineDeleteDownloadOutcome
 
     suspend fun localCopy(session: Session, itemId: String): OfflineLocalCopy?
+
+    suspend fun localResume(session: Session, itemId: String): OfflineLocalPlaybackState?
+
+    suspend fun saveLocalResume(
+        session: Session,
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double? = null,
+        completed: Boolean = false
+    ): Boolean
+
+    suspend fun clearLocalResume(session: Session, itemId: String): Boolean
+
+    suspend fun pendingPurge(session: Session): Boolean
+
+    fun observePendingPurge(session: Session): Flow<Boolean>
 
     fun observeDownloads(session: Session): Flow<List<OfflineDownloadEntity>>
 

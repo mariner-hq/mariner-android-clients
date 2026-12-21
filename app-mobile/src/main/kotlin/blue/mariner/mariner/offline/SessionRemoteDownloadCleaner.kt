@@ -8,9 +8,10 @@ import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 
 /**
- * Best-effort server cleanup for pending local deletes and sign-out purges.
- * Only the account that owns the active session may touch server records so a
- * stale marker can never delete another account's downloads.
+ * Best-effort server cleanup for explicit user-initiated deleteDownload calls.
+ * Sign-out and expiry purges are local-only per ADR-010 and never use this
+ * cleaner. Only the account that owns the active session may touch server
+ * records so a stale marker can never delete another account's downloads.
  */
 class SessionRemoteDownloadCleaner(private val sessionGateway: SessionGateway) :
     OfflineRemoteDownloadCleaner {
