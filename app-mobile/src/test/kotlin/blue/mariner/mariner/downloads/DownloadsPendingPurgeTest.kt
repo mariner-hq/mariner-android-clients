@@ -30,7 +30,7 @@ import blue.mariner.mariner.offline.seedReadyCopy
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,7 +93,7 @@ class DownloadsPendingPurgeTest {
 
     @Test
     fun `pending purge blocks server sync and new download id resurrection until cleanup`() =
-        runBlocking {
+        runTest {
             MockWebServer().use { server ->
                 server.enqueue(
                     offlineJsonResponse(

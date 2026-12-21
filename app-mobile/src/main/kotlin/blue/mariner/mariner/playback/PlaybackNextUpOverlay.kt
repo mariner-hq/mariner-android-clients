@@ -1,11 +1,15 @@
 package blue.mariner.mariner.playback
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +30,7 @@ import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PortLightMark
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -39,6 +44,15 @@ internal fun PlaybackNextUpCard(
     val title = nextUp.title?.trim()?.takeIf { it.isNotEmpty() }
         ?: stringResource(R.string.playback_nextUpUntitled)
     val playDescription = stringResource(R.string.playback_nextUpPlayDescription, title)
+    val contextParts = buildList {
+        nextUp.episodeNumber?.let { add(stringResource(R.string.detail_episodeNumber, it)) }
+        nextUp.runtimeMinutes?.let { add(stringResource(R.string.detail_runtimeMinutes, it)) }
+    }
+    val metadata = if (contextParts.isEmpty()) {
+        stringResource(R.string.playback_nextUpMetadata)
+    } else {
+        contextParts.joinToString(separator = stringResource(R.string.common_listSeparator))
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -51,6 +65,29 @@ internal fun PlaybackNextUpCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
+            if (nextUp.hasArtwork) {
+                val artworkDescription = stringResource(
+                    R.string.playback_nextUpArtworkDescription,
+                    title
+                )
+                Surface(
+                    modifier = Modifier
+                        .width(MarinerSpacing.minTouchTarget * 4)
+                        .aspectRatio(16f / 9f),
+                    shape = RoundedCornerShape(MarinerRadius.small),
+                    color = MarinerPalette.MaritimeInner
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PortLightMark(
+                            modifier = Modifier.width(MarinerSpacing.minTouchTarget),
+                            contentDescription = artworkDescription
+                        )
+                    }
+                }
+            }
             Text(
                 text = stringResource(R.string.playback_nextUpTitle),
                 style = MaterialTheme.typography.titleLarge,
@@ -65,7 +102,7 @@ internal fun PlaybackNextUpCard(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = stringResource(R.string.playback_nextUpMetadata),
+                text = metadata,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant,
                 textAlign = TextAlign.Center

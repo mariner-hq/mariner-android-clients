@@ -117,10 +117,10 @@ private fun Long.toSafeFrameOffset(): Int = when {
     else -> toInt()
 }
 
-/** Maps the guarded next-up item fields; the detail DTO carries no missing_since. */
+/** Maps the guarded next-up item fields including server missing_since. */
 internal fun ItemDetail.toPlaybackNextUpItem(): PlaybackNextUpItem = PlaybackNextUpItem(
     id = id,
     title = title,
     albumId = albumId,
-    missingSince = null
+    missingSince = missingSince
 )

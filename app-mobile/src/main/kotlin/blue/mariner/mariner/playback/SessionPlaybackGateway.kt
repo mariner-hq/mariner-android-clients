@@ -1,9 +1,5 @@
 package blue.mariner.mariner.playback
 
-import androidx.core.net.toUri
-import androidx.media3.common.C
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.HttpDataSource
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
@@ -17,7 +13,6 @@ import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
-import blue.mariner.mariner.core.playback.PlaybackOkHttpDataSource
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
@@ -26,17 +21,8 @@ import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * Production playback gateway wrapping the live authenticated API client.
@@ -50,6 +36,9 @@ class SessionPlaybackGateway(
     private val sessionGateway: SessionGateway,
     private val offlineDownloadsGateway: OfflineDownloadsGateway
 ) : PlaybackGateway {
+    private val changeSignals = MutableSharedFlow<SubtitleTrackChange>(extraBufferCapacity = 8)
+
+    override val subtitleTrackChanges: Flow<SubtitleTrackChange> = changeSignals
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
         authenticatedClient().technicalInfo(itemId)
 
@@ -96,13 +85,18 @@ class SessionPlaybackGateway(
         itemId: String,
         request: SubtitleDownloadRequest
     ): PlaybackSubtitleTrack {
+        val account = currentAccount()
         val response = authenticatedClient().downloadSubtitle(itemId, request)
-        return response.toPlaybackSubtitleTrack()
+        val track = response.toPlaybackSubtitleTrack()
             ?: throw MarinerError.Decoding(IllegalArgumentException("Invalid subtitle track"))
+        notifyTracksChanged(itemId, account)
+        return track
     }
 
     override suspend fun deleteSubtitle(itemId: String, trackId: String) {
+        val account = currentAccount()
         authenticatedClient().deleteSubtitle(itemId, trackId)
+        notifyTracksChanged(itemId, account)
     }
 
     override suspend fun markers(itemId: String): PlaybackMarkersResponse =
@@ -112,7 +106,7 @@ class SessionPlaybackGateway(
         val response = try {
             authenticatedClient().trickplay(itemId)
         } catch (error: MarinerError.Server) {
-            if (error.statusCode == HTTP_NOT_FOUND) return null
+            if (error.statusCode == 404) return null
             throw error
         }
         return response.toPlaybackTrickplayManifest()
@@ -124,9 +118,51 @@ class SessionPlaybackGateway(
         return PlaybackNextUpResult.Available(item.toPlaybackNextUpItem())
     }
 
+    override suspend fun nextUpDetails(itemId: String): PlaybackNextUpFetchResult {
+        val item = authenticatedClient().nextUp(itemId)
+            ?: return PlaybackNextUpFetchResult.None
+        return PlaybackNextUpFetchResult.Available(
+            PlaybackNextUpDetails(
+                item = item.toPlaybackNextUpItem(),
+                posterUrl = item.posterUrl,
+                backdropUrl = item.backdropUrl,
+                runtimeMinutes = item.runtime,
+                episodeNumber = item.episodeNumber
+            )
+        )
+    }
+
     override fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest {
         val request = authenticatedClient().mediaRequests.subtitleRequest(itemId, trackId)
         return PlaybackScopedRequest(request.urlString)
+    }
+
+    override suspend fun fetchSubtitleVtt(
+        itemId: String,
+        trackId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): SubtitleVttFetchResult {
+        val client = authenticatedClient()
+        val expectedUrl = try {
+            client.mediaRequests.subtitleRequest(itemId, trackId).urlString
+        } catch (_: IllegalArgumentException) {
+            return SubtitleVttFetchResult.Failed
+        }
+        if (request.urlString != expectedUrl) return SubtitleVttFetchResult.Failed
+        val outcome = ScopedMediaFetcher.fetch(client, request, maxBytes) { type, subtype ->
+            type == "text" && (subtype == "vtt" || subtype == "plain")
+        }
+        return when (outcome) {
+            is ScopedFetchOutcome.Success ->
+                SubtitleVttFetchResult.Success(String(outcome.bytes, Charsets.UTF_8))
+            ScopedFetchOutcome.Missing -> SubtitleVttFetchResult.Missing
+            ScopedFetchOutcome.TooLarge -> SubtitleVttFetchResult.TooLarge
+            ScopedFetchOutcome.UnsupportedContentType ->
+                SubtitleVttFetchResult.UnsupportedContentType
+            ScopedFetchOutcome.Unauthorized -> SubtitleVttFetchResult.Unauthorized
+            ScopedFetchOutcome.Failed -> SubtitleVttFetchResult.Failed
+        }
     }
 
     override fun trickplaySpriteMediaRequest(itemId: String): PlaybackScopedRequest {
@@ -139,7 +175,6 @@ class SessionPlaybackGateway(
         request: PlaybackScopedRequest,
         maxBytes: Int
     ): TrickplaySpriteFetchResult {
-        if (maxBytes <= 0) return TrickplaySpriteFetchResult.TooLarge
         val client = authenticatedClient()
         val expectedUrl = try {
             client.mediaRequests.trickplaySpriteRequest(itemId).urlString
@@ -147,93 +182,18 @@ class SessionPlaybackGateway(
             return TrickplaySpriteFetchResult.Failed
         }
         if (request.urlString != expectedUrl) return TrickplaySpriteFetchResult.Failed
-        val httpClient = client.mediaRequests.mediaHttpClient()
-        return coroutineScope {
-            val dataSource = PlaybackOkHttpDataSource(httpClient)
-            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    awaitCancellation()
-                } finally {
-                    closeDataSource(dataSource)
-                }
-            }
-            try {
-                withContext(Dispatchers.IO) {
-                    readBoundedSprite(dataSource, request.urlString, maxBytes)
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } finally {
-                watcher.cancel()
-                closeDataSource(dataSource)
-            }
+        val outcome = ScopedMediaFetcher.fetch(client, request, maxBytes) { type, subtype ->
+            type == "image" && (subtype == "jpeg" || subtype == "jpg" || subtype == "png")
         }
-    }
-
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private suspend fun readBoundedSprite(
-        dataSource: PlaybackOkHttpDataSource,
-        url: String,
-        maxBytes: Int
-    ): TrickplaySpriteFetchResult {
-        try {
-            dataSource.open(DataSpec(url.toUri()))
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: HttpDataSource.InvalidResponseCodeException) {
-            return when (error.responseCode) {
-                HTTP_UNAUTHORIZED -> TrickplaySpriteFetchResult.Unauthorized
-                HTTP_NOT_FOUND -> TrickplaySpriteFetchResult.Missing
-                else -> TrickplaySpriteFetchResult.Failed
-            }
-        } catch (_: IOException) {
-            currentCoroutineContext().ensureActive()
-            return TrickplaySpriteFetchResult.Failed
-        } catch (_: IllegalArgumentException) {
-            return TrickplaySpriteFetchResult.Failed
-        }
-        val code = dataSource.responseCode
-        if (code == HTTP_UNAUTHORIZED) return TrickplaySpriteFetchResult.Unauthorized
-        if (code == HTTP_NOT_FOUND) return TrickplaySpriteFetchResult.Missing
-        if (code !in HTTP_SUCCESS_RANGE) return TrickplaySpriteFetchResult.Failed
-        val contentLength = header(dataSource.responseHeaders, CONTENT_LENGTH_HEADER)
-            ?.trim()
-            ?.toLongOrNull()
-        if (contentLength != null && (contentLength < 0L || contentLength > maxBytes.toLong())) {
-            return TrickplaySpriteFetchResult.TooLarge
-        }
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(BUFFER_BYTES)
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val read = try {
-                dataSource.read(buffer, 0, buffer.size)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: IOException) {
-                currentCoroutineContext().ensureActive()
-                return TrickplaySpriteFetchResult.Failed
-            }
-            if (read == C.RESULT_END_OF_INPUT || read < 0) break
-            if (read == 0) continue
-            if (output.size().toLong() + read > maxBytes.toLong()) {
-                return TrickplaySpriteFetchResult.TooLarge
-            }
-            output.write(buffer, 0, read)
-        }
-        return TrickplaySpriteFetchResult.Success(output.toByteArray())
-    }
-
-    private fun header(headers: Map<String, List<String>>, name: String): String? =
-        headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
-            ?.value
-            ?.firstOrNull()
-
-    private fun closeDataSource(dataSource: PlaybackOkHttpDataSource) {
-        try {
-            dataSource.close()
-        } catch (_: IOException) {
-            // Closing the scoped response must not mask the fetch result.
+        return when (outcome) {
+            is ScopedFetchOutcome.Success ->
+                TrickplaySpriteFetchResult.Success(outcome.bytes)
+            ScopedFetchOutcome.Missing -> TrickplaySpriteFetchResult.Missing
+            ScopedFetchOutcome.TooLarge -> TrickplaySpriteFetchResult.TooLarge
+            ScopedFetchOutcome.UnsupportedContentType ->
+                TrickplaySpriteFetchResult.UnsupportedContentType
+            ScopedFetchOutcome.Unauthorized -> TrickplaySpriteFetchResult.Unauthorized
+            ScopedFetchOutcome.Failed -> TrickplaySpriteFetchResult.Failed
         }
     }
 
@@ -311,6 +271,23 @@ class SessionPlaybackGateway(
     private fun authenticatedClient(): MarinerApiClient =
         sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
 
+    private fun currentAccount(): AccountIdentity? =
+        sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun notifyTracksChanged(itemId: String, account: AccountIdentity?) {
+        if (account == null) return
+        val active = currentAccount()
+        if (active == null ||
+            active.serverUrl != account.serverUrl ||
+            active.userId != account.userId
+        ) {
+            return
+        }
+        changeSignals.tryEmit(
+            SubtitleTrackChange(itemId, account.serverUrl, account.userId)
+        )
+    }
+
     private fun MediaRequest.toPlaybackMediaRequest(
         mode: PlaybackMode,
         client: MarinerApiClient,
@@ -321,12 +298,4 @@ class SessionPlaybackGateway(
         httpClient = client.mediaRequests.mediaHttpClient(),
         subtitleConfigurations = subtitleConfigurations
     )
-
-    private companion object {
-        const val HTTP_UNAUTHORIZED = 401
-        const val HTTP_NOT_FOUND = 404
-        val HTTP_SUCCESS_RANGE = 200..299
-        const val CONTENT_LENGTH_HEADER = "Content-Length"
-        const val BUFFER_BYTES = 8 * 1024
-    }
 }

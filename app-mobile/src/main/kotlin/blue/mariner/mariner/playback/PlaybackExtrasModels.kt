@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 
 /** One provider subtitle candidate mapped from the server search response. */
 data class PlaybackSubtitleCandidate(
@@ -102,15 +101,30 @@ sealed interface PlaybackTrickplayPreviewUi {
     data class Failed(override val timestampMs: Long) : PlaybackTrickplayPreviewUi
 }
 
-/** Next episode card metadata offered after playback finishes. */
-data class PlaybackNextUpUi(val itemId: String, val title: String? = null)
+/**
+ * Next episode card metadata offered after playback finishes. Artwork presence
+ * and runtime/episode context come from the guarded next-up response and stay
+ * null when the server did not provide them.
+ */
+data class PlaybackNextUpUi(
+    val itemId: String,
+    val title: String? = null,
+    val hasArtwork: Boolean = false,
+    val runtimeMinutes: Long? = null,
+    val episodeNumber: Long? = null
+)
 
 /** Immutable player extras snapshot rendered by the playback screen. */
 data class PlaybackExtrasUi(
     val available: Boolean = false,
     val subtitles: PlaybackSubtitlesUi = PlaybackSubtitlesUi.Unavailable,
     val selectedSubtitleId: String? = null,
+    val effectiveSubtitleId: String? = null,
     val offSubtitleSelected: Boolean = true,
+    val forcedSubtitleLabel: String? = null,
+    val subtitleOverlayText: String? = null,
+    val subtitleFileError: String? = null,
+    val pendingSubtitleSelection: Boolean = false,
     val chapters: PlaybackChaptersUi = PlaybackChaptersUi.Unavailable,
     val currentChapterIndex: Int = -1,
     val activeSkipMarker: PlaybackSkipUi? = null,
@@ -119,12 +133,14 @@ data class PlaybackExtrasUi(
     val nextUp: PlaybackNextUpUi? = null
 )
 
-/** Resolved subtitle action attached to one media prepare call. */
+/** Resolved subtitle action for one playback prepare call or overlay update. */
 internal sealed interface PlaybackSubtitleRenderPlan {
     data object Off : PlaybackSubtitleRenderPlan
 
-    data class SideLoad(val configuration: PlaybackSubtitleConfiguration) :
+    /** Text subtitle rendered by the custom WebVTT overlay in content time. */
+    data class Overlay(val trackId: String, val request: PlaybackScopedRequest) :
         PlaybackSubtitleRenderPlan
 
+    /** Burn-in-only image track; HLS restarts with `subtitle_track_id`. */
     data class BurnIn(val trackId: String) : PlaybackSubtitleRenderPlan
 }

@@ -43,6 +43,8 @@ class SubtitleManagementViewModel @Inject constructor(
     private var listGeneration: Long = 0L
     private var searchGeneration: Long = 0L
     private var previewGeneration: Long = 0L
+    private var downloadGeneration: Long = 0L
+    private var deleteGeneration: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -81,6 +83,7 @@ class SubtitleManagementViewModel @Inject constructor(
 
     fun search() {
         val itemId = currentItemId ?: return
+        val account = observedAccount
         val accountGeneration = generation
         val operation = ++searchGeneration
         searchJob?.cancel()
@@ -95,7 +98,16 @@ class SubtitleManagementViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             try {
                 val results = playbackGateway.searchSubtitles(itemId)
-                if (!isCurrent(accountGeneration) || operation != searchGeneration) return@launch
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        searchGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(
                         search = if (results.isEmpty()) {
@@ -108,16 +120,31 @@ class SubtitleManagementViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError.Unauthorized) {
-                handleUnauthorized()
-            } catch (error: MarinerError) {
-                if (!isCurrent(accountGeneration) || operation != searchGeneration) return@launch
-                mutableState.update {
-                    it.copy(search = SubtitleSearchState.Error(errorMessages.extrasMessage(error)))
+                if (isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        searchGeneration
+                    )
+                ) {
+                    handleUnauthorized()
                 }
-            } catch (_: RuntimeException) {
-                if (!isCurrent(accountGeneration) || operation != searchGeneration) return@launch
+            } catch (error: MarinerError) {
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        searchGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
-                    it.copy(search = SubtitleSearchState.Error(requestFailedMessage()))
+                    it.copy(
+                        search = SubtitleSearchState.Error(errorMessages.subtitleMessage(error))
+                    )
                 }
             }
         }
@@ -125,6 +152,7 @@ class SubtitleManagementViewModel @Inject constructor(
 
     fun preview(candidate: PlaybackSubtitleCandidate) {
         val itemId = currentItemId ?: return
+        val account = observedAccount
         val accountGeneration = generation
         val operation = ++previewGeneration
         previewJob?.cancel()
@@ -137,7 +165,16 @@ class SubtitleManagementViewModel @Inject constructor(
         previewJob = viewModelScope.launch {
             try {
                 val raw = playbackGateway.previewSubtitle(itemId, candidate.toDownloadRequest())
-                if (!isCurrent(accountGeneration) || operation != previewGeneration) return@launch
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        previewGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 val formatted = SubtitlePreviewFormatter.format(raw)
                 mutableState.update {
                     it.copy(
@@ -151,24 +188,32 @@ class SubtitleManagementViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError.Unauthorized) {
-                handleUnauthorized()
-            } catch (error: MarinerError) {
-                if (!isCurrent(accountGeneration) || operation != previewGeneration) return@launch
-                mutableState.update {
-                    it.copy(
-                        preview = SubtitlePreviewState.Error(
-                            candidateKey = candidate.key,
-                            message = errorMessages.extrasMessage(error)
-                        )
+                if (isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        previewGeneration
                     )
+                ) {
+                    handleUnauthorized()
                 }
-            } catch (_: RuntimeException) {
-                if (!isCurrent(accountGeneration) || operation != previewGeneration) return@launch
+            } catch (error: MarinerError) {
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        previewGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(
                         preview = SubtitlePreviewState.Error(
                             candidateKey = candidate.key,
-                            message = requestFailedMessage()
+                            message = errorMessages.subtitleMessage(error)
                         )
                     )
                 }
@@ -187,7 +232,9 @@ class SubtitleManagementViewModel @Inject constructor(
         val itemId = currentItemId ?: return
         if (mutableState.value.downloadingCandidateKey != null) return
         if (mutableState.value.deletingTrackId != null) return
+        val account = observedAccount
         val accountGeneration = generation
+        val operation = ++downloadGeneration
         downloadJob?.cancel()
         mutableState.update {
             it.copy(
@@ -199,7 +246,16 @@ class SubtitleManagementViewModel @Inject constructor(
         downloadJob = viewModelScope.launch {
             try {
                 playbackGateway.downloadSubtitle(itemId, candidate.toDownloadRequest())
-                if (!isCurrent(accountGeneration)) return@launch
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        downloadGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(downloadingCandidateKey = null, downloadSucceeded = true)
                 }
@@ -207,24 +263,32 @@ class SubtitleManagementViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError.Unauthorized) {
-                if (isCurrent(accountGeneration)) {
-                    mutableState.update { it.copy(downloadingCandidateKey = null) }
-                }
-                handleUnauthorized()
-            } catch (error: MarinerError) {
-                if (!isCurrent(accountGeneration)) return@launch
-                mutableState.update {
-                    it.copy(
-                        downloadingCandidateKey = null,
-                        downloadError = errorMessages.extrasMessage(error)
+                if (isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        downloadGeneration
                     )
+                ) {
+                    mutableState.update { it.copy(downloadingCandidateKey = null) }
+                    handleUnauthorized()
                 }
-            } catch (_: RuntimeException) {
-                if (!isCurrent(accountGeneration)) return@launch
+            } catch (error: MarinerError) {
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        downloadGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(
                         downloadingCandidateKey = null,
-                        downloadError = requestFailedMessage()
+                        downloadError = errorMessages.subtitleMessage(error)
                     )
                 }
             }
@@ -248,7 +312,9 @@ class SubtitleManagementViewModel @Inject constructor(
         val itemId = currentItemId ?: return
         val track = mutableState.value.pendingDeleteTrack ?: return
         if (mutableState.value.deletingTrackId != null) return
+        val account = observedAccount
         val accountGeneration = generation
+        val operation = ++deleteGeneration
         mutableState.update {
             it.copy(deletingTrackId = track.id, deleteError = null)
         }
@@ -256,7 +322,16 @@ class SubtitleManagementViewModel @Inject constructor(
         deleteJob = viewModelScope.launch {
             try {
                 playbackGateway.deleteSubtitle(itemId, track.id)
-                if (!isCurrent(accountGeneration)) return@launch
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        deleteGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(
                         deletingTrackId = null,
@@ -268,24 +343,32 @@ class SubtitleManagementViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError.Unauthorized) {
-                if (isCurrent(accountGeneration)) {
-                    mutableState.update { it.copy(deletingTrackId = null) }
-                }
-                handleUnauthorized()
-            } catch (error: MarinerError) {
-                if (!isCurrent(accountGeneration)) return@launch
-                mutableState.update {
-                    it.copy(
-                        deletingTrackId = null,
-                        deleteError = errorMessages.extrasMessage(error)
+                if (isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        deleteGeneration
                     )
+                ) {
+                    mutableState.update { it.copy(deletingTrackId = null) }
+                    handleUnauthorized()
                 }
-            } catch (_: RuntimeException) {
-                if (!isCurrent(accountGeneration)) return@launch
+            } catch (error: MarinerError) {
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        deleteGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
                     it.copy(
                         deletingTrackId = null,
-                        deleteError = requestFailedMessage()
+                        deleteError = errorMessages.subtitleMessage(error)
                     )
                 }
             }
@@ -294,6 +377,7 @@ class SubtitleManagementViewModel @Inject constructor(
 
     private fun loadTracks() {
         val itemId = currentItemId ?: return
+        val account = observedAccount
         val accountGeneration = generation
         val operation = ++listGeneration
         listJob?.cancel()
@@ -301,21 +385,45 @@ class SubtitleManagementViewModel @Inject constructor(
         listJob = viewModelScope.launch {
             try {
                 val tracks = playbackGateway.subtitles(itemId).map { it.toTrackUi() }
-                if (!isCurrent(accountGeneration) || operation != listGeneration) return@launch
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        listGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update { it.copy(tracks = SubtitleTracksState.Loaded(tracks)) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: MarinerError.Unauthorized) {
-                handleUnauthorized()
-            } catch (error: MarinerError) {
-                if (!isCurrent(accountGeneration) || operation != listGeneration) return@launch
-                mutableState.update {
-                    it.copy(tracks = SubtitleTracksState.Error(errorMessages.extrasMessage(error)))
+                if (isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        listGeneration
+                    )
+                ) {
+                    handleUnauthorized()
                 }
-            } catch (_: RuntimeException) {
-                if (!isCurrent(accountGeneration) || operation != listGeneration) return@launch
+            } catch (error: MarinerError) {
+                if (!isOperationCurrent(
+                        account,
+                        accountGeneration,
+                        itemId,
+                        operation,
+                        listGeneration
+                    )
+                ) {
+                    return@launch
+                }
                 mutableState.update {
-                    it.copy(tracks = SubtitleTracksState.Error(requestFailedMessage()))
+                    it.copy(
+                        tracks = SubtitleTracksState.Error(errorMessages.subtitleMessage(error))
+                    )
                 }
             }
         }
@@ -338,6 +446,8 @@ class SubtitleManagementViewModel @Inject constructor(
         listGeneration += 1
         searchGeneration += 1
         previewGeneration += 1
+        downloadGeneration += 1
+        deleteGeneration += 1
         listJob?.cancel()
         listJob = null
         searchJob?.cancel()
@@ -350,8 +460,20 @@ class SubtitleManagementViewModel @Inject constructor(
         deleteJob = null
     }
 
-    private fun isCurrent(accountGeneration: Long): Boolean =
-        accountGeneration == generation && currentItemId != null
+    private fun isOperationCurrent(
+        account: AccountIdentity?,
+        accountGeneration: Long,
+        itemId: String,
+        operation: Long,
+        operationGeneration: Long
+    ): Boolean {
+        if (account == null) return false
+        val activeAccount = sessionGateway.session.value?.let(AccountIdentity::from)
+        return activeAccount == account &&
+            accountGeneration == generation &&
+            currentItemId == itemId &&
+            operation == operationGeneration
+    }
 
     private suspend fun handleUnauthorized() {
         try {
@@ -362,7 +484,4 @@ class SubtitleManagementViewModel @Inject constructor(
             // The session gateway already exposes the expiry notice.
         }
     }
-
-    private fun requestFailedMessage(): String =
-        errorMessages.extrasMessage(MarinerError.Decoding(RuntimeException()))
 }

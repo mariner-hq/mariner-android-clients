@@ -34,6 +34,7 @@ internal class PlaybackExtrasCoordinator(
     private val nextUp = PlaybackNextUpSession(
         gateway = gateway,
         scope = scope,
+        timing = timing,
         onChanged = onChanged,
         onUnauthorized = onUnauthorized
     )
@@ -69,13 +70,10 @@ internal class PlaybackExtrasCoordinator(
         subtitles.load(itemId, isCurrent, force)
     }
 
-    fun markSubtitleLoadTimedOut(itemId: String) {
-        subtitles.failIfLoading(itemId)
-    }
-
     fun startBackgroundExtras(itemId: String, isCurrent: () -> Boolean) {
         if (this.itemId != itemId) resetForItem(itemId)
         local = false
+        nextUp.markOnline()
         markers.start(itemId, isCurrent)
         trickplay.start(itemId, isCurrent)
     }
@@ -88,11 +86,55 @@ internal class PlaybackExtrasCoordinator(
         nextUp.markLocal()
     }
 
+    fun onBackground() {
+        markers.onBackground()
+        trickplay.onBackground()
+    }
+
+    fun onForeground() {
+        markers.onForeground()
+        trickplay.onForeground()
+        nextUp.onForeground()
+    }
+
+    fun onPlaybackEnded() = nextUp.onEndedReached()
+
     fun selectSubtitle(itemId: String, mode: PlaybackMode?, trackId: String?): Boolean =
         subtitles.select(itemId, mode, trackId)
 
-    fun subtitleRenderPlan(itemId: String, mode: PlaybackMode?): PlaybackSubtitleRenderPlan =
-        subtitles.renderPlan(itemId, mode)
+    fun subtitleRenderPlan(
+        itemId: String,
+        mode: PlaybackMode?,
+        isCurrent: () -> Boolean = { true }
+    ): PlaybackSubtitleRenderPlan = subtitles.renderPlan(itemId, mode, isCurrent)
+
+    fun subtitleSnapshot(itemId: String, mode: PlaybackMode?): SubtitleSnapshot =
+        subtitles.snapshot(itemId, mode)
+
+    fun subtitleOverlayText(
+        itemId: String,
+        playerPositionSeconds: Double,
+        contentOffsetSeconds: Double
+    ): String? = subtitles.overlayText(itemId, playerPositionSeconds, contentOffsetSeconds)
+
+    fun setSubtitleOverlayCues(
+        itemId: String,
+        trackId: String,
+        cues: List<blue.mariner.mariner.core.playback.PlaybackSubtitleCue>
+    ) {
+        subtitles.setOverlayCues(itemId, trackId, cues)
+    }
+
+    fun setSubtitleOverlayError(itemId: String, message: String) {
+        subtitles.setOverlayError(itemId, message)
+    }
+
+    fun clearSubtitleOverlay(itemId: String? = null) {
+        subtitles.clearOverlay(itemId)
+    }
+
+    fun hasSubtitleOverlayTrack(itemId: String, trackId: String): Boolean =
+        subtitles.hasOverlayTrack(itemId, trackId)
 
     fun previewAt(itemId: String, positionMs: Long, isCurrent: () -> Boolean) {
         if (local) return
@@ -133,7 +175,15 @@ internal class PlaybackExtrasCoordinator(
         nextUp.clearOffer()
     }
 
-    fun snapshot(itemId: String, mode: PlaybackMode?, positionMs: Long): PlaybackExtrasUi {
+    fun snapshot(
+        itemId: String,
+        mode: PlaybackMode?,
+        positionMs: Long,
+        playerPositionSeconds: Double,
+        contentOffsetSeconds: Double,
+        overlayVisible: Boolean,
+        pendingSubtitleSelection: Boolean
+    ): PlaybackExtrasUi {
         if (this.itemId != itemId) return PlaybackExtrasUi()
         val available = !local
         if (!available) {
@@ -142,11 +192,21 @@ internal class PlaybackExtrasCoordinator(
         val subtitleSnapshot = subtitles.snapshot(itemId, mode)
         val markersSnapshot = markers.snapshot(itemId, positionMs)
         val (trickplayAvailable, preview) = trickplay.snapshot(itemId)
+        val overlayText = if (overlayVisible) {
+            subtitles.overlayText(itemId, playerPositionSeconds, contentOffsetSeconds)
+        } else {
+            null
+        }
         return PlaybackExtrasUi(
             available = true,
             subtitles = subtitleSnapshot.subtitles,
             selectedSubtitleId = subtitleSnapshot.selectedTrackId,
+            effectiveSubtitleId = subtitleSnapshot.effectiveTrackId,
             offSubtitleSelected = subtitleSnapshot.offSelected,
+            forcedSubtitleLabel = subtitleSnapshot.forcedSubtitleLabel,
+            subtitleOverlayText = overlayText,
+            subtitleFileError = subtitleSnapshot.subtitleFileError,
+            pendingSubtitleSelection = pendingSubtitleSelection,
             chapters = markersSnapshot.chapters,
             currentChapterIndex = markersSnapshot.currentChapterIndex,
             activeSkipMarker = markersSnapshot.activeSkipMarker,

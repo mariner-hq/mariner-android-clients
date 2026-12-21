@@ -167,7 +167,7 @@ class PlaybackExtrasMappersTest {
     }
 
     @Test
-    fun `next up item maps guarded detail fields and lacks missing_since in dto`() {
+    fun `next up item maps guarded detail fields including null and non null missing_since`() {
         val item = ItemDetail(
             id = "item-2",
             libraryId = "lib",
@@ -176,9 +176,18 @@ class PlaybackExtrasMappersTest {
         ).toPlaybackNextUpItem()
         assertEquals(PlaybackNextUpItem("item-2", "Next Episode", "album-1", null), item)
         assertFalse(item.isPlayableCandidate)
-        val playable = ItemDetail(id = "item-2", libraryId = "lib", title = null)
+        val missing = ItemDetail(
+            id = "item-3",
+            libraryId = "lib",
+            title = "Missing Episode",
+            missingSince = 1_720_000_000L
+        ).toPlaybackNextUpItem()
+        assertEquals(1_720_000_000L, missing.missingSince)
+        assertFalse(missing.isPlayableCandidate)
+        val playable = ItemDetail(id = "item-4", libraryId = "lib", title = null)
             .toPlaybackNextUpItem()
         assertTrue(playable.isPlayableCandidate)
         assertNull(playable.title)
+        assertNull(playable.missingSince)
     }
 }

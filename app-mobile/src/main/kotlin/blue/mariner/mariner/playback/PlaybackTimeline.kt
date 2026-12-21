@@ -12,12 +12,17 @@ internal class PlaybackTimeline(
     var hlsSessionDurationMs: Long = 0L
     var knownDurationMs: Long = 0L
 
+    fun playerPositionMs(): Long = if (resources.isPlayerActive()) {
+        engine.currentPositionMs().coerceAtLeast(0L)
+    } else {
+        0L
+    }
+
+    fun contentOffsetSeconds(): Double =
+        if (mode == PlaybackMode.Hls) hlsBaseOffsetMs / 1000.0 else 0.0
+
     fun absolutePositionMs(): Long {
-        val raw = if (resources.isPlayerActive()) {
-            engine.currentPositionMs().coerceAtLeast(0L)
-        } else {
-            0L
-        }
+        val raw = playerPositionMs()
         return if (mode == PlaybackMode.Hls) hlsBaseOffsetMs + raw else raw
     }
 

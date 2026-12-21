@@ -72,6 +72,10 @@ class PlaybackExtrasScreenTest {
         ),
         selectedSubtitleId: String? = "en",
         offSelected: Boolean = false,
+        forcedSubtitleLabel: String? = null,
+        subtitleOverlayText: String? = null,
+        subtitleFileError: String? = null,
+        pendingSubtitleSelection: Boolean = false,
         chapters: PlaybackChaptersUi = PlaybackChaptersUi.Loaded(
             chapters = listOf(
                 PlaybackChapterUi("c1", "One", 10_000L),
@@ -90,6 +94,10 @@ class PlaybackExtrasScreenTest {
         subtitles = subtitles,
         selectedSubtitleId = selectedSubtitleId,
         offSubtitleSelected = offSelected,
+        forcedSubtitleLabel = forcedSubtitleLabel,
+        subtitleOverlayText = subtitleOverlayText,
+        subtitleFileError = subtitleFileError,
+        pendingSubtitleSelection = pendingSubtitleSelection,
         chapters = chapters,
         currentChapterIndex = currentChapterIndex,
         activeSkipMarker = activeSkipMarker,
@@ -599,5 +607,151 @@ class PlaybackExtrasScreenTest {
         composeRule.onNodeWithText("Player settings").assertDoesNotExist()
         composeRule.onNodeWithText("Off").assertDoesNotExist()
         composeRule.onNodeWithText("Chapters").assertDoesNotExist()
+    }
+
+    @Test
+    fun `subtitle overlay renders cue text over the player`() {
+        setScreen(
+            baseState(
+                extras = extras(subtitleOverlayText = "Hello caption")
+            )
+        )
+        composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings shows off selected with forced note and no misleading forced selection`() {
+        setScreen(
+            baseState(
+                extras = extras(
+                    subtitles = PlaybackSubtitlesUi.Loaded(
+                        listOf(
+                            PlaybackSubtitleOptionUi(
+                                id = "forced",
+                                label = "Forced English",
+                                language = "en",
+                                format = "vtt",
+                                source = "embedded",
+                                forced = true,
+                                servable = true,
+                                selectable = true,
+                                selected = false
+                            )
+                        )
+                    ),
+                    selectedSubtitleId = null,
+                    offSelected = true,
+                    forcedSubtitleLabel = "Forced English"
+                )
+            )
+        )
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesOff))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.playback_subtitlesForcedWhileOff, "Forced English")
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesSelected))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Forced English").performScrollTo().assertIsDisplayed()
+        val selectedNodes = composeRule.onAllNodes(
+            androidx.compose.ui.test.hasText(context.getString(R.string.playback_subtitlesSelected))
+        ).fetchSemanticsNodes()
+        assertEquals(1, selectedNodes.size)
+    }
+
+    @Test
+    fun `settings controls are honest and disabled during loading ended or failed`() {
+        var selected = 0
+        var chapterSeeks = 0
+        var state by mutableStateOf(baseState())
+        composeRule.setContent {
+            MarinerTheme {
+                PlaybackScreen(
+                    state = state,
+                    onClose = {},
+                    onRetry = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    onReplay = {},
+                    onSelectSubtitle = { selected += 1 },
+                    onSeekChapter = { chapterSeeks += 1 },
+                    playerSurface = { modifier -> androidx.compose.foundation.layout.Box(modifier) }
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.runOnUiThread {
+            state = state.copy(phase = PlaybackUiPhase.Ended, isPlaying = false)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsUnavailable))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesOff))
+            .performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("Two").performScrollTo().assertIsNotEnabled()
+        assertEquals(0, selected)
+        assertEquals(0, chapterSeeks)
+
+        composeRule.runOnUiThread {
+            state = state.copy(
+                phase = PlaybackUiPhase.Loading,
+                extras = state.extras.copy(
+                    forcedSubtitleLabel = "Forced English",
+                    pendingSubtitleSelection = true,
+                    subtitleFileError = context.getString(R.string.playback_subtitlesFileFailed)
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesQueued))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.playback_subtitlesFileFailed)
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("English").performScrollTo().assertIsNotEnabled()
+        assertEquals(0, selected)
+    }
+
+    @Test
+    fun `manage subtitles description includes item title`() {
+        setScreen(baseState())
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_subtitlesManageDescription, "Arrival")
+        ).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `next up card shows artwork runtime and episode context when present`() {
+        setScreen(
+            baseState(
+                phase = PlaybackUiPhase.Ended,
+                extras = extras(
+                    nextUp = PlaybackNextUpUi(
+                        itemId = "item-2",
+                        title = "Next Episode",
+                        hasArtwork = true,
+                        runtimeMinutes = 45L,
+                        episodeNumber = 2L
+                    )
+                )
+            )
+        )
+        composeRule.onNodeWithText(
+            listOf(
+                context.getString(R.string.detail_episodeNumber, 2),
+                context.getString(R.string.detail_runtimeMinutes, 45)
+            ).joinToString(context.getString(R.string.common_listSeparator))
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_nextUpArtworkDescription, "Next Episode")
+        ).assertExists()
     }
 }

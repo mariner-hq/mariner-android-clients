@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.session.SessionStorageException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
@@ -20,6 +21,7 @@ internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
     plan = null
     resources.releasePlayer()
     extrasEpoch += 1
+    cancelSubtitleJobs()
     extras.reset()
     machine.apply(
         PlaybackPhaseEvent.Fail(context.getString(R.string.playback_localUnavailable))
@@ -37,12 +39,11 @@ internal fun PlaybackSessionController.releaseAttemptResources(saveFinal: Boolea
 internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Long) {
     val currentPlan = plan ?: return
     val shouldPlay = playIntent && !backgrounded
-    val subtitlePlan = extras.subtitleRenderPlan(itemId, PlaybackMode.Hls)
-    val configurations = when (subtitlePlan) {
-        is PlaybackSubtitleRenderPlan.SideLoad -> listOf(subtitlePlan.configuration)
-        else -> emptyList()
-    }
-    val burnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
+    val fence = subtitleSelectionFence(itemId)
+    val subtitlePlan = extras.subtitleRenderPlan(itemId, PlaybackMode.Hls, fence)
+    appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
+    activateSubtitlePlan(itemId, subtitlePlan, fence)
+    val burnInTrackId = appliedBurnInTrackId
     val operation = ++generation
     cancelAttemptCore()
     buffering = false
@@ -58,7 +59,7 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
             startPositionMs = targetMs,
             hlsPlan = currentPlan,
             subtitleTrackId = burnInTrackId,
-            subtitleConfigurations = configurations,
+            subtitleConfigurations = emptyList(),
             isCurrent = isCurrent,
             playWhenReady = { playIntent && !backgrounded && shouldPlay },
             publish = { publishState() }
@@ -79,6 +80,7 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
     buffering = false
     playIntent = false
     extrasEpoch += 1
+    cancelSubtitleJobs()
     extras.reset()
     val message = context.getString(R.string.login_sessionExpired)
     machine.apply(PlaybackPhaseEvent.Unauthorized(message))
@@ -109,6 +111,7 @@ internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
     }
     localPlayback = false
     extrasEpoch += 1
+    cancelSubtitleJobs()
     extras.reset()
     resources.endActiveHlsBestEffort()
     resources.releasePlayer()
@@ -140,8 +143,31 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     closed = false
     unauthorizedRouted = false
     extrasEpoch += 1
+    cancelSubtitleJobs()
     extras.reset()
     progressSync.reset()
     machine.apply(PlaybackPhaseEvent.Reset)
     mutableState.value = PlaybackUiState()
+}
+
+internal fun PlaybackSessionController.requestCurrentProgressSave(
+    scope: CoroutineScope,
+    trigger: PlaybackProgressTrigger,
+    positionOverrideMs: Long? = null
+) {
+    val itemId = currentItemId ?: return
+    val durationMs = timeline.durationMs()
+    if (durationMs <= 0L) return
+    val positionMs = positionOverrideMs ?: timeline.absolutePositionMs()
+    val operation = generation
+    progressSync.save(
+        scope = scope,
+        itemId = itemId,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        trigger = trigger,
+        isOperationCurrent = { operation == generation },
+        account = observedAccount,
+        local = localPlayback
+    )
 }

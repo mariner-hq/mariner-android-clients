@@ -300,4 +300,98 @@ class PlaybackMarkersPlaybackTest {
         assertNull(session.session.value)
         viewModel.close()
     }
+
+    @Test
+    fun `chapter seeks are ignored while ended or failed`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.markersHandler = {
+            sampleMarkersResponse(
+                listOf(
+                    sampleMarker(id = "ch-1", startSeconds = 10.0, title = "One"),
+                    sampleMarker(id = "ch-2", startSeconds = 60.0, title = "Two")
+                )
+            )
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState {
+            it.phase == PlaybackUiPhase.Ready && it.extras.chapters is PlaybackChaptersUi.Loaded
+        }
+        engine.emit(PlaybackEngineEvent.Ended)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ended }
+        viewModel.seekToChapter(1)
+        viewModel.nextChapter()
+        viewModel.previousChapter()
+        withContext(Dispatchers.Default) { delay(30L) }
+        assertTrue(engine.seekCalls.isEmpty())
+        viewModel.close()
+
+        val failedGateway = FakePlaybackGateway()
+        failedGateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        failedGateway.markersHandler = {
+            sampleMarkersResponse(listOf(sampleMarker(id = "ch-1", startSeconds = 10.0)))
+        }
+        val failedEngine = FakePlaybackEngine()
+        failedEngine.prepareFailure = null
+        val failedViewModel = createPlaybackViewModel(
+            context = context,
+            gateway = failedGateway,
+            engine = failedEngine
+        )
+        failedViewModel.load("item-1", "Arrival")
+        awaitCondition { failedEngine.prepares.size == 1 }
+        failedEngine.emit(PlaybackEngineEvent.Ready)
+        failedViewModel.uiState.awaitState {
+            it.phase == PlaybackUiPhase.Ready && it.extras.chapters is PlaybackChaptersUi.Loaded
+        }
+        failedEngine.emit(PlaybackEngineEvent.Failed())
+        failedViewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+        failedViewModel.seekToChapter(0)
+        failedViewModel.nextChapter()
+        withContext(Dispatchers.Default) { delay(30L) }
+        assertTrue(failedEngine.seekCalls.isEmpty())
+        failedViewModel.close()
+    }
+
+    @Test
+    fun `pending marker polling pauses in background and resumes in foreground`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.markersHandler = {
+            sampleMarkersResponse(emptyList(), PlaybackMarkerAnalysisState.Pending)
+        }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(
+            markersPollIntervalMs = 20L,
+            markersPollMaxAttempts = 6
+        )
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            timing = timing
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        awaitCondition { gateway.markersRequests.size == 1 }
+        viewModel.onBackground()
+        withContext(Dispatchers.Default) { delay(80L) }
+        assertEquals(1, gateway.markersRequests.size)
+        viewModel.onForeground()
+        awaitCondition { gateway.markersRequests.size >= 2 }
+        viewModel.close()
+        withContext(Dispatchers.Default) { delay(40L) }
+    }
+
+    @Test
+    fun `default marker poll budget matches sixty second apple window`() {
+        val timing = PlaybackTiming()
+        assertEquals(5_000L, timing.markersPollIntervalMs)
+        assertEquals(12, timing.markersPollMaxAttempts)
+        assertEquals(5_000L, timing.trickplayManifestPollIntervalMs)
+        assertEquals(12, timing.trickplayManifestPollMaxAttempts)
+    }
 }

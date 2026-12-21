@@ -82,6 +82,15 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
     }
 
+    fun subtitleMessage(error: MarinerError): String = when (error) {
+        is MarinerError.Server -> when (error.statusCode) {
+            422 -> context.getString(R.string.subtitles_errorDisabled)
+            429 -> context.getString(R.string.subtitles_errorQuota)
+            else -> extrasMessage(error)
+        }
+        else -> extrasMessage(error)
+    }
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)

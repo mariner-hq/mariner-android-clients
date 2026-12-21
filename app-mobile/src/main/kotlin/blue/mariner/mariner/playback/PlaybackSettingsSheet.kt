@@ -27,6 +27,8 @@ import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 @Composable
 internal fun PlaybackSettingsPanel(
     extras: PlaybackExtrasUi,
+    itemTitle: String,
+    controlsEnabled: Boolean,
     onClose: () -> Unit,
     onSelectSubtitle: (String?) -> Unit,
     onReloadSubtitles: () -> Unit,
@@ -56,14 +58,27 @@ internal fun PlaybackSettingsPanel(
                     text = stringResource(R.string.playback_settingsClose),
                     onClick = onClose
                 )
+                if (!controlsEnabled) {
+                    Text(
+                        text = stringResource(R.string.playback_settingsUnavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MarinerPalette.OnSurfaceVariant
+                    )
+                }
             }
             SubtitlesSection(
                 extras = extras,
+                itemTitle = itemTitle,
+                controlsEnabled = controlsEnabled,
                 onSelectSubtitle = onSelectSubtitle,
                 onReloadSubtitles = onReloadSubtitles,
                 onManageSubtitles = onManageSubtitles
             )
-            ChaptersSection(extras.chapters, onSeekChapter = onSeekChapter)
+            ChaptersSection(
+                chapters = extras.chapters,
+                controlsEnabled = controlsEnabled,
+                onSeekChapter = onSeekChapter
+            )
         }
     }
 }
@@ -71,6 +86,8 @@ internal fun PlaybackSettingsPanel(
 @Composable
 private fun SubtitlesSection(
     extras: PlaybackExtrasUi,
+    itemTitle: String,
+    controlsEnabled: Boolean,
     onSelectSubtitle: (String?) -> Unit,
     onReloadSubtitles: () -> Unit,
     onManageSubtitles: () -> Unit
@@ -129,19 +146,58 @@ private fun SubtitlesSection(
                             null
                         },
                         onClickLabel = offDescription,
-                        onClick = { onSelectSubtitle(null) },
+                        enabled = controlsEnabled,
+                        onClick = if (controlsEnabled) {
+                            { onSelectSubtitle(null) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.semantics { contentDescription = offDescription }
                     )
                     subtitles.options.forEach { option ->
                         SubtitleOptionRow(
                             option = option,
+                            enabled = controlsEnabled,
                             onSelect = { onSelectSubtitle(option.id) }
                         )
                     }
                 }
+                val forcedLabel = if (extras.offSubtitleSelected) {
+                    extras.forcedSubtitleLabel
+                        ?: subtitles.options.firstOrNull { it.forced && it.servable }?.label
+                } else {
+                    null
+                }
+                forcedLabel?.let { label ->
+                    Text(
+                        text = stringResource(
+                            R.string.playback_subtitlesForcedWhileOff,
+                            label
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MarinerPalette.OnSurfaceVariant
+                    )
+                }
+                extras.subtitleFileError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MarinerPalette.Error
+                    )
+                }
             }
         }
-        val manageDescription = stringResource(R.string.playback_subtitlesManageDescription)
+        if (extras.pendingSubtitleSelection) {
+            Text(
+                text = stringResource(R.string.playback_subtitlesQueued),
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+        val manageDescription = stringResource(
+            R.string.playback_subtitlesManageDescription,
+            itemTitle
+        )
         MarinerSecondaryButton(
             text = stringResource(R.string.playback_subtitlesManage),
             onClick = onManageSubtitles,
@@ -151,7 +207,11 @@ private fun SubtitlesSection(
 }
 
 @Composable
-private fun SubtitleOptionRow(option: PlaybackSubtitleOptionUi, onSelect: () -> Unit) {
+private fun SubtitleOptionRow(
+    option: PlaybackSubtitleOptionUi,
+    enabled: Boolean,
+    onSelect: () -> Unit
+) {
     val resources = LocalResources.current
     val parts = buildList {
         option.language?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
@@ -186,11 +246,13 @@ private fun SubtitleOptionRow(option: PlaybackSubtitleOptionUi, onSelect: () -> 
         !option.selectable -> resources.getString(R.string.playback_trackUnsupported)
         else -> null
     }
+    val clickable = enabled && option.selectable
     MarinerListRow(
         title = option.label,
         subtitle = metadata.ifEmpty { null },
         trailingText = trailing,
-        onClick = if (option.selectable) onSelect else null
+        enabled = clickable,
+        onClick = if (clickable) onSelect else null
     )
 }
 
@@ -203,7 +265,11 @@ private fun sourceLabel(source: String): String? = when (source.trim().lowercase
 }
 
 @Composable
-private fun ChaptersSection(chapters: PlaybackChaptersUi, onSeekChapter: (Int) -> Unit) {
+private fun ChaptersSection(
+    chapters: PlaybackChaptersUi,
+    controlsEnabled: Boolean,
+    onSeekChapter: (Int) -> Unit
+) {
     when (chapters) {
         PlaybackChaptersUi.Unavailable -> Unit
         PlaybackChaptersUi.Loading -> Column(
@@ -251,7 +317,12 @@ private fun ChaptersSection(chapters: PlaybackChaptersUi, onSeekChapter: (Int) -
                         MarinerListRow(
                             title = title,
                             trailingText = formatPlaybackTime(chapter.startMs),
-                            onClick = { onSeekChapter(index) }
+                            enabled = controlsEnabled,
+                            onClick = if (controlsEnabled) {
+                                { onSeekChapter(index) }
+                            } else {
+                                null
+                            }
                         )
                     }
                     if (chapters.analysisPending) {

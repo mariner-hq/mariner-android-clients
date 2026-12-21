@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -18,7 +20,10 @@ internal data class MarkersSnapshot(
     val activeSkipMarker: PlaybackSkipUi? = null
 )
 
-/** Loads markers once per online item, polling bounded while analysis is pending. */
+/**
+ * Loads markers once per online item, polling bounded while analysis is
+ * pending and pausing the poll window while the app is backgrounded.
+ */
 internal class PlaybackMarkersSession(
     private val gateway: PlaybackGateway,
     private val errorMessages: MarinerErrorMessages,
@@ -41,6 +46,7 @@ internal class PlaybackMarkersSession(
     private var state: State = State.Unavailable
     private var response: PlaybackMarkersResponse? = null
     private var job: Job? = null
+    private val foreground = MutableStateFlow(true)
 
     fun reset() {
         job?.cancel()
@@ -48,6 +54,15 @@ internal class PlaybackMarkersSession(
         itemId = ""
         state = State.Unavailable
         response = null
+        foreground.value = true
+    }
+
+    fun onBackground() {
+        foreground.value = false
+    }
+
+    fun onForeground() {
+        foreground.value = true
     }
 
     fun start(itemId: String, isCurrent: () -> Boolean) {
@@ -62,6 +77,7 @@ internal class PlaybackMarkersSession(
     private suspend fun loadLoop(itemId: String, isCurrent: () -> Boolean) {
         var polls = 0
         while (true) {
+            if (!awaitForeground(isCurrent)) return
             if (!isCurrent()) return
             val mapped = try {
                 gateway.markers(itemId)
@@ -73,15 +89,6 @@ internal class PlaybackMarkersSession(
             } catch (error: MarinerError) {
                 if (!isCurrent()) return
                 state = State.Failed(errorMessages.extrasMessage(error))
-                response = null
-                onChanged()
-                return
-            } catch (_: RuntimeException) {
-                if (!isCurrent()) return
-                state =
-                    State.Failed(
-                        errorMessages.extrasMessage(MarinerError.Decoding(RuntimeException()))
-                    )
                 response = null
                 onChanged()
                 return
@@ -97,6 +104,13 @@ internal class PlaybackMarkersSession(
             withContext(Dispatchers.Default) { delay(timing.markersPollIntervalMs) }
             if (!isCurrent()) return
         }
+    }
+
+    private suspend fun awaitForeground(isCurrent: () -> Boolean): Boolean {
+        if (!foreground.value) {
+            foreground.first { it }
+        }
+        return isCurrent()
     }
 
     fun snapshot(itemId: String, positionMs: Long): MarkersSnapshot {

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 
@@ -30,6 +31,7 @@ fun MarinerListRow(
     subtitle: String? = null,
     trailingText: String? = null,
     onClickLabel: String? = null,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
@@ -39,7 +41,7 @@ fun MarinerListRow(
         .heightIn(min = MarinerSpacing.minTouchTarget)
         .clip(shape)
         .then(
-            if (handleClick != null) {
+            if (handleClick != null && enabled) {
                 Modifier.clickable(
                     role = Role.Button,
                     onClickLabel = onClickLabel,
@@ -49,7 +51,9 @@ fun MarinerListRow(
                 Modifier
             }
         )
-        .semantics(mergeDescendants = true) {}
+        .semantics(mergeDescendants = true) {
+            if (!enabled) disabled()
+        }
         .padding(horizontal = MarinerSpacing.sm, vertical = MarinerSpacing.xs)
     Row(
         modifier = rowModifier,

@@ -21,6 +21,8 @@ internal interface PlaybackEngineEventHost {
     fun setPlayIntent(value: Boolean)
     fun applyPhase(event: PlaybackPhaseEvent)
     fun publishState()
+    fun onReadyForPendingSubtitleSelection()
+    fun onPlaybackEnded()
     fun requestFinalSave()
     fun requestPeriodicSave()
     fun isEnginePlaying(): Boolean
@@ -49,6 +51,7 @@ internal class PlaybackEngineEventHandler(
             PlaybackEngineEvent.Ready -> {
                 host.setBuffering(false)
                 host.applyPhase(PlaybackPhaseEvent.ItemReady)
+                host.onReadyForPendingSubtitleSelection()
                 host.publishState()
             }
             PlaybackEngineEvent.Playing -> handlePlaying()
@@ -67,6 +70,7 @@ internal class PlaybackEngineEventHandler(
                 host.setBuffering(false)
                 host.setPlayIntent(false)
                 host.applyPhase(PlaybackPhaseEvent.End)
+                host.onPlaybackEnded()
                 host.publishState()
                 host.requestFinalSave()
             }

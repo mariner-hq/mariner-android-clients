@@ -18,25 +18,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Stateful playback session controller; the ViewModel owns its CoroutineScope. */
 internal class PlaybackSessionController(
-    private val playbackGateway: PlaybackGateway,
+    internal val playbackGateway: PlaybackGateway,
     internal val sessionGateway: SessionGateway,
     private val engine: PlaybackEngine,
     capabilities: PlaybackCapabilities,
-    errorMessages: MarinerErrorMessages,
+    internal val errorMessages: MarinerErrorMessages,
     ticker: PlaybackTicker,
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
-    private val timing: PlaybackTiming,
+    internal val timing: PlaybackTiming,
     private val localPlaybackAccess: LocalPlaybackAccess,
     internal val context: Context,
     internal val scope: CoroutineScope,
@@ -90,6 +86,13 @@ internal class PlaybackSessionController(
     internal var closed = false
     internal var unauthorizedRouted = false
     internal var loadJob: Job? = null
+    internal var subtitleDiscoveryJob: Job? = null
+    internal var subtitleVttJob: Job? = null
+    internal var subtitleVttToken: Long = 0L
+    internal var subtitleVttItemId: String? = null
+    internal var subtitleVttTrackId: String? = null
+    internal var appliedBurnInTrackId: String? = null
+    internal var pendingBurnInTrackId: String? = null
     internal var buffering = false
     internal var backgrounded = false
     internal var playIntent = true
@@ -133,6 +136,31 @@ internal class PlaybackSessionController(
                 if (localPlayback) releaseLocalPlaybackForPurge()
             }
         }
+        scope.launch {
+            playbackGateway.subtitleTrackChanges.collect { change ->
+                val account = observedAccount
+                val changeAccount = account?.takeIf {
+                    it.serverUrl == change.serverUrl && it.userId == change.userId
+                }
+                if (!closed &&
+                    !localPlayback &&
+                    currentItemId == change.itemId &&
+                    account != null &&
+                    changeAccount != null
+                ) {
+                    launchSubtitleDiscovery(
+                        itemId = change.itemId,
+                        isCurrent = {
+                            !closed &&
+                                !localPlayback &&
+                                currentItemId == change.itemId &&
+                                isCurrentAccount(changeAccount)
+                        },
+                        force = true
+                    )
+                }
+            }
+        }
     }
 
     fun load(itemId: String, title: String) {
@@ -142,11 +170,19 @@ internal class PlaybackSessionController(
                 currentTitle = title
                 publishState()
             }
+            if (!localPlayback && !closed) {
+                launchSubtitleDiscovery(
+                    itemId = itemId,
+                    isCurrent = { !closed && currentItemId == itemId },
+                    force = true
+                )
+            }
             return
         }
         if (itemId != currentItemId) {
             progressSync.reset()
             extrasEpoch += 1
+            cancelSubtitleJobs()
             extras.resetForItem(itemId)
         }
         currentItemId = itemId
@@ -315,29 +351,14 @@ internal class PlaybackSessionController(
                             currentItemId == itemId &&
                             !closed
                     }
-                    coroutineScope {
-                        val subtitles = async {
-                            extras.loadSubtitles(itemId, extrasCurrent)
-                        }
-                        val fresh = resolver.resolveFresh(
-                            itemId,
-                            startAtZero
-                        ) { operation == generation }
-                        if (fresh != null) {
-                            val completed = withContext(Dispatchers.Default) {
-                                withTimeoutOrNull(timing.extrasLoadTimeoutMs) {
-                                    subtitles.await()
-                                }
-                            }
-                            if (completed == null) {
-                                subtitles.cancel()
-                                extras.markSubtitleLoadTimedOut(itemId)
-                            }
-                        } else {
-                            subtitles.cancel()
-                        }
-                        fresh
+                    val fresh = resolver.resolveFresh(
+                        itemId,
+                        startAtZero
+                    ) { operation == generation }
+                    if (fresh != null) {
+                        launchSubtitleDiscovery(itemId, extrasCurrent)
                     }
+                    fresh
                 }
             }
             if (resolved != null && operation == generation) {
@@ -374,19 +395,21 @@ internal class PlaybackSessionController(
         val subtitlePlan = if (localPlayback) {
             PlaybackSubtitleRenderPlan.Off
         } else {
-            extras.subtitleRenderPlan(itemId, resolved.plan.mode)
+            extras.subtitleRenderPlan(itemId, resolved.plan.mode, isExtrasCurrent)
         }
-        val subtitleConfigurations = when (subtitlePlan) {
-            is PlaybackSubtitleRenderPlan.SideLoad -> listOf(subtitlePlan.configuration)
-            else -> emptyList()
+        appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
+        if (!localPlayback) {
+            activateSubtitlePlan(itemId, subtitlePlan, isExtrasCurrent)
+        } else {
+            clearSubtitleOverlayAndFetch(itemId)
         }
-        val burnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
+        val burnInTrackId = appliedBurnInTrackId
         when (resolved.plan.mode) {
             PlaybackMode.Direct -> preparer.prepareDirect(
                 itemId = itemId,
                 startPositionMs = resolved.resumeMs,
                 resolved = resolved,
-                subtitleConfigurations = subtitleConfigurations,
+                subtitleConfigurations = emptyList(),
                 isCurrent = isCurrent,
                 playWhenReady = { resolved.playWhenReady && !backgrounded },
                 publish = { publishState() }
@@ -396,7 +419,7 @@ internal class PlaybackSessionController(
                 startPositionMs = resolved.resumeMs,
                 hlsPlan = resolved.plan,
                 subtitleTrackId = burnInTrackId,
-                subtitleConfigurations = subtitleConfigurations,
+                subtitleConfigurations = emptyList(),
                 isCurrent = isCurrent,
                 playWhenReady = shouldPlay,
                 publish = { publishState() }
@@ -404,30 +427,14 @@ internal class PlaybackSessionController(
         }
     }
 
-    internal fun requestCurrentProgressSave(
-        scope: CoroutineScope,
-        trigger: PlaybackProgressTrigger,
-        positionOverrideMs: Long? = null
-    ) {
-        val itemId = currentItemId ?: return
-        val durationMs = timeline.durationMs()
-        if (durationMs <= 0L) return
-        val positionMs = positionOverrideMs ?: timeline.absolutePositionMs()
-        val operation = generation
-        progressSync.save(
-            scope = scope,
-            itemId = itemId,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            trigger = trigger,
-            isOperationCurrent = { operation == generation },
-            account = observedAccount,
-            local = localPlayback
-        )
-    }
-
     internal fun isCurrentAccount(account: AccountIdentity?): Boolean =
         account != null && sessionGateway.session.value?.let(AccountIdentity::from) == account
+
+    override fun onReadyForPendingSubtitleSelection() = applyPendingSubtitleSelection()
+
+    override fun onPlaybackEnded() {
+        extras.onPlaybackEnded()
+    }
 
     override fun publishState() {
         val positionMs = timeline.absolutePositionMs()
@@ -435,10 +442,19 @@ internal class PlaybackSessionController(
         val itemId = currentItemId.orEmpty()
         val mode = timeline.mode
         val ended = machine.phase == PlaybackPhase.Ended
+        val overlayVisible = machine.phase == PlaybackPhase.Ready && !localPlayback
         val extrasSnapshot = if (localPlayback || itemId.isBlank()) {
             PlaybackExtrasUi()
         } else {
-            extras.snapshot(itemId, mode, positionMs)
+            extras.snapshot(
+                itemId = itemId,
+                mode = mode,
+                positionMs = positionMs,
+                playerPositionSeconds = timeline.playerPositionMs() / 1000.0,
+                contentOffsetSeconds = timeline.contentOffsetSeconds(),
+                overlayVisible = overlayVisible,
+                pendingSubtitleSelection = pendingBurnInTrackId != null
+            )
         }
         mutableState.value = playbackUiState(
             itemId = currentItemId,
@@ -456,9 +472,9 @@ internal class PlaybackSessionController(
             extras = extrasSnapshot
         )
         if (itemId.isNotBlank() && !localPlayback) {
-            val operation = generation
+            val extrasOperation = extrasEpoch
             extras.evaluateNextUp(itemId, positionMs, durationMs, ended) {
-                operation == generation && !closed
+                !closed && currentItemId == itemId && extrasEpoch == extrasOperation
             }
         }
     }

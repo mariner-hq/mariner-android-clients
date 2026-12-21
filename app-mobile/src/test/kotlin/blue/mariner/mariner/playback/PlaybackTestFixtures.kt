@@ -95,10 +95,26 @@ internal class FakePlaybackGateway : PlaybackGateway {
     var trickplayHandler: suspend (String) -> PlaybackTrickplayManifest? = { null }
     val nextUpRequests = CopyOnWriteArrayList<String>()
     var nextUpHandler: suspend (String) -> PlaybackNextUpResult = { PlaybackNextUpResult.None }
+    var nextUpDetailsHandler: (suspend (String) -> PlaybackNextUpFetchResult)? = null
     val subtitleMediaRequests = CopyOnWriteArrayList<Pair<String, String>>()
     var subtitleMediaRequestHandler: (String, String) -> PlaybackScopedRequest = { itemId, t ->
         PlaybackScopedRequest("https://media.example.com/api/v1/items/$itemId/subtitles/$t")
     }
+    data class SubtitleVttFetchCall(
+        val itemId: String,
+        val trackId: String,
+        val request: PlaybackScopedRequest,
+        val maxBytes: Int
+    )
+    val subtitleVttFetchRequests = CopyOnWriteArrayList<SubtitleVttFetchCall>()
+    var subtitleVttFetchHandler: suspend (SubtitleVttFetchCall) -> SubtitleVttFetchResult = {
+        SubtitleVttFetchResult.Success("WEBVTT\n\n")
+    }
+    private val subtitleChanges =
+        MutableSharedFlow<SubtitleTrackChange>(extraBufferCapacity = 16)
+    override val subtitleTrackChanges: Flow<SubtitleTrackChange> = subtitleChanges
+    var subtitleChangeAccount: Pair<String, String> =
+        "https://media.example.com" to "user-1"
     val trickplaySpriteRequests = CopyOnWriteArrayList<String>()
     var trickplaySpriteRequestHandler: (String) -> PlaybackScopedRequest = { itemId ->
         PlaybackScopedRequest(
@@ -214,12 +230,19 @@ internal class FakePlaybackGateway : PlaybackGateway {
         request: SubtitleDownloadRequest
     ): PlaybackSubtitleTrack {
         downloadSubtitleRequests += SubtitleDownloadCall(itemId, request)
-        return downloadSubtitleHandler(itemId, request)
+        val track = downloadSubtitleHandler(itemId, request)
+        subtitleChanges.tryEmit(
+            SubtitleTrackChange(itemId, subtitleChangeAccount.first, subtitleChangeAccount.second)
+        )
+        return track
     }
 
     override suspend fun deleteSubtitle(itemId: String, trackId: String) {
         deleteSubtitleRequests += itemId to trackId
         deleteSubtitleHandler(itemId, trackId)
+        subtitleChanges.tryEmit(
+            SubtitleTrackChange(itemId, subtitleChangeAccount.first, subtitleChangeAccount.second)
+        )
     }
 
     override suspend fun markers(itemId: String): PlaybackMarkersResponse {
@@ -237,9 +260,30 @@ internal class FakePlaybackGateway : PlaybackGateway {
         return nextUpHandler(itemId)
     }
 
+    override suspend fun nextUpDetails(itemId: String): PlaybackNextUpFetchResult {
+        nextUpDetailsHandler?.let { return it(itemId) }
+        return when (val result = nextUp(itemId)) {
+            is PlaybackNextUpResult.Available ->
+                PlaybackNextUpFetchResult.Available(PlaybackNextUpDetails(result.item))
+            PlaybackNextUpResult.None -> PlaybackNextUpFetchResult.None
+            PlaybackNextUpResult.TimedOut -> PlaybackNextUpFetchResult.TimedOut
+        }
+    }
+
     override fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest {
         subtitleMediaRequests += itemId to trackId
         return subtitleMediaRequestHandler(itemId, trackId)
+    }
+
+    override suspend fun fetchSubtitleVtt(
+        itemId: String,
+        trackId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): SubtitleVttFetchResult {
+        val call = SubtitleVttFetchCall(itemId, trackId, request, maxBytes)
+        subtitleVttFetchRequests += call
+        return subtitleVttFetchHandler(call)
     }
 
     override fun trickplaySpriteMediaRequest(itemId: String): PlaybackScopedRequest {
@@ -511,7 +555,12 @@ internal val testPlaybackTiming = PlaybackTiming(
     extrasLoadTimeoutMs = 150L,
     markersPollIntervalMs = 10L,
     markersPollMaxAttempts = 2,
-    trickplayFetchTimeoutMs = 150L
+    trickplayManifestPollIntervalMs = 10L,
+    trickplayManifestPollMaxAttempts = 3,
+    trickplayFetchTimeoutMs = 150L,
+    subtitleVttFetchTimeoutMs = 2_000L,
+    subtitleVttMaxBytes = 1024,
+    nextUpTimeoutMs = 60_000L
 )
 
 internal fun createPlaybackViewModel(

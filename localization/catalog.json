@@ -269,7 +269,7 @@
           "subtitlesOff": "Off",
           "subtitlesOffDescription": "Turn subtitles off",
           "subtitlesManage": "Manage subtitles",
-          "subtitlesManageDescription": "Manage subtitle tracks",
+          "subtitlesManageDescription": "Manage subtitles for %1$s",
           "subtitlesSelected": "Selected",
           "trackSourceEmbedded": "Embedded",
           "trackSourceExternal": "External",
@@ -301,7 +301,12 @@
           "nextUpMetadata": "Next episode",
           "nextUpUntitled": "Untitled",
           "nextUpPlay": "Play next",
-          "nextUpPlayDescription": "Play next: %1$s"
+          "nextUpPlayDescription": "Play next: %1$s",
+          "subtitlesForcedWhileOff": "Forced subtitle track is shown while subtitles are off: %1$s",
+          "subtitlesQueued": "Subtitle change will apply when playback is ready.",
+          "subtitlesFileFailed": "Could not load the subtitle track.",
+          "settingsUnavailable": "Playback controls are unavailable right now.",
+          "nextUpArtworkDescription": "Artwork for %1$s"
         },
         "downloads": {
           "title": "Downloads",
@@ -453,7 +458,9 @@
           "downloading": "Downloading",
           "downloadFailed": "Could not download the subtitle.",
           "downloadSuccess": "Subtitle downloaded.",
-          "manageDescription": "Manage subtitles for %1$s"
+          "manageDescription": "Manage subtitles for %1$s",
+          "errorDisabled": "Subtitle downloading is not enabled on this server.",
+          "errorQuota": "You have reached the subtitle download limit for this item. Remove a downloaded subtitle and try again."
         }
       }
     },
@@ -707,7 +714,7 @@
           "subtitlesOff": "إيقاف",
           "subtitlesOffDescription": "إيقاف الترجمة",
           "subtitlesManage": "إدارة الترجمات",
-          "subtitlesManageDescription": "إدارة مسارات الترجمة",
+          "subtitlesManageDescription": "إدارة الترجمات لـ %1$s",
           "subtitlesSelected": "محدد",
           "trackSourceEmbedded": "مدمجة",
           "trackSourceExternal": "خارجية",
@@ -739,7 +746,12 @@
           "nextUpMetadata": "الحلقة التالية",
           "nextUpUntitled": "بلا عنوان",
           "nextUpPlay": "تشغيل التالي",
-          "nextUpPlayDescription": "تشغيل التالي: %1$s"
+          "nextUpPlayDescription": "تشغيل التالي: %1$s",
+          "subtitlesForcedWhileOff": "يظهر مسار الترجمة الإجباري أثناء إيقاف الترجمات: %1$s",
+          "subtitlesQueued": "سيتم تطبيق تغيير الترجمة عند جاهزية التشغيل.",
+          "subtitlesFileFailed": "تعذر تحميل مسار الترجمة.",
+          "settingsUnavailable": "عناصر التحكم في التشغيل غير متاحة الآن.",
+          "nextUpArtworkDescription": "صورة العمل الفني لـ %1$s"
         },
         "downloads": {
           "title": "التنزيلات",
@@ -891,7 +903,9 @@
           "downloading": "جارٍ التنزيل",
           "downloadFailed": "تعذر تنزيل الترجمة.",
           "downloadSuccess": "تم تنزيل الترجمة.",
-          "manageDescription": "إدارة الترجمات لـ %1$s"
+          "manageDescription": "إدارة الترجمات لـ %1$s",
+          "errorDisabled": "تنزيل الترجمات غير مفعّل على هذا الخادم.",
+          "errorQuota": "لقد وصلت إلى حد تنزيل الترجمات لهذا العنصر. أزل ترجمة منزّلة وحاول مرة أخرى."
         }
       }
     },
@@ -1145,7 +1159,7 @@
           "subtitlesOff": "Aus",
           "subtitlesOffDescription": "Untertitel ausschalten",
           "subtitlesManage": "Untertitel verwalten",
-          "subtitlesManageDescription": "Untertitelspuren verwalten",
+          "subtitlesManageDescription": "Untertitel für %1$s verwalten",
           "subtitlesSelected": "Ausgewählt",
           "trackSourceEmbedded": "Eingebettet",
           "trackSourceExternal": "Extern",
@@ -1177,7 +1191,12 @@
           "nextUpMetadata": "Nächste Folge",
           "nextUpUntitled": "Ohne Titel",
           "nextUpPlay": "Als Nächstes abspielen",
-          "nextUpPlayDescription": "Als Nächstes abspielen: %1$s"
+          "nextUpPlayDescription": "Als Nächstes abspielen: %1$s",
+          "subtitlesForcedWhileOff": "Erzwungene Untertitelspur wird angezeigt, während Untertitel aus sind: %1$s",
+          "subtitlesQueued": "Die Untertiteländerung wird übernommen, sobald die Wiedergabe bereit ist.",
+          "subtitlesFileFailed": "Die Untertitelspur konnte nicht geladen werden.",
+          "settingsUnavailable": "Wiedergabesteuerung ist derzeit nicht verfügbar.",
+          "nextUpArtworkDescription": "Artwork für %1$s"
         },
         "downloads": {
           "title": "Downloads",
@@ -1329,7 +1348,9 @@
           "downloading": "Wird heruntergeladen",
           "downloadFailed": "Der Untertitel konnte nicht heruntergeladen werden.",
           "downloadSuccess": "Untertitel heruntergeladen.",
-          "manageDescription": "Untertitel für %1$s verwalten"
+          "manageDescription": "Untertitel für %1$s verwalten",
+          "errorDisabled": "Das Herunterladen von Untertiteln ist auf diesem Server nicht aktiviert.",
+          "errorQuota": "Sie haben das Untertitel-Downloadlimit für dieses Element erreicht. Entfernen Sie einen heruntergeladenen Untertitel und versuchen Sie es erneut."
         }
       }
     },
@@ -1583,7 +1604,7 @@
           "subtitlesOff": "Desactivados",
           "subtitlesOffDescription": "Desactivar subtítulos",
           "subtitlesManage": "Administrar subtítulos",
-          "subtitlesManageDescription": "Administrar pistas de subtítulos",
+          "subtitlesManageDescription": "Administrar subtítulos de %1$s",
           "subtitlesSelected": "Seleccionado",
           "trackSourceEmbedded": "Integrada",
           "trackSourceExternal": "Externa",
@@ -1615,7 +1636,12 @@
           "nextUpMetadata": "Siguiente episodio",
           "nextUpUntitled": "Sin título",
           "nextUpPlay": "Reproducir siguiente",
-          "nextUpPlayDescription": "Reproducir siguiente: %1$s"
+          "nextUpPlayDescription": "Reproducir siguiente: %1$s",
+          "subtitlesForcedWhileOff": "La pista de subtítulos forzada se muestra con los subtítulos desactivados: %1$s",
+          "subtitlesQueued": "El cambio de subtítulos se aplicará cuando la reproducción esté lista.",
+          "subtitlesFileFailed": "No se pudo cargar la pista de subtítulos.",
+          "settingsUnavailable": "Los controles de reproducción no están disponibles en este momento.",
+          "nextUpArtworkDescription": "Ilustración de %1$s"
         },
         "downloads": {
           "title": "Descargas",
@@ -1767,7 +1793,9 @@
           "downloading": "Descargando",
           "downloadFailed": "No se pudo descargar el subtítulo.",
           "downloadSuccess": "Subtítulo descargado.",
-          "manageDescription": "Administrar subtítulos de %1$s"
+          "manageDescription": "Administrar subtítulos de %1$s",
+          "errorDisabled": "La descarga de subtítulos no está habilitada en este servidor.",
+          "errorQuota": "Has alcanzado el límite de descarga de subtítulos para este elemento. Elimina un subtítulo descargado e inténtalo de nuevo."
         }
       }
     },
@@ -2021,7 +2049,7 @@
           "subtitlesOff": "Désactivés",
           "subtitlesOffDescription": "Désactiver les sous-titres",
           "subtitlesManage": "Gérer les sous-titres",
-          "subtitlesManageDescription": "Gérer les pistes de sous-titres",
+          "subtitlesManageDescription": "Gérer les sous-titres de %1$s",
           "subtitlesSelected": "Sélectionné",
           "trackSourceEmbedded": "Intégrée",
           "trackSourceExternal": "Externe",
@@ -2053,7 +2081,12 @@
           "nextUpMetadata": "Épisode suivant",
           "nextUpUntitled": "Sans titre",
           "nextUpPlay": "Lire la suite",
-          "nextUpPlayDescription": "Lire la suite : %1$s"
+          "nextUpPlayDescription": "Lire la suite : %1$s",
+          "subtitlesForcedWhileOff": "La piste de sous-titres forcés s'affiche lorsque les sous-titres sont désactivés : %1$s",
+          "subtitlesQueued": "Le changement de sous-titres s'appliquera lorsque la lecture sera prête.",
+          "subtitlesFileFailed": "Impossible de charger la piste de sous-titres.",
+          "settingsUnavailable": "Les commandes de lecture ne sont pas disponibles pour le moment.",
+          "nextUpArtworkDescription": "Illustration de %1$s"
         },
         "downloads": {
           "title": "Téléchargements",
@@ -2205,7 +2238,9 @@
           "downloading": "Téléchargement",
           "downloadFailed": "Impossible de télécharger le sous-titre.",
           "downloadSuccess": "Sous-titre téléchargé.",
-          "manageDescription": "Gérer les sous-titres de %1$s"
+          "manageDescription": "Gérer les sous-titres de %1$s",
+          "errorDisabled": "Le téléchargement de sous-titres n'est pas activé sur ce serveur.",
+          "errorQuota": "Vous avez atteint la limite de téléchargement de sous-titres pour cet élément. Supprimez un sous-titre téléchargé et réessayez."
         }
       }
     },
@@ -2459,7 +2494,7 @@
           "subtitlesOff": "Desativadas",
           "subtitlesOffDescription": "Desativar legendas",
           "subtitlesManage": "Gerenciar legendas",
-          "subtitlesManageDescription": "Gerenciar faixas de legenda",
+          "subtitlesManageDescription": "Gerenciar legendas de %1$s",
           "subtitlesSelected": "Selecionada",
           "trackSourceEmbedded": "Incorporada",
           "trackSourceExternal": "Externa",
@@ -2491,7 +2526,12 @@
           "nextUpMetadata": "Próximo episódio",
           "nextUpUntitled": "Sem título",
           "nextUpPlay": "Reproduzir próximo",
-          "nextUpPlayDescription": "Reproduzir próximo: %1$s"
+          "nextUpPlayDescription": "Reproduzir próximo: %1$s",
+          "subtitlesForcedWhileOff": "A faixa de legendas forçadas é exibida enquanto as legendas estão desativadas: %1$s",
+          "subtitlesQueued": "A alteração de legendas será aplicada quando a reprodução estiver pronta.",
+          "subtitlesFileFailed": "Não foi possível carregar a faixa de legendas.",
+          "settingsUnavailable": "Os controles de reprodução não estão disponíveis no momento.",
+          "nextUpArtworkDescription": "Arte de %1$s"
         },
         "downloads": {
           "title": "Downloads",
@@ -2643,7 +2683,9 @@
           "downloading": "Baixando",
           "downloadFailed": "Não foi possível baixar a legenda.",
           "downloadSuccess": "Legenda baixada.",
-          "manageDescription": "Gerenciar legendas de %1$s"
+          "manageDescription": "Gerenciar legendas de %1$s",
+          "errorDisabled": "O download de legendas não está ativado neste servidor.",
+          "errorQuota": "Você atingiu o limite de downloads de legendas para este item. Remova uma legenda baixada e tente novamente."
         }
       }
     }

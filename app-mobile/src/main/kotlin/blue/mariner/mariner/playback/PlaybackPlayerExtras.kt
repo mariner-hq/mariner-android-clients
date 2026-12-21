@@ -59,8 +59,13 @@ internal fun PlaybackPlayerExtras(
         }
     }
     if (showSettings) {
+        val displayTitle = state.title.trim().ifEmpty {
+            stringResource(R.string.detail_untitled)
+        }
         PlaybackSettingsPanel(
             extras = extras,
+            itemTitle = displayTitle,
+            controlsEnabled = active,
             onClose = actions.onCloseSettings,
             onSelectSubtitle = actions.onSelectSubtitle,
             onReloadSubtitles = actions.onReloadSubtitles,

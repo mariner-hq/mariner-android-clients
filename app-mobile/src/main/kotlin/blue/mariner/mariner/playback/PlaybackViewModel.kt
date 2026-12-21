@@ -1,6 +1,9 @@
 package blue.mariner.mariner.playback
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
@@ -41,6 +44,34 @@ class PlaybackViewModel @Inject constructor(
         scope = viewModelScope,
         trickplayImageLoader = trickplayImageLoader
     )
+    private val application = context.applicationContext as? Application
+    private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            controller.onForeground()
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            if (!activity.isChangingConfigurations) {
+                controller.onBackground()
+            }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+    private var lifecycleRegistered = false
+
+    init {
+        application?.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+        lifecycleRegistered = application != null
+    }
 
     val uiState: StateFlow<PlaybackUiState> = controller.uiState
 
@@ -77,9 +108,19 @@ class PlaybackViewModel @Inject constructor(
 
     fun onForeground() = controller.onForeground()
 
-    fun close() = controller.close()
+    fun close() {
+        unregisterLifecycle()
+        controller.close()
+    }
+
+    private fun unregisterLifecycle() {
+        if (!lifecycleRegistered) return
+        lifecycleRegistered = false
+        application?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
+    }
 
     override fun onCleared() {
+        unregisterLifecycle()
         controller.dispose()
     }
 }

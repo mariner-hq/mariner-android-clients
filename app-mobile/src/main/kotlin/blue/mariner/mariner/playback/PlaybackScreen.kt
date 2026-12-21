@@ -1,8 +1,5 @@
 package blue.mariner.mariner.playback
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,22 +17,16 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -54,20 +45,6 @@ fun PlaybackRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, activity) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) {
-                viewModel.onBackground()
-            } else if (event == Lifecycle.Event.ON_START) {
-                viewModel.onForeground()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     val handleClose: () -> Unit = {
         viewModel.close()
         onBack()
@@ -209,6 +186,10 @@ private fun ColumnScope.LandscapePlaybackBody(
                 actions = actions,
                 landscape = true
             )
+            PlaybackSubtitleOverlay(
+                text = state.extras.subtitleOverlayText,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
         Column(
             modifier = Modifier
@@ -253,6 +234,10 @@ private fun ColumnScope.PortraitPlaybackBody(
                 state = state,
                 actions = actions,
                 landscape = false
+            )
+            PlaybackSubtitleOverlay(
+                text = state.extras.subtitleOverlayText,
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
         PlaybackModeSummary(state)
@@ -325,13 +310,4 @@ private fun PlaybackControlsIfActive(state: PlaybackUiState, actions: PlaybackSc
             onClearSeekPreview = actions.onClearTrickplayPreview
         )
     }
-}
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current != null) {
-        if (current is Activity) return current
-        current = (current as? ContextWrapper)?.baseContext
-    }
-    return null
 }

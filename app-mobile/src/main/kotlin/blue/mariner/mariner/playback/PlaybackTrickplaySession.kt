@@ -6,11 +6,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Loads trickplay manifest and sprite previews with bounded, cancellable fetches. */
+/**
+ * Loads the trickplay manifest with bounded self-heal polling, fetches sprite
+ * bytes through the scoped bounded transport and decodes previews.
+ */
 internal class PlaybackTrickplaySession(
     private val gateway: PlaybackGateway,
     private val imageLoader: TrickplayImageLoader,
@@ -24,8 +30,9 @@ internal class PlaybackTrickplaySession(
     private var manifestJob: Job? = null
     private var previewJob: Job? = null
     private var spriteBytes: ByteArray? = null
-    private var selfHealed = false
+    private var manifestRefreshCount = 0
     private var preview: PlaybackTrickplayPreviewUi? = null
+    private val foreground = MutableStateFlow(true)
 
     fun reset() {
         manifestJob?.cancel()
@@ -35,9 +42,18 @@ internal class PlaybackTrickplaySession(
         itemId = ""
         manifest = null
         spriteBytes = null
-        selfHealed = false
+        manifestRefreshCount = 0
         preview = null
+        foreground.value = true
         imageLoader.release()
+    }
+
+    fun onBackground() {
+        foreground.value = false
+    }
+
+    fun onForeground() {
+        foreground.value = true
     }
 
     fun clearPreview() {
@@ -60,30 +76,54 @@ internal class PlaybackTrickplaySession(
             manifestJob = null
             manifest = null
             spriteBytes = null
-            selfHealed = false
+            manifestRefreshCount = 0
             this.itemId = itemId
         }
         if (manifestJob?.isActive == true) return
-        manifestJob = scope.launch { loadManifest(itemId, isCurrent) }
+        manifestJob = scope.launch { loadManifestLoop(itemId, isCurrent) }
     }
 
-    private suspend fun loadManifest(itemId: String, isCurrent: () -> Boolean) {
-        val loaded = try {
-            gateway.trickplay(itemId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: MarinerError.Unauthorized) {
-            if (isCurrent()) onUnauthorized()
-            return
-        } catch (_: MarinerError) {
-            null
-        } catch (_: RuntimeException) {
-            null
+    private suspend fun loadManifestLoop(itemId: String, isCurrent: () -> Boolean) {
+        val maxAttempts = timing.trickplayManifestPollMaxAttempts.coerceAtLeast(1)
+        var attempts = 0
+        while (true) {
+            if (!awaitForeground(isCurrent)) return
+            val loaded = try {
+                gateway.trickplay(itemId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: MarinerError.Unauthorized) {
+                if (isCurrent() && this.itemId == itemId) onUnauthorized()
+                return
+            } catch (_: MarinerError) {
+                null
+            }
+            if (!isCurrent() || this.itemId != itemId) return
+            attempts += 1
+            if (loaded != null) {
+                val normalized = loaded.normalized()
+                manifest = normalized
+                spriteBytes = null
+                preview = null
+                onChanged()
+                return
+            }
+            if (attempts >= maxAttempts || timing.trickplayManifestPollIntervalMs <= 0L) {
+                manifest = null
+                preview = null
+                onChanged()
+                return
+            }
+            withContext(Dispatchers.Default) { delay(timing.trickplayManifestPollIntervalMs) }
+            if (!isCurrent() || this.itemId != itemId) return
         }
-        if (!isCurrent() || this.itemId != itemId) return
-        manifest = loaded?.normalized()
-        spriteBytes = null
-        onChanged()
+    }
+
+    private suspend fun awaitForeground(isCurrent: () -> Boolean): Boolean {
+        if (!foreground.value) {
+            foreground.first { it }
+        }
+        return isCurrent()
     }
 
     fun previewAt(itemId: String, positionMs: Long, isCurrent: () -> Boolean) {
@@ -101,13 +141,7 @@ internal class PlaybackTrickplaySession(
         previewJob = scope.launch {
             val bytes = ensureSprite(itemId, isCurrent) ?: return@launch
             if (!isCurrent() || this@PlaybackTrickplaySession.itemId != itemId) return@launch
-            val image = try {
-                withContext(Dispatchers.Default) { imageLoader.decodeTile(bytes, tile) }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: RuntimeException) {
-                null
-            }
+            val image = withContext(Dispatchers.Default) { imageLoader.decodeTile(bytes, tile) }
             if (!isCurrent() || this@PlaybackTrickplaySession.itemId != itemId) return@launch
             preview = if (image != null) {
                 PlaybackTrickplayPreviewUi.Ready(positionMs, image)
@@ -126,8 +160,7 @@ internal class PlaybackTrickplaySession(
             if (isCurrent()) onUnauthorized()
             return null
         } catch (_: IllegalArgumentException) {
-            preview = preview?.let { failedPreview(it) }
-            onChanged()
+            markPreviewFailed()
             return null
         }
         val result = try {
@@ -145,25 +178,26 @@ internal class PlaybackTrickplaySession(
         } catch (_: MarinerError.Unauthorized) {
             if (isCurrent()) onUnauthorized()
             return null
-        } catch (_: RuntimeException) {
-            TrickplaySpriteFetchResult.Failed
         }
         if (!isCurrent() || this.itemId != itemId) return null
         return when (result) {
             is TrickplaySpriteFetchResult.Success -> {
                 spriteBytes = result.bytes
+                manifestRefreshCount = 0
                 result.bytes
             }
             TrickplaySpriteFetchResult.Missing -> {
                 markPreviewFailed()
-                selfHealManifest(itemId, isCurrent)
+                scheduleManifestRetry(itemId, isCurrent)
                 null
             }
             TrickplaySpriteFetchResult.Unauthorized -> {
-                onUnauthorized()
+                if (isCurrent()) onUnauthorized()
                 null
             }
-            TrickplaySpriteFetchResult.TooLarge, TrickplaySpriteFetchResult.Failed -> {
+            TrickplaySpriteFetchResult.TooLarge,
+            TrickplaySpriteFetchResult.UnsupportedContentType,
+            TrickplaySpriteFetchResult.Failed -> {
                 markPreviewFailed()
                 null
             }
@@ -178,13 +212,20 @@ internal class PlaybackTrickplaySession(
     private fun failedPreview(current: PlaybackTrickplayPreviewUi): PlaybackTrickplayPreviewUi =
         PlaybackTrickplayPreviewUi.Failed(current.timestampMs)
 
-    private fun selfHealManifest(itemId: String, isCurrent: () -> Boolean) {
-        if (selfHealed) return
-        selfHealed = true
+    private fun scheduleManifestRetry(itemId: String, isCurrent: () -> Boolean) {
+        val maxAttempts = timing.trickplayManifestPollMaxAttempts.coerceAtLeast(1)
+        if (manifestRefreshCount >= maxAttempts) return
+        if (manifestJob?.isActive == true) return
+        manifestRefreshCount += 1
         spriteBytes = null
-        manifest = null
-        manifestJob?.cancel()
-        manifestJob = scope.launch { loadManifest(itemId, isCurrent) }
+        manifestJob = scope.launch {
+            val interval = timing.trickplayManifestPollIntervalMs.coerceAtLeast(0L)
+            if (interval > 0L) {
+                withContext(Dispatchers.Default) { delay(interval) }
+            }
+            if (!isCurrent() || this@PlaybackTrickplaySession.itemId != itemId) return@launch
+            loadManifestLoop(itemId, isCurrent)
+        }
     }
 
     fun snapshot(itemId: String): Pair<Boolean, PlaybackTrickplayPreviewUi?> {

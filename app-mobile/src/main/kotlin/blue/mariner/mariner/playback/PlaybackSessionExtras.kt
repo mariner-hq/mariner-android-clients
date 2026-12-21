@@ -7,35 +7,46 @@ import kotlinx.coroutines.launch
 internal fun PlaybackSessionController.selectSubtitle(trackId: String?) {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return
-    val mode = timeline.mode
-    val before = extras.subtitleRenderPlan(itemId, mode)
+    val phase = machine.phase
+    if (phase == PlaybackPhase.Ended ||
+        phase is PlaybackPhase.Failed ||
+        phase == PlaybackPhase.Idle
+    ) {
+        return
+    }
+    val mode = timeline.mode ?: plan?.mode
+    val fence = subtitleSelectionFence(itemId)
     if (!extras.selectSubtitle(itemId, mode, trackId)) return
-    val after = extras.subtitleRenderPlan(itemId, mode)
+    val after = extras.subtitleRenderPlan(itemId, mode, fence)
+    activateSubtitlePlan(itemId, after, fence)
+    if (after is PlaybackSubtitleRenderPlan.BurnIn) {
+        if (machine.phase == PlaybackPhase.Ready) {
+            pendingBurnInTrackId = null
+            if (after.trackId != appliedBurnInTrackId) {
+                restartForSubtitleChange(itemId)
+                return
+            }
+        } else {
+            pendingBurnInTrackId = after.trackId
+        }
+    } else {
+        pendingBurnInTrackId = null
+    }
     publishState()
-    if (after != before) restartForSubtitleChange(itemId)
 }
 
 internal fun PlaybackSessionController.reloadSubtitles() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return
-    val epoch = extrasEpoch
-    val operation = generation
-    val before = extras.subtitleRenderPlan(itemId, timeline.mode)
-    scope.launch {
-        val isCurrent = {
-            !closed && currentItemId == itemId && epoch == extrasEpoch
-        }
-        extras.loadSubtitles(itemId, isCurrent, force = true)
-        if (!isCurrent()) return@launch
-        val after = extras.subtitleRenderPlan(itemId, timeline.mode)
-        publishState()
-        if (after != before && operation == generation && machine.phase == PlaybackPhase.Ready) {
-            restartForSubtitleChange(itemId)
-        }
-    }
+    launchSubtitleDiscovery(
+        itemId = itemId,
+        isCurrent = { !closed && currentItemId == itemId },
+        force = true
+    )
+    publishState()
 }
 
-private fun PlaybackSessionController.restartForSubtitleChange(itemId: String) {
+internal fun PlaybackSessionController.restartForSubtitleChange(itemId: String) {
     val currentPlan = plan ?: return
     if (machine.phase != PlaybackPhase.Ready) return
     val targetMs = timeline.absolutePositionMs()
@@ -94,6 +105,7 @@ internal fun PlaybackSessionController.seekToChapter(index: Int) {
 
 internal fun PlaybackSessionController.previewTrickplay(positionMs: Long) {
     if (closed || localPlayback) return
+    if (machine.phase != PlaybackPhase.Ready) return
     val itemId = currentItemId ?: return
     val epoch = extrasEpoch
     val operation = generation
@@ -107,6 +119,6 @@ internal fun PlaybackSessionController.previewTrickplay(positionMs: Long) {
 
 internal fun PlaybackSessionController.clearTrickplayPreview() {
     if (closed) return
-    extras.releasePreviewResources()
+    extras.clearPreview()
     publishState()
 }

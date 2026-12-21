@@ -6,6 +6,7 @@ import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
 import blue.mariner.mariner.core.playback.PlaybackTrickplayTile
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
@@ -146,11 +147,19 @@ class PlaybackTrickplayPlaybackTest {
     }
 
     @Test
-    fun `sprite 404 shows failed fallback and self heals manifest once`() = runTest {
+    fun `sprite 404 schedules delayed manifest retry and later sprite succeeds`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.trickplayHandler = { sampleTrickplayManifest() }
-        gateway.spriteFetchHandler = { TrickplaySpriteFetchResult.Missing }
-        val loader = FakeTrickplayImageLoader()
+        var spriteCalls = 0
+        gateway.spriteFetchHandler = {
+            spriteCalls += 1
+            if (spriteCalls == 1) {
+                TrickplaySpriteFetchResult.Missing
+            } else {
+                TrickplaySpriteFetchResult.Success(byteArrayOf(4, 5, 6))
+            }
+        }
+        val loader = FakeTrickplayImageLoader(decodeResult = testImageBitmap())
         val engine = FakePlaybackEngine()
         val viewModel = createPlaybackViewModel(
             context = context,
@@ -169,25 +178,128 @@ class PlaybackTrickplayPlaybackTest {
         viewModel.uiState.awaitState {
             it.extras.trickplayPreview is PlaybackTrickplayPreviewUi.Failed
         }
-        awaitCondition { gateway.trickplayRequests.size == 2 }
-        awaitCondition { viewModel.uiState.value.extras.trickplayAvailable }
         assertTrue(loader.decodeCalls.isEmpty())
+        awaitCondition { gateway.trickplayRequests.size == 2 }
 
         viewModel.previewTrickplay(20_000L)
-        awaitCondition { gateway.spriteFetchRequests.size == 2 }
-        viewModel.uiState.awaitState {
-            it.extras.trickplayPreview is PlaybackTrickplayPreviewUi.Failed
+        val ready = viewModel.uiState.awaitState {
+            (it.extras.trickplayPreview as? PlaybackTrickplayPreviewUi.Ready)
+                ?.timestampMs == 20_000L
         }
-        withContext(Dispatchers.Default) { delay(30L) }
-        assertEquals(2, gateway.trickplayRequests.size)
-        assertTrue(loader.decodeCalls.isEmpty())
+        assertEquals(20_000L, ready.extras.trickplayPreview?.timestampMs)
+        assertEquals(2, gateway.spriteFetchRequests.size)
+        assertEquals(1, loader.decodeCalls.size)
         viewModel.close()
+    }
+
+    @Test
+    fun `manifest first null then available polls bounded until trickplay appears`() = runTest {
+        val gateway = FakePlaybackGateway()
+        var attempts = 0
+        gateway.trickplayHandler = {
+            attempts += 1
+            if (attempts < 3) null else sampleTrickplayManifest()
+        }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(
+            trickplayManifestPollIntervalMs = 10L,
+            trickplayManifestPollMaxAttempts = 5
+        )
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            timing = timing
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        val ready = viewModel.uiState.awaitState {
+            it.phase == PlaybackUiPhase.Ready && it.extras.trickplayAvailable
+        }
+        assertTrue(ready.extras.trickplayAvailable)
+        assertEquals(3, gateway.trickplayRequests.size)
+        withContext(Dispatchers.Default) { delay(30L) }
+        assertEquals(3, gateway.trickplayRequests.size)
+        viewModel.close()
+    }
+
+    @Test
+    fun `manifest polling pauses in background resumes in foreground and is bounded`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.trickplayHandler = { null }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(
+            trickplayManifestPollIntervalMs = 15L,
+            trickplayManifestPollMaxAttempts = 3
+        )
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            timing = timing
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { gateway.trickplayRequests.size == 1 }
+        viewModel.onBackground()
+        withContext(Dispatchers.Default) { delay(50L) }
+        assertEquals(1, gateway.trickplayRequests.size)
+        viewModel.onForeground()
+        awaitCondition { gateway.trickplayRequests.size == 3 }
+        withContext(Dispatchers.Default) { delay(40L) }
+        assertEquals(3, gateway.trickplayRequests.size)
+        assertFalse(viewModel.uiState.value.extras.trickplayAvailable)
+        viewModel.close()
+    }
+
+    @Test
+    fun `zero frame manifest is unavailable and stops polling`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.trickplayHandler = { sampleTrickplayManifest(frameCount = 0) }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        viewModel.load("item-1", "Zero")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        awaitCondition { gateway.trickplayRequests.size == 1 }
+        withContext(Dispatchers.Default) { delay(40L) }
+        assertEquals(1, gateway.trickplayRequests.size)
+        assertFalse(viewModel.uiState.value.extras.trickplayAvailable)
+        viewModel.previewTrickplay(10_000L)
+        assertTrue(gateway.spriteFetchRequests.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
+    fun `closing or switching account cancels trickplay polling and delayed retries`() = runTest {
+        val gateway = FakePlaybackGateway()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<PlaybackTrickplayManifest?>()
+        gateway.trickplayHandler = {
+            started.complete(Unit)
+            release.await()
+        }
+        val session = FakeSessionGateway()
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { started.isCompleted }
+        viewModel.close()
+        release.complete(sampleTrickplayManifest())
+        withContext(Dispatchers.Default) { delay(30L) }
+        assertEquals(1, gateway.trickplayRequests.size)
     }
 
     @Test
     fun `oversized sprite and failed sprite show fallback without decoding`() = runTest {
         listOf(
             TrickplaySpriteFetchResult.TooLarge,
+            TrickplaySpriteFetchResult.UnsupportedContentType,
             TrickplaySpriteFetchResult.Failed
         ).forEach { result ->
             val gateway = FakePlaybackGateway()
@@ -331,6 +443,42 @@ class PlaybackTrickplayPlaybackTest {
     }
 
     @Test
+    fun `clear preview preserves cached sprite bytes across rescrub`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.trickplayHandler = { sampleTrickplayManifest() }
+        gateway.spriteFetchHandler = {
+            TrickplaySpriteFetchResult.Success(byteArrayOf(1, 2, 3))
+        }
+        val loader = FakeTrickplayImageLoader(decodeResult = testImageBitmap())
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            trickplayImageLoader = loader
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        awaitCondition { viewModel.uiState.value.extras.trickplayAvailable }
+        viewModel.previewTrickplay(10_000L)
+        viewModel.uiState.awaitState {
+            (it.extras.trickplayPreview as? PlaybackTrickplayPreviewUi.Ready)
+                ?.timestampMs == 10_000L
+        }
+        viewModel.clearTrickplayPreview()
+        assertNull(viewModel.uiState.value.extras.trickplayPreview)
+        viewModel.previewTrickplay(30_000L)
+        viewModel.uiState.awaitState {
+            (it.extras.trickplayPreview as? PlaybackTrickplayPreviewUi.Ready)
+                ?.timestampMs == 30_000L
+        }
+        assertEquals(1, gateway.spriteFetchRequests.size)
+        assertEquals(2, loader.decodeCalls.size)
+        viewModel.close()
+    }
+
+    @Test
     fun `clear preview cancels in flight fetch and close releases loader`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.trickplayHandler = { sampleTrickplayManifest() }
@@ -398,5 +546,41 @@ class AndroidTrickplayImageLoaderTest {
         )
         loader.release()
         sprite.recycle()
+    }
+
+    @Test
+    fun `rejects dimension bombs oversized tile bounds and non image bytes`() {
+        val loader = AndroidTrickplayImageLoader()
+        assertNull(
+            loader.decodeTile(byteArrayOf(1, 2, 3), PlaybackTrickplayTile(0, 0.0, 0, 0, 0, 0, 4, 4))
+        )
+        assertNull(
+            loader.decodeTile(
+                byteArrayOf(1, 2, 3),
+                PlaybackTrickplayTile(
+                    0,
+                    0.0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    AndroidTrickplayImageLoader.MAX_SOURCE_DIMENSION + 1,
+                    4
+                )
+            )
+        )
+        assertFalse(
+            AndroidTrickplayImageLoader.acceptsSourceDimensions(
+                AndroidTrickplayImageLoader.MAX_SOURCE_DIMENSION + 1,
+                10
+            )
+        )
+        assertFalse(
+            AndroidTrickplayImageLoader.acceptsSourceDimensions(
+                10_000,
+                10_000
+            )
+        )
+        assertTrue(AndroidTrickplayImageLoader.acceptsSourceDimensions(1920, 1080))
     }
 }
