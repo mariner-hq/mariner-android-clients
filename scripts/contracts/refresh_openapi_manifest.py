@@ -29,11 +29,28 @@ FIXTURE_PATH = CONTRACT_DIR / "openapi-dto-fixtures.json"
 DTO_ROOT = ROOT / "core/api/src/main/kotlin"
 
 # Every (method, server OpenAPI path template, client caller) pair used today.
-USED_ENDPOINTS: list[tuple[str, str, str]] = []
+USED_ENDPOINTS: list[tuple[str, str, str]] = [
+    ("POST", "/api/v1/auth/login", "login"),
+    ("GET", "/api/v1/auth/me", "me"),
+    ("POST", "/api/v1/auth/logout", "logout"),
+    ("GET", "/api/v1/home", "home"),
+]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
 # schema and document the source in DTO_SOURCES.
-DTO_SCHEMAS: dict[str, str | None] = {}
+DTO_SCHEMAS: dict[str, str | None] = {
+    "AuthResponse": "AuthResponse",
+    "ErrorBody": "ErrorBody",
+    "HomeLibraryRow": "HomeLibraryRowResponse",
+    "HomeResponse": "HomeResponse",
+    "LibraryEntry": "LibraryItemResponse",
+    "LoginRequest": "LoginRequest",
+    "MediaItem": "ItemSummaryResponse",
+    "MediaLibrary": "LibraryResponse",
+    "Show": "ShowSummaryResponse",
+    "User": "UserResponse",
+    "UserProfile": "ProfileResponse",
+}
 DTO_SOURCES: dict[str, str] = {}
 SKIP_DTOS = {"PersistedSession"}
 
@@ -69,24 +86,48 @@ def referenced_schemas(value):
                 yield from referenced_schemas(item)
 
 
+def resolve_schema(schemas: dict, schema):
+    while isinstance(schema, dict) and "$ref" in schema:
+        target = schema["$ref"].rsplit("/", 1)[-1]
+        schema = schemas.get(target)
+        if not isinstance(schema, dict):
+            raise KeyError(f"referenced schema not found: {target}")
+    return schema
+
+
+def object_properties_and_required(schemas: dict, schema) -> tuple[dict, set[str]]:
+    schema = resolve_schema(schemas, schema)
+    if not isinstance(schema, dict):
+        return {}, set()
+    if "oneOf" in schema:
+        properties: dict = {}
+        required_sets = []
+        for variant in schema["oneOf"]:
+            variant_props, variant_required = object_properties_and_required(schemas, variant)
+            for key, value in variant_props.items():
+                properties.setdefault(key, value)
+            required_sets.append(variant_required)
+        required = set.intersection(*required_sets) if required_sets else set()
+        return properties, required
+    if "allOf" in schema:
+        properties = {}
+        required: set[str] = set()
+        for variant in schema["allOf"]:
+            variant_props, variant_required = object_properties_and_required(schemas, variant)
+            properties.update(variant_props)
+            required.update(variant_required)
+        return properties, required
+    properties = schema.get("properties", {})
+    return (properties if isinstance(properties, dict) else {}), set(schema.get("required", []))
+
+
 def schema_fields_and_required(spec: dict, schema_name: str) -> tuple[set[str], set[str]]:
     schemas = spec.get("components", {}).get("schemas", {})
     schema = schemas.get(schema_name)
     if not isinstance(schema, dict):
         raise KeyError(f"server schema not found: {schema_name}")
-    if "properties" in schema:
-        return set(schema["properties"]), set(schema.get("required", []))
-    if "allOf" in schema:
-        props: set[str] = set()
-        required: set[str] = set()
-        for variant in schema["allOf"]:
-            variant_props, variant_required = schema_fields_and_required(
-                {"components": {"schemas": schemas}}, variant.get("$ref", "").rsplit("/", 1)[-1]
-            )
-            props.update(variant_props)
-            required.update(variant_required)
-        return props, required
-    return set(), set()
+    properties, required = object_properties_and_required(schemas, schema)
+    return set(properties), required
 
 
 def check_swift_type(schemas, path, kotlin, schema, required):
@@ -118,10 +159,60 @@ def check_swift_type(schemas, path, kotlin, schema, required):
         "Long": "integer",
         "Int": "integer",
     }.get(base)
-    if base.startswith("List<") or base.startswith("["):
+    list_item = None
+    if base.startswith("List<") and base.endswith(">"):
+        expected = "array"
+        list_item = base[len("List<"):-1].strip()
+    elif base.startswith("["):
         expected = "array"
     if expected and types - {"null"} != {expected}:
         raise ValueError(f"{path}: Kotlin {kotlin} incompatible with {schema}")
+    if list_item is not None and "items" in schema:
+        check_swift_type(schemas, path + "[]", list_item, schema["items"], True)
+
+
+def validate_dto_fields(spec: dict, name: str, schema_name: str, fields: dict) -> set[str]:
+    """Reject Kotlin fields unknown to the schema or incompatible with its types."""
+    props, required = schema_fields_and_required(spec, schema_name)
+    unknown = sorted(set(fields) - props)
+    if unknown:
+        raise ValueError(
+            f"{name} fields not found in server schema {schema_name}: " + ", ".join(unknown)
+        )
+    schemas = spec["components"]["schemas"]
+    dto_schema = resolve_schema(schemas, schemas[schema_name])
+    if isinstance(dto_schema, dict) and "oneOf" in dto_schema:
+        variants = [
+            object_properties_and_required(schemas, variant)
+            for variant in dto_schema["oneOf"]
+        ]
+        for field, (kotlin_type, optional) in fields.items():
+            kotlin_decl = kotlin_type if not optional else f"{kotlin_type}?"
+            present = [
+                (variant_props[field], field in variant_required)
+                for variant_props, variant_required in variants
+                if field in variant_props
+            ]
+            present_in_all = len(present) == len(variants)
+            for variant_schema, variant_required in present:
+                check_swift_type(
+                    schemas,
+                    f"{schema_name}.{field}",
+                    kotlin_decl,
+                    variant_schema,
+                    variant_required and present_in_all,
+                )
+    else:
+        properties, _ = object_properties_and_required(schemas, dto_schema)
+        for field, (kotlin_type, optional) in fields.items():
+            check_swift_type(
+                schemas,
+                f"{schema_name}.{field}",
+                kotlin_type if not optional else f"{kotlin_type}?",
+                properties[field],
+                field in required,
+            )
+    return required
 
 
 def check_fixture(value, schema, schemas, used, path, projection=None):
@@ -168,30 +259,132 @@ def check_fixture(value, schema, schemas, used, path, projection=None):
             check_fixture(value[key], schema["properties"][key], schemas, used, f"{path}.{key}")
 
 
+def _find_balanced_end(text: str, start: int, opening: str, closing: str) -> int:
+    """Returns the index just after the balanced group starting at start."""
+    depth = 0
+    index = start
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char == '"':
+            index += 1
+            while index < length:
+                if text[index] == "\\":
+                    index += 2
+                    continue
+                if text[index] == '"':
+                    index += 1
+                    break
+                index += 1
+            continue
+        if char == opening:
+            depth += 1
+        elif char == closing:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    raise ValueError("unbalanced Kotlin declaration while parsing DTOs")
+
+
+def _split_top_level(text: str) -> list[str]:
+    parts: list[str] = []
+    start = 0
+    index = 0
+    length = len(text)
+    depth = {"(": 0, "<": 0, "[": 0, "{": 0}
+    pairs = {")": "(", ">": "<", "]": "[", "}": "{"}
+    while index < length:
+        char = text[index]
+        if char == '"':
+            index += 1
+            while index < length:
+                if text[index] == "\\":
+                    index += 2
+                    continue
+                if text[index] == '"':
+                    index += 1
+                    break
+                index += 1
+            continue
+        if char in depth:
+            depth[char] += 1
+        elif char in pairs:
+            depth[pairs[char]] -= 1
+        elif char == "," and all(level == 0 for level in depth.values()):
+            parts.append(text[start:index])
+            start = index + 1
+        index += 1
+    tail = text[start:]
+    if tail.strip():
+        parts.append(tail)
+    return parts
+
+
+def _parse_kotlin_parameter(parameter: str):
+    serial_name_match = re.search(r'@SerialName\("\s*([^"]+?)\s*"\)', parameter)
+    property_match = re.search(r"\b(?:val|var)\s+(\w+)\s*:\s*", parameter)
+    if not property_match:
+        return None
+    property_name = property_match.group(1)
+    remainder = parameter[property_match.end():]
+    equals_index = -1
+    depth = {"(": 0, "<": 0, "[": 0, "{": 0}
+    pairs = {")": "(", ">": "<", "]": "[", "}": "{"}
+    index = 0
+    while index < len(remainder):
+        char = remainder[index]
+        if char == '"':
+            index += 1
+            while index < len(remainder):
+                if remainder[index] == "\\":
+                    index += 2
+                    continue
+                if remainder[index] == '"':
+                    index += 1
+                    break
+                index += 1
+            continue
+        if char in depth:
+            depth[char] += 1
+        elif char in pairs:
+            depth[pairs[char]] -= 1
+        elif char == "=" and all(level == 0 for level in depth.values()):
+            equals_index = index
+            break
+        index += 1
+    type_text = remainder if equals_index < 0 else remainder[:equals_index]
+    type_clean = " ".join(type_text.split())
+    optional = type_clean.endswith("?") or equals_index >= 0
+    base = type_clean.rstrip("?").strip()
+    serial_name = serial_name_match.group(1) if serial_name_match else camel_to_snake(property_name)
+    return serial_name, (base, optional)
+
+
 def collect_kotlin_dtos(root: Path = DTO_ROOT) -> dict[str, dict[str, tuple[str, bool]]]:
     """Extracts wire field names and optionality from @Serializable data classes."""
     collected: dict[str, dict[str, tuple[str, bool]]] = {}
     class_re = re.compile(
-        r"^@Serializable\s*(?:\([^)]*\))?\s*\n?data\s+class\s+([A-Za-z0-9_]+)\s*\((.*?)\)",
-        re.DOTALL | re.MULTILINE,
-    )
-    field_re = re.compile(
-        r'(?:@SerialName\("([^"]+)"\)\s*)?(?:val|var)\s+(\w+)\s*:\s*([^,\n]+?)(?:\s*=\s*[^,\n]+)?(?=,|\s*$)',
-        re.MULTILINE,
+        r"@Serializable\b(?:\s*\([^)]*\))?\s+"
+        r"(?:(?:public|internal|private)\s+)?data\s+class\s+([A-Za-z0-9_]+)\s*\(",
+        re.DOTALL,
     )
     for path in sorted(root.rglob("*.kt")):
         text = path.read_text(encoding="utf-8")
         for match in class_re.finditer(text):
-            name, body = match.group(1), match.group(2)
+            name = match.group(1)
             if name in SKIP_DTOS:
                 continue
+            open_index = match.end() - 1
+            close_index = _find_balanced_end(text, open_index, "(", ")")
+            body = text[open_index + 1:close_index - 1]
             fields: dict[str, tuple[str, bool]] = {}
-            for field_match in field_re.finditer(body):
-                serial_name, property_name, type_text = field_match.groups()
-                type_clean = " ".join(type_text.split())
-                optional = type_clean.endswith("?") or "=" in field_match.group(0)
-                base = type_clean.rstrip("?")
-                fields[serial_name or camel_to_snake(property_name)] = (base, optional)
+            for parameter in _split_top_level(body):
+                parsed = _parse_kotlin_parameter(parameter)
+                if parsed is None:
+                    continue
+                serial_name, shape = parsed
+                fields[serial_name] = shape
             if fields:
                 collected.setdefault(name, fields)
     return collected
@@ -273,21 +466,7 @@ def build_manifest(
                 "optional_fields": sorted(key for key, (_, optional) in fields.items() if optional),
             }
             continue
-        props, required = schema_fields_and_required(spec, schema_name)
-        unknown = sorted(set(field_names) - props)
-        if unknown:
-            raise ValueError(
-                f"{name} fields not found in server schema {schema_name}: " + ", ".join(unknown)
-            )
-        schemas = spec["components"]["schemas"]
-        for field, (kotlin_type, optional) in fields.items():
-            check_swift_type(
-                schemas,
-                f"{schema_name}.{field}",
-                kotlin_type if not optional else f"{kotlin_type}?",
-                schemas[schema_name]["properties"][field],
-                field in required,
-            )
+        required = validate_dto_fields(spec, name, schema_name, fields)
         dtos[name] = {
             "schema": schema_name,
             "fields": field_names,
@@ -340,6 +519,77 @@ def pinned_spec(manifest: dict) -> dict:
     }
 
 
+def check_pinned_manifest(
+    manifest: dict,
+    fixtures: dict,
+    *,
+    dto_root: Path = DTO_ROOT,
+    dto_schemas: dict[str, str | None] | None = None,
+) -> None:
+    """Verify the offline pin against its fixtures and current Kotlin DTO sources."""
+    schemas_map = DTO_SCHEMAS if dto_schemas is None else dto_schemas
+    spec = pinned_spec(manifest)
+    expected_schemas = schema_closure(spec, manifest["endpoints"], manifest["dtos"])
+    if expected_schemas != manifest.get("schemas"):
+        raise ValueError("pinned contract schema slice is inconsistent")
+    manifest_dtos = manifest.get("dtos", {})
+    kotlin_dtos = collect_kotlin_dtos(dto_root)
+    missing_from_sources = sorted(set(manifest_dtos) - set(kotlin_dtos))
+    if missing_from_sources:
+        raise ValueError(
+            "manifest DTOs missing from Kotlin sources: " + ", ".join(missing_from_sources)
+        )
+    unexpected_sources = sorted(set(kotlin_dtos) - set(manifest_dtos))
+    if unexpected_sources:
+        raise ValueError(
+            "Kotlin DTOs missing from pinned manifest: " + ", ".join(unexpected_sources)
+        )
+    for name in sorted(manifest_dtos):
+        dto = manifest_dtos[name]
+        fields = kotlin_dtos[name]
+        manifest_fields = sorted(dto.get("fields", []))
+        kotlin_fields = sorted(fields)
+        if manifest_fields != kotlin_fields:
+            raise ValueError(
+                f"{name}: manifest fields differ from Kotlin DTO: "
+                f"{manifest_fields} != {kotlin_fields}"
+            )
+        manifest_optional = sorted(dto.get("optional_fields", []))
+        kotlin_optional = sorted(key for key, (_, optional) in fields.items() if optional)
+        if manifest_optional != kotlin_optional:
+            raise ValueError(
+                f"{name}: optional fields differ from Kotlin DTO: "
+                f"{manifest_optional} != {kotlin_optional}"
+            )
+        if name not in schemas_map:
+            raise ValueError(f"{name}: DTO_SCHEMAS mapping missing")
+        expected_schema = schemas_map[name]
+        if dto.get("schema") != expected_schema:
+            raise ValueError(
+                f"{name}: schema mapping drift: {dto.get('schema')!r} != {expected_schema!r}"
+            )
+        if expected_schema:
+            try:
+                required = validate_dto_fields(spec, name, expected_schema, fields)
+            except KeyError as error:
+                raise ValueError(
+                    f"{name}: schema missing from pin: {expected_schema}"
+                ) from error
+            expected_server_required = sorted(set(kotlin_fields) & required)
+            manifest_server_required = sorted(dto.get("server_required", []))
+            if manifest_server_required != expected_server_required:
+                raise ValueError(
+                    f"{name}: server_required metadata drift: "
+                    f"{manifest_server_required} != {expected_server_required}"
+                )
+        else:
+            if not dto.get("source"):
+                raise ValueError(f"{name}: schema-less DTO needs a source")
+            if dto.get("server_required"):
+                raise ValueError(f"{name}: schema-less DTO cannot have server_required fields")
+    check_fixtures(manifest, fixtures)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source_group = parser.add_mutually_exclusive_group()
@@ -355,34 +605,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: manifest missing: {args.manifest}", file=sys.stderr)
             return 1
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        spec = pinned_spec(manifest)
-        expected_schemas = schema_closure(spec, manifest["endpoints"], manifest["dtos"])
-        if expected_schemas != manifest.get("schemas"):
-            print("ERROR: pinned contract schema slice is inconsistent", file=sys.stderr)
-            return 1
-        schemas = manifest.get("schemas", {})
-        for name, dto in manifest.get("dtos", {}).items():
-            fields = set(dto.get("fields", []))
-            if not fields:
-                print(f"ERROR: {name}: DTO manifest has no fields", file=sys.stderr)
-                return 1
-            if dto.get("schema"):
-                props = set(schemas.get(dto["schema"], {}).get("properties", {}))
-                if not fields.issubset(props):
-                    print(f"ERROR: {name}: fields outside {dto['schema']}", file=sys.stderr)
-                    return 1
-                if not set(dto.get("server_required", [])).issubset(fields):
-                    print(f"ERROR: {name}: required fields missing", file=sys.stderr)
-                    return 1
-            elif not dto.get("source"):
-                print(f"ERROR: {name}: schema-less DTO needs a source", file=sys.stderr)
-                return 1
         fixtures = (
             json.loads(args.fixtures.read_text(encoding="utf-8"))
             if args.fixtures.is_file()
             else {}
         )
-        check_fixtures(manifest, fixtures)
+        try:
+            check_pinned_manifest(manifest, fixtures)
+        except (KeyError, ValueError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
         print(
             f"OK - pinned contract manifest {manifest['spec_version']} "
             f"({len(manifest['endpoints'])} endpoints, {len(manifest['dtos'])} DTOs)"

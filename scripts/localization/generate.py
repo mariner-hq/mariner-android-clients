@@ -8,6 +8,8 @@ Usage:
 The JSON source is the single source of truth for every localized string.
 Nested sections flatten to Android resource names (app.name -> app_name).
 All six shipped locales must share the same keys and format placeholders.
+Top-level app_sections selects which catalogue sections each app shell ships,
+so generated resources never include strings an app does not consume.
 """
 
 from __future__ import annotations
@@ -101,14 +103,59 @@ def validate_catalog(catalog: dict) -> dict[str, dict[str, str]]:
     return flattened
 
 
+def validate_app_sections(catalog: dict) -> dict[str, tuple[str, ...]]:
+    apps = catalog.get("app_sections")
+    if not isinstance(apps, dict):
+        raise ValueError("catalog must contain an app_sections object")
+    if set(apps) != set(OUTPUT_APPS):
+        raise ValueError(
+            f"app_sections must define exactly {sorted(OUTPUT_APPS)}, got {sorted(apps)}"
+        )
+
+    locales = catalog.get("locales")
+    values = locales[0].get("values") if isinstance(locales, list) and locales else None
+    if not isinstance(values, dict):
+        raise ValueError("catalog must contain locale values")
+    sections = set(values)
+
+    scoped: dict[str, tuple[str, ...]] = {}
+    covered: set[str] = set()
+    for app in OUTPUT_APPS:
+        names = apps[app]
+        if not isinstance(names, list) or not names:
+            raise ValueError(f"app_sections.{app}: must be a non-empty list of sections")
+        if not all(isinstance(name, str) and name for name in names):
+            raise ValueError(f"app_sections.{app}: sections must be non-empty strings")
+        unknown = sorted(set(names) - sections)
+        if unknown:
+            raise ValueError(f"app_sections.{app}: unknown sections {unknown}")
+        unique_names = tuple(dict.fromkeys(names))
+        scoped[app] = unique_names
+        covered.update(unique_names)
+
+    unmapped = sorted(sections - covered)
+    if unmapped:
+        raise ValueError(f"app_sections: sections not assigned to any app {unmapped}")
+    return scoped
+
+
+def flatten_sections(values: dict, sections: tuple[str, ...]) -> dict[str, str]:
+    return flatten({section: values[section] for section in sections})
+
+
 def generated_files(catalog: dict, root: Path = ROOT) -> dict[Path, str]:
-    flattened = validate_catalog(catalog)
+    validate_catalog(catalog)
+    app_sections = validate_app_sections(catalog)
+    values_by_locale = {
+        locale["code"]: locale["values"] for locale in catalog["locales"]
+    }
     outputs: dict[Path, str] = {}
     for app in OUTPUT_APPS:
         res = root / app / "src" / "main" / "res"
         for code in LOCALES:
             directory = res / ("values" if code == "en" else f"values-{code}")
-            outputs[directory / "strings.xml"] = render_strings(flattened[code])
+            entries = flatten_sections(values_by_locale[code], app_sections[app])
+            outputs[directory / "strings.xml"] = render_strings(entries)
     return outputs
 
 

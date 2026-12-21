@@ -1,0 +1,161 @@
+package blue.mariner.mariner.home
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.HomeLibraryRow
+import blue.mariner.mariner.core.api.HomeResponse
+import blue.mariner.mariner.core.api.LibraryEntry
+import blue.mariner.mariner.core.api.MediaItem
+import blue.mariner.mariner.core.api.MediaLibrary
+import blue.mariner.mariner.core.api.Show
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class HomeContentMapperTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val mapper = HomeContentMapper(context)
+
+    @Test
+    fun `maps titled and untitled episodes without using raw item ids`() {
+        val response = HomeResponse(
+            continueWatching = listOf(
+                MediaItem(
+                    id = "ep-1",
+                    title = "Pilot",
+                    showTitle = "Mariner Show",
+                    seasonNumber = 1,
+                    episodeNumber = 2,
+                    positionSeconds = 30.0,
+                    durationSeconds = 60.0,
+                    posterUrl = "https://media.example.com/poster.jpg"
+                ),
+                MediaItem(
+                    id = "ep-2",
+                    title = null,
+                    showTitle = "Another Show",
+                    seasonNumber = 2,
+                    episodeNumber = 3,
+                    backdropUrl = "https://media.example.com/backdrop.jpg"
+                ),
+                MediaItem(
+                    id = "ep-3",
+                    title = "  ",
+                    showTitle = null,
+                    seasonNumber = 3,
+                    posterUrl = "   "
+                )
+            ),
+            upNext = listOf(
+                MediaItem(
+                    id = "ep-4",
+                    title = "Next Episode",
+                    showTitle = "Up Next Show",
+                    seasonNumber = 4,
+                    episodeNumber = 5
+                )
+            )
+        )
+
+        val content = mapper.map(response)
+        val (titled, untitled, missingTitle) = content.continueWatching
+        assertEquals("Pilot", titled.title)
+        assertEquals("Mariner Show", titled.subtitle)
+        assertEquals(1, titled.seasonNumber)
+        assertEquals(2, titled.episodeNumber)
+        assertEquals(0.5f, titled.progress)
+        assertTrue(titled.hasArtwork)
+
+        assertEquals("Another Show", untitled.title)
+        assertNull(untitled.subtitle)
+        assertEquals(2, untitled.seasonNumber)
+        assertEquals(3, untitled.episodeNumber)
+        assertTrue(untitled.hasArtwork)
+
+        assertEquals(context.getString(R.string.home_unknownTitle), missingTitle.title)
+        assertFalse(missingTitle.title.contains("ep-3"))
+        assertEquals(3, missingTitle.seasonNumber)
+        assertNull(missingTitle.episodeNumber)
+        assertFalse(missingTitle.hasArtwork)
+
+        val next = content.upNext.single()
+        assertEquals("Next Episode", next.title)
+        assertEquals("Up Next Show", next.subtitle)
+        assertEquals(4, next.seasonNumber)
+        assertEquals(5, next.episodeNumber)
+        assertFalse(next.hasArtwork)
+    }
+
+    @Test
+    fun `maps tv entries unknown kinds library types and episode counts`() {
+        val response = HomeResponse(
+            libraries = listOf(
+                MediaLibrary(id = "lib-1", name = "Series", type = "tv", itemCount = 12),
+                MediaLibrary(id = "lib-2", name = "Docs", type = "documentary", itemCount = 1)
+            ),
+            featured = listOf(
+                LibraryEntry(
+                    kind = "tv",
+                    show = Show(
+                        id = "show-1",
+                        title = "Series Title",
+                        year = 2020,
+                        posterUrl = "https://media.example.com/show.jpg"
+                    ),
+                    episodeCount = 12
+                ),
+                LibraryEntry(
+                    kind = "podcast",
+                    item = MediaItem(id = "item-1", title = "Podcast Item", year = 2024)
+                ),
+                LibraryEntry(kind = "unknown", item = null, show = null)
+            ),
+            recentlyAdded = listOf(
+                HomeLibraryRow(
+                    library = MediaLibrary(id = "lib-3", name = "  ", type = "mystery"),
+                    recentlyAdded = listOf(
+                        LibraryEntry(
+                            kind = "tv",
+                            show = Show(id = "show-2", title = " "),
+                            episodeCount = 3
+                        )
+                    )
+                )
+            )
+        )
+
+        val content = mapper.map(response)
+        assertTrue(content.hasLibraries)
+        assertEquals(
+            listOf("Series Title", "Podcast Item"),
+            content.featured.map { it.title }
+        )
+
+        val series = content.featured[0]
+        assertEquals("2020", series.subtitle)
+        assertEquals(12, series.episodeCount)
+        assertTrue(series.hasArtwork)
+
+        val podcast = content.featured[1]
+        assertEquals("Podcast Item", podcast.title)
+        assertEquals("2024", podcast.subtitle)
+        assertNull(podcast.episodeCount)
+        assertFalse(podcast.hasArtwork)
+
+        val row = content.recentlyAdded.single()
+        assertEquals(context.getString(R.string.home_unknownTitle), row.title)
+        assertFalse(row.title.contains("lib-3"))
+        assertEquals(context.getString(R.string.home_libraryTypeOther), row.typeLabel)
+        val rowCard = row.entries.single()
+        assertEquals(context.getString(R.string.home_unknownTitle), rowCard.title)
+        assertFalse(rowCard.title.contains("show-2"))
+        assertEquals(3, rowCard.episodeCount)
+        assertFalse(rowCard.hasArtwork)
+    }
+}

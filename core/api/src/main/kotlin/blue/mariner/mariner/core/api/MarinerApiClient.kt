@@ -1,17 +1,25 @@
 package blue.mariner.mariner.core.api
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import okhttp3.CookieJar
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import retrofit2.HttpException
+import retrofit2.Response as RetrofitResponse
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 /** Credentials supplied by the session boundary to the networking boundary. */
-data class AuthCredentials(val sessionToken: String, val deviceToken: String?)
+data class AuthCredentials(val sessionToken: String, val deviceToken: String?) {
+    override fun toString(): String =
+        "AuthCredentials(sessionToken=<redacted>, deviceToken=<redacted>)"
+}
 
 fun interface AuthCredentialsProvider {
     fun current(): AuthCredentials?
@@ -66,7 +74,79 @@ class MarinerApiClient(
         .addConverterFactory(MarinerJson.asConverterFactory("application/json".toMediaType()))
         .build()
 
+    private val service: MarinerApiService = retrofit.create(MarinerApiService::class.java)
+
+    /** `POST /api/v1/auth/login` -- returns the session, user and device token. */
+    suspend fun login(username: String, password: String): LoginResult {
+        val response = execute(UnauthorizedContext.Credentials) {
+            service.login(LoginRequest(username = username, password = password))
+        }
+        return LoginResult(
+            auth = requireBody(response),
+            deviceToken = deviceTokenFrom(response.headers())
+        )
+    }
+
+    /** `GET /api/v1/auth/me` -- returns the currently authenticated user. */
+    suspend fun me(): User {
+        val response = execute(UnauthorizedContext.Session) { service.me() }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/home` -- returns the complete home feed in one request. */
+    suspend fun home(): HomeResponse {
+        val response = execute(UnauthorizedContext.Session) { service.home() }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/auth/logout` -- destroys the current session. */
+    suspend fun logout() {
+        val response = execute(UnauthorizedContext.Session) { service.logout() }
+        response.body()?.close()
+    }
+
+    private suspend fun <T> execute(
+        unauthorizedContext: UnauthorizedContext,
+        block: suspend () -> RetrofitResponse<T>
+    ): RetrofitResponse<T> = try {
+        val response = block()
+        if (!response.isSuccessful) {
+            throw HttpException(response)
+        }
+        response
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        throw MarinerError.from(error, unauthorizedContext)
+    }
+
+    private fun <T> requireBody(response: RetrofitResponse<T>): T = response.body()
+        ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
+
+    private fun deviceTokenFrom(headers: Headers): String? {
+        for (header in headers.values(SET_COOKIE_HEADER)) {
+            val pair = header.substringBefore(';')
+            val separator = pair.indexOf('=')
+            if (separator <= 0) continue
+            val name = pair.substring(0, separator).trim()
+            if (!name.equals(DEVICE_COOKIE_NAME, ignoreCase = true)) continue
+            val value = unquote(pair.substring(separator + 1).trim())
+            if (value.isNotEmpty()) return value
+        }
+        return null
+    }
+
+    private fun unquote(value: String): String =
+        if (value.length >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            value.substring(1, value.length - 1)
+        } else {
+            value
+        }
+
     private companion object {
+        const val SET_COOKIE_HEADER = "Set-Cookie"
+        const val DEVICE_COOKIE_NAME = "mariner_device"
+
         fun normalizedBaseUrl(raw: String): String {
             val normalized = ServerAddress.normalize(raw)
                 ?: throw IllegalArgumentException("Invalid server address")

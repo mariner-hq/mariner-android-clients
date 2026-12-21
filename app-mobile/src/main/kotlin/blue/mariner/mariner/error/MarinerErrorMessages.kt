@@ -1,0 +1,55 @@
+package blue.mariner.mariner.error
+
+import android.content.Context
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.MarinerError
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.inject.Inject
+import javax.net.ssl.SSLException
+
+/** Maps typed boundary errors to plain localized text without protocol details. */
+class MarinerErrorMessages @Inject constructor(@ApplicationContext private val context: Context) {
+    fun loginMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> serverMessage(error.statusCode)
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
+    }
+
+    fun homeMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> serverMessage(error.statusCode)
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
+    }
+
+    private fun serverMessage(statusCode: Int): String = when (statusCode) {
+        401 -> context.getString(R.string.errors_invalidCredentialsFallback)
+        429 -> context.getString(R.string.errors_rateLimited)
+        else -> context.getString(R.string.errors_requestFailed)
+    }
+
+    private fun networkMessage(cause: Throwable): String {
+        val chain = generateSequence(cause) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
+        return when {
+            chain.any { it is SocketTimeoutException } ->
+                context.getString(R.string.errors_timeout)
+            chain.any { it is SSLException } ->
+                context.getString(R.string.errors_tlsHint)
+            chain.any { it is UnknownHostException } ->
+                context.getString(R.string.errors_offline)
+            chain.any { it is ConnectException } ->
+                context.getString(R.string.errors_connect)
+            else -> context.getString(R.string.errors_offline)
+        }
+    }
+
+    private companion object {
+        const val MAX_CAUSE_DEPTH = 12
+    }
+}

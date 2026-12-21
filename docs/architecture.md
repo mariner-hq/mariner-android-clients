@@ -48,6 +48,12 @@ Decisions behind this layout are recorded in `.agents/decisions/` (read the
 - **ADR-013** -- release privacy, unsigned release build gate and pinned CI.
 - **ADR-014** -- OpenAPI contract manifest and DTO fixtures.
 - **ADR-015** -- generated localization resources from one JSON catalog.
+- Milestone 1 adds the verified auth/Home contract manifest, `SessionStore`
+  lifecycle, encrypted DataStore persistence, Hilt DI, shared Compose
+  components and the Login/read-only Home shells. Review hardening adds pinned
+  Kotlin DTO checks, localized error mappings, secret redaction, fail-closed
+  sign-out markers, stale-client credential fencing and accessible Home
+  refresh/metadata/artwork semantics.
 
 ## Server contract
 
@@ -63,18 +69,24 @@ The server owns the API and data contract. The client uses:
   effective port and base mount path. Safe path validation rejects traversal
   and nested encoding; credentials are stripped on cross-origin or out-of-mount
   requests and redirects. Cookies and the HTTP response cache are disabled.
-- `RetryPolicy` retries only bodyless GET requests on transient failures,
-  capped at eight attempts and 30 seconds; mutations are never retried.
-- `MarinerError.from` maps HTTP, serialization and IO failures; a
-  `UnauthorizedContext` distinguishes credential rejection from session expiry.
-
-The scaffold defines the boundary and typed errors only. No server endpoint or
-DTO is invented before the corresponding API feature and contract fixtures
-land. `MarinerEndpointCatalog` and the checked-in manifest at
-`core/api/src/test/resources/contracts/openapi-used.json` are verified by
-`ContractManifestTest`; DTO models mirror the server OpenAPI document, and the
-hand-written boundary owns headers, retries, cancellation, streaming, downloads
-and error mapping.
+- `RetryPolicy` defines the bounded retry policy for bodyless GET requests on
+  transient failures, capped at eight attempts and 30 seconds; mutations are
+  never retried. Request-execution wiring uses single attempts in Milestone 1
+  and lands with the streaming/mutation transport work; the policy is unit
+  tested.
+- `MarinerError.from` maps HTTP, serialization and IO failures and preserves
+  the server `ErrorBody` code additively; a `UnauthorizedContext` distinguishes
+  credential rejection from session expiry. UI code maps statuses/codes to
+  localized strings and never renders raw server prose as primary text.
+- `MarinerClient`-style API clients use end-to-end tested
+  `MarinerApiClient.login/me/home/logout` methods with the verified
+  `login`, `me`, `logout` and `home` endpoints. No server endpoint or DTO is
+  invented before the corresponding contract fixture lands.
+  `MarinerEndpointCatalog` and the checked-in manifest at
+  `core/api/src/test/resources/contracts/openapi-used.json` are verified by
+  `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
+  the server OpenAPI document, and the hand-written boundary owns headers,
+  retries, cancellation, streaming, downloads and error mapping.
 
 ## Design system and localization
 
@@ -87,19 +99,49 @@ tokens; raw colour or typography literals belong only in `core:design`.
 Localization resources for `en` (default), `ar`, `de`, `es`, `fr` and `pt`
 are generated for both apps from `localization/catalog.json` by
 `scripts/localization/generate.py`; generated XML files are not hand-edited.
-Keys and format placeholders must match across all locales. Feature strings
-land in the catalog as features ship; RTL is enabled in both manifests.
+Top-level `app_sections` scopes each catalogue section per app shell so TV only
+receives consumed strings and generated resources need no unused-resource
+suppression. Keys and format placeholders must match across all locales.
+Feature strings land in the catalog as features ship; RTL is enabled in both
+manifests.
+
+Shared Compose primitives in `core:design` cover buttons, text fields with
+IME/focus support, message/loading states and inline retry errors. The mobile
+shell uses Hilt `AppViewModel`, `LoginViewModel` and `HomeViewModel` with a
+`SessionGateway` seam, immutable UI state and lifecycle-aware collection.
+Login exposes server/username/password fields, remembered address, cleartext
+warning, inline errors and typed session notices. Read-only Home renders
+loading/error/empty/loaded states with refresh, localized status errors, card
+metadata and a Port Light placeholder; artwork URL presence is tracked so
+missing-art labels are not shown for existing art, while actual image transport
+remains a later milestone. Interactive controls respect 48dp targets,
+accessibility semantics, large font scale and RTL.
 
 ## Offline storage
 
 `core:offline` owns the Room database and download index with exported schemas,
 keyed by normalized server key, account ID and item ID. `OfflineStoragePaths`
 hashes server/account partitions into directories, sanitizes identifiers and
-rejects any path escaping its owning root. Android Keystore-backed AES-GCM
-`EncryptedSessionPersistence` stores the serialized session as ciphertext in
-DataStore; corrupt records are cleared fail-closed, and passwords are never
-persisted. WorkManager drives background synchronization when the offline
-usage contract lands.
+rejects any path escaping its owning root. WorkManager drives background
+synchronization when the offline usage contract lands.
+
+`core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
+the address and credentials through `MarinerApiClient.login`, persists the
+session using Android Keystore AES-GCM ciphertext in DataStore, remembers the
+last successful server address as non-secret DataStore state, and exposes the
+authenticated client for Home. `restore()` loads the cached session
+optimistically, validates once with `GET /api/v1/auth/me`, clears on a 401 with
+a typed `SessionNotice.SessionExpired`, and keeps the cached session usable
+when the server is unreachable. Typed notices distinguish `SessionExpired`,
+`SessionNotSaved`, `SessionRestoreFailed` and `SignOutClearFailed`.
+`signOut()` clears local state before a best-effort server logout and writes a
+non-secret pending-clear marker so a failed clear cannot resurrect the old
+account offline; `handleUnauthorized()` owns contextual expiry. Authenticated
+clients consult live session state so retained clients stop attaching headers
+after sign-out, expiry or account switch. Async callbacks are fenced by a
+monotonic generation so late work cannot resurrect a signed-out session.
+`SessionModule` in `app-mobile` provides the production persistence,
+preferences, store and gateway singletons.
 
 ## Placeholder identifiers
 

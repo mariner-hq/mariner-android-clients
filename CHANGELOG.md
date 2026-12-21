@@ -14,6 +14,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   paths, semantic typography/spacing/radius tokens, generated localization
   catalogues, OpenAPI contract manifest workflow, release build gate, pinned
   CI actions and stronger ADR guards.
+- Milestone 1 auth/Home vertical slice: verified login/me/logout/home DTOs and
+  client methods, session lifecycle with DataStore preferences and Hilt DI,
+  shared Compose components and localized Login/read-only Home screens.
+- M1 review hardening: pinned Kotlin DTO contract checks, localized error
+  mapping and secret redaction, fail-closed sign-out markers, retained-client
+  credential fencing, Home refresh/metadata/artwork semantics and expanded
+  accessibility/large-font/RTL tests.
 
 ## [0.1.0] - 2026-12-21
 

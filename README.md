@@ -17,14 +17,14 @@ Connect to your own Mariner server, browse your collection, pick up where you le
 
 | Platform | Status |
 |---|---|
-| Android phone and tablet | Planned |
+| Android phone and tablet | In development |
 | Android TV | Planned |
 | Google TV | Planned |
 | Fire TV | Planned |
 
 ## Project status
 
-Initial Android scaffold is in place: shared core modules, Compose mobile and TV shells, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3 and the networking boundary. Features are landing next.
+Milestone 1 is in place on the Android mobile shell: sign in against your Mariner server with encrypted session persistence and view a read-only Home feed. The shared core modules, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3, localization catalogues, OpenAPI contract manifest and verification gates are in place. Playback, offline downloads, discovery detail flows and TV screens are landing next.
 
 The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
 

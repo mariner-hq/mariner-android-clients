@@ -51,15 +51,82 @@ class LocalizationGeneratorTests(unittest.TestCase):
             rendered,
         )
 
+    def test_render_emits_plain_resources_without_unused_suppression(self):
+        rendered = generate.render_strings({"app_name": "Mariner"})
+        self.assertIn(
+            '<resources>\n    <string name="app_name">Mariner</string>\n</resources>',
+            rendered,
+        )
+        self.assertNotIn("UnusedResources", rendered)
+        self.assertNotIn("xmlns:tools", rendered)
+
+    def test_generated_files_scope_catalogue_sections_per_app(self):
+        catalog = {
+            "app_sections": {
+                "app-mobile": ["app", "common"],
+                "app-tv": ["app"],
+            },
+            "locales": [
+                {
+                    "code": code,
+                    "values": {
+                        "app": {"name": "Mariner"},
+                        "common": {"loading": "Loading"},
+                    },
+                }
+                for code in generate.LOCALES
+            ],
+        }
+        root = Path("/virtual")
+        outputs = generate.generated_files(catalog, root)
+        mobile = outputs[
+            root / "app-mobile" / "src" / "main" / "res" / "values" / "strings.xml"
+        ]
+        tv = outputs[
+            root / "app-tv" / "src" / "main" / "res" / "values" / "strings.xml"
+        ]
+        self.assertIn('<string name="app_name">Mariner</string>', mobile)
+        self.assertIn('<string name="common_loading">Loading</string>', mobile)
+        self.assertIn('<string name="app_name">Mariner</string>', tv)
+        self.assertNotIn("common_loading", tv)
+
+    def test_app_sections_reject_unknown_or_unassigned_sections(self):
+        base_values = {"app": {"name": "Mariner"}, "common": {"loading": "Loading"}}
+        locales = [
+            {"code": code, "values": base_values} for code in generate.LOCALES
+        ]
+        unmapped = {
+            "app_sections": {
+                "app-mobile": ["app"],
+                "app-tv": ["app"],
+            },
+            "locales": locales,
+        }
+        with self.assertRaisesRegex(ValueError, "not assigned"):
+            generate.validate_app_sections(unmapped)
+        unknown = {
+            "app_sections": {
+                "app-mobile": ["app", "missing"],
+                "app-tv": ["app"],
+            },
+            "locales": locales,
+        }
+        with self.assertRaisesRegex(ValueError, "unknown sections"):
+            generate.validate_app_sections(unknown)
+
     def test_check_detects_stale_output(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             catalog = root / "catalog.json"
             payload = {
+                "app_sections": {
+                    "app-mobile": ["app"],
+                    "app-tv": ["app"],
+                },
                 "locales": [
                     {"code": code, "values": {"app": {"name": "Mariner"}}}
                     for code in generate.LOCALES
-                ]
+                ],
             }
             catalog.write_text(json.dumps(payload), encoding="utf-8")
             command = [
