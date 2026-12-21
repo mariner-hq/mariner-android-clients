@@ -26,7 +26,10 @@
           "connecting": "Connecting…",
           "cleartextWarning": "This server uses an unencrypted HTTP connection. Use HTTPS unless this is a trusted local network.",
           "selfHostedNote": "Mariner connects directly to the server you choose. No cloud account is required.",
-          "missingFields": "Enter the server address, username and password to continue."
+          "missingFields": "Enter the server address, username and password to continue.",
+          "invalidServer": "Enter a valid server address",
+          "sessionExpired": "Your session expired. Sign in again.",
+          "sessionNotSaved": "Signed in, but this session could not be stored securely."
         },
         "home": {
           "loading": "Loading your library",
@@ -47,7 +50,8 @@
           "libraryTypeMusic": "Music",
           "libraryTypeOther": "Other",
           "signOut": "Sign out",
-          "noPosterDescription": "No poster artwork available"
+          "noPosterDescription": "No poster artwork available",
+          "title": "Home"
         },
         "errors": {
           "offline": "You appear to be offline. Check your connection and try again.",
@@ -85,7 +89,10 @@
           "connecting": "جارٍ الاتصال…",
           "cleartextWarning": "يستخدم هذا الخادم اتصال HTTP غير مشفر. استخدم HTTPS ما لم تكن هذه شبكة محلية موثوقة.",
           "selfHostedNote": "يتصل Mariner مباشرة بالخادم الذي تختاره. لا يلزم حساب سحابي.",
-          "missingFields": "أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة."
+          "missingFields": "أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة.",
+          "invalidServer": "أدخل عنوان خادم صالحًا",
+          "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.",
+          "sessionNotSaved": "تم تسجيل الدخول، لكن تعذّر حفظ الجلسة بأمان."
         },
         "home": {
           "loading": "جارٍ تحميل مكتبتك",
@@ -106,7 +113,8 @@
           "libraryTypeMusic": "موسيقى",
           "libraryTypeOther": "أخرى",
           "signOut": "تسجيل الخروج",
-          "noPosterDescription": "لا يتوفر ملصق فني"
+          "noPosterDescription": "لا يتوفر ملصق فني",
+          "title": "الرئيسية"
         },
         "errors": {
           "offline": "يبدو أنك غير متصل. تحقق من اتصالك وحاول مرة أخرى.",
@@ -144,7 +152,10 @@
           "connecting": "Verbindung wird hergestellt…",
           "cleartextWarning": "Dieser Server verwendet eine unverschlüsselte HTTP-Verbindung. Verwende HTTPS, sofern es kein vertrauenswürdiges lokales Netzwerk ist.",
           "selfHostedNote": "Mariner verbindet sich direkt mit dem Server, den du wählst. Ein Cloud-Konto ist nicht erforderlich.",
-          "missingFields": "Gib Serveradresse, Benutzername und Passwort ein, um fortzufahren."
+          "missingFields": "Gib Serveradresse, Benutzername und Passwort ein, um fortzufahren.",
+          "invalidServer": "Gib eine gültige Serveradresse ein",
+          "sessionExpired": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
+          "sessionNotSaved": "Angemeldet, aber diese Sitzung konnte nicht sicher gespeichert werden."
         },
         "home": {
           "loading": "Bibliothek wird geladen",
@@ -165,7 +176,8 @@
           "libraryTypeMusic": "Musik",
           "libraryTypeOther": "Sonstiges",
           "signOut": "Abmelden",
-          "noPosterDescription": "Kein Poster-Artwork verfügbar"
+          "noPosterDescription": "Kein Poster-Artwork verfügbar",
+          "title": "Start"
         },
         "errors": {
           "offline": "Du scheinst offline zu sein. Prüfe deine Verbindung und versuche es erneut.",
@@ -203,7 +215,10 @@
           "connecting": "Conectando…",
           "cleartextWarning": "Este servidor usa una conexión HTTP sin cifrar. Usa HTTPS salvo que sea una red local de confianza.",
           "selfHostedNote": "Mariner se conecta directamente al servidor que elijas. No se necesita ninguna cuenta en la nube.",
-          "missingFields": "Introduce la dirección del servidor, el nombre de usuario y la contraseña para continuar."
+          "missingFields": "Introduce la dirección del servidor, el nombre de usuario y la contraseña para continuar.",
+          "invalidServer": "Introduce una dirección de servidor válida",
+          "sessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
+          "sessionNotSaved": "Sesión iniciada, pero no se pudo guardar de forma segura."
         },
         "home": {
           "loading": "Cargando tu biblioteca",
@@ -224,7 +239,8 @@
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Otros",
           "signOut": "Cerrar sesión",
-          "noPosterDescription": "No hay cartel disponible"
+          "noPosterDescription": "No hay cartel disponible",
+          "title": "Inicio"
         },
         "errors": {
           "offline": "Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.",
@@ -262,7 +278,10 @@
           "connecting": "Connexion…",
           "cleartextWarning": "Ce serveur utilise une connexion HTTP non chiffrée. Utilisez HTTPS, sauf s'il s'agit d'un réseau local de confiance.",
           "selfHostedNote": "Mariner se connecte directement au serveur que vous choisissez. Aucun compte cloud n'est requis.",
-          "missingFields": "Saisissez l'adresse du serveur, le nom d'utilisateur et le mot de passe pour continuer."
+          "missingFields": "Saisissez l'adresse du serveur, le nom d'utilisateur et le mot de passe pour continuer.",
+          "invalidServer": "Saisissez une adresse de serveur valide",
+          "sessionExpired": "Votre session a expiré. Reconnectez-vous.",
+          "sessionNotSaved": "Connecté, mais cette session n’a pas pu être enregistrée en toute sécurité."
         },
         "home": {
           "loading": "Chargement de votre bibliothèque",
@@ -283,7 +302,8 @@
           "libraryTypeMusic": "Musique",
           "libraryTypeOther": "Autres",
           "signOut": "Se déconnecter",
-          "noPosterDescription": "Aucune affiche disponible"
+          "noPosterDescription": "Aucune affiche disponible",
+          "title": "Accueil"
         },
         "errors": {
           "offline": "Vous semblez être hors ligne. Vérifiez votre connexion et réessayez.",
@@ -321,7 +341,10 @@
           "connecting": "Conectando…",
           "cleartextWarning": "Este servidor usa uma conexão HTTP sem criptografia. Use HTTPS, a menos que seja uma rede local confiável.",
           "selfHostedNote": "O Mariner se conecta diretamente ao servidor que você escolher. Nenhuma conta na nuvem é necessária.",
-          "missingFields": "Informe o endereço do servidor, o nome de usuário e a senha para continuar."
+          "missingFields": "Informe o endereço do servidor, o nome de usuário e a senha para continuar.",
+          "invalidServer": "Introduza um endereço de servidor válido",
+          "sessionExpired": "A sua sessão expirou. Inicie sessão novamente.",
+          "sessionNotSaved": "Sessão iniciada, mas não foi possível guardá-la em segurança."
         },
         "home": {
           "loading": "Carregando sua biblioteca",
@@ -342,7 +365,8 @@
           "libraryTypeMusic": "Música",
           "libraryTypeOther": "Outros",
           "signOut": "Sair",
-          "noPosterDescription": "Nenhum pôster disponível"
+          "noPosterDescription": "Nenhum pôster disponível",
+          "title": "Início"
         },
         "errors": {
           "offline": "Parece que você está offline. Verifique sua conexão e tente novamente.",
