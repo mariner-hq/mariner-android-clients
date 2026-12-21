@@ -7,6 +7,9 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway
+import blue.mariner.mariner.downloads.sampleLocalCopy
+import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -21,7 +24,11 @@ import org.junit.Test
 class SessionPlaybackGatewayTest {
     @Test
     fun `every call throws typed unauthorized without an authenticated client`() = runTest {
-        val gateway = SessionPlaybackGateway(FakeSessionGateway(initialSession = null))
+        val gateway =
+            SessionPlaybackGateway(
+                FakeSessionGateway(initialSession = null),
+                FakeOfflineDownloadsGateway()
+            )
 
         assertUnauthorized { gateway.technicalInfo("item-1") }
         assertUnauthorized { gateway.playbackState("item-1") }
@@ -55,7 +62,12 @@ class SessionPlaybackGatewayTest {
                 }
             )
             val gateway =
-                SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+                SessionPlaybackGateway(
+                    FakeSessionGateway().apply {
+                        this.client = client
+                    },
+                    FakeOfflineDownloadsGateway()
+                )
 
             val info = gateway.technicalInfo("item/1")
             val state = gateway.playbackState("item/1")
@@ -118,7 +130,12 @@ class SessionPlaybackGatewayTest {
                 }
             )
             val gateway =
-                SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+                SessionPlaybackGateway(
+                    FakeSessionGateway().apply {
+                        this.client = client
+                    },
+                    FakeOfflineDownloadsGateway()
+                )
 
             gateway.startHlsSession("item-1", hdr = false)
             gateway.startHlsSession("item-1", hdr = null)
@@ -136,7 +153,13 @@ class SessionPlaybackGatewayTest {
                 AuthCredentials("session-token", "device-token")
             }
         )
-        val gateway = SessionPlaybackGateway(FakeSessionGateway().apply { this.client = client })
+        val gateway =
+            SessionPlaybackGateway(
+                FakeSessionGateway().apply {
+                    this.client = client
+                },
+                FakeOfflineDownloadsGateway()
+            )
 
         val direct = gateway.directMediaRequest("item/1")
         val resumedDirect = gateway.directMediaRequest("item/1", startSeconds = 30.0)
@@ -168,6 +191,103 @@ class SessionPlaybackGatewayTest {
             assertFalse(rendered.contains("session-token"))
             assertFalse(rendered.contains("device-token"))
         }
+    }
+
+    @Test
+    fun `local copy lookup delegates active session and local media request is header free`() =
+        runTest {
+            val file = Files.createTempFile("local-copy", ".mp4").toFile()
+            try {
+                file.writeBytes(byteArrayOf(1, 2, 3))
+                val copy = sampleLocalCopy(file = file, itemId = "item-1")
+                val offline = FakeOfflineDownloadsGateway()
+                val session = FakeSessionGateway()
+                offline.localCopyHandler = { active, itemId ->
+                    assertEquals(session.sessionState.value, active)
+                    assertEquals("item-1", itemId)
+                    copy
+                }
+                val gateway = SessionPlaybackGateway(session, offline)
+
+                assertEquals(copy, gateway.localCopy("item-1"))
+                assertNull(
+                    SessionPlaybackGateway(FakeSessionGateway(initialSession = null), offline)
+                        .localCopy("item-1")
+                )
+
+                val request = gateway.localMediaRequest(copy)
+                assertEquals(PlaybackMode.Direct, request.source.mode)
+                assertTrue(request.source.url.startsWith("file:"))
+                assertTrue(request.source.url.contains(file.name))
+                assertNull(request.httpClient)
+                assertTrue(request.toString().contains("headerCount=0"))
+                assertFalse(request.toString().contains("session-token"))
+            } finally {
+                file.delete()
+            }
+        }
+
+    @Test
+    fun `local resume save and reconcile stay fenced by active account`() = runTest {
+        val offline = FakeOfflineDownloadsGateway()
+        val session = FakeSessionGateway(initialSession = null)
+        val gateway = SessionPlaybackGateway(session, offline)
+        val matching = PlaybackLocalAccount("https://media.example.com", "user-1")
+
+        assertNull(gateway.localResume("item-1"))
+        assertFalse(
+            gateway.saveLocalResume("item-1", 10.0, 100.0, false, matching)
+        )
+        session.sessionState.value =
+            blue.mariner.mariner.discovery.testSession()
+        assertFalse(
+            gateway.saveLocalResume(
+                "item-1",
+                10.0,
+                100.0,
+                false,
+                PlaybackLocalAccount("https://media.example.com", "user-2")
+            )
+        )
+        assertTrue(offline.localResumeCalls.isEmpty())
+        assertTrue(offline.saveLocalResumeCalls.isEmpty())
+
+        offline.localResumeHandler = { _, itemId ->
+            blue.mariner.mariner.offline.OfflineLocalPlaybackState(
+                itemId = itemId,
+                positionSeconds = 12.0,
+                durationSeconds = 100.0,
+                completed = false,
+                updatedAt = 1L
+            )
+        }
+        val resumed = requireNotNull(gateway.localResume("item-1"))
+        assertEquals("item-1", offline.localResumeCalls.single().second)
+        assertEquals(12.0, resumed.positionSeconds, 0.0)
+
+        assertTrue(gateway.saveLocalResume("item-1", 20.0, 100.0, false, matching))
+        assertEquals(1, offline.saveLocalResumeCalls.size)
+        assertEquals(20.0, offline.saveLocalResumeCalls.single().positionSeconds, 0.0)
+        assertFalse(
+            gateway.saveLocalResume(
+                "item-1",
+                25.0,
+                100.0,
+                false,
+                PlaybackLocalAccount("https://other.example.com", "user-1")
+            )
+        )
+        assertEquals(1, offline.saveLocalResumeCalls.size)
+
+        gateway.reconcileLocalCopies()
+        assertEquals(1, offline.restoreRequests.size)
+        assertEquals(session.session.value, offline.restoreRequests.single())
+
+        session.sessionState.value = null
+        assertNull(gateway.localResume("item-1"))
+        assertFalse(gateway.saveLocalResume("item-1", 30.0, 100.0, false, matching))
+        gateway.reconcileLocalCopies()
+        assertEquals(1, offline.restoreRequests.size)
     }
 
     private fun technicalInfoJson(): String =

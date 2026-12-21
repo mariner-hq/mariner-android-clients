@@ -441,6 +441,36 @@ data class BrowsePage(val total: Long)
         with self.assertRaisesRegex(ValueError, "cannot decode missing"):
             contract.build_manifest(required_drift)
 
+    def test_download_contract_rejects_wire_drift(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        spec = contract.pinned_spec(pinned)
+
+        request_drift = copy.deepcopy(spec)
+        request_drift["components"]["schemas"]["DownloadRequest"]["properties"]["hdr"][
+            "type"
+        ] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(request_drift)
+
+        progress_drift = copy.deepcopy(spec)
+        progress_drift["components"]["schemas"]["DownloadProgressResponse"]["properties"][
+            "done"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(progress_drift)
+
+        options_drift = copy.deepcopy(spec)
+        options_drift["components"]["schemas"]["DownloadOptionsResponse"]["properties"][
+            "hdr_available"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(options_drift)
+
+        required_drift = copy.deepcopy(spec)
+        required_drift["components"]["schemas"]["DownloadResponse"]["required"].remove("status")
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(required_drift)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

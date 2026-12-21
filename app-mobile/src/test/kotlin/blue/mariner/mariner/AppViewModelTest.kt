@@ -3,10 +3,19 @@ package blue.mariner.mariner
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
+import blue.mariner.mariner.core.offline.OfflineRestoreResult
+import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.offline.LocalPlaybackAccess
+import blue.mariner.mariner.offline.OfflineSessionActivationOutcome
+import blue.mariner.mariner.offline.OfflineSessionHooks
+import blue.mariner.mariner.offline.OfflineSessionSignOutOutcome
+import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.session.SessionGateway
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -33,7 +42,7 @@ class AppViewModelTest {
         val gateway = FakeSessionGateway()
         gateway.restoreHandler = { gate.await() }
 
-        val viewModel = AppViewModel(gateway, context)
+        val viewModel = AppViewModel(gateway, context, coordinator(gateway))
 
         assertEquals(1, gateway.restoreCalls)
         assertEquals(AppUiState.Restoring, viewModel.uiState.value)
@@ -55,7 +64,7 @@ class AppViewModelTest {
         for ((notice, expected) in cases) {
             val gateway = FakeSessionGateway()
             gateway.noticeState.value = notice
-            val state = AppViewModel(gateway, context).uiState.value
+            val state = AppViewModel(gateway, context, coordinator(gateway)).uiState.value
 
             assertTrue(state is AppUiState.SignedOut)
             assertEquals(
@@ -70,7 +79,7 @@ class AppViewModelTest {
         val gateway = FakeSessionGateway()
         gateway.sessionState.value = session(displayName = null)
 
-        val viewModel = AppViewModel(gateway, context)
+        val viewModel = AppViewModel(gateway, context, coordinator(gateway))
 
         assertEquals(AppUiState.SignedIn("alex"), viewModel.uiState.value)
         assertEquals(1, gateway.restoreCalls)
@@ -80,7 +89,7 @@ class AppViewModelTest {
     fun `sign out clears session and tolerates storage failure notice`() = runTest {
         val gateway = FakeSessionGateway()
         gateway.sessionState.value = session()
-        val viewModel = AppViewModel(gateway, context)
+        val viewModel = AppViewModel(gateway, context, coordinator(gateway))
         gateway.signOutError = SessionStorageException(IOException("storage"))
         gateway.noticeState.value = SessionNotice.SignOutClearFailed
 
@@ -96,10 +105,79 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `offline hook failure shows safe localized maintenance notice without token`() = runTest {
+        val gateway = FakeSessionGateway()
+        gateway.sessionState.value = session()
+        val coordinator =
+            SessionLifecycleCoordinator(gateway, FailingOfflineHooks(), LocalPlaybackAccess())
+        val viewModel = AppViewModel(gateway, context, coordinator)
+
+        val state = viewModel.uiState.awaitState {
+            it is AppUiState.SignedIn && it.maintenanceNotice != null
+        } as AppUiState.SignedIn
+        val safe = context.getString(R.string.common_maintenanceFailed)
+        assertEquals(safe, state.maintenanceNotice)
+        assertTrue(!state.maintenanceNotice.orEmpty().contains("session-token"))
+
+        viewModel.clearMaintenanceNotice()
+        val cleared = viewModel.uiState.awaitState {
+            it is AppUiState.SignedIn && it.maintenanceNotice == null
+        }
+        assertEquals(AppUiState.SignedIn("Alex"), cleared)
+    }
+
+    @Test
+    fun `signed out maintenance failure shows localized notice and retry clears it`() = runTest {
+        val gateway = FakeSessionGateway()
+        var failMaintenance = true
+        val hooks = object : OfflineSessionHooks {
+            override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome {
+                if (failMaintenance) throw IllegalStateException("local cleanup failed")
+                return OfflineSessionActivationOutcome(
+                    restore = OfflineRestoreResult(emptyList(), emptyList(), emptyList(), false),
+                    retry = OfflineRetrySummary(0, 0),
+                    sync = null
+                )
+            }
+
+            override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome =
+                onRestore(session)
+
+            override suspend fun onAccountSwitched(
+                session: Session
+            ): OfflineSessionActivationOutcome = onRestore(session)
+
+            override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome =
+                OfflineSessionSignOutOutcome(OfflinePurgeOutcome(complete = true))
+
+            override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
+                if (failMaintenance) throw IllegalStateException("local cleanup failed")
+                return OfflineRetrySummary(0, 0)
+            }
+        }
+        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+        val viewModel = AppViewModel(gateway, context, coordinator)
+
+        val failed = viewModel.uiState.awaitState {
+            it is AppUiState.SignedOut && it.maintenanceNotice != null
+        } as AppUiState.SignedOut
+        assertEquals(
+            context.getString(R.string.common_maintenancePendingSignedOut),
+            failed.maintenanceNotice
+        )
+        failMaintenance = false
+        viewModel.retryMaintenance()
+        val cleared = viewModel.uiState.awaitState {
+            it is AppUiState.SignedOut && it.maintenanceNotice == null
+        }
+        assertEquals(AppUiState.SignedOut(null), cleared)
+    }
+
+    @Test
     fun `clear notice hides the current notice until a new notice arrives`() = runTest {
         val gateway = FakeSessionGateway()
         gateway.noticeState.value = SessionNotice.SessionExpired
-        val viewModel = AppViewModel(gateway, context)
+        val viewModel = AppViewModel(gateway, context, coordinator(gateway))
         assertEquals(
             context.getString(R.string.login_sessionExpired),
             (viewModel.uiState.value as AppUiState.SignedOut).noticeMessage
@@ -115,6 +193,9 @@ class AppViewModelTest {
         )
     }
 
+    private fun coordinator(gateway: SessionGateway): SessionLifecycleCoordinator =
+        SessionLifecycleCoordinator(gateway, RecordingOfflineHooks(), LocalPlaybackAccess())
+
     private fun session(displayName: String? = "Alex"): Session = Session(
         serverUrl = "https://media.example.com",
         sessionToken = "session-token",
@@ -123,6 +204,44 @@ class AppViewModelTest {
         username = "alex",
         displayName = displayName
     )
+
+    private class RecordingOfflineHooks : OfflineSessionHooks {
+        override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome =
+            OfflineSessionActivationOutcome(
+                restore = OfflineRestoreResult(emptyList(), emptyList(), emptyList(), false),
+                retry = OfflineRetrySummary(0, 0),
+                sync = null
+            )
+
+        override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome =
+            onRestore(session)
+
+        override suspend fun onAccountSwitched(session: Session): OfflineSessionActivationOutcome =
+            onRestore(session)
+
+        override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome =
+            OfflineSessionSignOutOutcome(OfflinePurgeOutcome(complete = true))
+
+        override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary =
+            OfflineRetrySummary(0, 0)
+    }
+
+    private class FailingOfflineHooks : OfflineSessionHooks {
+        override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome =
+            throw IllegalStateException("session-token secret")
+
+        override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome =
+            throw IllegalStateException("session-token secret")
+
+        override suspend fun onAccountSwitched(session: Session): OfflineSessionActivationOutcome =
+            throw IllegalStateException("session-token secret")
+
+        override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome =
+            OfflineSessionSignOutOutcome(null)
+
+        override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary =
+            throw IllegalStateException("session-token secret")
+    }
 
     private class FakeSessionGateway : SessionGateway {
         val sessionState = MutableStateFlow<Session?>(null)

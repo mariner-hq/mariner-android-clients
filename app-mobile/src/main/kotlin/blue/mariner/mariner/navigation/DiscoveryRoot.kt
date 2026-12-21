@@ -17,6 +17,8 @@ import blue.mariner.mariner.discovery.ItemDetailRoute
 import blue.mariner.mariner.discovery.SearchRoute
 import blue.mariner.mariner.discovery.SeasonDetailRoute
 import blue.mariner.mariner.discovery.ShowDetailRoute
+import blue.mariner.mariner.downloads.DownloadOptionsRoute
+import blue.mariner.mariner.downloads.DownloadsRoute
 import blue.mariner.mariner.home.HomeRoute
 import blue.mariner.mariner.playback.PlaybackRoute
 
@@ -24,6 +26,8 @@ import blue.mariner.mariner.playback.PlaybackRoute
 @Composable
 fun DiscoveryRoot(
     onSignOut: () -> Unit,
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {},
     navigationViewModel: DiscoveryNavigationViewModel = hiltViewModel()
 ) {
     val navigationState by navigationViewModel.uiState.collectAsStateWithLifecycle()
@@ -72,7 +76,12 @@ fun DiscoveryRoot(
                     },
                     onSearch = {
                         navigationViewModel.navigate(DiscoveryDestination.Search)
-                    }
+                    },
+                    onOpenDownloads = {
+                        navigationViewModel.navigate(DiscoveryDestination.Downloads)
+                    },
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice
                 )
                 is DiscoveryDestination.Browse -> BrowseRoute(
                     libraryId = current.libraryId,
@@ -90,6 +99,25 @@ fun DiscoveryRoot(
                     itemId = current.itemId,
                     onBack = { navigationViewModel.back() },
                     onPlay = { itemId, title ->
+                        navigationViewModel.navigate(DiscoveryDestination.Playback(itemId, title))
+                    },
+                    onDownload = { itemId, title ->
+                        navigationViewModel.navigate(
+                            DiscoveryDestination.DownloadOptions(itemId, title)
+                        )
+                    }
+                )
+                is DiscoveryDestination.DownloadOptions -> DownloadOptionsRoute(
+                    itemId = current.itemId,
+                    title = current.title,
+                    onBack = { navigationViewModel.back() },
+                    onOpenDownloads = {
+                        navigationViewModel.navigate(DiscoveryDestination.Downloads)
+                    }
+                )
+                DiscoveryDestination.Downloads -> DownloadsRoute(
+                    onBack = { navigationViewModel.back() },
+                    onPlayLocal = { itemId, title ->
                         navigationViewModel.navigate(DiscoveryDestination.Playback(itemId, title))
                     }
                 )

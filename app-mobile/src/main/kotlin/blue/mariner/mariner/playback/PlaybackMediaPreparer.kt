@@ -37,7 +37,8 @@ internal class PlaybackMediaPreparer(
         publish: () -> Unit
     ) {
         val startSeconds = (startPositionMs / 1000.0).takeIf { it > 0.0 }
-        val request = gateway.directMediaRequest(itemId, startSeconds)
+        val request = resolved.localCopy?.let(gateway::localMediaRequest)
+            ?: gateway.directMediaRequest(itemId, startSeconds)
         if (!isCurrent()) return
         timeline.hlsBaseOffsetMs = 0L
         timeline.hlsSessionDurationMs = 0L

@@ -86,9 +86,10 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `loaded state renders content sections, refresh, placeholders and sign out only`() {
+    fun `loaded state renders content sections, refresh, downloads, placeholders and sign out`() {
         var signOuts = 0
         var refreshes = 0
+        var downloads = 0
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -98,7 +99,8 @@ class HomeScreenTest {
                     ),
                     onSignOut = { signOuts += 1 },
                     onRetry = {},
-                    onRefresh = { refreshes += 1 }
+                    onRefresh = { refreshes += 1 },
+                    onOpenDownloads = { downloads += 1 }
                 )
             }
         }
@@ -130,11 +132,17 @@ class HomeScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_downloadsDescription)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, downloads)
         composeRule.onNodeWithText(context.getString(R.string.common_signOut))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, signOuts)
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(3)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(4)
     }
 
     @Test
@@ -513,6 +521,31 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_seasonEpisode, 2, 3))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertDoesNotExist()
+    }
+
+    @Test
+    fun `maintenance notice shows safe localized text and dismiss action`() {
+        var dismissed = 0
+        val notice = context.getString(R.string.common_maintenanceFailed)
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    maintenanceNotice = notice,
+                    onDismissMaintenanceNotice = { dismissed += 1 }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, dismissed)
     }
 
     private fun sampleContent(): HomeContent = HomeContent(

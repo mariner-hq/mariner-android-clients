@@ -81,4 +81,27 @@ internal interface MarinerApiService {
         @Path("session_id", encoded = true) sessionId: String,
         @Query("client_session_id") clientSessionId: String?
     ): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.DOWNLOADS)
+    suspend fun downloads(): Response<List<DownloadResponse>>
+
+    @GET(MarinerApiPaths.DOWNLOAD_OPTIONS)
+    suspend fun downloadOptions(
+        @Path("id", encoded = true) id: String
+    ): Response<DownloadOptionsResponse>
+
+    @POST(MarinerApiPaths.DOWNLOAD_REQUEST)
+    suspend fun requestDownload(
+        @Path("id", encoded = true) id: String,
+        @Body request: DownloadRequest
+    ): Response<DownloadResponse>
+
+    @POST(MarinerApiPaths.DOWNLOAD_CANCEL)
+    suspend fun cancelDownload(@Path("id", encoded = true) id: String): Response<DownloadResponse>
+
+    @POST(MarinerApiPaths.DOWNLOAD_RETRY)
+    suspend fun retryDownload(@Path("id", encoded = true) id: String): Response<DownloadResponse>
+
+    @DELETE(MarinerApiPaths.DOWNLOAD)
+    suspend fun deleteDownload(@Path("id", encoded = true) id: String): Response<ResponseBody>
 }

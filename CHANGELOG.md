@@ -40,6 +40,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   suppression, background/Loading safety, replay-from-zero, crash-safe
   preparation, delivered-mode/error mapping, accessibility/layout fixes and
   pre-0.4.0 additive DTO defaults.
+- Milestone 4 offline downloads: verified download list/options/request/
+  cancel/retry/delete/file/original contract and scoped transport, Room v3
+  migrations with account-scoped atomic file store and pending purge markers,
+  WorkManager queue/worker/runtime ownership fencing, Downloads/Options UI,
+  local-only sign-out purge, active preparation polling and zero-network local
+  playback with persisted resume/progress and server-sync backoff.
+- M4 review hardening: purge-marker write fences/no-resurrection, committed
+  ready-copy preservation across server renditions, local-vs-server retry/
+  cancel action mapping, local resume schema/APIs, expiry cleanup and failure
+  retention, 206 validation, response user-ID checks, original/subtitle/HDR
+  scope honesty, maintenance notices and accessibility/error-mapping fixes.
 
 ## [0.1.0] - 2026-12-21
 

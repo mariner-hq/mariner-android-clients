@@ -231,6 +231,68 @@ class MarinerApiClient(
     suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
         mediaRequests.hlsPlaylistStatus(masterPlaylistUrl)
 
+    /** `GET /api/v1/downloads` -- the caller's downloads, newest first (200). */
+    suspend fun downloads(): List<DownloadResponse> {
+        val response = execute(UnauthorizedContext.Session) { service.downloads() }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}/download/options` -- tiers, codecs and original. */
+    suspend fun downloadOptions(itemId: String): DownloadOptionsResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.downloadOptions(encoded)
+        }
+        return requireBody(response)
+    }
+
+    /**
+     * `POST /api/v1/items/{id}/download` -- enqueues a prepared copy.
+     * Verified server success status is 202 Accepted with a DownloadResponse.
+     */
+    suspend fun requestDownload(
+        itemId: String,
+        request: DownloadRequest = DownloadRequest()
+    ): DownloadResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.requestDownload(encoded, request)
+        }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/downloads/{id}/cancel` -- cancels an active preparation (200). */
+    suspend fun cancelDownload(id: String): DownloadResponse {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) {
+            service.cancelDownload(encoded)
+        }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/downloads/{id}/retry` -- retries a failed or cancelled job (200). */
+    suspend fun retryDownload(id: String): DownloadResponse {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) {
+            service.retryDownload(encoded)
+        }
+        return requireBody(response)
+    }
+
+    /**
+     * `DELETE /api/v1/downloads/{id}` -- cancels if needed and deletes the
+     * record and artifact. Verified success status is 204 No Content; the
+     * server is idempotent for already removed or expired records.
+     */
+    suspend fun deleteDownload(id: String) {
+        val encoded = MarinerPathSegment.encode(id)
+        val response = execute(UnauthorizedContext.Session) {
+            service.deleteDownload(encoded)
+        }
+        response.errorBody()?.close()
+        response.body()?.close()
+    }
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),

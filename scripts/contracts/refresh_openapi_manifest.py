@@ -47,6 +47,14 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/items/{id}/hls", "startHlsSession"),
     ("DELETE", "/api/v1/hls/{session_id}", "endHlsSession"),
     ("GET", "/api/v1/hls/{session_id}/{path}", "hlsPlaylistStatus"),
+    ("GET", "/api/v1/downloads", "downloads"),
+    ("GET", "/api/v1/items/{id}/download/options", "downloadOptions"),
+    ("GET", "/api/v1/items/{id}/download/original", "downloadOriginalRequest"),
+    ("POST", "/api/v1/items/{id}/download", "requestDownload"),
+    ("POST", "/api/v1/downloads/{id}/cancel", "cancelDownload"),
+    ("POST", "/api/v1/downloads/{id}/retry", "retryDownload"),
+    ("DELETE", "/api/v1/downloads/{id}", "deleteDownload"),
+    ("GET", "/api/v1/downloads/{id}/file", "downloadFileRequest"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
@@ -59,6 +67,13 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "CastMember": "CastSummary",
     "Company": "CompanySummary",
     "CrewMember": "CrewSummary",
+    "DownloadCodecResponse": "DownloadCodecResponse",
+    "DownloadOptionsResponse": "DownloadOptionsResponse",
+    "DownloadOriginalResponse": "DownloadOriginalResponse",
+    "DownloadProgressResponse": "DownloadProgressResponse",
+    "DownloadRequest": "DownloadRequest",
+    "DownloadResponse": "DownloadResponse",
+    "DownloadTierResponse": "DownloadTierResponse",
     "ErrorBody": "ErrorBody",
     "Genre": "GenreSummary",
     "HlsSessionResponse": "HlsSessionResponse",

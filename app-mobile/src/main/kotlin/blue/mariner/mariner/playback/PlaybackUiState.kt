@@ -31,7 +31,8 @@ data class PlaybackUiState(
     val reason: PlaybackReason? = null,
     val isFallback: Boolean = false,
     val hdrRequested: Boolean = false,
-    val deliveredMode: String? = null
+    val deliveredMode: String? = null,
+    val isLocal: Boolean = false
 )
 
 internal fun playbackUiState(
@@ -45,7 +46,8 @@ internal fun playbackUiState(
     mode: PlaybackMode?,
     reason: PlaybackReason?,
     hdrRequested: Boolean,
-    deliveredMode: String?
+    deliveredMode: String?,
+    isLocal: Boolean = false
 ): PlaybackUiState {
     val uiPhase = when (phase) {
         PlaybackPhase.Idle -> PlaybackUiPhase.Idle
@@ -66,6 +68,7 @@ internal fun playbackUiState(
         reason = reason,
         isFallback = reason == PlaybackReason.PlaybackError,
         hdrRequested = hdrRequested,
-        deliveredMode = deliveredMode
+        deliveredMode = deliveredMode,
+        isLocal = isLocal
     )
 }

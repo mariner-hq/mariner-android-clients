@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -21,7 +22,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val lifecycleCoordinator: SessionLifecycleCoordinator
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
@@ -30,13 +32,26 @@ class AppViewModel @Inject constructor(
         sessionGateway.session,
         sessionGateway.notice,
         restored,
-        noticeVisible
-    ) { session, notice, restoreFinished, showNotice ->
+        noticeVisible,
+        lifecycleCoordinator.maintenanceNotice
+    ) { session, notice, restoreFinished, showNotice, maintenanceFailed ->
         when {
-            session != null -> AppUiState.SignedIn(session.effectiveDisplayName)
+            session != null -> AppUiState.SignedIn(
+                displayName = session.effectiveDisplayName,
+                maintenanceNotice = if (maintenanceFailed) {
+                    context.getString(R.string.common_maintenanceFailed)
+                } else {
+                    null
+                }
+            )
             !restoreFinished -> AppUiState.Restoring
             else -> AppUiState.SignedOut(
-                noticeMessage = if (showNotice) notice?.let(::noticeMessage) else null
+                noticeMessage = if (showNotice) notice?.let(::noticeMessage) else null,
+                maintenanceNotice = if (maintenanceFailed) {
+                    context.getString(R.string.common_maintenancePendingSignedOut)
+                } else {
+                    null
+                }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AppUiState.Restoring)
@@ -46,6 +61,11 @@ class AppViewModel @Inject constructor(
             sessionGateway.notice.collect { noticeVisible.value = true }
         }
         viewModelScope.launch {
+            sessionGateway.session.collect { session ->
+                lifecycleCoordinator.onSessionChanged(session)
+            }
+        }
+        viewModelScope.launch {
             try {
                 sessionGateway.restore()
             } catch (cancellation: CancellationException) {
@@ -53,6 +73,7 @@ class AppViewModel @Inject constructor(
             } catch (_: SessionStorageException) {
                 // The session gateway exposes typed notices through its notice flow.
             } finally {
+                lifecycleCoordinator.onRestoreCompleted()
                 restored.value = true
             }
         }
@@ -61,7 +82,7 @@ class AppViewModel @Inject constructor(
     fun signOut() {
         viewModelScope.launch {
             try {
-                sessionGateway.signOut()
+                lifecycleCoordinator.signOut()
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: SessionStorageException) {
@@ -70,8 +91,24 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    fun onForeground() {
+        viewModelScope.launch {
+            lifecycleCoordinator.onForeground()
+        }
+    }
+
     fun clearNotice() {
         noticeVisible.value = false
+    }
+
+    fun clearMaintenanceNotice() {
+        lifecycleCoordinator.clearMaintenanceNotice()
+    }
+
+    fun retryMaintenance() {
+        viewModelScope.launch {
+            lifecycleCoordinator.onForeground()
+        }
     }
 
     private fun noticeMessage(notice: SessionNotice): String = when (notice) {

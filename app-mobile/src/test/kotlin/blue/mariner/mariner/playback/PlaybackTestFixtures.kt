@@ -7,12 +7,15 @@ import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
+import blue.mariner.mariner.core.offline.OfflineLocalCopy
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.offline.LocalPlaybackAccess
+import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,6 +57,21 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val hlsMediaRequests = CopyOnWriteArrayList<String>()
     val hlsPlaylistStatusRequests = CopyOnWriteArrayList<String>()
+    val localCopyRequests = CopyOnWriteArrayList<String>()
+    var localCopyHandler: suspend (String) -> OfflineLocalCopy? = { null }
+    val localResumeRequests = CopyOnWriteArrayList<String>()
+    var localResumeHandler: suspend (String) -> OfflineLocalPlaybackState? = { null }
+    data class LocalSaveRequest(
+        val itemId: String,
+        val positionSeconds: Double,
+        val durationSeconds: Double?,
+        val completed: Boolean,
+        val expectedAccount: PlaybackLocalAccount?
+    )
+    val saveLocalResumeRequests = CopyOnWriteArrayList<LocalSaveRequest>()
+    var saveLocalResumeHandler: suspend (LocalSaveRequest) -> Boolean = { true }
+    var reconcileLocalCopiesCalls = 0
+    var reconcileLocalCopiesHandler: suspend () -> Unit = {}
 
     var technicalInfoHandler: suspend (String) -> TechnicalInfoResponse = { itemId ->
         sampleTechnicalInfo(itemId = itemId)
@@ -131,6 +149,47 @@ internal class FakePlaybackGateway : PlaybackGateway {
             headers = mapOf("Authorization" to "Bearer session-token")
         )
     }
+
+    override suspend fun localCopy(itemId: String): OfflineLocalCopy? {
+        localCopyRequests += itemId
+        return localCopyHandler(itemId)
+    }
+
+    override suspend fun localResume(itemId: String): OfflineLocalPlaybackState? {
+        localResumeRequests += itemId
+        return localResumeHandler(itemId)
+    }
+
+    override suspend fun saveLocalResume(
+        itemId: String,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean,
+        expectedAccount: PlaybackLocalAccount?
+    ): Boolean {
+        val request = LocalSaveRequest(
+            itemId,
+            positionSeconds,
+            durationSeconds,
+            completed,
+            expectedAccount
+        )
+        saveLocalResumeRequests += request
+        return saveLocalResumeHandler(request)
+    }
+
+    override suspend fun reconcileLocalCopies() {
+        reconcileLocalCopiesCalls += 1
+        reconcileLocalCopiesHandler()
+    }
+
+    override fun localMediaRequest(copy: OfflineLocalCopy): PlaybackMediaRequest =
+        PlaybackMediaRequest(
+            source = PlaybackSource(
+                url = copy.file.toURI().toString(),
+                mode = PlaybackMode.Direct
+            )
+        )
 
     override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
         hlsMediaRequests += masterPlaylistUrl
@@ -302,7 +361,8 @@ internal fun createPlaybackViewModel(
     ticker: FakePlaybackTicker = FakePlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
     clientSessionId: String = "client-session-1",
-    timing: PlaybackTiming = testPlaybackTiming
+    timing: PlaybackTiming = testPlaybackTiming,
+    localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess()
 ): PlaybackViewModel = PlaybackViewModel(
     playbackGateway = gateway,
     sessionGateway = session,
@@ -312,6 +372,7 @@ internal fun createPlaybackViewModel(
     ticker = ticker,
     clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
     timing = timing,
+    localPlaybackAccess = localPlaybackAccess,
     context = context
 )
 

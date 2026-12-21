@@ -177,6 +177,37 @@ class LoginScreenTest {
     }
 
     @Test
+    fun `signed out maintenance notice offers dismiss and retry actions`() {
+        val notice = context.getString(R.string.common_maintenancePendingSignedOut)
+        var dismisses = 0
+        var retries = 0
+        composeRule.setContent {
+            MarinerTheme {
+                LoginScreen(
+                    state = LoginUiState(),
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onConnect = {},
+                    maintenanceNotice = notice,
+                    onDismissMaintenanceNotice = { dismisses += 1 },
+                    onRetryMaintenanceNotice = { retries += 1 }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, dismisses)
+        assertEquals(1, retries)
+    }
+
+    @Test
     @Config(qualifiers = "w600dp-h1600dp", fontScale = 1.3f)
     fun `large font scale keeps login content and touch targets reachable`() {
         composeRule.setContent {

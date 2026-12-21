@@ -16,7 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -35,6 +38,9 @@ fun HomeRoute(
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
     onSearch: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -46,7 +52,10 @@ fun HomeRoute(
         onOpenLibrary = onOpenLibrary,
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
-        onSearch = onSearch
+        onSearch = onSearch,
+        onOpenDownloads = onOpenDownloads,
+        maintenanceNotice = maintenanceNotice,
+        onDismissMaintenanceNotice = onDismissMaintenanceNotice
     )
 }
 
@@ -60,7 +69,10 @@ fun HomeScreen(
     onOpenLibrary: (HomeLibraryUi) -> Unit = {},
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
-    onSearch: () -> Unit = {}
+    onSearch: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -70,7 +82,10 @@ fun HomeScreen(
         HomeHeader(
             displayName = state.displayName,
             onSignOut = onSignOut,
-            onSearch = onSearch
+            onSearch = onSearch,
+            onOpenDownloads = onOpenDownloads,
+            maintenanceNotice = maintenanceNotice,
+            onDismissMaintenanceNotice = onDismissMaintenanceNotice
         )
         when (val contentState = state.state) {
             HomeState.Loading -> HomeLoading(
@@ -100,7 +115,14 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(displayName: String, onSignOut: () -> Unit, onSearch: () -> Unit) {
+private fun HomeHeader(
+    displayName: String,
+    onSignOut: () -> Unit,
+    onSearch: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    maintenanceNotice: String?,
+    onDismissMaintenanceNotice: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -137,11 +159,34 @@ private fun HomeHeader(displayName: String, onSignOut: () -> Unit, onSearch: () 
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.spacedBy(
+                space = MarinerSpacing.sm,
+                alignment = Alignment.End
+            )
         ) {
             MarinerSecondaryButton(
                 text = stringResource(R.string.home_search),
                 onClick = onSearch
+            )
+            val downloadsDescription = stringResource(R.string.home_downloadsDescription)
+            MarinerSecondaryButton(
+                text = stringResource(R.string.home_downloads),
+                onClick = onOpenDownloads,
+                modifier = Modifier.semantics {
+                    contentDescription = downloadsDescription
+                }
+            )
+        }
+        if (maintenanceNotice != null) {
+            Text(
+                text = maintenanceNotice,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.Error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+            MarinerSecondaryButton(
+                text = stringResource(R.string.common_dismiss),
+                onClick = onDismissMaintenanceNotice
             )
         }
     }

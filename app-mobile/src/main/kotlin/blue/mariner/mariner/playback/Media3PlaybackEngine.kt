@@ -58,12 +58,21 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
     ) {
         player?.removeListener(listener)
         player?.release()
-        val created = PlaybackMedia3Boundary.createPlayer(
-            context = context,
-            request = request,
-            startPositionMs = startPositionMs,
-            playWhenReady = playWhenReady
-        )
+        val created = if (PlaybackLocalMedia.isLocalFileRequest(request)) {
+            PlaybackLocalMedia.createPlayer(
+                context = context,
+                request = request,
+                startPositionMs = startPositionMs,
+                playWhenReady = playWhenReady
+            )
+        } else {
+            PlaybackMedia3Boundary.createPlayer(
+                context = context,
+                request = request,
+                startPositionMs = startPositionMs,
+                playWhenReady = playWhenReady
+            )
+        }
         created.addListener(listener)
         player = created
         surface?.player = created

@@ -18,6 +18,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 
@@ -26,6 +27,7 @@ fun ItemDetailRoute(
     itemId: String,
     onBack: () -> Unit,
     onPlay: (String, String) -> Unit = { _, _ -> },
+    onDownload: (String, String) -> Unit = { _, _ -> },
     viewModel: ItemDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -34,7 +36,8 @@ fun ItemDetailRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onPlay = onPlay
+        onPlay = onPlay,
+        onDownload = onDownload
     )
 }
 
@@ -44,7 +47,8 @@ fun ItemDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    onPlay: ((String, String) -> Unit)? = null
+    onPlay: ((String, String) -> Unit)? = null,
+    onDownload: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -76,6 +80,7 @@ fun ItemDetailScreen(
             is ItemDetailState.Loaded -> ItemDetailLoaded(
                 detail = contentState.detail,
                 onPlay = onPlay,
+                onDownload = onDownload,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -88,6 +93,7 @@ fun ItemDetailScreen(
 private fun ItemDetailLoaded(
     detail: ItemDetailUi,
     onPlay: ((String, String) -> Unit)?,
+    onDownload: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -101,19 +107,42 @@ private fun ItemDetailLoaded(
         item {
             DetailSectionTitle(title = detail.title)
         }
-        if (onPlay != null && detail.id.isNotBlank()) {
+        if ((onPlay != null || onDownload != null) && detail.id.isNotBlank()) {
             item {
                 val displayTitle = detail.title.ifBlank {
                     stringResource(R.string.detail_untitled)
                 }
-                val playDescription = stringResource(R.string.playback_playItem, displayTitle)
-                MarinerPrimaryButton(
-                    text = stringResource(R.string.playback_play),
-                    onClick = { onPlay(detail.id, detail.title) },
-                    modifier = Modifier.semantics {
-                        contentDescription = playDescription
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                ) {
+                    if (onPlay != null) {
+                        val playDescription = stringResource(
+                            R.string.playback_playItem,
+                            displayTitle
+                        )
+                        MarinerPrimaryButton(
+                            text = stringResource(R.string.playback_play),
+                            onClick = { onPlay(detail.id, detail.title) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = playDescription }
+                        )
                     }
-                )
+                    if (onDownload != null) {
+                        val downloadDescription = stringResource(
+                            R.string.detail_downloadItem,
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.detail_download),
+                            onClick = { onDownload(detail.id, detail.title) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = downloadDescription }
+                        )
+                    }
+                }
             }
         }
         detail.overview?.let { overview ->

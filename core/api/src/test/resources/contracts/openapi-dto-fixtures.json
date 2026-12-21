@@ -58,6 +58,98 @@
     "name": "Sam Director",
     "person_id": "person-2"
   },
+  "DownloadCodecResponse": {
+    "container": "mp4",
+    "hardware": true,
+    "label": "H.264",
+    "video_codec": "h264"
+  },
+  "DownloadOptionsResponse": {
+    "codecs": [
+      {
+        "container": "mp4",
+        "hardware": true,
+        "label": "H.264",
+        "video_codec": "h264"
+      }
+    ],
+    "hdr_available": true,
+    "original": {
+      "audio_codec": "aac",
+      "container": "matroska",
+      "content_type": "video/x-matroska",
+      "duration_seconds": 7200.0,
+      "filename": "Sample.Movie.mkv",
+      "size_bytes": 123456789,
+      "video_codec": "hevc"
+    },
+    "tiers": [
+      {
+        "height": 720,
+        "name": "720p",
+        "video_bitrate_kbps": 2800,
+        "width": 1280
+      }
+    ]
+  },
+  "DownloadOriginalResponse": {
+    "audio_codec": "aac",
+    "container": "matroska",
+    "content_type": "video/x-matroska",
+    "duration_seconds": 7200.0,
+    "filename": "Sample.Movie.mkv",
+    "size_bytes": 123456789,
+    "video_codec": "hevc"
+  },
+  "DownloadProgressResponse": {
+    "done": 120000,
+    "percent": 50.0,
+    "rate": 240.5,
+    "total": 240000,
+    "unit": "bytes"
+  },
+  "DownloadRequest": {
+    "hdr": true,
+    "subtitle_track_id": "subtitle-1",
+    "tier": "1080p",
+    "video_codec": "hevc"
+  },
+  "DownloadResponse": {
+    "audio_codec": "aac",
+    "container": "mp4",
+    "created_at": 1704067200,
+    "delivered_mode": "hdr10",
+    "device_label": "Pixel 9",
+    "error": null,
+    "estimated_bytes": 15000000,
+    "expires_at": 1704153600,
+    "file_size": 14800000,
+    "hdr": true,
+    "id": "download-1",
+    "job_id": "job-1",
+    "media_item_id": "item-1",
+    "progress": {
+      "done": 120000,
+      "percent": 50.0,
+      "rate": 240.5,
+      "total": 240000,
+      "unit": "bytes"
+    },
+    "ready_at": 1704067320,
+    "status": "ready",
+    "subtitle_track_id": "subtitle-1",
+    "tier_name": "1080p",
+    "title": "Sample Movie",
+    "user_id": "user-1",
+    "video_codec": "hevc",
+    "waiting_reason": null
+  },
+  "DownloadTierResponse": {
+    "height": 720,
+    "name": "720p",
+    "video_bitrate_kbps": 2800,
+    "width": 1280
+  },
   "ErrorBody": {
     "code": "internal_error",
     "message": "The request could not be completed."

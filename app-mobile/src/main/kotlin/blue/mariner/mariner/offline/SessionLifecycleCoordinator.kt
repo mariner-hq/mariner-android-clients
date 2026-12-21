@@ -1,0 +1,162 @@
+package blue.mariner.mariner.offline
+
+import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Wires offline session hooks around the app session lifecycle and fences
+ * hook work against sign-out and account changes. Sign-out clears local
+ * credentials first, then purges the captured account locally without any
+ * remote download cleanup. Hook failures and pending local cleanup reduce to
+ * one boolean maintenance notice so no exception text or token reaches UI.
+ */
+class SessionLifecycleCoordinator(
+    private val sessionGateway: SessionGateway,
+    private val hooks: OfflineSessionHooks,
+    private val localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess()
+) {
+    private val mutex = Mutex()
+    private val mutableMaintenanceNotice = MutableStateFlow(false)
+    val maintenanceNotice: StateFlow<Boolean> = mutableMaintenanceNotice.asStateFlow()
+
+    private var restoring = true
+    private var lastAccount: AccountIdentity? = null
+    private var generation: Long = 0L
+
+    fun clearMaintenanceNotice() {
+        mutableMaintenanceNotice.value = false
+    }
+
+    /** Runs the one-time restore activation against the current session, or null. */
+    suspend fun onRestoreCompleted() {
+        mutex.withLock {
+            restoring = false
+            val error = ++generation
+            val session = sessionGateway.session.value
+            val identity = session?.let(AccountIdentity::from)
+            val invocation = invoke { hooks.onRestore(session) }
+            lastAccount = identity
+            if (error == generation && currentIdentity() == identity) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.hasPendingMaintenance() == true
+            }
+        }
+    }
+
+    /** Reacts to a session flow transition after the one-time restore completed. */
+    suspend fun onSessionChanged(session: Session?) {
+        mutex.withLock {
+            if (restoring) return
+            val identity = session?.let(AccountIdentity::from)
+            val previous = lastAccount
+            if (identity == previous) return
+            val operation = ++generation
+            val invocation = when {
+                identity == null -> {
+                    localPlaybackAccess.releaseLocalPlayback()
+                    lastAccount = null
+                    invoke { hooks.onRestore(null) }
+                }
+                previous == null -> {
+                    lastAccount = identity
+                    invoke { hooks.onSignedIn(session) }
+                }
+                else -> {
+                    localPlaybackAccess.releaseLocalPlayback()
+                    lastAccount = identity
+                    invoke { hooks.onAccountSwitched(session) }
+                }
+            }
+            if (operation == generation && currentIdentity() == identity) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.hasPendingMaintenance() == true
+            }
+        }
+    }
+
+    /**
+     * Starts the local-first credential clear, then purges the captured account
+     * locally while best-effort server logout may still be in flight. The local
+     * purge never calls remote download cleanup and receives the captured
+     * session so it still runs after the session flow is cleared.
+     */
+    suspend fun signOut() {
+        localPlaybackAccess.releaseLocalPlayback()
+        mutex.withLock {
+            val captured = sessionGateway.session.value
+            ++generation
+            var signOutFailure: Throwable? = null
+            coroutineScope {
+                val signOutJob = async(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        sessionGateway.signOut()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        signOutFailure = error
+                    }
+                }
+                lastAccount = null
+                val purge = invoke { hooks.onSignOut(captured) }
+                val cleanup = invoke { hooks.onRestore(null) }
+                mutableMaintenanceNotice.value = purge.failed ||
+                    purge.value?.hasPendingMaintenance() == true ||
+                    cleanup.failed ||
+                    cleanup.value?.hasPendingMaintenance() == true
+                signOutJob.await()
+            }
+            signOutFailure?.let { throw it }
+        }
+    }
+
+    /** Retries durable offline maintenance when the app returns to foreground. */
+    suspend fun onForeground() {
+        mutex.withLock {
+            if (restoring) return
+            val session = sessionGateway.session.value
+            val operation = ++generation
+            val invocation = invoke { hooks.retryPendingMaintenance(session) }
+            if (operation == generation && currentIdentity() == identityOf(session)) {
+                mutableMaintenanceNotice.value = invocation.failed ||
+                    invocation.value?.let {
+                        it.pendingPurges > 0 || it.pendingItems > 0
+                    } == true
+            }
+        }
+    }
+
+    private suspend fun <T> invoke(block: suspend () -> T): Invocation<T> = try {
+        Invocation(failed = false, value = block())
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        Invocation(failed = true, value = null)
+    }
+
+    private fun currentIdentity(): AccountIdentity? =
+        sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun identityOf(session: Session?): AccountIdentity? =
+        session?.let(AccountIdentity::from)
+
+    private data class Invocation<T>(val failed: Boolean, val value: T?)
+
+    private fun OfflineSessionActivationOutcome.hasPendingMaintenance(): Boolean =
+        restore?.pendingPurge == true ||
+            restore?.pendingDeletionItemIds?.isNotEmpty() == true ||
+            retry.pendingPurges > 0 ||
+            retry.pendingItems > 0
+
+    private fun OfflineSessionSignOutOutcome.hasPendingMaintenance(): Boolean =
+        purge?.let { !it.complete || it.localCleanupPending || it.remoteCleanupPending } == true
+}

@@ -924,6 +924,396 @@
       "success_statuses": [
         "200"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/downloads",
+      "operation_id": "list_downloads",
+      "used_by": [
+        "downloads"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/DownloadResponse"
+                },
+                "type": "array"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/download/options",
+      "operation_id": "download_options",
+      "used_by": [
+        "downloadOptions"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadOptionsResponse"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/download/original",
+      "operation_id": "serve_original",
+      "used_by": [
+        "downloadOriginalRequest"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/items/{id}/download",
+      "operation_id": "request_download",
+      "used_by": [
+        "requestDownload"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DownloadRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "202": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadResponse"
+              }
+            }
+          }
+        },
+        "404": {},
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "413": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "429": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "507": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "202"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/downloads/{id}/cancel",
+      "operation_id": "cancel_download",
+      "used_by": [
+        "cancelDownload"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadResponse"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/downloads/{id}/retry",
+      "operation_id": "retry_download",
+      "used_by": [
+        "retryDownload"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadResponse"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/downloads/{id}",
+      "operation_id": "delete_download",
+      "used_by": [
+        "deleteDownload"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "204": {},
+        "404": {},
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "204"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/downloads/{id}/file",
+      "operation_id": "serve_download",
+      "used_by": [
+        "downloadFileRequest"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "404": {},
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {
@@ -1042,6 +1432,171 @@
       "optional_fields": [
         "headshot_url"
       ]
+    },
+    "DownloadCodecResponse": {
+      "schema": "DownloadCodecResponse",
+      "fields": [
+        "container",
+        "hardware",
+        "label",
+        "video_codec"
+      ],
+      "server_required": [
+        "container",
+        "hardware",
+        "label",
+        "video_codec"
+      ],
+      "optional_fields": []
+    },
+    "DownloadOptionsResponse": {
+      "schema": "DownloadOptionsResponse",
+      "fields": [
+        "codecs",
+        "hdr_available",
+        "original",
+        "tiers"
+      ],
+      "server_required": [
+        "codecs",
+        "hdr_available",
+        "tiers"
+      ],
+      "optional_fields": [
+        "codecs",
+        "hdr_available",
+        "original",
+        "tiers"
+      ]
+    },
+    "DownloadOriginalResponse": {
+      "schema": "DownloadOriginalResponse",
+      "fields": [
+        "audio_codec",
+        "container",
+        "content_type",
+        "duration_seconds",
+        "filename",
+        "size_bytes",
+        "video_codec"
+      ],
+      "server_required": [
+        "content_type",
+        "filename",
+        "size_bytes"
+      ],
+      "optional_fields": [
+        "audio_codec",
+        "container",
+        "duration_seconds",
+        "video_codec"
+      ]
+    },
+    "DownloadProgressResponse": {
+      "schema": "DownloadProgressResponse",
+      "fields": [
+        "done",
+        "percent",
+        "rate",
+        "total",
+        "unit"
+      ],
+      "server_required": [
+        "done",
+        "unit"
+      ],
+      "optional_fields": [
+        "percent",
+        "rate",
+        "total"
+      ]
+    },
+    "DownloadRequest": {
+      "schema": "DownloadRequest",
+      "fields": [
+        "hdr",
+        "subtitle_track_id",
+        "tier",
+        "video_codec"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "hdr",
+        "subtitle_track_id",
+        "tier",
+        "video_codec"
+      ]
+    },
+    "DownloadResponse": {
+      "schema": "DownloadResponse",
+      "fields": [
+        "audio_codec",
+        "container",
+        "created_at",
+        "delivered_mode",
+        "device_label",
+        "error",
+        "estimated_bytes",
+        "expires_at",
+        "file_size",
+        "hdr",
+        "id",
+        "job_id",
+        "media_item_id",
+        "progress",
+        "ready_at",
+        "status",
+        "subtitle_track_id",
+        "tier_name",
+        "title",
+        "user_id",
+        "video_codec",
+        "waiting_reason"
+      ],
+      "server_required": [
+        "audio_codec",
+        "container",
+        "created_at",
+        "delivered_mode",
+        "estimated_bytes",
+        "hdr",
+        "id",
+        "media_item_id",
+        "status",
+        "tier_name",
+        "title",
+        "user_id",
+        "video_codec"
+      ],
+      "optional_fields": [
+        "delivered_mode",
+        "device_label",
+        "error",
+        "expires_at",
+        "file_size",
+        "hdr",
+        "job_id",
+        "progress",
+        "ready_at",
+        "subtitle_track_id",
+        "waiting_reason"
+      ]
+    },
+    "DownloadTierResponse": {
+      "schema": "DownloadTierResponse",
+      "fields": [
+        "height",
+        "name",
+        "video_bitrate_kbps",
+        "width"
+      ],
+      "server_required": [
+        "height",
+        "name",
+        "video_bitrate_kbps",
+        "width"
+      ],
+      "optional_fields": []
     },
     "ErrorBody": {
       "schema": "ErrorBody",
@@ -1946,6 +2501,320 @@
         "person_id",
         "name",
         "job"
+      ],
+      "type": "object"
+    },
+    "DownloadCodecResponse": {
+      "properties": {
+        "container": {
+          "type": "string"
+        },
+        "hardware": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "video_codec",
+        "container",
+        "label",
+        "hardware"
+      ],
+      "type": "object"
+    },
+    "DownloadOptionsResponse": {
+      "properties": {
+        "codecs": {
+          "items": {
+            "$ref": "#/components/schemas/DownloadCodecResponse"
+          },
+          "type": "array"
+        },
+        "hdr_available": {
+          "type": "boolean"
+        },
+        "original": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/DownloadOriginalResponse"
+            }
+          ]
+        },
+        "tiers": {
+          "items": {
+            "$ref": "#/components/schemas/DownloadTierResponse"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tiers",
+        "codecs",
+        "hdr_available"
+      ],
+      "type": "object"
+    },
+    "DownloadOriginalResponse": {
+      "properties": {
+        "audio_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "duration_seconds": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "filename": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "video_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "filename",
+        "size_bytes",
+        "content_type"
+      ],
+      "type": "object"
+    },
+    "DownloadProgressResponse": {
+      "properties": {
+        "done": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "percent": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rate": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "done",
+        "unit"
+      ],
+      "type": "object"
+    },
+    "DownloadRequest": {
+      "properties": {
+        "hdr": {
+          "type": "boolean"
+        },
+        "subtitle_track_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video_codec": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DownloadResponse": {
+      "properties": {
+        "audio_codec": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "delivered_mode": {
+          "type": "string"
+        },
+        "device_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "estimated_bytes": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "expires_at": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "file_size": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "hdr": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "media_item_id": {
+          "type": "string"
+        },
+        "progress": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/DownloadProgressResponse"
+            }
+          ]
+        },
+        "ready_at": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "subtitle_track_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tier_name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "waiting_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "user_id",
+        "media_item_id",
+        "title",
+        "status",
+        "tier_name",
+        "container",
+        "video_codec",
+        "audio_codec",
+        "hdr",
+        "delivered_mode",
+        "estimated_bytes",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "DownloadTierResponse": {
+      "properties": {
+        "height": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "video_bitrate_kbps": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "width",
+        "height",
+        "video_bitrate_kbps"
       ],
       "type": "object"
     },

@@ -173,11 +173,36 @@ in `core/playback/README.md` and `docs/testing.md`.
 
 ## Offline storage
 
-`core:offline` owns the Room database and download index with exported schemas,
-keyed by normalized server key, account ID and item ID. `OfflineStoragePaths`
-hashes server/account partitions into directories, sanitizes identifiers and
-rejects any path escaping its owning root. WorkManager drives background
-synchronization when the offline usage contract lands.
+`core:offline` owns the Room database and download index (schema v3 with
+non-destructive v1->v2->v3 migrations and exported schemas), keyed by
+normalized server key, account ID and item ID. `OfflineStoragePaths` hashes
+server/account partitions into directories, sanitizes identifiers and rejects
+any path escaping its owning root. `OfflineFileStore` stages and commits files
+atomically inside the account root; `OfflineDownloadRepository` enforces
+account/server fencing, pending purge/delete markers, restoration/reconciliation,
+local playback resume state, expiry/missing cleanup and failure retention;
+`WorkManagerDownloadQueue`/`OfflineDownloadWorker` run unique account/item
+download work through the app-installed `DownloadWorkRuntime` and
+`DownloadFileTransport` seams with no tokens in work data. M4 uses a
+single-local-copy-per-item invariant: a newer server rendition cannot delete a
+committed ready local copy. Sign-out/expiry purge is local-only per ADR-010
+(no server record deletion) and durable pending markers prevent resurrection
+until local cleanup completes; explicit download deletion remains the only
+remote-cleanup path.
+
+The app mobile offline runtime (`OfflineModule`, `SessionOfflineDownloadsGateway`,
+`ScopedDownloadFileTransport`, `OfflineSessionHooks`) streams download artifacts
+through the core:api scoped Media3/download transport, mirrors server metadata,
+polls active preparations for the Downloads UI, confirms session ownership
+around commits, and verifies response user IDs. Downloads UI exposes list
+states/progress/expiry/metadata, server-vs-local cancel/retry actions, pending
+purge messaging and options selection (prepared copy tiers/codecs; original
+direct save/share and subtitle/HDR burn-in controls are explicitly deferred for
+a later milestone and are not shown as inert choices). Local offline playback
+reads local resume state without network calls, persists progress/completion
+locally, backs off server progress sync while offline, falls back online when a
+copy is missing/expired/deleted, and releases access on sign-out/account
+switch/purge.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the
