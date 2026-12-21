@@ -55,7 +55,13 @@ def android_escape(text: str) -> str:
 
 
 def render_strings(entries: dict[str, str]) -> str:
-    lines = [HEADER, "<resources>"]
+    # Catalogue entries may land ahead of the screens that consume them, so the
+    # generated file keeps its strings from being pruned as unused.
+    lines = [
+        HEADER,
+        '<resources xmlns:tools="http://schemas.android.com/tools"'
+        ' tools:ignore="UnusedResources">',
+    ]
     for name in sorted(entries):
         lines.append(f'    <string name="{name}">{android_escape(entries[name])}</string>')
     lines.append("</resources>")

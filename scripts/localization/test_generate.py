@@ -51,6 +51,14 @@ class LocalizationGeneratorTests(unittest.TestCase):
             rendered,
         )
 
+    def test_render_marks_generated_resources_as_intentionally_kept(self):
+        rendered = generate.render_strings({"app_name": "Mariner"})
+        self.assertIn(
+            '<resources xmlns:tools="http://schemas.android.com/tools" '
+            'tools:ignore="UnusedResources">',
+            rendered,
+        )
+
     def test_check_detects_stale_output(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

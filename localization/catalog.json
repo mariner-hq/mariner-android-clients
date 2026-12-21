@@ -5,6 +5,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "Try again",
+          "loading": "Loading",
+          "signOut": "Sign out",
+          "close": "Close",
+          "unknownError": "Something went wrong. Please try again."
+        },
+        "login": {
+          "title": "Sign in to Mariner",
+          "tagline": "Your self-hosted media, one calm place.",
+          "server": "Server address",
+          "username": "Username",
+          "password": "Password",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "Your username",
+          "passwordPlaceholder": "Your password",
+          "connect": "Connect",
+          "connecting": "Connecting…",
+          "cleartextWarning": "This server uses an unencrypted HTTP connection. Use HTTPS unless this is a trusted local network.",
+          "selfHostedNote": "Mariner connects directly to the server you choose. No cloud account is required.",
+          "missingFields": "Enter the server address, username and password to continue."
+        },
+        "home": {
+          "loading": "Loading your library",
+          "loadingAccessibility": "Loading library",
+          "couldNotLoad": "Could not load your library",
+          "emptyTitle": "Nothing to watch yet",
+          "emptyNoLibraries": "No libraries are available on this server yet. Add a library in Mariner and refresh.",
+          "emptyNoItems": "This library is empty. Add media to it and check back soon.",
+          "emptyNoArt": "No artwork is available for this item.",
+          "refreshFailed": "Could not refresh your library. Check the connection and try again.",
+          "featured": "Featured",
+          "continueWatching": "Continue watching",
+          "upNext": "Up next",
+          "favorites": "Favorites",
+          "recentlyAdded": "Recently added",
+          "libraryTypeMovie": "Movies",
+          "libraryTypeTv": "TV shows",
+          "libraryTypeMusic": "Music",
+          "libraryTypeOther": "Other",
+          "signOut": "Sign out",
+          "noPosterDescription": "No poster artwork available"
+        },
+        "errors": {
+          "offline": "You appear to be offline. Check your connection and try again.",
+          "timeout": "The server took too long to respond. Please try again.",
+          "connect": "Could not connect to the server. Check the address and try again.",
+          "tlsHint": "The server's security certificate could not be verified. Check the address or install a trusted certificate.",
+          "invalidCredentialsFallback": "The username or password was not accepted. Check your details and try again.",
+          "requestFailed": "The request could not be completed. Please try again."
         }
       }
     },
@@ -13,6 +64,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "إعادة المحاولة",
+          "loading": "جارٍ التحميل",
+          "signOut": "تسجيل الخروج",
+          "close": "إغلاق",
+          "unknownError": "حدث خطأ ما. يُرجى المحاولة مرة أخرى."
+        },
+        "login": {
+          "title": "تسجيل الدخول إلى Mariner",
+          "tagline": "وسائطك المستضافة ذاتيًا في مكان واحد هادئ.",
+          "server": "عنوان الخادم",
+          "username": "اسم المستخدم",
+          "password": "كلمة المرور",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "اسم المستخدم",
+          "passwordPlaceholder": "كلمة المرور",
+          "connect": "اتصال",
+          "connecting": "جارٍ الاتصال…",
+          "cleartextWarning": "يستخدم هذا الخادم اتصال HTTP غير مشفر. استخدم HTTPS ما لم تكن هذه شبكة محلية موثوقة.",
+          "selfHostedNote": "يتصل Mariner مباشرة بالخادم الذي تختاره. لا يلزم حساب سحابي.",
+          "missingFields": "أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة."
+        },
+        "home": {
+          "loading": "جارٍ تحميل مكتبتك",
+          "loadingAccessibility": "جارٍ تحميل المكتبة",
+          "couldNotLoad": "تعذر تحميل مكتبتك",
+          "emptyTitle": "لا يوجد شيء للمشاهدة بعد",
+          "emptyNoLibraries": "لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.",
+          "emptyNoItems": "هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.",
+          "emptyNoArt": "لا يتوفر عمل فني لهذا العنصر.",
+          "refreshFailed": "تعذر تحديث مكتبتك. تحقق من الاتصال وحاول مرة أخرى.",
+          "featured": "مميز",
+          "continueWatching": "متابعة المشاهدة",
+          "upNext": "التالي",
+          "favorites": "المفضلة",
+          "recentlyAdded": "أضيف مؤخرًا",
+          "libraryTypeMovie": "أفلام",
+          "libraryTypeTv": "برامج تلفزيونية",
+          "libraryTypeMusic": "موسيقى",
+          "libraryTypeOther": "أخرى",
+          "signOut": "تسجيل الخروج",
+          "noPosterDescription": "لا يتوفر ملصق فني"
+        },
+        "errors": {
+          "offline": "يبدو أنك غير متصل. تحقق من اتصالك وحاول مرة أخرى.",
+          "timeout": "استغرق الخادم وقتًا طويلاً للرد. يُرجى المحاولة مرة أخرى.",
+          "connect": "تعذر الاتصال بالخادم. تحقق من العنوان وحاول مرة أخرى.",
+          "tlsHint": "تعذر التحقق من شهادة أمان الخادم. تحقق من العنوان أو ثبّت شهادة موثوقة.",
+          "invalidCredentialsFallback": "لم يتم قبول اسم المستخدم أو كلمة المرور. تحقق من بياناتك وحاول مرة أخرى.",
+          "requestFailed": "تعذر إكمال الطلب. يُرجى المحاولة مرة أخرى."
         }
       }
     },
@@ -21,6 +123,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "Erneut versuchen",
+          "loading": "Wird geladen",
+          "signOut": "Abmelden",
+          "close": "Schließen",
+          "unknownError": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+        },
+        "login": {
+          "title": "Bei Mariner anmelden",
+          "tagline": "Deine selbst gehosteten Medien an einem ruhigen Ort.",
+          "server": "Serveradresse",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "Dein Benutzername",
+          "passwordPlaceholder": "Dein Passwort",
+          "connect": "Verbinden",
+          "connecting": "Verbindung wird hergestellt…",
+          "cleartextWarning": "Dieser Server verwendet eine unverschlüsselte HTTP-Verbindung. Verwende HTTPS, sofern es kein vertrauenswürdiges lokales Netzwerk ist.",
+          "selfHostedNote": "Mariner verbindet sich direkt mit dem Server, den du wählst. Ein Cloud-Konto ist nicht erforderlich.",
+          "missingFields": "Gib Serveradresse, Benutzername und Passwort ein, um fortzufahren."
+        },
+        "home": {
+          "loading": "Bibliothek wird geladen",
+          "loadingAccessibility": "Bibliothek wird geladen",
+          "couldNotLoad": "Bibliothek konnte nicht geladen werden",
+          "emptyTitle": "Noch nichts zu sehen",
+          "emptyNoLibraries": "Auf diesem Server sind noch keine Bibliotheken verfügbar. Füge in Mariner eine Bibliothek hinzu und aktualisiere.",
+          "emptyNoItems": "Diese Bibliothek ist leer. Füge Medien hinzu und schau bald wieder vorbei.",
+          "emptyNoArt": "Für dieses Element ist kein Artwork verfügbar.",
+          "refreshFailed": "Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
+          "featured": "Empfohlen",
+          "continueWatching": "Weiterschauen",
+          "upNext": "Als Nächstes",
+          "favorites": "Favoriten",
+          "recentlyAdded": "Kürzlich hinzugefügt",
+          "libraryTypeMovie": "Filme",
+          "libraryTypeTv": "Serien",
+          "libraryTypeMusic": "Musik",
+          "libraryTypeOther": "Sonstiges",
+          "signOut": "Abmelden",
+          "noPosterDescription": "Kein Poster-Artwork verfügbar"
+        },
+        "errors": {
+          "offline": "Du scheinst offline zu sein. Prüfe deine Verbindung und versuche es erneut.",
+          "timeout": "Der Server hat zu lange nicht geantwortet. Bitte versuche es erneut.",
+          "connect": "Verbindung zum Server nicht möglich. Prüfe die Adresse und versuche es erneut.",
+          "tlsHint": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Adresse oder installiere ein vertrauenswürdiges Zertifikat.",
+          "invalidCredentialsFallback": "Benutzername oder Passwort wurde nicht akzeptiert. Prüfe deine Angaben und versuche es erneut.",
+          "requestFailed": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuche es erneut."
         }
       }
     },
@@ -29,6 +182,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "Reintentar",
+          "loading": "Cargando",
+          "signOut": "Cerrar sesión",
+          "close": "Cerrar",
+          "unknownError": "Algo salió mal. Inténtalo de nuevo."
+        },
+        "login": {
+          "title": "Iniciar sesión en Mariner",
+          "tagline": "Tus medios autoalojados, en un solo lugar tranquilo.",
+          "server": "Dirección del servidor",
+          "username": "Nombre de usuario",
+          "password": "Contraseña",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "Tu nombre de usuario",
+          "passwordPlaceholder": "Tu contraseña",
+          "connect": "Conectar",
+          "connecting": "Conectando…",
+          "cleartextWarning": "Este servidor usa una conexión HTTP sin cifrar. Usa HTTPS salvo que sea una red local de confianza.",
+          "selfHostedNote": "Mariner se conecta directamente al servidor que elijas. No se necesita ninguna cuenta en la nube.",
+          "missingFields": "Introduce la dirección del servidor, el nombre de usuario y la contraseña para continuar."
+        },
+        "home": {
+          "loading": "Cargando tu biblioteca",
+          "loadingAccessibility": "Cargando biblioteca",
+          "couldNotLoad": "No se pudo cargar tu biblioteca",
+          "emptyTitle": "Aún no hay nada que ver",
+          "emptyNoLibraries": "Aún no hay bibliotecas disponibles en este servidor. Añade una biblioteca en Mariner y actualiza.",
+          "emptyNoItems": "Esta biblioteca está vacía. Añade medios y vuelve pronto.",
+          "emptyNoArt": "No hay ilustración disponible para este elemento.",
+          "refreshFailed": "No se pudo actualizar tu biblioteca. Comprueba la conexión e inténtalo de nuevo.",
+          "featured": "Destacado",
+          "continueWatching": "Seguir viendo",
+          "upNext": "A continuación",
+          "favorites": "Favoritos",
+          "recentlyAdded": "Añadidos recientemente",
+          "libraryTypeMovie": "Películas",
+          "libraryTypeTv": "Series",
+          "libraryTypeMusic": "Música",
+          "libraryTypeOther": "Otros",
+          "signOut": "Cerrar sesión",
+          "noPosterDescription": "No hay cartel disponible"
+        },
+        "errors": {
+          "offline": "Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.",
+          "timeout": "El servidor tardó demasiado en responder. Inténtalo de nuevo.",
+          "connect": "No se pudo conectar con el servidor. Comprueba la dirección e inténtalo de nuevo.",
+          "tlsHint": "No se pudo verificar el certificado de seguridad del servidor. Comprueba la dirección o instala un certificado de confianza.",
+          "invalidCredentialsFallback": "No se aceptó el nombre de usuario o la contraseña. Revisa tus datos e inténtalo de nuevo.",
+          "requestFailed": "No se pudo completar la solicitud. Inténtalo de nuevo."
         }
       }
     },
@@ -37,6 +241,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "Réessayer",
+          "loading": "Chargement",
+          "signOut": "Se déconnecter",
+          "close": "Fermer",
+          "unknownError": "Un problème est survenu. Veuillez réessayer."
+        },
+        "login": {
+          "title": "Se connecter à Mariner",
+          "tagline": "Vos médias auto-hébergés, réunis au même endroit.",
+          "server": "Adresse du serveur",
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "Votre nom d'utilisateur",
+          "passwordPlaceholder": "Votre mot de passe",
+          "connect": "Se connecter",
+          "connecting": "Connexion…",
+          "cleartextWarning": "Ce serveur utilise une connexion HTTP non chiffrée. Utilisez HTTPS, sauf s'il s'agit d'un réseau local de confiance.",
+          "selfHostedNote": "Mariner se connecte directement au serveur que vous choisissez. Aucun compte cloud n'est requis.",
+          "missingFields": "Saisissez l'adresse du serveur, le nom d'utilisateur et le mot de passe pour continuer."
+        },
+        "home": {
+          "loading": "Chargement de votre bibliothèque",
+          "loadingAccessibility": "Chargement de la bibliothèque",
+          "couldNotLoad": "Impossible de charger votre bibliothèque",
+          "emptyTitle": "Rien à regarder pour le moment",
+          "emptyNoLibraries": "Aucune bibliothèque n'est encore disponible sur ce serveur. Ajoutez une bibliothèque dans Mariner puis actualisez.",
+          "emptyNoItems": "Cette bibliothèque est vide. Ajoutez-y des médias et revenez bientôt.",
+          "emptyNoArt": "Aucune illustration n'est disponible pour cet élément.",
+          "refreshFailed": "Impossible d'actualiser votre bibliothèque. Vérifiez la connexion et réessayez.",
+          "featured": "À la une",
+          "continueWatching": "Reprendre la lecture",
+          "upNext": "À suivre",
+          "favorites": "Favoris",
+          "recentlyAdded": "Ajoutés récemment",
+          "libraryTypeMovie": "Films",
+          "libraryTypeTv": "Séries",
+          "libraryTypeMusic": "Musique",
+          "libraryTypeOther": "Autres",
+          "signOut": "Se déconnecter",
+          "noPosterDescription": "Aucune affiche disponible"
+        },
+        "errors": {
+          "offline": "Vous semblez être hors ligne. Vérifiez votre connexion et réessayez.",
+          "timeout": "Le serveur a mis trop de temps à répondre. Veuillez réessayer.",
+          "connect": "Impossible de se connecter au serveur. Vérifiez l'adresse et réessayez.",
+          "tlsHint": "Le certificat de sécurité du serveur n'a pas pu être vérifié. Vérifiez l'adresse ou installez un certificat de confiance.",
+          "invalidCredentialsFallback": "Le nom d'utilisateur ou le mot de passe n'a pas été accepté. Vérifiez vos informations et réessayez.",
+          "requestFailed": "La demande n'a pas pu être terminée. Veuillez réessayer."
         }
       }
     },
@@ -45,6 +300,57 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "common": {
+          "tryAgain": "Tentar novamente",
+          "loading": "Carregando",
+          "signOut": "Sair",
+          "close": "Fechar",
+          "unknownError": "Algo deu errado. Tente novamente."
+        },
+        "login": {
+          "title": "Entrar no Mariner",
+          "tagline": "Suas mídias auto-hospedadas em um só lugar tranquilo.",
+          "server": "Endereço do servidor",
+          "username": "Nome de usuário",
+          "password": "Senha",
+          "serverPlaceholder": "https://media.example.com",
+          "usernamePlaceholder": "Seu nome de usuário",
+          "passwordPlaceholder": "Sua senha",
+          "connect": "Conectar",
+          "connecting": "Conectando…",
+          "cleartextWarning": "Este servidor usa uma conexão HTTP sem criptografia. Use HTTPS, a menos que seja uma rede local confiável.",
+          "selfHostedNote": "O Mariner se conecta diretamente ao servidor que você escolher. Nenhuma conta na nuvem é necessária.",
+          "missingFields": "Informe o endereço do servidor, o nome de usuário e a senha para continuar."
+        },
+        "home": {
+          "loading": "Carregando sua biblioteca",
+          "loadingAccessibility": "Carregando biblioteca",
+          "couldNotLoad": "Não foi possível carregar sua biblioteca",
+          "emptyTitle": "Nada para assistir ainda",
+          "emptyNoLibraries": "Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.",
+          "emptyNoItems": "Esta biblioteca está vazia. Adicione mídias e volte em breve.",
+          "emptyNoArt": "Nenhuma arte disponível para este item.",
+          "refreshFailed": "Não foi possível atualizar sua biblioteca. Verifique a conexão e tente novamente.",
+          "featured": "Destaques",
+          "continueWatching": "Continuar assistindo",
+          "upNext": "A seguir",
+          "favorites": "Favoritos",
+          "recentlyAdded": "Adicionados recentemente",
+          "libraryTypeMovie": "Filmes",
+          "libraryTypeTv": "Séries",
+          "libraryTypeMusic": "Música",
+          "libraryTypeOther": "Outros",
+          "signOut": "Sair",
+          "noPosterDescription": "Nenhum pôster disponível"
+        },
+        "errors": {
+          "offline": "Parece que você está offline. Verifique sua conexão e tente novamente.",
+          "timeout": "O servidor demorou muito para responder. Tente novamente.",
+          "connect": "Não foi possível conectar ao servidor. Verifique o endereço e tente novamente.",
+          "tlsHint": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço ou instale um certificado confiável.",
+          "invalidCredentialsFallback": "O nome de usuário ou a senha não foi aceito. Verifique seus dados e tente novamente.",
+          "requestFailed": "Não foi possível concluir a solicitação. Tente novamente."
         }
       }
     }
