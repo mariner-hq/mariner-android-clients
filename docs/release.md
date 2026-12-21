@@ -68,7 +68,7 @@ crashes, data loss, account isolation failures or missing coverage.
 | Tablet | Rotation, split screen, RTL, largest font scale, TalkBack, reduced motion, focus and touch target checks. |
 | Android TV and Google TV | Remote focus order, leanback launcher banner, session restore, playback, HLS, subtitles and sign-out. |
 | Fire TV | Amazon flavor install, remote navigation, leanback launcher, playback and sign-out. |
-| Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. |
+| Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. Downloads: active preparation polling, cancel/retry/delete, original-only options messaging, offline local start/resume/progress persistence with server backoff, local-only sign-out purge, pending-purge retry/dismiss and no server-side download deletion on sign-out. |
 
 Simulator and debug checks do not prove signing, store processing, TV remote
 behavior or device playback; manual checks remain release requirements.

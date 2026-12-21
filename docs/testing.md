@@ -43,6 +43,15 @@
   HLS duration suppression, far-forward reanchor, background/Loading parking,
   replay-from-zero, 401 cleanup, item-ID validation, delivered-mode/error
   mapping, player screen states and accessibility/RTL/large-font layouts.
+- M4 offline tests cover download API/media requests, Room v1->v2->v3 migration
+  and local resume state, atomic staging/commit/containment, purge/delete
+  markers and no-resurrection, single-copy-preserving multi-rendition sync,
+  WorkManager unique work/worker execution/ownership/revocation/cancellation,
+  scoped streaming transport/Range/206 validation/retry/error mapping, response
+  user-ID validation, local-only sign-out/expiry purge ordering and maintenance
+  notices, Downloads polling/actions/pending-purge/options honesty/error/expiry
+  metadata, zero-network local playback/resume persistence/server backoff and
+  fallback, plus accessibility/RTL/large-font screen tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.
