@@ -42,10 +42,11 @@ enforced_by:
 - 2026-12-21 -- credential scope covers scheme, host, effective port and base
   mount path; safe path validation rejects traversal and nested encoding;
   cross-origin and out-of-mount redirects strip auth headers; HTTP cache and
-  cookies stay disabled; retry only bodyless GETs capped at eight attempts and
-  30 seconds; 401 handling distinguishes credential failures from session
-  expiry; self-hosted cleartext HTTP is explicitly allowed and warned for
-  remote hosts.
+  cookies stay disabled; `RetryPolicy` defines bodyless GET retries capped at
+  eight attempts and 30 seconds (request-execution wiring lands with the
+  streaming/mutation transport work; mutations are not retried); 401 handling
+  distinguishes credential failures from session expiry; self-hosted cleartext
+  HTTP is explicitly allowed and warned for remote hosts.
 
 ## Consequences
 

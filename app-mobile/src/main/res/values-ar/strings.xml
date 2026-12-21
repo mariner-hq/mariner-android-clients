@@ -49,6 +49,8 @@
     <string name="login_serverPlaceholder">https://media.example.com</string>
     <string name="login_sessionExpired">انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.</string>
     <string name="login_sessionNotSaved">تم تسجيل الدخول، لكن تعذّر حفظ الجلسة بأمان.</string>
+    <string name="login_sessionRestoreFailed">تعذّر قراءة بيانات الجلسة المحفوظة بأمان. سجّل الدخول مرة أخرى.</string>
+    <string name="login_signOutClearFailed">تم تسجيل الخروج على هذا الجهاز، لكن تعذّر مسح بيانات الجلسة المحفوظة بالكامل.</string>
     <string name="login_tagline">وسائطك المستضافة ذاتيًا في مكان واحد هادئ.</string>
     <string name="login_title">تسجيل الدخول إلى Mariner</string>
     <string name="login_username">اسم المستخدم</string>

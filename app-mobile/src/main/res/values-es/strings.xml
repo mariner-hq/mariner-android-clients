@@ -49,6 +49,8 @@
     <string name="login_serverPlaceholder">https://media.example.com</string>
     <string name="login_sessionExpired">Tu sesión ha caducado. Inicia sesión de nuevo.</string>
     <string name="login_sessionNotSaved">Sesión iniciada, pero no se pudo guardar de forma segura.</string>
+    <string name="login_sessionRestoreFailed">No se pudieron leer de forma segura los datos de la sesión guardada. Inicia sesión de nuevo.</string>
+    <string name="login_signOutClearFailed">Sesión cerrada en este dispositivo, pero no se pudieron borrar por completo los datos guardados.</string>
     <string name="login_tagline">Tus medios autoalojados, en un solo lugar tranquilo.</string>
     <string name="login_title">Iniciar sesión en Mariner</string>
     <string name="login_username">Nombre de usuario</string>

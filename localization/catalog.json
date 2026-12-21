@@ -39,7 +39,9 @@
           "missingFields": "Enter the server address, username and password to continue.",
           "invalidServer": "Enter a valid server address",
           "sessionExpired": "Your session expired. Sign in again.",
-          "sessionNotSaved": "Signed in, but this session could not be stored securely."
+          "sessionNotSaved": "Signed in, but this session could not be stored securely.",
+          "sessionRestoreFailed": "Stored session data could not be read securely. Sign in again.",
+          "signOutClearFailed": "Signed out on this device, but stored session data could not be fully cleared."
         },
         "home": {
           "loading": "Loading your library",
@@ -107,7 +109,9 @@
           "missingFields": "أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة.",
           "invalidServer": "أدخل عنوان خادم صالحًا",
           "sessionExpired": "انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.",
-          "sessionNotSaved": "تم تسجيل الدخول، لكن تعذّر حفظ الجلسة بأمان."
+          "sessionNotSaved": "تم تسجيل الدخول، لكن تعذّر حفظ الجلسة بأمان.",
+          "sessionRestoreFailed": "تعذّر قراءة بيانات الجلسة المحفوظة بأمان. سجّل الدخول مرة أخرى.",
+          "signOutClearFailed": "تم تسجيل الخروج على هذا الجهاز، لكن تعذّر مسح بيانات الجلسة المحفوظة بالكامل."
         },
         "home": {
           "loading": "جارٍ تحميل مكتبتك",
@@ -175,7 +179,9 @@
           "missingFields": "Gib Serveradresse, Benutzername und Passwort ein, um fortzufahren.",
           "invalidServer": "Gib eine gültige Serveradresse ein",
           "sessionExpired": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
-          "sessionNotSaved": "Angemeldet, aber diese Sitzung konnte nicht sicher gespeichert werden."
+          "sessionNotSaved": "Angemeldet, aber diese Sitzung konnte nicht sicher gespeichert werden.",
+          "sessionRestoreFailed": "Gespeicherte Sitzungsdaten konnten nicht sicher gelesen werden. Melde dich erneut an.",
+          "signOutClearFailed": "Auf diesem Gerät abgemeldet, aber gespeicherte Sitzungsdaten konnten nicht vollständig gelöscht werden."
         },
         "home": {
           "loading": "Bibliothek wird geladen",
@@ -243,7 +249,9 @@
           "missingFields": "Introduce la dirección del servidor, el nombre de usuario y la contraseña para continuar.",
           "invalidServer": "Introduce una dirección de servidor válida",
           "sessionExpired": "Tu sesión ha caducado. Inicia sesión de nuevo.",
-          "sessionNotSaved": "Sesión iniciada, pero no se pudo guardar de forma segura."
+          "sessionNotSaved": "Sesión iniciada, pero no se pudo guardar de forma segura.",
+          "sessionRestoreFailed": "No se pudieron leer de forma segura los datos de la sesión guardada. Inicia sesión de nuevo.",
+          "signOutClearFailed": "Sesión cerrada en este dispositivo, pero no se pudieron borrar por completo los datos guardados."
         },
         "home": {
           "loading": "Cargando tu biblioteca",
@@ -311,7 +319,9 @@
           "missingFields": "Saisissez l'adresse du serveur, le nom d'utilisateur et le mot de passe pour continuer.",
           "invalidServer": "Saisissez une adresse de serveur valide",
           "sessionExpired": "Votre session a expiré. Reconnectez-vous.",
-          "sessionNotSaved": "Connecté, mais cette session n’a pas pu être enregistrée en toute sécurité."
+          "sessionNotSaved": "Connecté, mais cette session n’a pas pu être enregistrée en toute sécurité.",
+          "sessionRestoreFailed": "Les données de session enregistrées n’ont pas pu être lues en toute sécurité. Reconnectez-vous.",
+          "signOutClearFailed": "Déconnecté sur cet appareil, mais les données de session enregistrées n’ont pas pu être entièrement effacées."
         },
         "home": {
           "loading": "Chargement de votre bibliothèque",
@@ -379,7 +389,9 @@
           "missingFields": "Informe o endereço do servidor, o nome de usuário e a senha para continuar.",
           "invalidServer": "Introduza um endereço de servidor válido",
           "sessionExpired": "A sua sessão expirou. Inicie sessão novamente.",
-          "sessionNotSaved": "Sessão iniciada, mas não foi possível guardá-la em segurança."
+          "sessionNotSaved": "Sessão iniciada, mas não foi possível guardá-la em segurança.",
+          "sessionRestoreFailed": "Não foi possível ler com segurança os dados da sessão guardada. Inicie sessão novamente.",
+          "signOutClearFailed": "Sessão terminada neste dispositivo, mas não foi possível apagar totalmente os dados guardados."
         },
         "home": {
           "loading": "Carregando sua biblioteca",

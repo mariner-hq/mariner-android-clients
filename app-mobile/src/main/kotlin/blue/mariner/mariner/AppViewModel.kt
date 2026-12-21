@@ -51,7 +51,7 @@ class AppViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: SessionStorageException) {
-                // The session gateway exposes PersistenceFailed through its notice flow.
+                // The session gateway exposes typed notices through its notice flow.
             } finally {
                 restored.value = true
             }
@@ -65,7 +65,7 @@ class AppViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: SessionStorageException) {
-                // Local state is already cleared; PersistenceFailed is surfaced as a notice.
+                // Local state is already cleared; SignOutClearFailed is surfaced as a notice.
             }
         }
     }
@@ -76,6 +76,8 @@ class AppViewModel @Inject constructor(
 
     private fun noticeMessage(notice: SessionNotice): String = when (notice) {
         SessionNotice.SessionExpired -> context.getString(R.string.login_sessionExpired)
-        SessionNotice.PersistenceFailed -> context.getString(R.string.login_sessionNotSaved)
+        SessionNotice.SessionNotSaved -> context.getString(R.string.login_sessionNotSaved)
+        SessionNotice.SessionRestoreFailed -> context.getString(R.string.login_sessionRestoreFailed)
+        SessionNotice.SignOutClearFailed -> context.getString(R.string.login_signOutClearFailed)
     }
 }

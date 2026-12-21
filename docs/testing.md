@@ -17,15 +17,25 @@
   production factory tests inject the AES-GCM cipher seam while the Keystore
   implementation stays guarded by ADR-003.
 - Localization and contract generators have stdlib Python unit tests that run
-  in the guards gate, including drift and mutation probes.
+  in the guards gate, including drift and mutation probes; the pinned contract
+  check parses Kotlin DTO sources and verifies their wire fields, optionality
+  and schema mappings.
 - Compose UI tests cover screen and shared-component behavior with Robolectric
   in JVM tests; emulator instrumentation is a later gate and never replaces
   JVM tests.
+- Session tests cover sign-in, restore validation, offline restore, expiry,
+  the four typed session notices, fail-closed pending-clear markers, retained
+  client credential fencing, sign-out, persistence failures, late-response
+  fencing and address preferences. AndroidKeyStore is not available under
+  Robolectric, so the production factory tests inject the AES-GCM cipher seam
+  while the Keystore implementation stays guarded by ADR-003.
+- Mobile screen tests cover Login/Home loading, error, empty, loaded, refresh,
+  IME submit, remembered address, cleartext warning, stale account switch,
+  accessibility semantics, large font and RTL behavior without hardcoded
+  strings.
 - Prefer fakes and test doubles over mocking frameworks. No disabled, skipped
   or focused tests. Every test file carries `@Test`; key boundary symbols must
   be exercised by tests.
-- Contract and localization generators have stdlib Python unit tests that run
-  in the guards gate, including drift and mutation probes.
 
 Every behavior change adds or updates tests. Test source directories exist in
 every module so the pattern has one obvious home.

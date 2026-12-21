@@ -32,6 +32,12 @@ enforced_by:
 - `scripts/localization/test_generate.py` -- proves stale output, missing keys,
   empty strings, placeholder mismatches and escaping behavior.
 
+## Amendments
+
+- 2026-12-21 -- top-level `app_sections` scopes catalogue sections per app
+  shell so `app-tv` only generates its consumed strings; generated resources
+  are not wrapped in an unused-resource lint suppression.
+
 ## Consequences
 
 - Adding or correcting a string is one JSON edit plus regeneration rather than

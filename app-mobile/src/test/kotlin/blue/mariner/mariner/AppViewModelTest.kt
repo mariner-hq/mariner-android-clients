@@ -45,28 +45,24 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `maps expired and persistence notices to localized signed out messages`() = runTest {
-        val gateway = FakeSessionGateway()
-        gateway.noticeState.value = SessionNotice.SessionExpired
-        val expiredViewModel = AppViewModel(gateway, context)
-
-        val expiredState = expiredViewModel.uiState.value
-        assertTrue(expiredState is AppUiState.SignedOut)
-        assertEquals(
-            context.getString(R.string.login_sessionExpired),
-            (expiredState as AppUiState.SignedOut).noticeMessage
+    fun `maps all session notices to localized signed out messages`() = runTest {
+        val cases = listOf(
+            SessionNotice.SessionExpired to R.string.login_sessionExpired,
+            SessionNotice.SessionNotSaved to R.string.login_sessionNotSaved,
+            SessionNotice.SessionRestoreFailed to R.string.login_sessionRestoreFailed,
+            SessionNotice.SignOutClearFailed to R.string.login_signOutClearFailed
         )
+        for ((notice, expected) in cases) {
+            val gateway = FakeSessionGateway()
+            gateway.noticeState.value = notice
+            val state = AppViewModel(gateway, context).uiState.value
 
-        val failedGateway = FakeSessionGateway()
-        failedGateway.noticeState.value = SessionNotice.PersistenceFailed
-        val failedViewModel = AppViewModel(failedGateway, context)
-
-        val failedState = failedViewModel.uiState.value
-        assertTrue(failedState is AppUiState.SignedOut)
-        assertEquals(
-            context.getString(R.string.login_sessionNotSaved),
-            (failedState as AppUiState.SignedOut).noticeMessage
-        )
+            assertTrue(state is AppUiState.SignedOut)
+            assertEquals(
+                context.getString(expected),
+                (state as AppUiState.SignedOut).noticeMessage
+            )
+        }
     }
 
     @Test
@@ -86,7 +82,7 @@ class AppViewModelTest {
         gateway.sessionState.value = session()
         val viewModel = AppViewModel(gateway, context)
         gateway.signOutError = SessionStorageException(IOException("storage"))
-        gateway.noticeState.value = SessionNotice.PersistenceFailed
+        gateway.noticeState.value = SessionNotice.SignOutClearFailed
 
         viewModel.signOut()
 
@@ -94,7 +90,7 @@ class AppViewModelTest {
         val state = viewModel.uiState.value
         assertTrue(state is AppUiState.SignedOut)
         assertEquals(
-            context.getString(R.string.login_sessionNotSaved),
+            context.getString(R.string.login_signOutClearFailed),
             (state as AppUiState.SignedOut).noticeMessage
         )
     }
@@ -112,9 +108,9 @@ class AppViewModelTest {
         viewModel.clearNotice()
         assertEquals(AppUiState.SignedOut(null), viewModel.uiState.value)
 
-        gateway.noticeState.value = SessionNotice.PersistenceFailed
+        gateway.noticeState.value = SessionNotice.SessionRestoreFailed
         assertEquals(
-            context.getString(R.string.login_sessionNotSaved),
+            context.getString(R.string.login_sessionRestoreFailed),
             (viewModel.uiState.value as AppUiState.SignedOut).noticeMessage
         )
     }
@@ -154,7 +150,7 @@ class AppViewModelTest {
             signOutCalls += 1
             sessionState.value = null
             signOutError?.let { error ->
-                noticeState.value = SessionNotice.PersistenceFailed
+                noticeState.value = SessionNotice.SignOutClearFailed
                 throw error
             }
         }

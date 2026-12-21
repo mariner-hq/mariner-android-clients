@@ -275,7 +275,7 @@ class LoginViewModelTest {
     fun `persistence failure clears password and never leaks secrets in notice`() = runTest {
         val gateway = FakeSessionGateway()
         gateway.signInHandler = { _, _, _ ->
-            gateway.noticeState.value = SessionNotice.PersistenceFailed
+            gateway.noticeState.value = SessionNotice.SessionNotSaved
             throw SessionStorageException(IOException("disk full"))
         }
         val viewModel = createViewModel(gateway, InMemoryServerAddressPreferences())

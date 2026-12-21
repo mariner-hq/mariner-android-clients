@@ -49,6 +49,8 @@
     <string name="login_serverPlaceholder">https://media.example.com</string>
     <string name="login_sessionExpired">A sua sessão expirou. Inicie sessão novamente.</string>
     <string name="login_sessionNotSaved">Sessão iniciada, mas não foi possível guardá-la em segurança.</string>
+    <string name="login_sessionRestoreFailed">Não foi possível ler com segurança os dados da sessão guardada. Inicie sessão novamente.</string>
+    <string name="login_signOutClearFailed">Sessão terminada neste dispositivo, mas não foi possível apagar totalmente os dados guardados.</string>
     <string name="login_tagline">Suas mídias auto-hospedadas em um só lugar tranquilo.</string>
     <string name="login_title">Entrar no Mariner</string>
     <string name="login_username">Nome de usuário</string>

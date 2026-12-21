@@ -130,7 +130,10 @@ class SessionStoreTest {
                 store.signIn(serverAddress(server), "alex", "wrong")
             }.exceptionOrNull()
 
-            assertEquals(MarinerError.Server(401, "invalid username or password"), error)
+            assertEquals(
+                MarinerError.Server(401, "invalid username or password", "unauthorized"),
+                error
+            )
             assertNull(store.session.value)
             assertNull(store.current())
             assertNull(store.authenticatedClient())

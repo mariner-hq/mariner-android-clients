@@ -49,6 +49,8 @@
     <string name="login_serverPlaceholder">https://media.example.com</string>
     <string name="login_sessionExpired">Your session expired. Sign in again.</string>
     <string name="login_sessionNotSaved">Signed in, but this session could not be stored securely.</string>
+    <string name="login_sessionRestoreFailed">Stored session data could not be read securely. Sign in again.</string>
+    <string name="login_signOutClearFailed">Signed out on this device, but stored session data could not be fully cleared.</string>
     <string name="login_tagline">Your self-hosted media, one calm place.</string>
     <string name="login_title">Sign in to Mariner</string>
     <string name="login_username">Username</string>

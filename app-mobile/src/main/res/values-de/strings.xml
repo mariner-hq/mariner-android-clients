@@ -49,6 +49,8 @@
     <string name="login_serverPlaceholder">https://media.example.com</string>
     <string name="login_sessionExpired">Deine Sitzung ist abgelaufen. Melde dich erneut an.</string>
     <string name="login_sessionNotSaved">Angemeldet, aber diese Sitzung konnte nicht sicher gespeichert werden.</string>
+    <string name="login_sessionRestoreFailed">Gespeicherte Sitzungsdaten konnten nicht sicher gelesen werden. Melde dich erneut an.</string>
+    <string name="login_signOutClearFailed">Auf diesem Gerät abgemeldet, aber gespeicherte Sitzungsdaten konnten nicht vollständig gelöscht werden.</string>
     <string name="login_tagline">Deine selbst gehosteten Medien an einem ruhigen Ort.</string>
     <string name="login_title">Bei Mariner anmelden</string>
     <string name="login_username">Benutzername</string>
