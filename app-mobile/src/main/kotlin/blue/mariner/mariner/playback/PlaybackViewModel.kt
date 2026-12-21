@@ -24,6 +24,7 @@ class PlaybackViewModel @Inject constructor(
     clientSessionIdProvider: PlaybackClientSessionIdProvider,
     timing: PlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess,
+    trickplayImageLoader: TrickplayImageLoader,
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val controller = PlaybackSessionController(
@@ -37,7 +38,8 @@ class PlaybackViewModel @Inject constructor(
         timing = timing,
         localPlaybackAccess = localPlaybackAccess,
         context = context,
-        scope = viewModelScope
+        scope = viewModelScope,
+        trickplayImageLoader = trickplayImageLoader
     )
 
     val uiState: StateFlow<PlaybackUiState> = controller.uiState
@@ -54,6 +56,22 @@ class PlaybackViewModel @Inject constructor(
     fun togglePlayPause() = controller.togglePlayPause()
 
     fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+
+    fun selectSubtitle(trackId: String?) = controller.selectSubtitle(trackId)
+
+    fun reloadSubtitles() = controller.reloadSubtitles()
+
+    fun skipActiveMarker() = controller.skipActiveMarker()
+
+    fun previousChapter() = controller.previousChapter()
+
+    fun nextChapter() = controller.nextChapter()
+
+    fun seekToChapter(index: Int) = controller.seekToChapter(index)
+
+    fun previewTrickplay(positionMs: Long) = controller.previewTrickplay(positionMs)
+
+    fun clearTrickplayPreview() = controller.clearTrickplayPreview()
 
     fun onBackground() = controller.onBackground()
 

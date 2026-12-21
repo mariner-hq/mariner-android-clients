@@ -21,6 +21,7 @@ internal class PlaybackHlsLauncher(
         startSeconds: Double,
         clientSessionId: String,
         hlsPlan: PlaybackPlan,
+        subtitleTrackId: String?,
         isCurrent: () -> Boolean
     ): HlsSessionResponse {
         var retryIndex = 0
@@ -31,7 +32,7 @@ internal class PlaybackHlsLauncher(
                     itemId = itemId,
                     startSeconds = startSeconds,
                     clientSessionId = clientSessionId,
-                    subtitleTrackId = null,
+                    subtitleTrackId = subtitleTrackId,
                     hdr = hlsPlan.requestHdr.takeIf { it }
                 )
             } catch (cancellation: CancellationException) {

@@ -76,7 +76,23 @@ internal fun PlaybackBufferingOverlay(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PlaybackEndedOverlay(onReplay: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlaybackEndedOverlay(
+    onReplay: () -> Unit,
+    modifier: Modifier = Modifier,
+    nextUp: PlaybackNextUpUi? = null,
+    onPlayNext: (PlaybackNextUpUi) -> Unit = {},
+    onClose: () -> Unit = {}
+) {
+    if (nextUp != null) {
+        PlaybackNextUpCard(
+            nextUp = nextUp,
+            onPlayNext = onPlayNext,
+            onReplay = onReplay,
+            onClose = onClose,
+            modifier = modifier
+        )
+        return
+    }
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(MarinerRadius.medium),

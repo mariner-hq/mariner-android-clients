@@ -32,7 +32,9 @@ import java.util.Locale
 internal fun PlaybackControls(
     state: PlaybackUiState,
     onTogglePlayPause: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    onSeekPreview: (Long) -> Unit = {},
+    onClearSeekPreview: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -55,6 +57,11 @@ internal fun PlaybackControls(
                     sliderState.value = fraction
                 }
             }
+            if (state.extras.available) {
+                state.extras.trickplayPreview?.let { preview ->
+                    PlaybackTrickplayPreviewCard(preview = preview)
+                }
+            }
             val seekDescription = stringResource(
                 R.string.playback_seekDescription,
                 positionText,
@@ -70,6 +77,7 @@ internal fun PlaybackControls(
                         setProgress { value ->
                             val clamped = value.coerceIn(0f, 1f)
                             sliderState.value = clamped
+                            onClearSeekPreview()
                             onSeek((clamped * durationMs).toLong())
                             true
                         }
@@ -78,11 +86,17 @@ internal fun PlaybackControls(
             ) {
                 Slider(
                     state = sliderState,
-                    onValueChange = { value -> sliderState.value = value },
+                    onValueChange = { value ->
+                        sliderState.value = value
+                        if (state.extras.available && state.extras.trickplayAvailable) {
+                            onSeekPreview((value.coerceIn(0f, 1f) * durationMs).toLong())
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clearAndSetSemantics {},
                     onValueChangeFinished = {
+                        onClearSeekPreview()
                         onSeek((sliderState.value * durationMs).toLong())
                     }
                 )
@@ -130,7 +144,7 @@ internal fun PlaybackControls(
     }
 }
 
-private fun formatPlaybackTime(positionMs: Long): String {
+internal fun formatPlaybackTime(positionMs: Long): String {
     val totalSeconds = positionMs.coerceAtLeast(0L) / 1000L
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L

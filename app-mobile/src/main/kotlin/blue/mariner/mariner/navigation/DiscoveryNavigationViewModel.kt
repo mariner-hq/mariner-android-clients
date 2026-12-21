@@ -49,6 +49,17 @@ class DiscoveryNavigationViewModel @Inject constructor(
         update(current.copy(backStack = current.backStack + destination))
     }
 
+    /** Replaces the current destination, keeping the rest of the back stack intact. */
+    fun replaceCurrent(destination: DiscoveryDestination) {
+        val current = mutableState.value
+        if (current.current == destination) return
+        if (current.backStack.isEmpty()) {
+            update(current.copy(backStack = listOf(destination)))
+            return
+        }
+        update(current.copy(backStack = current.backStack.dropLast(1) + destination))
+    }
+
     fun back(): Boolean {
         val current = mutableState.value
         if (!current.canGoBack) return false
@@ -129,6 +140,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
             encodeField(destination.itemId),
             encodeField(destination.title)
         ).joinToString(FIELD_SEPARATOR)
+        is DiscoveryDestination.SubtitleManagement -> listOf(
+            "subtitles",
+            encodeField(destination.itemId),
+            encodeField(destination.title)
+        ).joinToString(FIELD_SEPARATOR)
     }
 
     private fun decode(value: String): DiscoveryDestination? {
@@ -165,6 +181,14 @@ class DiscoveryNavigationViewModel @Inject constructor(
             }
             "playback" -> if (parts.size == 3) {
                 DiscoveryDestination.Playback(
+                    itemId = decodeField(parts[1]),
+                    title = decodeField(parts[2])
+                )
+            } else {
+                null
+            }
+            "subtitles" -> if (parts.size == 3) {
+                DiscoveryDestination.SubtitleManagement(
                     itemId = decodeField(parts[1]),
                     title = decodeField(parts[2])
                 )

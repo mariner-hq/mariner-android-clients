@@ -1,0 +1,147 @@
+package blue.mariner.mariner.playback
+
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
+import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
+import blue.mariner.mariner.core.session.SessionStorageException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
+    localPlayback = false
+    generation += 1
+    loadJob?.cancel()
+    loadJob = null
+    collectors.cancel()
+    buffering = false
+    playIntent = false
+    timeline.mode = null
+    plan = null
+    resources.releasePlayer()
+    extrasEpoch += 1
+    extras.reset()
+    machine.apply(
+        PlaybackPhaseEvent.Fail(context.getString(R.string.playback_localUnavailable))
+    )
+    publishState()
+}
+
+internal fun PlaybackSessionController.releaseAttemptResources(saveFinal: Boolean) {
+    collectors.cancel()
+    if (saveFinal) requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+    resources.endActiveHlsBestEffort()
+    resources.releasePlayer()
+}
+
+internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Long) {
+    val currentPlan = plan ?: return
+    val shouldPlay = playIntent && !backgrounded
+    val subtitlePlan = extras.subtitleRenderPlan(itemId, PlaybackMode.Hls)
+    val configurations = when (subtitlePlan) {
+        is PlaybackSubtitleRenderPlan.SideLoad -> listOf(subtitlePlan.configuration)
+        else -> emptyList()
+    }
+    val burnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
+    val operation = ++generation
+    cancelAttemptCore()
+    buffering = false
+    preparer.clearSessionState()
+    machine.apply(PlaybackPhaseEvent.BeginLoading)
+    timeline.hlsBaseOffsetMs = 0L
+    extras.releasePreviewResources()
+    publishState()
+    loadJob = attemptLauncher.launch(operation) {
+        val isCurrent = { operation == generation && !closed }
+        preparer.prepareHls(
+            itemId = itemId,
+            startPositionMs = targetMs,
+            hlsPlan = currentPlan,
+            subtitleTrackId = burnInTrackId,
+            subtitleConfigurations = configurations,
+            isCurrent = isCurrent,
+            playWhenReady = { playIntent && !backgrounded && shouldPlay },
+            publish = { publishState() }
+        )
+    }
+}
+
+internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long? = null) {
+    if (operation != null && operation != generation) return
+    if (unauthorizedRouted) return
+    val account = observedAccount
+    if (account != null && !isCurrentAccount(account)) return
+    unauthorizedRouted = true
+    generation += 1
+    loadJob?.cancel()
+    loadJob = null
+    collectors.cancel()
+    buffering = false
+    playIntent = false
+    extrasEpoch += 1
+    extras.reset()
+    val message = context.getString(R.string.login_sessionExpired)
+    machine.apply(PlaybackPhaseEvent.Unauthorized(message))
+    publishState()
+    val sessionId = resources.takeActiveHlsSession()
+    resources.releasePlayer()
+    cleanupScope.launch {
+        try {
+            sessionGateway.handleUnauthorized()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: SessionStorageException) {
+            // The session gateway has already exposed the expiry notice.
+        }
+    }
+    if (sessionId != null) resources.endHlsSessionBestEffort(sessionId)
+}
+
+internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
+    generation += 1
+    loadJob?.cancel()
+    loadJob = null
+    collectors.cancel()
+    buffering = false
+    playIntent = false
+    if (!unauthorizedRouted) {
+        requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+    }
+    localPlayback = false
+    extrasEpoch += 1
+    extras.reset()
+    resources.endActiveHlsBestEffort()
+    resources.releasePlayer()
+    if (resetState) {
+        preparer.clearSessionState()
+        machine.apply(PlaybackPhaseEvent.Reset)
+        mutableState.value = PlaybackUiState()
+    }
+}
+
+internal fun PlaybackSessionController.resetForSessionChange() {
+    generation += 1
+    cancelAttemptCore()
+    buffering = false
+    backgrounded = false
+    playIntent = false
+    preparer.clearSessionState()
+    timeline.mode = null
+    timeline.hlsBaseOffsetMs = 0L
+    timeline.hlsSessionDurationMs = 0L
+    timeline.knownDurationMs = 0L
+    plan = null
+    probe = null
+    hasFallenBack = false
+    localPlayback = false
+    currentItemId = null
+    currentTitle = ""
+    started = false
+    closed = false
+    unauthorizedRouted = false
+    extrasEpoch += 1
+    extras.reset()
+    progressSync.reset()
+    machine.apply(PlaybackPhaseEvent.Reset)
+    mutableState.value = PlaybackUiState()
+}

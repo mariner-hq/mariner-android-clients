@@ -3,6 +3,7 @@ package blue.mariner.mariner.di
 import android.content.Context
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
+import blue.mariner.mariner.playback.AndroidTrickplayImageLoader
 import blue.mariner.mariner.playback.CoroutinePlaybackTicker
 import blue.mariner.mariner.playback.Media3PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackClientSessionIdProvider
@@ -11,6 +12,7 @@ import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.playback.PlaybackTicker
 import blue.mariner.mariner.playback.PlaybackTiming
 import blue.mariner.mariner.playback.SessionPlaybackGateway
+import blue.mariner.mariner.playback.TrickplayImageLoader
 import blue.mariner.mariner.session.SessionGateway
 import dagger.Module
 import dagger.Provides
@@ -46,4 +48,7 @@ object PlaybackModule {
 
     @Provides
     fun providePlaybackTiming(): PlaybackTiming = PlaybackTiming()
+
+    @Provides
+    fun provideTrickplayImageLoader(): TrickplayImageLoader = AndroidTrickplayImageLoader()
 }

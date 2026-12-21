@@ -5,13 +5,20 @@ import android.view.View
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
+import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackSource
+import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
+import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
+import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
@@ -55,8 +62,58 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
     val directRequests = CopyOnWriteArrayList<String>()
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
+    val directSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
     val hlsMediaRequests = CopyOnWriteArrayList<String>()
+    val hlsSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
     val hlsPlaylistStatusRequests = CopyOnWriteArrayList<String>()
+    val subtitlesRequests = CopyOnWriteArrayList<String>()
+    var subtitlesHandler: suspend (String) -> List<PlaybackSubtitleTrack> = { emptyList() }
+    val searchSubtitlesRequests = CopyOnWriteArrayList<String>()
+    var searchSubtitlesHandler: suspend (String) -> List<PlaybackSubtitleCandidate> = {
+        emptyList()
+    }
+    data class SubtitlePreviewCall(val itemId: String, val request: SubtitleDownloadRequest)
+    val previewSubtitleRequests = CopyOnWriteArrayList<SubtitlePreviewCall>()
+    var previewSubtitleHandler: suspend (String, SubtitleDownloadRequest) -> String = { _, _ ->
+        "WEBVTT"
+    }
+    data class SubtitleDownloadCall(val itemId: String, val request: SubtitleDownloadRequest)
+    val downloadSubtitleRequests = CopyOnWriteArrayList<SubtitleDownloadCall>()
+    var downloadSubtitleHandler: suspend (
+        String,
+        SubtitleDownloadRequest
+    ) -> PlaybackSubtitleTrack = { itemId, _ ->
+        samplePlaybackSubtitleTrack(id = "downloaded-1", itemId = itemId, source = "downloaded")
+    }
+    val deleteSubtitleRequests = CopyOnWriteArrayList<Pair<String, String>>()
+    var deleteSubtitleHandler: suspend (String, String) -> Unit = { _, _ -> }
+    val markersRequests = CopyOnWriteArrayList<String>()
+    var markersHandler: suspend (String) -> PlaybackMarkersResponse = { _ ->
+        PlaybackMarkersResponse(emptyList(), PlaybackMarkerAnalysisState.Completed)
+    }
+    val trickplayRequests = CopyOnWriteArrayList<String>()
+    var trickplayHandler: suspend (String) -> PlaybackTrickplayManifest? = { null }
+    val nextUpRequests = CopyOnWriteArrayList<String>()
+    var nextUpHandler: suspend (String) -> PlaybackNextUpResult = { PlaybackNextUpResult.None }
+    val subtitleMediaRequests = CopyOnWriteArrayList<Pair<String, String>>()
+    var subtitleMediaRequestHandler: (String, String) -> PlaybackScopedRequest = { itemId, t ->
+        PlaybackScopedRequest("https://media.example.com/api/v1/items/$itemId/subtitles/$t")
+    }
+    val trickplaySpriteRequests = CopyOnWriteArrayList<String>()
+    var trickplaySpriteRequestHandler: (String) -> PlaybackScopedRequest = { itemId ->
+        PlaybackScopedRequest(
+            "https://media.example.com/api/v1/items/$itemId/trickplay/sprite.jpg"
+        )
+    }
+    data class SpriteFetchCall(
+        val itemId: String,
+        val request: PlaybackScopedRequest,
+        val maxBytes: Int
+    )
+    val spriteFetchRequests = CopyOnWriteArrayList<SpriteFetchCall>()
+    var spriteFetchHandler: suspend (SpriteFetchCall) -> TrickplaySpriteFetchResult = {
+        TrickplaySpriteFetchResult.Failed
+    }
     val localCopyRequests = CopyOnWriteArrayList<String>()
     var localCopyHandler: suspend (String) -> OfflineLocalCopy? = { null }
     val localResumeRequests = CopyOnWriteArrayList<String>()
@@ -137,16 +194,85 @@ internal class FakePlaybackGateway : PlaybackGateway {
         return hlsPlaylistStatusHandler(masterPlaylistUrl)
     }
 
-    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+    override suspend fun subtitles(itemId: String): List<PlaybackSubtitleTrack> {
+        subtitlesRequests += itemId
+        return subtitlesHandler(itemId)
+    }
+
+    override suspend fun searchSubtitles(itemId: String): List<PlaybackSubtitleCandidate> {
+        searchSubtitlesRequests += itemId
+        return searchSubtitlesHandler(itemId)
+    }
+
+    override suspend fun previewSubtitle(itemId: String, request: SubtitleDownloadRequest): String {
+        previewSubtitleRequests += SubtitlePreviewCall(itemId, request)
+        return previewSubtitleHandler(itemId, request)
+    }
+
+    override suspend fun downloadSubtitle(
+        itemId: String,
+        request: SubtitleDownloadRequest
+    ): PlaybackSubtitleTrack {
+        downloadSubtitleRequests += SubtitleDownloadCall(itemId, request)
+        return downloadSubtitleHandler(itemId, request)
+    }
+
+    override suspend fun deleteSubtitle(itemId: String, trackId: String) {
+        deleteSubtitleRequests += itemId to trackId
+        deleteSubtitleHandler(itemId, trackId)
+    }
+
+    override suspend fun markers(itemId: String): PlaybackMarkersResponse {
+        markersRequests += itemId
+        return markersHandler(itemId)
+    }
+
+    override suspend fun trickplay(itemId: String): PlaybackTrickplayManifest? {
+        trickplayRequests += itemId
+        return trickplayHandler(itemId)
+    }
+
+    override suspend fun nextUp(itemId: String): PlaybackNextUpResult {
+        nextUpRequests += itemId
+        return nextUpHandler(itemId)
+    }
+
+    override fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest {
+        subtitleMediaRequests += itemId to trackId
+        return subtitleMediaRequestHandler(itemId, trackId)
+    }
+
+    override fun trickplaySpriteMediaRequest(itemId: String): PlaybackScopedRequest {
+        trickplaySpriteRequests += itemId
+        return trickplaySpriteRequestHandler(itemId)
+    }
+
+    override suspend fun fetchTrickplaySprite(
+        itemId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): TrickplaySpriteFetchResult {
+        val call = SpriteFetchCall(itemId, request, maxBytes)
+        spriteFetchRequests += call
+        return spriteFetchHandler(call)
+    }
+
+    override fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double?,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+    ): PlaybackMediaRequest {
         directRequests += itemId
         directStartSeconds += startSeconds
+        directSubtitleConfigurations += subtitleConfigurations
         val query = startSeconds?.let { "?start_seconds=$it" }.orEmpty()
         return PlaybackMediaRequest(
             source = PlaybackSource(
                 url = "https://media.example.com/api/v1/items/$itemId/stream$query",
                 mode = PlaybackMode.Direct
             ),
-            headers = mapOf("Authorization" to "Bearer session-token")
+            headers = mapOf("Authorization" to "Bearer session-token"),
+            subtitleConfigurations = subtitleConfigurations
         )
     }
 
@@ -191,15 +317,20 @@ internal class FakePlaybackGateway : PlaybackGateway {
             )
         )
 
-    override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
+    override fun hlsMediaRequest(
+        masterPlaylistUrl: String,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+    ): PlaybackMediaRequest {
         hlsMediaRequests += masterPlaylistUrl
+        hlsSubtitleConfigurations += subtitleConfigurations
         hlsMediaRequestFailure?.let { throw it }
         return PlaybackMediaRequest(
             source = PlaybackSource(
                 url = "https://media.example.com$masterPlaylistUrl",
                 mode = PlaybackMode.Hls
             ),
-            headers = mapOf("Authorization" to "Bearer session-token")
+            headers = mapOf("Authorization" to "Bearer session-token"),
+            subtitleConfigurations = subtitleConfigurations
         )
     }
 }
@@ -282,6 +413,32 @@ internal class FakePlaybackTicker : PlaybackTicker {
     }
 }
 
+internal fun samplePlaybackSubtitleTrack(
+    id: String = "sub-1",
+    itemId: String = "item-1",
+    language: String? = "en",
+    title: String? = "English",
+    format: String = "vtt",
+    servable: Boolean = true,
+    burnable: Boolean = false,
+    forced: Boolean = false,
+    isDefault: Boolean = false,
+    hearingImpaired: Boolean = false,
+    source: String = "embedded"
+): PlaybackSubtitleTrack = PlaybackSubtitleTrack(
+    id = id,
+    mediaItemId = itemId,
+    format = format,
+    servable = servable,
+    source = source,
+    burnable = burnable,
+    forced = forced,
+    isDefault = isDefault,
+    hearingImpaired = hearingImpaired,
+    language = language,
+    title = title
+)
+
 internal fun sampleTechnicalInfo(
     itemId: String = "item-1",
     probeState: String = "ok",
@@ -350,7 +507,11 @@ internal val testPlaybackTiming = PlaybackTiming(
     hlsPlaylistPollIntervalMs = 5L,
     hlsPlaylistTimeoutMs = 200L,
     hlsStartRetryDelaysMs = listOf(5L, 5L),
-    hlsDeleteTimeoutMs = 200L
+    hlsDeleteTimeoutMs = 200L,
+    extrasLoadTimeoutMs = 150L,
+    markersPollIntervalMs = 10L,
+    markersPollMaxAttempts = 2,
+    trickplayFetchTimeoutMs = 150L
 )
 
 internal fun createPlaybackViewModel(
@@ -362,7 +523,8 @@ internal fun createPlaybackViewModel(
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
     clientSessionId: String = "client-session-1",
     timing: PlaybackTiming = testPlaybackTiming,
-    localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess()
+    localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
+    trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader()
 ): PlaybackViewModel = PlaybackViewModel(
     playbackGateway = gateway,
     sessionGateway = session,
@@ -373,6 +535,7 @@ internal fun createPlaybackViewModel(
     clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
     timing = timing,
     localPlaybackAccess = localPlaybackAccess,
+    trickplayImageLoader = trickplayImageLoader,
     context = context
 )
 

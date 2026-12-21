@@ -3,13 +3,40 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.core.playback.PlaybackNextUpResult
+import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
+import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
+import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 
 /** Public account identity fence for local playback progress writes. */
 data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
+
+/**
+ * One server-scoped media URL resolved through `core:api`. Credentials stay in
+ * the scoped transport and never appear in this value or its text form.
+ */
+class PlaybackScopedRequest(val urlString: String) {
+    override fun toString(): String = "PlaybackScopedRequest(url=$urlString, headers=scoped)"
+}
+
+/** Bounded result of fetching the trickplay sprite sheet through scoped media transport. */
+sealed interface TrickplaySpriteFetchResult {
+    data class Success(val bytes: ByteArray) : TrickplaySpriteFetchResult
+
+    data object Missing : TrickplaySpriteFetchResult
+
+    data object TooLarge : TrickplaySpriteFetchResult
+
+    data object Unauthorized : TrickplaySpriteFetchResult
+
+    data object Failed : TrickplaySpriteFetchResult
+}
 
 /** App-facing playback operations over the authenticated API and scoped media resolver. */
 interface PlaybackGateway {
@@ -35,11 +62,57 @@ interface PlaybackGateway {
     /** Polls a server-scoped HLS master playlist URL and returns its HTTP status. */
     suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int
 
-    /** Builds the scoped direct-play media request for one item. */
-    fun directMediaRequest(itemId: String, startSeconds: Double? = null): PlaybackMediaRequest
+    /** Lists discoverable subtitle tracks mapped into core playback models. */
+    suspend fun subtitles(itemId: String): List<PlaybackSubtitleTrack>
 
-    /** Builds the scoped HLS playlist media request for one master playlist URL. */
-    fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest
+    /** Searches provider subtitle candidates for an item. */
+    suspend fun searchSubtitles(itemId: String): List<PlaybackSubtitleCandidate>
+
+    /** Fetches a sanitizable WebVTT preview for a provider candidate. */
+    suspend fun previewSubtitle(itemId: String, request: SubtitleDownloadRequest): String
+
+    /** Downloads a provider candidate and returns the stored subtitle track. */
+    suspend fun downloadSubtitle(
+        itemId: String,
+        request: SubtitleDownloadRequest
+    ): PlaybackSubtitleTrack
+
+    suspend fun deleteSubtitle(itemId: String, trackId: String)
+
+    /** Loads markers and analysis state mapped into core marker rules. */
+    suspend fun markers(itemId: String): PlaybackMarkersResponse
+
+    /** Loads the trickplay manifest, or null when the server has none (404). */
+    suspend fun trickplay(itemId: String): PlaybackTrickplayManifest?
+
+    /** Loads the guarded next-up result, mapping 204 to [PlaybackNextUpResult.None]. */
+    suspend fun nextUp(itemId: String): PlaybackNextUpResult
+
+    /** Resolves the scoped WebVTT subtitle URL through `core:api`. */
+    fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest
+
+    /** Resolves the scoped trickplay sprite URL through `core:api`. */
+    fun trickplaySpriteMediaRequest(itemId: String): PlaybackScopedRequest
+
+    /** Fetches the sprite sheet through scoped media transport with a hard byte cap. */
+    suspend fun fetchTrickplaySprite(
+        itemId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): TrickplaySpriteFetchResult
+
+    /** Builds the scoped direct-play media request with optional side-loaded subtitles. */
+    fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double? = null,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList()
+    ): PlaybackMediaRequest
+
+    /** Builds the scoped HLS playlist media request with optional side-loaded subtitles. */
+    fun hlsMediaRequest(
+        masterPlaylistUrl: String,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList()
+    ): PlaybackMediaRequest
 
     /** Returns the verified ready local copy for the active account, if any. */
     suspend fun localCopy(itemId: String): OfflineLocalCopy?
