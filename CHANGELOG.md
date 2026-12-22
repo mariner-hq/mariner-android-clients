@@ -135,6 +135,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   countdown announcements, picker selected semantics, active volume updates
   and test locale hygiene. Theme runtime/theme boot, avatar picker and remote
   artwork/avatar/headshot transport remain deferred.
+- Milestone 10 Android TV shell foundation: Hilt TV shell and encrypted
+  session restore/sign-out with typed notices, global dismissible signed-in
+  notice banner, retained navigation/back stack with per-destination stores and
+  focus restoration, localized leanback Home/Browse/Item/Show/Season/Search/
+  Account screens with D-pad/center/Back behavior, Media3 direct/HLS TV
+  playback with lifecycle background/foreground policy, HLS validation/cleanup/
+  reanchor duration preservation, malformed/unsafe ID decoding boundaries,
+  no-HDR SDR default, one-time direct-to-HLS fallback notice while active, and
+  226 consumed TV strings per locale across six locales.
+- M10 review hardening: config/Activity recreation playback retention,
+  background/foreground state and anchor preservation plus progress-regression
+  fixes, global storage notices, malformed/unsafe ID crash boundaries, HLS
+  validation/reanchor duration and forward-seek/503 tests, Home has-libraries
+  empty state, full focus/back/sign-out confirmation semantics, playback scrim
+  and wrapping title, fallback notice only while active, German TV register
+  normalization, deterministic tests and corrected release TV checklist.
+  TV subtitles/burn-in, markers/chapters, trickplay, next-up/autoplay/finish,
+  resume prompt/restart/preferences/volume, account management beyond
+  sign-out, offline downloads, favorites/collections/genres/people/smart
+  playlists, parties, remote artwork, music/album UX and interface-language
+  boot remain deferred on TV.
 
 ## [0.1.0] - 2026-12-21
 
