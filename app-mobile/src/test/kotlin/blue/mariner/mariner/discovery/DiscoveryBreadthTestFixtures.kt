@@ -41,6 +41,7 @@ internal data class PeopleCall(
 internal data class PersonCreditsCall(val id: String, val offset: Long?, val limit: Long?)
 
 internal class FakeDiscoveryBreadthGateway : DiscoveryBreadthGateway {
+    val browseCalls = CopyOnWriteArrayList<BrowseRequest>()
     val favoriteCalls = CopyOnWriteArrayList<FavoriteCall>()
     val addFavoriteCalls = CopyOnWriteArrayList<String>()
     val removeFavoriteCalls = CopyOnWriteArrayList<String>()
@@ -66,6 +67,9 @@ internal class FakeDiscoveryBreadthGateway : DiscoveryBreadthGateway {
     val personCreditsCalls = CopyOnWriteArrayList<PersonCreditsCall>()
     val librariesCalls = CopyOnWriteArrayList<Unit>()
 
+    var browseHandler: suspend (BrowseRequest) -> PaginatedLibraryEntries = {
+        PaginatedLibraryEntries()
+    }
     var favoritesHandler: suspend (Long?, Long?) -> PaginatedMediaItems = { _, _ ->
         PaginatedMediaItems()
     }
@@ -135,6 +139,11 @@ internal class FakeDiscoveryBreadthGateway : DiscoveryBreadthGateway {
     var personCreditsHandler: suspend (String, Long?, Long?) -> PaginatedLibraryEntries =
         { _, _, _ -> PaginatedLibraryEntries() }
     var librariesHandler: suspend () -> List<MediaLibrary> = { emptyList() }
+
+    override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries {
+        browseCalls += request
+        return browseHandler(request)
+    }
 
     override suspend fun favorites(offset: Long?, limit: Long?): PaginatedMediaItems {
         favoriteCalls += FavoriteCall(offset, limit)

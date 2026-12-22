@@ -51,7 +51,12 @@ fun PeopleRoute(
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
-        onOpenPerson = onOpenPerson
+        onOpenPerson = onOpenPerson,
+        onSortChange = viewModel::setSort,
+        onDirectionChange = viewModel::setDirection,
+        onRoleInputChange = viewModel::onRoleInputChange,
+        onApplyRoles = viewModel::applyRoles,
+        onClearRoles = viewModel::clearRoles
     )
 }
 
@@ -63,7 +68,12 @@ fun PeopleScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPerson: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSortChange: (PeopleSortOption) -> Unit = {},
+    onDirectionChange: (PeopleSortDirection) -> Unit = {},
+    onRoleInputChange: (String) -> Unit = {},
+    onApplyRoles: () -> Unit = {},
+    onClearRoles: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -74,6 +84,18 @@ fun PeopleScreen(
             title = stringResource(R.string.people_title),
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
+        )
+        PeopleFilterControls(
+            controls = state.controls,
+            onSortChange = onSortChange,
+            onDirectionChange = onDirectionChange,
+            onRoleInputChange = onRoleInputChange,
+            onApplyRoles = onApplyRoles,
+            onClearRoles = onClearRoles,
+            modifier = Modifier.padding(
+                horizontal = MarinerSpacing.lg,
+                vertical = MarinerSpacing.sm
+            )
         )
         when (val content = state.state) {
             PeopleState.Loading -> PeopleLoading(
@@ -90,9 +112,11 @@ fun PeopleScreen(
             )
             is PeopleState.Loaded -> PeopleLoaded(
                 loaded = content,
+                controls = state.controls,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onOpenPerson = onOpenPerson,
+                onClearRoles = onClearRoles,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -142,9 +166,11 @@ private fun PeopleError(message: String, onRetry: () -> Unit, modifier: Modifier
 @Composable
 private fun PeopleLoaded(
     loaded: PeopleState.Loaded,
+    controls: PeopleControlUi,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPerson: (String, String) -> Unit,
+    onClearRoles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (loaded.people.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
@@ -158,11 +184,20 @@ private fun PeopleLoaded(
                 alignment = Alignment.CenterVertically
             )
         ) {
-            MarinerMessage(
-                title = stringResource(R.string.people_emptyTitle),
-                message = stringResource(R.string.people_emptyMessage)
-            )
-            PeopleRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
+            if (controls.isFiltered) {
+                MarinerMessage(
+                    title = stringResource(R.string.people_noMatchesTitle),
+                    message = stringResource(R.string.people_noMatchesMessage),
+                    actionText = stringResource(R.string.browse_clearFilters),
+                    onAction = onClearRoles
+                )
+            } else {
+                MarinerMessage(
+                    title = stringResource(R.string.people_emptyTitle),
+                    message = stringResource(R.string.people_emptyMessage)
+                )
+                PeopleRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
+            }
         }
         return
     }
@@ -204,10 +239,19 @@ private fun PeopleLoaded(
         }
         if (loaded.people.isEmpty()) {
             item {
-                MarinerMessage(
-                    title = stringResource(R.string.people_emptyTitle),
-                    message = stringResource(R.string.people_emptyMessage)
-                )
+                if (controls.isFiltered) {
+                    MarinerMessage(
+                        title = stringResource(R.string.people_noMatchesTitle),
+                        message = stringResource(R.string.people_noMatchesMessage),
+                        actionText = stringResource(R.string.browse_clearFilters),
+                        onAction = onClearRoles
+                    )
+                } else {
+                    MarinerMessage(
+                        title = stringResource(R.string.people_emptyTitle),
+                        message = stringResource(R.string.people_emptyMessage)
+                    )
+                }
             }
         } else {
             items(

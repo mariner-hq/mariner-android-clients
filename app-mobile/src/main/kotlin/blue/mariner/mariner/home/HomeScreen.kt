@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,11 @@ fun HomeRoute(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.openPartyId) {
+        val partyId = state.openPartyId ?: return@LaunchedEffect
+        viewModel.consumeOpenParty()
+        onOpenParty(partyId)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -94,7 +100,8 @@ fun HomeRoute(
         onOpenPeople = onOpenPeople,
         onOpenAccount = onOpenAccount,
         maintenanceNotice = maintenanceNotice,
-        onDismissMaintenanceNotice = onDismissMaintenanceNotice
+        onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+        onStartParty = viewModel::startParty
     )
 }
 
@@ -105,6 +112,7 @@ fun HomeScreen(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartParty: () -> Unit = {},
     onOpenLibrary: (HomeLibraryUi) -> Unit = {},
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
@@ -162,6 +170,10 @@ fun HomeScreen(
                 onOpenShow = onOpenShow,
                 partySpotlight = state.partySpotlight,
                 onOpenParty = onOpenParty,
+                partyInvite = state.partyInvite,
+                partyInviteBusy = state.partyInviteBusy,
+                partyInviteError = state.partyInviteError,
+                onStartParty = onStartParty,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

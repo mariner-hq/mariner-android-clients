@@ -12,6 +12,10 @@ import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
+import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
+import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
+import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -23,14 +27,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Loads one library page by page with cursor/offset paging and stale response fencing. */
+/** Loads one library page by page with filter/sort and stale response fencing. */
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
     private val discoveryGateway: DiscoveryGateway,
     private val sessionGateway: SessionGateway,
     private val contentMapper: DiscoveryContentMapper,
     private val errorMessages: MarinerErrorMessages,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val breadthGateway: DiscoveryBreadthGateway = DiscoveryBreadthGateway.Unavailable,
+    private val mapper: SmartPlaylistUiMapper = SmartPlaylistUiMapper(
+        context,
+        contentMapper,
+        GenreLabels(context)
+    )
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(BrowseUiState())
     val uiState: StateFlow<BrowseUiState> = mutableState.asStateFlow()
@@ -41,6 +51,17 @@ class BrowseViewModel @Inject constructor(
     private var currentRequest: LibraryRequest? = null
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var unauthorizedHandled = false
+
+    private val filterController = DiscoveryFilterController(
+        scope = viewModelScope,
+        mapper = mapper,
+        breadthGateway = breadthGateway,
+        discoveryGateway = discoveryGateway,
+        failureMessage = context.getString(R.string.smartPlaylists_rulePersonSearchFailed),
+        isCurrentSession = { sessionGateway.session.value != null },
+        onUnauthorized = ::handleUnauthorizedOnce
+    )
 
     init {
         viewModelScope.launch {
@@ -49,6 +70,13 @@ class BrowseViewModel @Inject constructor(
                 if (account != observedAccount) {
                     observedAccount = account
                     resetForSessionChange()
+                }
+            }
+        }
+        viewModelScope.launch {
+            filterController.ui.collect { filterUi ->
+                mutableState.update { state ->
+                    state.copy(query = state.query.copy(filter = filterUi))
                 }
             }
         }
@@ -71,6 +99,87 @@ class BrowseViewModel @Inject constructor(
         startFirstPage(resetContent = false)
     }
 
+    fun openFilters() = filterController.openSheet()
+
+    fun closeFilters() = filterController.closeSheet()
+
+    fun clearFilterSheet() = filterController.clearSheet()
+
+    fun applyFilter() {
+        if (filterController.applySheet() && currentRequest != null) {
+            startFirstPage(resetContent = true)
+        }
+    }
+
+    fun clearFilters() {
+        if (filterController.clearApplied() && currentRequest != null) {
+            startFirstPage(resetContent = true)
+        }
+    }
+
+    fun removeFilterChip(nodeId: String) {
+        if (filterController.removeChip(nodeId) && currentRequest != null) {
+            startFirstPage(resetContent = true)
+        }
+    }
+
+    fun addFilterClause(groupId: String) = filterController.addClause(groupId)
+
+    fun addFilterGroup(groupId: String) = filterController.addGroup(groupId)
+
+    fun setFilterConjunction(groupId: String, conjunction: SmartPlaylistConjunction) =
+        filterController.setConjunction(groupId, conjunction)
+
+    fun removeFilterNode(nodeId: String) = filterController.removeNode(nodeId)
+
+    fun updateFilterField(nodeId: String, field: SmartPlaylistRuleField) =
+        filterController.updateField(nodeId, field)
+
+    fun updateFilterOperator(nodeId: String, operator: SmartPlaylistFilterOperator) =
+        filterController.updateOperator(nodeId, operator)
+
+    fun onFilterTextChange(nodeId: String, text: String) =
+        filterController.onTextChange(nodeId, text)
+
+    fun onFilterNumberChange(nodeId: String, text: String) =
+        filterController.onNumberChange(nodeId, text)
+
+    fun onFilterBoolChange(nodeId: String, value: Boolean) =
+        filterController.onBoolChange(nodeId, value)
+
+    fun toggleFilterListValue(nodeId: String, value: String) =
+        filterController.toggleListValue(nodeId, value)
+
+    fun updateFilterProvider(nodeId: String, provider: String) =
+        filterController.updateProvider(nodeId, provider)
+
+    fun updateFilterMetric(nodeId: String, metric: String) =
+        filterController.updateMetric(nodeId, metric)
+
+    fun onFilterThresholdChange(nodeId: String, text: String) =
+        filterController.onProviderThresholdChange(nodeId, text)
+
+    fun onPersonQueryChange(query: String) = filterController.onPersonQueryChange(query)
+
+    fun applySort(draft: DiscoverySortDraft) {
+        val updated = DiscoverySortDraft.fromTokens(
+            tokens = draft.tokens,
+            defaultToken = DiscoverySortDraft.TITLE_ASC
+        )
+        if (updated.tokens == mutableState.value.query.sort.tokens) return
+        mutableState.update { state ->
+            state.copy(query = state.query.copy(sort = updated))
+        }
+        if (currentRequest != null) startFirstPage(resetContent = true)
+    }
+
+    fun setLayout(layout: DiscoveryLayout) {
+        if (mutableState.value.query.layout == layout) return
+        mutableState.update { state ->
+            state.copy(query = state.query.copy(layout = layout))
+        }
+    }
+
     fun loadMore() {
         val request = currentRequest ?: return
         val loaded = mutableState.value.state as? BrowseState.Loaded ?: return
@@ -84,14 +193,7 @@ class BrowseViewModel @Inject constructor(
         }
         loadMoreJob = viewModelScope.launch {
             try {
-                val page = discoveryGateway.browse(
-                    BrowseRequest(
-                        scope = BrowseScope(kind = SCOPE_KIND, id = request.id),
-                        cursor = cursor,
-                        offset = if (cursor == null) loaded.nextOffset else null,
-                        limit = PAGE_SIZE
-                    )
-                )
+                val page = discoveryGateway.browse(browseRequest(request, cursor, requestedOffset))
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? BrowseState.Loaded ?: return@launch
                 val merged = current.entries.appendDistinctEntries(
@@ -117,15 +219,20 @@ class BrowseViewModel @Inject constructor(
             } catch (error: MarinerError) {
                 if (operation != generation) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
+                    handleUnauthorizedOnce()
                     resetAfterUnauthorized()
                 } else {
                     val current = mutableState.value.state as? BrowseState.Loaded ?: return@launch
+                    val message = if (isInvalidQuery(error)) {
+                        errorMessages.discoveryListingMessage(error)
+                    } else {
+                        context.getString(R.string.browse_loadMoreFailed)
+                    }
                     mutableState.update {
                         it.copy(
                             state = current.copy(
                                 isLoadingMore = false,
-                                loadMoreError = context.getString(R.string.browse_loadMoreFailed)
+                                loadMoreError = message
                             )
                         )
                     }
@@ -133,6 +240,19 @@ class BrowseViewModel @Inject constructor(
             }
         }
     }
+
+    private fun browseRequest(
+        request: LibraryRequest,
+        cursor: String?,
+        offset: Long
+    ): BrowseRequest = BrowseRequest(
+        scope = BrowseScope(kind = SCOPE_KIND, id = request.id),
+        sorts = mutableState.value.query.sort.tokens,
+        cursor = cursor,
+        offset = if (cursor == null) offset else null,
+        limit = PAGE_SIZE,
+        filter = filterController.appliedFilter.compiledFilter
+    )
 
     private fun startFirstPage(resetContent: Boolean) {
         val request = currentRequest ?: return
@@ -142,6 +262,7 @@ class BrowseViewModel @Inject constructor(
         loadMoreJob = null
         val title = contentMapper.libraryTitle(request.name)
         val typeLabel = contentMapper.libraryTypeLabel(request.type)
+        val query = mutableState.value.query
         val previous = if (resetContent) {
             null
         } else {
@@ -157,24 +278,22 @@ class BrowseViewModel @Inject constructor(
                     refreshError = null,
                     isLoadingMore = false,
                     loadMoreError = null
-                )
+                ),
+                query = query
             )
         } else {
             mutableState.value = BrowseUiState(
                 libraryTitle = title,
                 typeLabel = typeLabel,
                 libraryType = request.type,
-                state = BrowseState.Loading
+                state = BrowseState.Loading,
+                query = query
             )
         }
         loadJob = viewModelScope.launch {
             try {
                 val page = discoveryGateway.browse(
-                    BrowseRequest(
-                        scope = BrowseScope(kind = SCOPE_KIND, id = request.id),
-                        offset = 0L,
-                        limit = PAGE_SIZE
-                    )
+                    browseRequest(request, cursor = null, offset = 0L)
                 )
                 if (operation != generation) return@launch
                 val pageResult = pageState(page, requestedOffset = 0L)
@@ -196,20 +315,27 @@ class BrowseViewModel @Inject constructor(
             } catch (error: MarinerError) {
                 if (operation != generation) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
+                    handleUnauthorizedOnce()
                     resetAfterUnauthorized()
                 } else if (previous != null) {
+                    val message = if (isInvalidQuery(error)) {
+                        errorMessages.discoveryListingMessage(error)
+                    } else {
+                        context.getString(R.string.browse_refreshFailed)
+                    }
                     mutableState.update {
                         it.copy(
                             state = previous.copy(
                                 isRefreshing = false,
-                                refreshError = context.getString(R.string.browse_refreshFailed)
+                                refreshError = message
                             )
                         )
                     }
                 } else {
                     mutableState.update {
-                        it.copy(state = BrowseState.Error(errorMessages.discoveryMessage(error)))
+                        it.copy(
+                            state = BrowseState.Error(errorMessages.discoveryListingMessage(error))
+                        )
                     }
                 }
             }
@@ -234,6 +360,9 @@ class BrowseViewModel @Inject constructor(
         )
     }
 
+    private fun isInvalidQuery(error: MarinerError): Boolean =
+        error is MarinerError.Server && error.statusCode == 422
+
     private fun resetForSessionChange() {
         generation += 1
         loadJob?.cancel()
@@ -241,6 +370,8 @@ class BrowseViewModel @Inject constructor(
         loadJob = null
         loadMoreJob = null
         currentRequest = null
+        unauthorizedHandled = false
+        filterController.reset()
         mutableState.value = BrowseUiState()
     }
 
@@ -252,6 +383,12 @@ class BrowseViewModel @Inject constructor(
         loadMoreJob = null
         currentRequest = null
         mutableState.value = BrowseUiState(state = BrowseState.Loading)
+    }
+
+    private fun handleUnauthorizedOnce() {
+        if (unauthorizedHandled) return
+        unauthorizedHandled = true
+        viewModelScope.launch { handleUnauthorized() }
     }
 
     private suspend fun handleUnauthorized() {

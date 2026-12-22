@@ -26,6 +26,12 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
 
     fun discoveryMessage(error: MarinerError): String = sessionMessage(error)
 
+    fun discoveryListingMessage(error: MarinerError): String = when {
+        error is MarinerError.Server && error.statusCode == 422 ->
+            context.getString(R.string.errors_invalidQuery)
+        else -> discoveryMessage(error)
+    }
+
     fun favoriteMessage(error: MarinerError): String = when (error) {
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
         is MarinerError.Server -> when (error.statusCode) {

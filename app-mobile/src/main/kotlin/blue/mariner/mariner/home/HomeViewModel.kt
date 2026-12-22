@@ -10,13 +10,16 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.PartyDiscovery
+import blue.mariner.mariner.party.PartyGateway
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
+import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,16 +34,20 @@ class HomeViewModel @Inject constructor(
     private val contentMapper: HomeContentMapper,
     private val errorMessages: MarinerErrorMessages,
     private val partyDiscovery: PartyDiscovery,
+    private val partyGateway: PartyGateway,
     private val invalidations: ViewerInvalidationBus
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
     private var requestGeneration: Long = 0L
+    private var partyStartGeneration: Long = 0L
+    private var partyJob: Job? = null
     private var loadedAccount: AccountKey? = null
     private var foreground = true
     private var visible = false
     private var pendingInvalidation = false
+    private var unauthorizedHandled = false
     private var lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
     private val homeScreenKey = "home"
     private val refreshQueue = ViewerTrailingRefresh(viewModelScope)
@@ -51,7 +58,15 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             partyDiscovery.state.collect { discovery ->
-                mutableState.update { it.copy(partySpotlight = discovery.activeRoom) }
+                mutableState.update { state ->
+                    val content = (state.state as? HomeState.Loaded)?.content
+                    state.copy(
+                        partySpotlight = discovery.activeRoom,
+                        partyInvite = content?.let {
+                            HomeTogetherSelection.invite(it, discovery)
+                        }
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -93,9 +108,66 @@ class HomeViewModel @Inject constructor(
         refreshQueue.request { performHomeLoad() }
     }
 
+    fun startParty() {
+        val state = mutableState.value
+        val invite = state.partyInvite ?: return
+        if (state.partyInviteBusy) return
+        val account = currentAccount()
+        val operation = ++partyStartGeneration
+        mutableState.update {
+            it.copy(partyInviteBusy = true, partyInviteError = null)
+        }
+        partyJob?.cancel()
+        partyJob = viewModelScope.launch {
+            try {
+                val created = partyGateway.createParty(invite.itemId)
+                if (operation != partyStartGeneration || currentAccount() != account) {
+                    return@launch
+                }
+                partyDiscovery.apply(created)
+                mutableState.update {
+                    it.copy(
+                        partyInviteBusy = false,
+                        partyInviteError = null,
+                        openPartyId = created.id
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (operation != partyStartGeneration || currentAccount() != account) {
+                    return@launch
+                }
+                mutableState.update { it.copy(partyInviteBusy = false) }
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorizedOnce()
+                } else {
+                    mutableState.update {
+                        it.copy(partyInviteError = errorMessages.partyMessage(error))
+                    }
+                }
+            }
+        }
+    }
+
+    fun consumeOpenParty() {
+        mutableState.update { it.copy(openPartyId = null) }
+    }
+
+    private fun currentAccount(): AccountIdentity? =
+        sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun clearPartyFlow() {
+        partyStartGeneration += 1
+        partyJob?.cancel()
+        partyJob = null
+        unauthorizedHandled = false
+    }
+
     private fun onSessionChanged(session: Session?) {
         if (session == null) {
             requestGeneration += 1
+            clearPartyFlow()
             loadedAccount = null
             pendingInvalidation = false
             mutableState.value = HomeUiState()
@@ -105,6 +177,7 @@ class HomeViewModel @Inject constructor(
         if (account != loadedAccount) {
             loadedAccount = account
             requestGeneration += 1
+            clearPartyFlow()
             pendingInvalidation = false
             lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
             mutableState.value = HomeUiState(
@@ -148,8 +221,13 @@ class HomeViewModel @Inject constructor(
             val response = client.home()
             if (operation != requestGeneration) return
             val content = contentMapper.map(response)
+            val discovery = partyDiscovery.state.value
             mutableState.update {
-                it.copy(state = HomeState.Loaded(content))
+                it.copy(
+                    state = HomeState.Loaded(content),
+                    partySpotlight = discovery.activeRoom,
+                    partyInvite = HomeTogetherSelection.invite(content, discovery)
+                )
             }
             drainPendingInvalidation()
         } catch (cancellation: CancellationException) {
@@ -208,6 +286,12 @@ class HomeViewModel @Inject constructor(
         } catch (_: SessionStorageException) {
             // The session gateway has already exposed the expiry notice.
         }
+    }
+
+    private fun handleUnauthorizedOnce() {
+        if (unauthorizedHandled) return
+        unauthorizedHandled = true
+        viewModelScope.launch { handleUnauthorized() }
     }
 
     private data class AccountKey(val serverUrl: String, val userId: String, val username: String)

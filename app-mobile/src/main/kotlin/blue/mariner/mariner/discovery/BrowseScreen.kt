@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,6 +42,9 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
+import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
+import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 
 @Composable
 fun BrowseRoute(
@@ -59,7 +67,29 @@ fun BrowseRoute(
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
         onOpenItem = onOpenItem,
-        onOpenShow = onOpenShow
+        onOpenShow = onOpenShow,
+        onOpenFilters = viewModel::openFilters,
+        onCloseFilters = viewModel::closeFilters,
+        onClearFilterSheet = viewModel::clearFilterSheet,
+        onApplyFilter = viewModel::applyFilter,
+        onClearFilters = viewModel::clearFilters,
+        onRemoveFilterChip = viewModel::removeFilterChip,
+        onAddFilterClause = viewModel::addFilterClause,
+        onAddFilterGroup = viewModel::addFilterGroup,
+        onSetFilterConjunction = viewModel::setFilterConjunction,
+        onRemoveFilterNode = viewModel::removeFilterNode,
+        onUpdateFilterField = viewModel::updateFilterField,
+        onUpdateFilterOperator = viewModel::updateFilterOperator,
+        onFilterTextChange = viewModel::onFilterTextChange,
+        onFilterNumberChange = viewModel::onFilterNumberChange,
+        onFilterBoolChange = viewModel::onFilterBoolChange,
+        onToggleFilterListValue = viewModel::toggleFilterListValue,
+        onUpdateFilterProvider = viewModel::updateFilterProvider,
+        onUpdateFilterMetric = viewModel::updateFilterMetric,
+        onFilterThresholdChange = viewModel::onFilterThresholdChange,
+        onPersonQueryChange = viewModel::onPersonQueryChange,
+        onApplySort = viewModel::applySort,
+        onLayoutChange = viewModel::setLayout
     )
 }
 
@@ -72,8 +102,32 @@ fun BrowseScreen(
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFilters: () -> Unit = {},
+    onCloseFilters: () -> Unit = {},
+    onClearFilterSheet: () -> Unit = {},
+    onApplyFilter: () -> Unit = {},
+    onClearFilters: () -> Unit = {},
+    onRemoveFilterChip: (String) -> Unit = {},
+    onAddFilterClause: (String) -> Unit = {},
+    onAddFilterGroup: (String) -> Unit = {},
+    onSetFilterConjunction: (String, SmartPlaylistConjunction) -> Unit = { _, _ -> },
+    onRemoveFilterNode: (String) -> Unit = {},
+    onUpdateFilterField: (String, SmartPlaylistRuleField) -> Unit = { _, _ -> },
+    onUpdateFilterOperator: (String, SmartPlaylistFilterOperator) -> Unit = { _, _ -> },
+    onFilterTextChange: (String, String) -> Unit = { _, _ -> },
+    onFilterNumberChange: (String, String) -> Unit = { _, _ -> },
+    onFilterBoolChange: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFilterListValue: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterProvider: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterMetric: (String, String) -> Unit = { _, _ -> },
+    onFilterThresholdChange: (String, String) -> Unit = { _, _ -> },
+    onPersonQueryChange: (String) -> Unit = {},
+    onApplySort: (DiscoverySortDraft) -> Unit = {},
+    onLayoutChange: (DiscoveryLayout) -> Unit = {}
 ) {
+    val mapper = rememberSmartPlaylistUiMapper()
+    var showSort by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -106,15 +160,59 @@ fun BrowseScreen(
             is BrowseState.Loaded -> BrowseLoaded(
                 state = state,
                 content = contentState,
+                mapper = mapper,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
+                onOpenFilters = onOpenFilters,
+                onOpenSort = { showSort = true },
+                onLayoutChange = onLayoutChange,
+                onRemoveFilterChip = onRemoveFilterChip,
+                onClearFilters = onClearFilters,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
         }
+    }
+    state.query.filter.sheetDraft?.let { draft ->
+        DiscoveryFilterSheet(
+            draft = draft,
+            issues = state.query.filter.sheetIssues,
+            lookup = state.query.filter.lookup,
+            mapper = mapper,
+            actions = DiscoveryFilterSheetActions(
+                onDismiss = onCloseFilters,
+                onClear = onClearFilterSheet,
+                onApply = onApplyFilter,
+                onSetConjunction = onSetFilterConjunction,
+                onAddClause = onAddFilterClause,
+                onAddGroup = onAddFilterGroup,
+                onRemoveNode = onRemoveFilterNode,
+                onUpdateField = onUpdateFilterField,
+                onUpdateOperator = onUpdateFilterOperator,
+                onTextChange = onFilterTextChange,
+                onNumberChange = onFilterNumberChange,
+                onBoolChange = onFilterBoolChange,
+                onToggleListValue = onToggleFilterListValue,
+                onProviderChange = onUpdateFilterProvider,
+                onMetricChange = onUpdateFilterMetric,
+                onThresholdChange = onFilterThresholdChange,
+                onPersonQueryChange = onPersonQueryChange
+            )
+        )
+    }
+    if (showSort) {
+        DiscoverySortSheet(
+            sort = state.query.sort,
+            mapper = mapper,
+            onDismiss = { showSort = false },
+            onApply = { updated ->
+                showSort = false
+                onApplySort(updated)
+            }
+        )
     }
 }
 
@@ -122,10 +220,16 @@ fun BrowseScreen(
 private fun BrowseLoaded(
     state: BrowseUiState,
     content: BrowseState.Loaded,
+    mapper: blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
+    onOpenFilters: () -> Unit,
+    onOpenSort: () -> Unit,
+    onLayoutChange: (DiscoveryLayout) -> Unit,
+    onRemoveFilterChip: (String) -> Unit,
+    onClearFilters: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
@@ -135,6 +239,18 @@ private fun BrowseLoaded(
             itemCount = content.total,
             isRefreshing = content.isRefreshing,
             onRefresh = onRefresh
+        )
+        DiscoveryQueryBar(
+            filter = state.query.filter,
+            sort = state.query.sort,
+            layout = state.query.layout,
+            mapper = mapper,
+            onOpenFilters = onOpenFilters,
+            onOpenSort = onOpenSort,
+            onLayoutChange = onLayoutChange,
+            onRemoveFilterChip = onRemoveFilterChip,
+            onClearFilters = onClearFilters,
+            modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
         )
         if (content.isRefreshing) {
             val loadingDescription = stringResource(R.string.browse_loadingAccessibility)
@@ -156,11 +272,46 @@ private fun BrowseLoaded(
             )
         }
         if (content.entries.isEmpty()) {
-            EmptyBrowse(
+            if (state.hasActiveFilters) {
+                MarinerMessage(
+                    title = stringResource(R.string.browse_noMatchesTitle),
+                    message = stringResource(R.string.browse_noMatchesMessage),
+                    actionText = stringResource(R.string.browse_clearFilters),
+                    onAction = onClearFilters,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                )
+            } else {
+                EmptyBrowse(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+        } else if (state.query.layout == DiscoveryLayout.List) {
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-            )
+                    .weight(1f),
+                contentPadding = PaddingValues(MarinerSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            ) {
+                listItemsIndexed(
+                    items = content.entries,
+                    key = { index, entry -> "${entry.dedupeKey}-$index" }
+                ) { _, entry ->
+                    BrowseEntryRow(
+                        entry = entry,
+                        onOpenItem = onOpenItem,
+                        onOpenShow = onOpenShow
+                    )
+                }
+                item {
+                    BrowseFooter(content = content, onLoadMore = onLoadMore)
+                }
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = MarinerSpacing.minTouchTarget * 3),
@@ -272,6 +423,28 @@ private fun BrowseEntryCard(
         title = entry.title,
         subtitle = subtitle,
         artworkContentDescription = artworkDescription,
+        onClick = {
+            when (entry.kind) {
+                DiscoveryEntryKind.Show -> onOpenShow(entry.id)
+                DiscoveryEntryKind.Item -> onOpenItem(entry.id)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BrowseEntryRow(
+    entry: DiscoveryEntryUi,
+    onOpenItem: (String) -> Unit,
+    onOpenShow: (String) -> Unit
+) {
+    val title = entry.title.ifBlank { stringResource(R.string.detail_untitled) }
+    DiscoveryActionRow(
+        title = title,
+        subtitle = entry.subtitle,
+        metadata = entry.metadata,
+        hasArtwork = entry.hasArtwork,
+        openDescription = stringResource(R.string.browse_openDescription, title),
         onClick = {
             when (entry.kind) {
                 DiscoveryEntryKind.Show -> onOpenShow(entry.id)

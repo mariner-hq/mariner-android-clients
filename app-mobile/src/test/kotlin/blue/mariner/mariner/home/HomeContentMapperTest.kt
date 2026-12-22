@@ -93,6 +93,61 @@ class HomeContentMapperTest {
     }
 
     @Test
+    fun `party eligibility requires playable video item with id no missing source and no album`() {
+        val response = HomeResponse(
+            continueWatching = listOf(
+                MediaItem(id = "eligible-episode", title = "Episode"),
+                MediaItem(id = "missing", title = "Missing", missingSince = 123L),
+                MediaItem(id = "music", title = "Song", albumId = "album-1"),
+                MediaItem(id = "   ", title = "Blank id")
+            ),
+            upNext = listOf(MediaItem(id = "up-next", title = "Next")),
+            featured = listOf(
+                LibraryEntry(
+                    kind = "movie",
+                    item = MediaItem(id = "featured-movie", title = "Movie")
+                ),
+                LibraryEntry(
+                    kind = "music",
+                    item = MediaItem(id = "featured-music", title = "Album Track")
+                ),
+                LibraryEntry(
+                    kind = "tv",
+                    show = Show(id = "show-1", title = "Show")
+                )
+            ),
+            recentlyAdded = listOf(
+                HomeLibraryRow(
+                    library = MediaLibrary(
+                        id = "lib-1",
+                        name = "Kids",
+                        type = "movie",
+                        itemCount = 1
+                    ),
+                    recentlyAdded = listOf(
+                        LibraryEntry(
+                            kind = "movie",
+                            item = MediaItem(id = "recent", title = "Recent")
+                        )
+                    )
+                )
+            )
+        )
+
+        val content = mapper.map(response)
+        assertEquals(
+            listOf(true, false, false, false),
+            content.continueWatching.map { it.canStartParty }
+        )
+        assertTrue(content.upNext.single().canStartParty)
+        assertEquals(
+            listOf(true, false, false),
+            content.featured.map { it.canStartParty }
+        )
+        assertTrue(content.recentlyAdded.single().entries.single().canStartParty)
+    }
+
+    @Test
     fun `maps tv entries unknown kinds library types and episode counts`() {
         val response = HomeResponse(
             libraries = listOf(

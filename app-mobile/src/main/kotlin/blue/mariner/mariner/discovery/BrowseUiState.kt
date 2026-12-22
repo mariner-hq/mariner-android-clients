@@ -20,10 +20,14 @@ sealed interface BrowseState {
     data class Error(val message: String) : BrowseState
 }
 
-/** Immutable state for the browse screen, including the library header labels. */
+/** Immutable state for the browse screen, including filter, sort and layout. */
 data class BrowseUiState(
     val libraryTitle: String = "",
     val typeLabel: String = "",
     val libraryType: String = "",
-    val state: BrowseState = BrowseState.Loading
-)
+    val state: BrowseState = BrowseState.Loading,
+    val query: DiscoveryQueryUi = DiscoveryQueryUi()
+) {
+    val hasActiveFilters: Boolean
+        get() = query.hasActiveFilters
+}

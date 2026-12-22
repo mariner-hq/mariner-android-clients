@@ -57,9 +57,17 @@ internal fun HomeLoaded(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier,
     partySpotlight: PartySummary? = null,
-    onOpenParty: (String) -> Unit = {}
+    onOpenParty: (String) -> Unit = {},
+    partyInvite: HomeTogetherInvite? = null,
+    partyInviteBusy: Boolean = false,
+    partyInviteError: String? = null,
+    onStartParty: () -> Unit = {}
 ) {
-    if (state.content.isEmpty && state.content.libraries.isEmpty() && partySpotlight == null) {
+    if (state.content.isEmpty &&
+        state.content.libraries.isEmpty() &&
+        partySpotlight == null &&
+        partyInvite == null
+    ) {
         EmptyHome(
             hasLibraries = state.content.hasLibraries,
             isRefreshing = state.isRefreshing,
@@ -106,9 +114,21 @@ internal fun HomeLoaded(
                 )
             }
         }
-        partySpotlight?.let { room ->
+        if (partySpotlight != null) {
             item {
-                PartySpotlightCard(room = room, onOpen = { onOpenParty(room.id) })
+                PartySpotlightCard(
+                    room = partySpotlight,
+                    onOpen = { onOpenParty(partySpotlight.id) }
+                )
+            }
+        } else if (partyInvite != null) {
+            item {
+                HomePartyInviteCard(
+                    invite = partyInvite,
+                    busy = partyInviteBusy,
+                    errorMessage = partyInviteError,
+                    onStartParty = onStartParty
+                )
             }
         }
         if (state.content.libraries.isNotEmpty()) {

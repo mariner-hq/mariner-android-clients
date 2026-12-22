@@ -18,7 +18,8 @@ data class HomeCard(
     val episodeNumber: Int? = null,
     val episodeCount: Int? = null,
     val hasArtwork: Boolean = false,
-    val destination: HomeCardDestination? = null
+    val destination: HomeCardDestination? = null,
+    val canStartParty: Boolean = false
 )
 
 /** One library available from the home feed with localized type and count labels. */
@@ -70,9 +71,28 @@ sealed interface HomeState {
     data class Error(val message: String) : HomeState
 }
 
-/** Immutable state for the Home screen, including the optional active room spotlight. */
+/** Source section for the Home watch-together invitation. */
+enum class HomeTogetherSource {
+    ContinueWatching,
+    UpNext,
+    Featured
+}
+
+/** Eligible Home card selected for starting a watch party. */
+data class HomeTogetherInvite(
+    val itemId: String,
+    val title: String,
+    val subtitle: String? = null,
+    val source: HomeTogetherSource
+)
+
+/** Immutable state for the Home screen, party spotlight, invitation and start flow. */
 data class HomeUiState(
     val displayName: String = "",
     val state: HomeState = HomeState.Loading,
-    val partySpotlight: PartySummary? = null
+    val partySpotlight: PartySummary? = null,
+    val partyInvite: HomeTogetherInvite? = null,
+    val partyInviteBusy: Boolean = false,
+    val partyInviteError: String? = null,
+    val openPartyId: String? = null
 )

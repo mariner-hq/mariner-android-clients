@@ -19,6 +19,8 @@ import blue.mariner.mariner.core.api.SmartPlaylistResponse
  * boundary and keep tokens and protocol errors out of the UI.
  */
 interface DiscoveryBreadthGateway {
+    suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries
+
     suspend fun favorites(offset: Long? = null, limit: Long? = null): PaginatedMediaItems
 
     suspend fun addFavorite(itemId: String)
@@ -105,6 +107,9 @@ interface DiscoveryBreadthGateway {
     companion object {
         /** Safe default for tests that do not exercise Milestone 7 actions. */
         val Unavailable: DiscoveryBreadthGateway = object : DiscoveryBreadthGateway {
+            override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries =
+                throw MarinerError.Unauthorized()
+
             override suspend fun favorites(offset: Long?, limit: Long?): PaginatedMediaItems =
                 throw MarinerError.Unauthorized()
 

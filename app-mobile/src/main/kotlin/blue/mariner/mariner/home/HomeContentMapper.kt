@@ -57,19 +57,29 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         else -> context.getString(R.string.home_libraryTypeOther)
     }
 
-    private fun entryCard(entry: LibraryEntry): HomeCard? = when (entry.kind.trim().lowercase()) {
-        "tv", "show", "series" -> entry.show?.let { show ->
-            showCard(show, entry.episodeCount)
-        } ?: entry.item?.let(::mediaCard)
-        else -> entry.item?.let(::mediaCard) ?: entry.show?.let { show ->
-            showCard(show, entry.episodeCount)
+    private fun entryCard(entry: LibraryEntry): HomeCard? {
+        val kind = entry.kind.trim().lowercase()
+        return when (kind) {
+            "tv", "show", "series" -> entry.show?.let { show ->
+                showCard(show, entry.episodeCount)
+            } ?: entry.item?.let(::mediaCard)
+            "music", "audio", "track", "song" -> entry.item?.let { item ->
+                mediaCard(item, allowParty = false)
+            } ?: entry.show?.let { show -> showCard(show, entry.episodeCount) }
+            else -> entry.item?.let(::mediaCard) ?: entry.show?.let { show ->
+                showCard(show, entry.episodeCount)
+            }
         }
     }
 
-    private fun mediaCard(item: MediaItem): HomeCard {
+    private fun mediaCard(item: MediaItem, allowParty: Boolean = true): HomeCard {
         val title = item.title.cleaned() ?: item.showTitle.cleaned() ?: unknownTitle()
         val showTitle = item.showTitle.cleaned()
         val subtitle = showTitle?.takeIf { it != title } ?: item.year?.toString()
+        val eligible = allowParty &&
+            item.id.isNotBlank() &&
+            item.missingSince == null &&
+            item.albumId == null
         return HomeCard(
             id = item.id,
             title = title,
@@ -78,7 +88,8 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             seasonNumber = item.seasonNumber,
             episodeNumber = item.episodeNumber,
             hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
-            destination = HomeCardDestination.Item
+            destination = HomeCardDestination.Item,
+            canStartParty = eligible
         )
     }
 
@@ -88,7 +99,8 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         subtitle = show.year?.toString(),
         episodeCount = episodeCount?.takeIf { it > 0 },
         hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
-        destination = HomeCardDestination.Show
+        destination = HomeCardDestination.Show,
+        canStartParty = false
     )
 
     private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)
