@@ -24,11 +24,14 @@ class SessionStore(
     private val noticeState = MutableStateFlow<SessionNotice?>(null)
     private var generation: Long = 0L
 
+    /**
+     * The active session, its authenticated client, and the generation that
+     * owns both. Publication updates this single owner before the public
+     * session flow so immediate collectors never observe a session without
+     * its matching client or credentials.
+     */
     @Volatile
-    private var activeClient: MarinerApiClient? = null
-
-    @Volatile
-    private var activeIdentity: Long? = null
+    private var active: ActiveSession? = null
 
     /** The active session, or null while signed out. */
     val session: StateFlow<Session?> = state.asStateFlow()
@@ -37,12 +40,12 @@ class SessionStore(
     val notice: StateFlow<SessionNotice?> = noticeState.asStateFlow()
 
     override fun current(): AuthCredentials? {
-        val active = state.value ?: return null
-        return AuthCredentials(active.sessionToken, active.deviceToken)
+        val owner = publishedActive() ?: return null
+        return AuthCredentials(owner.session.sessionToken, owner.session.deviceToken)
     }
 
     /** The authenticated API client for the active session, if any. */
-    fun authenticatedClient(): MarinerApiClient? = activeClient
+    fun authenticatedClient(): MarinerApiClient? = publishedActive()?.client
 
     /**
      * Client for optional-auth theme boot requests: the live authenticated
@@ -50,8 +53,11 @@ class SessionStore(
      * remembered server address. Returns null when no server is known.
      */
     suspend fun themeBootClient(): MarinerApiClient? {
-        val active = state.value
-        if (active != null) return activeClient
+        val owner = active
+        if (owner != null) {
+            return owner.client.takeIf { publishedActive() == owner }
+        }
+        if (state.value != null) return null
         val remembered = serverAddressPreferences.restore() ?: return null
         return try {
             apiClientFactory.create(remembered, AuthCredentialsProvider { null })
@@ -77,16 +83,12 @@ class SessionStore(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                state.value = null
-                activeClient = null
-                activeIdentity = null
+                clearActive()
                 noticeState.value = SessionNotice.SessionRestoreFailed
                 return@withLock null
             }
             if (persisted == null) {
-                state.value = null
-                activeClient = null
-                activeIdentity = null
+                clearActive()
                 return@withLock null
             }
             val client = try {
@@ -94,25 +96,24 @@ class SessionStore(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                state.value = null
-                activeClient = null
-                activeIdentity = null
+                clearActive()
                 noticeState.value = SessionNotice.SessionRestoreFailed
                 return@withLock null
             }
-            state.value = persisted
-            activeClient = client
-            activeIdentity = operation
-            RestoreStart(operation, persisted, client)
+            val owner = ActiveSession(
+                session = persisted,
+                client = client,
+                identity = operation
+            )
+            publish(owner)
+            RestoreStart(owner)
         } ?: return
 
         try {
             val refreshed = start.session.updatedWith(start.client.me())
             mutation.withLock {
                 if (generation != start.operation) return@withLock
-                state.value = refreshed
-                activeClient = start.client
-                activeIdentity = start.operation
+                publish(start.owner.copy(session = refreshed))
                 try {
                     persistence.write(refreshed)
                     noticeState.value = null
@@ -127,9 +128,7 @@ class SessionStore(
         } catch (_: MarinerError.Unauthorized) {
             mutation.withLock {
                 if (generation != start.operation) return@withLock
-                state.value = null
-                activeClient = null
-                activeIdentity = null
+                clearActive()
                 noticeState.value = SessionNotice.SessionExpired
                 clearPersistenceLocked()
             }
@@ -170,9 +169,7 @@ class SessionStore(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                state.value = null
-                activeClient = null
-                activeIdentity = null
+                clearActive()
                 noticeState.value = SessionNotice.SessionNotSaved
                 val clearError = try {
                     persistence.clear()
@@ -186,10 +183,14 @@ class SessionStore(
                 if (clearError != null) failure.addSuppressed(clearError)
                 throw failure
             }
-            state.value = newSession
-            activeClient = authenticated
-            activeIdentity = operation
             noticeState.value = null
+            publish(
+                ActiveSession(
+                    session = newSession,
+                    client = authenticated,
+                    identity = operation
+                )
+            )
         }
     }
 
@@ -199,11 +200,9 @@ class SessionStore(
         var clearError: Exception? = null
         mutation.withLock {
             generation += 1
-            outgoing = state.value
-            state.value = null
-            activeClient = null
-            activeIdentity = null
+            outgoing = active?.session ?: state.value
             noticeState.value = null
+            clearActive()
             try {
                 persistence.clear()
             } catch (cancellation: CancellationException) {
@@ -240,9 +239,9 @@ class SessionStore(
      */
     suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         mutation.withLock {
-            val active = state.value ?: return@withLock false
-            if (active.profileId != expectedProfileId) return@withLock false
-            applyProfileLocked(active, profile)
+            val owner = active ?: return@withLock false
+            if (owner.session.profileId != expectedProfileId) return@withLock false
+            applyProfileLocked(owner, profile)
         }
 
     /**
@@ -252,11 +251,12 @@ class SessionStore(
      */
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean =
         mutation.withLock {
-            val active = state.value ?: return@withLock false
-            if (active.serverUrl != fence.serverUrl) return@withLock false
-            if (active.userId != fence.userId) return@withLock false
-            if (active.profileId != fence.profileId) return@withLock false
-            applyProfileLocked(active, profile)
+            val owner = active ?: return@withLock false
+            val activeSession = owner.session
+            if (activeSession.serverUrl != fence.serverUrl) return@withLock false
+            if (activeSession.userId != fence.userId) return@withLock false
+            if (activeSession.profileId != fence.profileId) return@withLock false
+            applyProfileLocked(owner, profile)
         }
 
     /**
@@ -267,9 +267,8 @@ class SessionStore(
      * expiry. Throws [MarinerError.Unauthorized] for an expired session.
      */
     suspend fun validateSession() {
-        val client = activeClient ?: throw MarinerError.Unauthorized()
-        if (state.value == null) throw MarinerError.Unauthorized()
-        client.me()
+        val owner = publishedActive() ?: throw MarinerError.Unauthorized()
+        owner.client.me()
     }
 
     /** Clears an acknowledged session notice without changing the session. */
@@ -277,12 +276,13 @@ class SessionStore(
         noticeState.value = null
     }
 
-    private suspend fun applyProfileLocked(active: Session, profile: UserProfile): Boolean {
-        if (active.profileId.isNotEmpty() && active.profileId != profile.id) {
+    private suspend fun applyProfileLocked(owner: ActiveSession, profile: UserProfile): Boolean {
+        val activeSession = owner.session
+        if (activeSession.profileId.isNotEmpty() && activeSession.profileId != profile.id) {
             return false
         }
-        val updated = active.updatedWith(profile)
-        state.value = updated
+        val updated = activeSession.updatedWith(profile)
+        publish(owner.copy(session = updated))
         try {
             persistence.write(updated)
             noticeState.value = null
@@ -298,9 +298,7 @@ class SessionStore(
     suspend fun handleUnauthorized() {
         mutation.withLock {
             generation += 1
-            state.value = null
-            activeClient = null
-            activeIdentity = null
+            clearActive()
             noticeState.value = SessionNotice.SessionExpired
             clearPersistenceLocked()
         }
@@ -310,16 +308,31 @@ class SessionStore(
         apiClientFactory.create(session.serverUrl, credentialsFor(identity))
 
     private fun credentialsFor(identity: Long): AuthCredentialsProvider = AuthCredentialsProvider {
-        val active = state.value
-        if (active == null || activeIdentity != identity) {
+        val owner = active
+        if (owner == null || owner.identity != identity) {
             null
         } else {
-            AuthCredentials(active.sessionToken, active.deviceToken)
+            AuthCredentials(owner.session.sessionToken, owner.session.deviceToken)
         }
     }
 
     private fun snapshotCredentialsFor(session: Session): AuthCredentialsProvider =
         AuthCredentialsProvider { AuthCredentials(session.sessionToken, session.deviceToken) }
+
+    private fun publishedActive(): ActiveSession? {
+        val owner = active ?: return null
+        return owner.takeIf { state.value == it.session }
+    }
+
+    private fun publish(owner: ActiveSession) {
+        active = owner
+        state.value = owner.session
+    }
+
+    private fun clearActive() {
+        active = null
+        state.value = null
+    }
 
     private suspend fun clearPersistenceLocked() {
         try {
@@ -331,9 +344,15 @@ class SessionStore(
         }
     }
 
-    private data class RestoreStart(
-        val operation: Long,
+    private data class ActiveSession(
         val session: Session,
-        val client: MarinerApiClient
+        val client: MarinerApiClient,
+        val identity: Long
     )
+
+    private data class RestoreStart(val owner: ActiveSession) {
+        val operation: Long get() = owner.identity
+        val session: Session get() = owner.session
+        val client: MarinerApiClient get() = owner.client
+    }
 }
