@@ -1,6 +1,7 @@
 package blue.mariner.mariner.language
 
 import android.app.Activity
+import blue.mariner.mariner.core.api.LocaleBootResponse
 import blue.mariner.mariner.core.session.AppLanguagePreferences
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.preferences.PreferenceJson
@@ -38,7 +39,8 @@ class AppLocaleController(
     private val sessionGateway: SessionGateway,
     private val applier: AppLocaleApplier,
     private val deviceLocaleProvider: () -> Locale,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val localeBootProvider: suspend () -> LocaleBootResponse? = { null }
 ) {
     private val mutableState = MutableStateFlow(AppLocaleState())
     val state: StateFlow<AppLocaleState> = mutableState.asStateFlow()
@@ -51,6 +53,10 @@ class AppLocaleController(
     private var observedAccount: AccountIdentity? = null
     private var firstSession = true
     private var restoreReported = false
+    private var bootPayload: LocaleBootResponse? = null
+    private var bootRequest = 0L
+    private var currentProfileLanguage: String? = null
+    private var profileKnown = false
 
     fun start() {
         if (started) return
@@ -64,8 +70,10 @@ class AppLocaleController(
                 null
             }
             storedOverride = AppLocale.fromCode(storedCode)
+            currentProfileLanguage = storedOverride?.code
+            profileKnown = storedOverride != null
             initialized = true
-            applyResolved(resolve(storedOverride?.code), persist = false, recreate = false)
+            applyResolved(resolve(currentProfileLanguage), persist = false, recreate = false)
             readyFlow.value = true
         }
         scope.launch {
@@ -75,6 +83,10 @@ class AppLocaleController(
         scope.launch {
             readyFlow.first { it }
             preferencesStore.state.collect(::onPreferencesState)
+        }
+        scope.launch {
+            readyFlow.first { it }
+            refreshLocaleBoot()
         }
     }
 
@@ -103,9 +115,16 @@ class AppLocaleController(
             return
         }
         if (account == null && previous != null) {
+            invalidateBoot()
             resetToDevice()
+            launchBootRefresh()
         } else if (account != null && previous != null && account != previous) {
+            invalidateBoot()
             resetToDevice()
+            launchBootRefresh()
+        } else if (account != null && previous == null) {
+            invalidateBoot()
+            launchBootRefresh()
         }
     }
 
@@ -113,6 +132,8 @@ class AppLocaleController(
         if (!state.loaded) return
         val record = state.preferences.firstOrNull { it.key == PreferenceKeys.INTERFACE_LANGUAGE }
         val profileLanguage = record?.let { PreferenceJson.string(it.value) }.orEmpty()
+        currentProfileLanguage = profileLanguage
+        profileKnown = true
         val resolved = resolve(profileLanguage)
         val override = resolved.locale.takeIf { resolved.source == AppLocaleSource.Profile }
         val persistedTarget = override?.code
@@ -125,12 +146,49 @@ class AppLocaleController(
 
     fun resetToDevice() {
         storedOverride = null
+        currentProfileLanguage = null
+        profileKnown = false
         if (initialized) persistOverride(null)
         applyResolved(resolve(null), persist = false, recreate = true)
     }
 
-    private fun resolve(profileLanguage: String?): AppLocaleResolution =
-        AppLocale.resolve(profileLanguage, deviceLocaleProvider())
+    private fun invalidateBoot() {
+        bootRequest += 1L
+        bootPayload = null
+    }
+
+    private fun launchBootRefresh() {
+        scope.launch { refreshLocaleBoot() }
+    }
+
+    private suspend fun refreshLocaleBoot() {
+        val request = ++bootRequest
+        val payload = try {
+            localeBootProvider()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+        if (request != bootRequest) return
+        if (payload != null) {
+            bootPayload = payload
+            applyResolved(resolve(effectiveProfileLanguage()), persist = false, recreate = true)
+        }
+    }
+
+    private fun effectiveProfileLanguage(): String? {
+        if (profileKnown) return currentProfileLanguage
+        val bootProfile = bootPayload?.profileLanguage?.takeIf { it.isNotBlank() }
+        return bootProfile ?: currentProfileLanguage ?: storedOverride?.code
+    }
+
+    private fun resolve(profileLanguage: String?): AppLocaleResolution = AppLocale.resolve(
+        profileLanguage = profileLanguage,
+        deviceLocale = deviceLocaleProvider(),
+        acceptLanguage = bootPayload?.acceptLanguage,
+        serverDefault = bootPayload?.serverDefault
+    )
 
     private fun applyResolved(
         resolution: AppLocaleResolution,

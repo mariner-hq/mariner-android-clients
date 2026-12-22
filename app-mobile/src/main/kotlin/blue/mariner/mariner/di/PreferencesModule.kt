@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.res.Resources
 import blue.mariner.mariner.account.AccountGateway
 import blue.mariner.mariner.core.session.AppLanguagePreferences
+import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.language.AndroidAppLocaleApplier
 import blue.mariner.mariner.language.AppLocaleApplier
 import blue.mariner.mariner.language.AppLocaleController
+import blue.mariner.mariner.language.SessionLocaleBootProvider
 import blue.mariner.mariner.preferences.PlaybackPreferencesSource
 import blue.mariner.mariner.preferences.PreferencesRepository
 import blue.mariner.mariner.preferences.PreferencesStore
@@ -63,16 +65,21 @@ object PreferencesModule {
         appLanguagePreferences: AppLanguagePreferences,
         preferencesStore: PreferencesStore,
         sessionGateway: SessionGateway,
+        serverAddressPreferences: ServerAddressPreferences,
         applier: AppLocaleApplier
-    ): AppLocaleController = AppLocaleController(
-        appLanguagePreferences = appLanguagePreferences,
-        preferencesStore = preferencesStore,
-        sessionGateway = sessionGateway,
-        applier = applier,
-        deviceLocaleProvider = {
-            val locales = Resources.getSystem().configuration.locales
-            if (locales.size() > 0) locales[0] else Locale.ENGLISH
-        },
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    )
+    ): AppLocaleController {
+        val bootProvider = SessionLocaleBootProvider(sessionGateway, serverAddressPreferences)
+        return AppLocaleController(
+            appLanguagePreferences = appLanguagePreferences,
+            preferencesStore = preferencesStore,
+            sessionGateway = sessionGateway,
+            applier = applier,
+            deviceLocaleProvider = {
+                val locales = Resources.getSystem().configuration.locales
+                if (locales.size() > 0) locales[0] else Locale.ENGLISH
+            },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            localeBootProvider = bootProvider::fetch
+        )
+    }
 }

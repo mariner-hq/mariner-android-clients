@@ -66,6 +66,7 @@ class PreferencesViewModelTest {
         viewModel.submitBoolean("playback.autoplay_next", false)
         viewModel.submitNumber("playback.default_volume", 45L)
         viewModel.submitString("interface.language", "ar")
+        viewModel.submitString("interface.language", "")
         viewModel.reset("playback.on_finish")
         assertEquals(
             listOf(
@@ -75,7 +76,7 @@ class PreferencesViewModelTest {
             ),
             store.submitted
         )
-        assertEquals(listOf("playback.on_finish"), store.resetKeys)
+        assertEquals(listOf("interface.language", "playback.on_finish"), store.resetKeys)
 
         store.stateFlow.value = PreferencesState(loaded = true, error = "stale")
         viewModel.onLocaleChanged()

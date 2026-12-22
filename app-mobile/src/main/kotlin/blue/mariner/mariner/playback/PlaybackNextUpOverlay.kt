@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -56,9 +57,7 @@ internal fun PlaybackNextUpCard(
         contextParts.joinToString(separator = stringResource(R.string.common_listSeparator))
     }
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow
     ) {
@@ -95,7 +94,10 @@ internal fun PlaybackNextUpCard(
                 style = MaterialTheme.typography.titleLarge,
                 color = MarinerPalette.OnSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() }
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                }
             )
             Text(
                 text = title,
@@ -110,13 +112,14 @@ internal fun PlaybackNextUpCard(
                 textAlign = TextAlign.Center
             )
             remainingSeconds?.let { seconds ->
+                val countdownText = stringResource(R.string.playback_nextUpCountdown, seconds)
                 Text(
-                    text = stringResource(R.string.playback_nextUpCountdown, seconds),
+                    text = countdownText,
                     style = MaterialTheme.typography.labelLarge,
                     color = MarinerPalette.PortLight,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.semantics {
-                        liveRegion = LiveRegionMode.Polite
+                        stateDescription = countdownText
                     }
                 )
             }

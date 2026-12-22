@@ -208,6 +208,7 @@ internal class PlaybackSessionController(
             cancelSubtitleJobs()
             extras.resetForItem(itemId)
             clearResumePromptState()
+            chosenStartPositionMs = null
         }
         currentItemId = itemId
         currentTitle = title
@@ -234,7 +235,7 @@ internal class PlaybackSessionController(
     fun replay() {
         if (closed || currentItemId == null) return
         progressSync.resetForReplay()
-        extras.clearNextUpOffer()
+        extras.resetNextUpForReplay()
         clearResumePromptState()
         chosenStartPositionMs = 0L
         startAttempt(
@@ -250,11 +251,7 @@ internal class PlaybackSessionController(
     fun restartFromPrompt() = chooseResumePrompt(useResume = false)
 
     fun cancelResumePrompt() {
-        if (pendingPrompt == null && resumePrompt == null) return
-        clearResumePromptState()
-        generation += 1
-        machine.apply(PlaybackPhaseEvent.Reset)
-        mutableState.value = PlaybackUiState()
+        resetPromptSession()
     }
 
     fun dismissNextUp() {
@@ -290,6 +287,7 @@ internal class PlaybackSessionController(
             return
         }
         engine.seekTo(engineTarget)
+        chosenStartPositionMs = target
         publishState()
         requestCurrentProgressSave(scope, PlaybackProgressTrigger.Seek, target)
     }
@@ -324,6 +322,7 @@ internal class PlaybackSessionController(
     }
     override fun startFallback(positionMs: Long, playWhenReady: Boolean) {
         extras.releasePreviewResources()
+        chosenStartPositionMs = positionMs.coerceAtLeast(0L)
         startAttempt(
             fallback = true,
             fallbackPositionMs = positionMs,
@@ -331,6 +330,9 @@ internal class PlaybackSessionController(
         )
     }
     override fun failPlayback(message: String) {
+        if (machine.phase == PlaybackPhase.Ready && timeline.mode != null) {
+            chosenStartPositionMs = timeline.absolutePositionMs()
+        }
         generation += 1
         loadJob?.cancel()
         loadJob = null

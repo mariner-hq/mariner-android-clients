@@ -6,6 +6,7 @@ import blue.mariner.mariner.R
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -105,14 +106,63 @@ class PreferencesUiMapperTest {
     }
 
     @Test
-    fun `unknown future keys render honest localized fallback without crashing`() {
-        val ui = mapper.map(fullPreferencesState(includeUnknown = true))
-        val row = ui.sections.flatMap { it.rows }.first { it.key == "playback.future_option" }
+    fun `unknown future keys keep key identity in localized fallback and reset`() {
+        val state = fullPreferencesState(includeUnknown = true).copy(
+            preferences = buildList {
+                addAll(fullPreferencesState().preferences)
+                add(
+                    preferenceRecord(
+                        key = "playback.future_option",
+                        value = JsonPrimitive("new-value"),
+                        source = "profile",
+                        kind = "oneof",
+                        section = "playback"
+                    )
+                )
+                add(
+                    preferenceRecord(
+                        key = "subtitles.future_other",
+                        value = JsonPrimitive(true),
+                        source = "profile",
+                        kind = "bool",
+                        section = "subtitles"
+                    )
+                )
+                add(
+                    preferenceRecord(
+                        key = "playback.on_finish",
+                        value = JsonPrimitive("stay"),
+                        source = "profile",
+                        kind = "unknown_kind"
+                    )
+                )
+            }
+        )
+        val ui = mapper.map(state)
+        val rows = ui.sections.flatMap { it.rows }
+        val row = rows.first { it.key == "playback.future_option" }
         assertFalse(row.isKnown)
-        assertEquals(context.getString(R.string.preferences_unknownSetting), row.label)
-        assertEquals(context.getString(R.string.preferences_unknownHint), row.hint)
+        assertEquals(
+            context.getString(R.string.preferences_unknownSettingFormat, "playback.future_option"),
+            row.label
+        )
+        assertEquals(
+            context.getString(R.string.preferences_unknownHintFormat, "playback.future_option"),
+            row.hint
+        )
         assertEquals("new-value", row.displayValue)
         assertTrue(row.options.isEmpty())
+        assertTrue(row.resetDescription.contains("playback.future_option"))
+
+        val other = rows.first { it.key == "subtitles.future_other" }
+        assertNotEquals(row.label, other.label)
+        assertNotEquals(row.hint, other.hint)
+
+        val unknownKind = rows.first {
+            it.key == "playback.on_finish" && it.kind == "unknown_kind"
+        }
+        assertTrue(unknownKind.isKnown)
+        assertFalse(unknownKind.isDisabled)
     }
 
     @Test

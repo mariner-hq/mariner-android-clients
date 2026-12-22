@@ -690,7 +690,7 @@
     <string name="preferences_emptyMessage">لا تتوفر أي إعدادات لهذا الحساب بعد.</string>
     <string name="preferences_emptyTitle">لا توجد تفضيلات لتغييرها</string>
     <string name="preferences_hints_homeOrdering">يرتب الوضع الذكي الرئيسية حسب التقييمات والشعبية، بينما يُبقي الأحدث أولًا أحدث الإضافات في الأعلى.</string>
-    <string name="preferences_hints_interfaceLanguage">اختر لغة الواجهة. عند اختيار «استخدام لغة الجهاز»، تُستخدم لغة المتصفح إن كانت مدعومة، وإلا فتُستخدم لغة الخادم الافتراضية.</string>
+    <string name="preferences_hints_interfaceLanguage">اختر لغة الواجهة. عند اختيار «استخدام لغة الجهاز»، تُستخدم لغة الجهاز إن كانت مدعومة، وإلا فتُستخدم لغة الخادم الافتراضية.</string>
     <string name="preferences_hints_playbackAutoplayNext">ابدأ الحلقة التالية عند انتهاء الحالية.</string>
     <string name="preferences_hints_playbackDefaultVolume">مستوى الصوت الذي يبدأ به المشغّل.</string>
     <string name="preferences_hints_playbackNextUpWait">عدد الثواني قبل بدء الحلقة التالية. عند 0 تبدأ فورًا.</string>
@@ -753,8 +753,8 @@
     <string name="preferences_sourceDefault">الافتراضي</string>
     <string name="preferences_sourceProfile">اختيارك</string>
     <string name="preferences_title">التفضيلات</string>
-    <string name="preferences_unknownHint">هذا الإعداد غير مدعوم في هذا التطبيق بعد.</string>
-    <string name="preferences_unknownSetting">إعداد</string>
+    <string name="preferences_unknownHintFormat">هذا الإعداد (%1$s) غير مدعوم في هذا التطبيق بعد.</string>
+    <string name="preferences_unknownSettingFormat">إعداد: %1$s</string>
     <string name="search_creditCount">الأعمال: %1$d</string>
     <string name="search_endOfResults">تم تحميل جميع النتائج</string>
     <string name="search_errorTitle">تعذر البحث</string>

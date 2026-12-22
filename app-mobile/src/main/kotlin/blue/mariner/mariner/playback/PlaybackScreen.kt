@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -46,9 +48,13 @@ fun PlaybackRoute(
     viewModel: PlaybackViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
-    LaunchedEffect(viewModel, onPlayNext, onGoHome, onOpenDetails) {
+    LaunchedEffect(lifecycleOwner, viewModel, onPlayNext, onGoHome, onOpenDetails) {
         viewModel.events.collect { event ->
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                return@collect
+            }
             when (event) {
                 is PlaybackEvent.PlayNext -> {
                     viewModel.dismissNextUp()

@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -192,12 +194,13 @@ private fun PreferenceSlider(row: PreferenceRowUi, onCommit: (Long) -> Unit) {
         )
         return
     }
-    var draft by remember(row.key) { mutableFloatStateOf(initial.toFloat()) }
-    var dragging by remember(row.key) { mutableStateOf(false) }
+    val currentValue = (row.intValue ?: initial).coerceIn(lower, upper)
+    var draft by remember(row.key, lower, upper) { mutableFloatStateOf(currentValue.toFloat()) }
+    var dragging by remember(row.key, lower, upper) { mutableStateOf(false) }
     val enabled = !row.isBusy && !row.isDisabled
-    LaunchedEffect(row.intValue, row.key) {
+    LaunchedEffect(row.intValue, row.key, lower, upper) {
         if (!dragging) {
-            draft = (row.intValue ?: initial).coerceIn(lower, upper).toFloat()
+            draft = currentValue.toFloat()
         }
     }
     val rounded = draft.roundToLong().coerceIn(lower, upper)
@@ -230,7 +233,7 @@ private fun PreferenceSlider(row: PreferenceRowUi, onCommit: (Long) -> Unit) {
                                 .roundToLong()
                                 .coerceIn(lower, upper)
                             draft = commitValue.toFloat()
-                            onCommit(commitValue)
+                            if (commitValue != currentValue) onCommit(commitValue)
                             true
                         }
                     }
@@ -246,8 +249,10 @@ private fun PreferenceSlider(row: PreferenceRowUi, onCommit: (Long) -> Unit) {
                 onValueChangeFinished = {
                     dragging = false
                     val committed = draft.roundToLong().coerceIn(lower, upper)
-                    if (committed != initial) {
+                    if (committed != currentValue) {
                         onCommit(committed)
+                    } else {
+                        draft = currentValue.toFloat()
                     }
                 },
                 enabled = enabled,
@@ -336,7 +341,12 @@ private fun PreferencePicker(row: PreferenceRowUi, onSelect: (String) -> Unit) {
                         expanded = false
                         if (!selected) onSelect(option.value)
                     },
-                    modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget)
+                    modifier = Modifier
+                        .heightIn(min = MarinerSpacing.minTouchTarget)
+                        .semantics {
+                            this.selected = selected
+                            role = Role.RadioButton
+                        }
                 )
             }
         }

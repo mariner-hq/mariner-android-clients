@@ -1003,7 +1003,7 @@
             "homeOrdering": "Home screen ordering"
           },
           "hints": {
-            "interfaceLanguage": "Choose the language for menus and labels. Match my device follows your browser and the server default.",
+            "interfaceLanguage": "Choose the language for menus and labels. Match my device uses your device language, then the server default.",
             "playbackAutoplayNext": "Start the next episode when one finishes.",
             "playbackNextUpWait": "Seconds before the next episode starts. At 0 it plays right away.",
             "playbackOnFinish": "What happens when a movie or the last episode of a show ends.",
@@ -1046,9 +1046,9 @@
           "languageJa": "Japanese",
           "languageKo": "Korean",
           "languageZh": "Chinese",
-          "unknownSetting": "Setting",
-          "unknownHint": "This setting is not supported in this app yet.",
-          "saving": "Saving…"
+          "saving": "Saving…",
+          "unknownSettingFormat": "Setting: %1$s",
+          "unknownHintFormat": "This setting (%1$s) is not supported in this app yet."
         }
       }
     },
@@ -2027,7 +2027,7 @@
             "homeOrdering": "ترتيب الشاشة الرئيسية"
           },
           "hints": {
-            "interfaceLanguage": "اختر لغة الواجهة. عند اختيار «استخدام لغة الجهاز»، تُستخدم لغة المتصفح إن كانت مدعومة، وإلا فتُستخدم لغة الخادم الافتراضية.",
+            "interfaceLanguage": "اختر لغة الواجهة. عند اختيار «استخدام لغة الجهاز»، تُستخدم لغة الجهاز إن كانت مدعومة، وإلا فتُستخدم لغة الخادم الافتراضية.",
             "playbackAutoplayNext": "ابدأ الحلقة التالية عند انتهاء الحالية.",
             "playbackNextUpWait": "عدد الثواني قبل بدء الحلقة التالية. عند 0 تبدأ فورًا.",
             "playbackOnFinish": "ما يحدث عند انتهاء فيلم أو الحلقة الأخيرة من مسلسل.",
@@ -2070,9 +2070,9 @@
           "languageJa": "اليابانية",
           "languageKo": "الكورية",
           "languageZh": "الصينية",
-          "unknownSetting": "إعداد",
-          "unknownHint": "هذا الإعداد غير مدعوم في هذا التطبيق بعد.",
-          "saving": "جارٍ الحفظ…"
+          "saving": "جارٍ الحفظ…",
+          "unknownSettingFormat": "إعداد: %1$s",
+          "unknownHintFormat": "هذا الإعداد (%1$s) غير مدعوم في هذا التطبيق بعد."
         }
       }
     },
@@ -3051,7 +3051,7 @@
             "homeOrdering": "Reihenfolge der Startseite"
           },
           "hints": {
-            "interfaceLanguage": "Bei automatischer Auswahl verwendet Mariner die Sprache deines Browsers. Ist sie nicht verfügbar, gilt die Standardsprache des Servers.",
+            "interfaceLanguage": "Bei automatischer Auswahl verwendet Mariner die Sprache deines Geräts. Ist sie nicht verfügbar, gilt die Standardsprache des Servers.",
             "playbackAutoplayNext": "Startet die nächste Folge, wenn eine endet.",
             "playbackNextUpWait": "Sekunden, bevor die nächste Folge startet. Bei 0 beginnt sie sofort.",
             "playbackOnFinish": "Was passiert, wenn ein Film oder die letzte Folge einer Serie endet.",
@@ -3094,9 +3094,9 @@
           "languageJa": "Japanisch",
           "languageKo": "Koreanisch",
           "languageZh": "Chinesisch",
-          "unknownSetting": "Einstellung",
-          "unknownHint": "Diese Einstellung wird in dieser App noch nicht unterstützt.",
-          "saving": "Wird gespeichert…"
+          "saving": "Wird gespeichert…",
+          "unknownSettingFormat": "Einstellung: %1$s",
+          "unknownHintFormat": "Diese Einstellung (%1$s) wird in dieser App noch nicht unterstützt."
         }
       }
     },
@@ -4075,7 +4075,7 @@
             "homeOrdering": "Orden de la pantalla de inicio"
           },
           "hints": {
-            "interfaceLanguage": "En modo automático, Mariner usa el idioma del navegador si está disponible. Si no, usa el idioma predeterminado del servidor.",
+            "interfaceLanguage": "En modo automático, Mariner usa el idioma de tu dispositivo si está disponible. Si no, usa el idioma predeterminado del servidor.",
             "playbackAutoplayNext": "Inicia el siguiente episodio cuando termina uno.",
             "playbackNextUpWait": "Segundos antes de que empiece el siguiente episodio. En 0 se reproduce de inmediato.",
             "playbackOnFinish": "Qué ocurre al terminar una película o el último episodio de una serie.",
@@ -4118,9 +4118,9 @@
           "languageJa": "Japonés",
           "languageKo": "Coreano",
           "languageZh": "Chino",
-          "unknownSetting": "Ajuste",
-          "unknownHint": "Esta opción aún no es compatible con esta aplicación.",
-          "saving": "Guardando…"
+          "saving": "Guardando…",
+          "unknownSettingFormat": "Ajuste: %1$s",
+          "unknownHintFormat": "Esta opción (%1$s) aún no es compatible con esta aplicación."
         }
       }
     },
@@ -5099,7 +5099,7 @@
             "homeOrdering": "Ordre de l’écran d’accueil"
           },
           "hints": {
-            "interfaceLanguage": "En mode automatique, Mariner utilise la langue du navigateur si elle est disponible. Sinon, il reprend la langue par défaut du serveur.",
+            "interfaceLanguage": "En mode automatique, Mariner utilise la langue de votre appareil si elle est disponible. Sinon, il reprend la langue par défaut du serveur.",
             "playbackAutoplayNext": "Lance l’épisode suivant à la fin du précédent.",
             "playbackNextUpWait": "Secondes avant le démarrage de l’épisode suivant. À 0, il démarre immédiatement.",
             "playbackOnFinish": "Ce qui se passe à la fin d’un film ou du dernier épisode d’une série.",
@@ -5142,9 +5142,9 @@
           "languageJa": "Japonais",
           "languageKo": "Coréen",
           "languageZh": "Chinois",
-          "unknownSetting": "Réglage",
-          "unknownHint": "Ce réglage n'est pas encore pris en charge dans cette application.",
-          "saving": "Enregistrement…"
+          "saving": "Enregistrement…",
+          "unknownSettingFormat": "Réglage : %1$s",
+          "unknownHintFormat": "Ce réglage (%1$s) n'est pas encore pris en charge dans cette application."
         }
       }
     },
@@ -6123,7 +6123,7 @@
             "homeOrdering": "Ordem da tela inicial"
           },
           "hints": {
-            "interfaceLanguage": "No modo automático, o Mariner usa o idioma do navegador, se disponível. Caso contrário, usa o idioma padrão do servidor.",
+            "interfaceLanguage": "No modo automático, o Mariner usa o idioma do seu dispositivo, se disponível. Caso contrário, usa o idioma padrão do servidor.",
             "playbackAutoplayNext": "Inicia o próximo episódio quando um termina.",
             "playbackNextUpWait": "Segundos antes de o próximo episódio começar. Em 0, ele começa na hora.",
             "playbackOnFinish": "O que acontece quando um filme ou o último episódio de uma série termina.",
@@ -6166,9 +6166,9 @@
           "languageJa": "Japonês",
           "languageKo": "Coreano",
           "languageZh": "Chinês",
-          "unknownSetting": "Configuração",
-          "unknownHint": "Esta configuração ainda não é compatível com este aplicativo.",
-          "saving": "Salvando…"
+          "saving": "Salvando…",
+          "unknownSettingFormat": "Configuração: %1$s",
+          "unknownHintFormat": "Esta configuração (%1$s) ainda não é compatível com este aplicativo."
         }
       }
     }

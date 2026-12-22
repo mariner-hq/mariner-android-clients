@@ -6,6 +6,7 @@ import java.util.Locale
 enum class AppLocaleSource {
     Profile,
     Device,
+    ServerDefault,
     Fallback
 }
 
@@ -75,18 +76,28 @@ enum class AppLocale(val code: String, val nativeName: String, val isRightToLeft
         }
 
         /**
-         * Resolves the profile override first, then the device locale, then
-         * English. Unsupported profile or device tags never crash and fall
-         * through to the next safe choice, mirroring the Apple resolver.
+         * Resolves the profile override first, then the device locale (or the
+         * server-echoed Accept-Language tag), then the server default, then
+         * English. Unsupported tags never crash and fall through safely,
+         * mirroring the Apple resolver.
          */
-        fun resolve(profileLanguage: String?, deviceLocale: Locale): AppLocaleResolution {
+        fun resolve(
+            profileLanguage: String?,
+            deviceLocale: Locale,
+            acceptLanguage: String? = null,
+            serverDefault: String? = null
+        ): AppLocaleResolution {
             val profile = fromCode(profileLanguage)
             if (profile != null) {
                 return AppLocaleResolution(profile, AppLocaleSource.Profile)
             }
-            val device = fromLocale(deviceLocale)
+            val device = fromLocale(deviceLocale) ?: matchAcceptLanguage(acceptLanguage)
             if (device != null) {
                 return AppLocaleResolution(device, AppLocaleSource.Device)
+            }
+            val server = fromCode(serverDefault)
+            if (server != null) {
+                return AppLocaleResolution(server, AppLocaleSource.ServerDefault)
             }
             return AppLocaleResolution(EN, AppLocaleSource.Fallback)
         }

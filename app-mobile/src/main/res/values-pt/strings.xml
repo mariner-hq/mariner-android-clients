@@ -690,7 +690,7 @@
     <string name="preferences_emptyMessage">Ainda não há configurações disponíveis para esta conta.</string>
     <string name="preferences_emptyTitle">Nenhuma preferência para alterar</string>
     <string name="preferences_hints_homeOrdering">Inteligente ordena a tela inicial por avaliações e popularidade; Mais recentes mantém os adicionados por último no topo.</string>
-    <string name="preferences_hints_interfaceLanguage">No modo automático, o Mariner usa o idioma do navegador, se disponível. Caso contrário, usa o idioma padrão do servidor.</string>
+    <string name="preferences_hints_interfaceLanguage">No modo automático, o Mariner usa o idioma do seu dispositivo, se disponível. Caso contrário, usa o idioma padrão do servidor.</string>
     <string name="preferences_hints_playbackAutoplayNext">Inicia o próximo episódio quando um termina.</string>
     <string name="preferences_hints_playbackDefaultVolume">O volume com que o player começa.</string>
     <string name="preferences_hints_playbackNextUpWait">Segundos antes de o próximo episódio começar. Em 0, ele começa na hora.</string>
@@ -753,8 +753,8 @@
     <string name="preferences_sourceDefault">Padrão</string>
     <string name="preferences_sourceProfile">Sua escolha</string>
     <string name="preferences_title">Preferências</string>
-    <string name="preferences_unknownHint">Esta configuração ainda não é compatível com este aplicativo.</string>
-    <string name="preferences_unknownSetting">Configuração</string>
+    <string name="preferences_unknownHintFormat">Esta configuração (%1$s) ainda não é compatível com este aplicativo.</string>
+    <string name="preferences_unknownSettingFormat">Configuração: %1$s</string>
     <string name="search_creditCount">Créditos: %1$d</string>
     <string name="search_endOfResults">Todos os resultados foram carregados</string>
     <string name="search_errorTitle">Não foi possível pesquisar</string>

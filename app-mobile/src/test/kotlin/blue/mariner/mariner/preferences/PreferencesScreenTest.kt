@@ -5,11 +5,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +27,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -246,10 +252,109 @@ class PreferencesScreenTest {
             .performClick()
         assertEquals(listOf("playback.on_finish"), resets)
 
-        composeRule.onNodeWithText(context.getString(R.string.preferences_unknownSetting))
+        composeRule.onNodeWithText(
+            context.getString(R.string.preferences_unknownSettingFormat, "playback.future_option")
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.preferences_unknownHintFormat, "playback.future_option")
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `picker options expose selected radio semantics and select match my device resets`() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setScreen(
+            state = mappedPreferences(context, fullPreferencesState(interfaceLanguage = "fr")),
+            onStringChange = { key, value -> changes += key to value }
+        )
+        val label = preferenceLabel(context, "interface.language")
+        composeRule.onNodeWithContentDescription(label)
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.preferences_unknownHint))
+            .performClick()
+        composeRule.onNode(
+            hasText("Français") and
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.Role,
+                    androidx.compose.ui.semantics.Role.RadioButton
+                )
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        composeRule.onNode(
+            hasText(context.getString(R.string.preferences_matchDevice)) and
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.Role,
+                    androidx.compose.ui.semantics.Role.RadioButton
+                )
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+            .performClick()
+        assertEquals(listOf("interface.language" to ""), changes)
+    }
+
+    @Test
+    fun `slider resyncs external values and skips equal value commits`() {
+        var state by mutableStateOf(
+            mappedPreferences(context, fullPreferencesState(volume = 70))
+        )
+        val changes = mutableListOf<Pair<String, Long>>()
+        composeRule.setContent {
+            MarinerTheme {
+                PreferencesScreen(
+                    state = state,
+                    onBack = {},
+                    onNumberChange = { key, value -> changes += key to value }
+                )
+            }
+        }
+        val label = preferenceLabel(context, "playback.default_volume")
+        composeRule.onNodeWithContentDescription(label)
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                setProgress(0.7f)
+            }
+        composeRule.waitForIdle()
+        assertTrue(changes.isEmpty())
+
+        composeRule.runOnIdle {
+            state = mappedPreferences(context, fullPreferencesState(volume = 30))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.preferences_percentFormat, 30L))
             .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label)
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                setProgress(0.5f)
+            }
+        composeRule.waitForIdle()
+        assertEquals(listOf("playback.default_volume" to 50L), changes)
+    }
+
+    @Test
+    fun `unknown kind known row allows reset`() {
+        val state = PreferencesUiState(
+            loaded = true,
+            sections = listOf(
+                PreferenceSectionUi(
+                    section = "playback",
+                    title = "Playback",
+                    rows = listOf(
+                        PreferenceRowUi(
+                            key = "playback.default_volume",
+                            label = "Volume",
+                            hint = null,
+                            sourceLabel = "Default",
+                            kind = "future_kind",
+                            displayValue = "42",
+                            resetDescription = "Reset Volume to default",
+                            isDisabled = false
+                        )
+                    )
+                )
+            )
+        )
+        var resets = 0
+        setScreen(state = state, onReset = { resets += 1 })
+        composeRule.onNodeWithContentDescription("Reset Volume to default")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, resets)
     }
 
     @Test

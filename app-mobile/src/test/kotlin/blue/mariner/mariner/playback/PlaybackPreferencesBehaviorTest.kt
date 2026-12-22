@@ -764,8 +764,19 @@ class PlaybackPreferencesBehaviorTest {
 
         val backgrounded = promptViewModel()
         backgrounded.first.onBackground()
-        assertNull(backgrounded.first.uiState.value.resumePrompt)
+        val paused = backgrounded.first.uiState.value
+        assertEquals(PlaybackResumePromptUi(45_000L, 100_000L), paused.resumePrompt)
         assertTrue(backgrounded.second.prepares.isEmpty())
+        withContext(Dispatchers.Default) { delay(20L) }
+        assertTrue(backgrounded.second.prepares.isEmpty())
+        backgrounded.first.onForeground()
+        assertEquals(
+            PlaybackResumePromptUi(45_000L, 100_000L),
+            backgrounded.first.uiState.value.resumePrompt
+        )
+        backgrounded.first.resumeFromPrompt()
+        awaitCondition { backgrounded.second.prepares.size == 1 }
+        assertEquals(45_000L, backgrounded.second.prepares.single().startPositionMs)
 
         val session = FakeSessionGateway()
         val auth = promptViewModel(session)
@@ -843,6 +854,7 @@ class PlaybackPreferencesBehaviorTest {
     @Test
     fun `subtitle defaults drive automatic selection and re-evaluate only for auto choice`() =
         runTest {
+            val originalLocale = Locale.getDefault()
             Locale.setDefault(Locale.US)
             try {
                 val gateway = FakePlaybackGateway()
@@ -941,13 +953,14 @@ class PlaybackPreferencesBehaviorTest {
                 assertNull(viewModel.uiState.value.extras.selectedSubtitleId)
                 viewModel.close()
             } finally {
-                Locale.setDefault(Locale.US)
+                Locale.setDefault(originalLocale)
             }
         }
 
     @Test
     fun `subtitle foreign audio and off modes use verified audio language and forced fallback`() =
         runTest {
+            val originalLocale = Locale.getDefault()
             Locale.setDefault(Locale.US)
             try {
                 fun createViewModel(
@@ -1053,12 +1066,12 @@ class PlaybackPreferencesBehaviorTest {
                 assertEquals("Forced", off.first.uiState.value.extras.forcedSubtitleLabel)
                 off.first.close()
             } finally {
-                Locale.setDefault(Locale.US)
+                Locale.setDefault(originalLocale)
             }
         }
 
     @Test
-    fun `subtitle device locale supplies secondary preference when profile language is empty`() =
+    fun `production subtitle auto selection ignores device locale and uses container default`() =
         runTest {
             val original = Locale.getDefault()
             Locale.setDefault(Locale.FRANCE)
@@ -1104,10 +1117,447 @@ class PlaybackPreferencesBehaviorTest {
                     it.phase == PlaybackUiPhase.Ready &&
                         it.extras.subtitles is PlaybackSubtitlesUi.Loaded
                 }
-                assertEquals("fr", state.extras.selectedSubtitleId)
+                assertEquals("en", state.extras.selectedSubtitleId)
                 viewModel.close()
             } finally {
                 Locale.setDefault(original)
             }
         }
+
+    @Test
+    fun `background during next up fetch suppresses wait zero autoplay until foreground`() =
+        runTest {
+            val gateway = FakePlaybackGateway()
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<PlaybackNextUpResult>()
+            var calls = 0
+            gateway.nextUpHandler = {
+                calls += 1
+                if (calls == 1) {
+                    started.complete(Unit)
+                    release.await()
+                } else {
+                    PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+                }
+            }
+            val engine = FakePlaybackEngine()
+            val sleeper = ManualCountdownSleeper()
+            val viewModel = createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine,
+                preferencesSource = FakePlaybackPreferencesSource(autoplayPreferences(wait = 0)),
+                countdownSleeper = sleeper
+            )
+            val recorder = EventRecorder(viewModel)
+            try {
+                viewModel.load("item-1", "Arrival")
+                awaitCondition { engine.prepares.size == 1 }
+                engine.emit(PlaybackEngineEvent.Ready)
+                viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+                engine.emit(PlaybackEngineEvent.Ended)
+                awaitCondition { started.isCompleted }
+                viewModel.onBackground()
+                release.complete(
+                    PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+                )
+                withContext(Dispatchers.Default) { delay(30L) }
+                assertTrue(recorder.events.isEmpty())
+                assertEquals(1, engine.prepares.size)
+                assertNull(viewModel.uiState.value.extras.nextUp)
+
+                viewModel.onForeground()
+                awaitCondition { recorder.events.isNotEmpty() }
+                assertEquals(
+                    listOf<PlaybackEvent>(PlaybackEvent.PlayNext("item-2", "Next Episode")),
+                    recorder.events.toList()
+                )
+                assertEquals(1, engine.prepares.size)
+                assertTrue(sleeper.sleepRequests.isEmpty())
+                viewModel.close()
+            } finally {
+                recorder.close()
+            }
+        }
+
+    @Test
+    fun `background during next up fetch suppresses finish navigation until foreground`() =
+        runTest {
+            val cases = listOf(
+                PlaybackOnFinishBehaviour.Home to PlaybackEvent.GoHome,
+                PlaybackOnFinishBehaviour.Details to PlaybackEvent.OpenDetails("item-1")
+            )
+            cases.forEach { (behaviour, expected) ->
+                val gateway = FakePlaybackGateway()
+                val started = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<PlaybackNextUpResult>()
+                var calls = 0
+                gateway.nextUpHandler = {
+                    calls += 1
+                    if (calls == 1) {
+                        started.complete(Unit)
+                        release.await()
+                    }
+                    PlaybackNextUpResult.None
+                }
+                val engine = FakePlaybackEngine()
+                val viewModel = createPlaybackViewModel(
+                    context,
+                    gateway = gateway,
+                    engine = engine,
+                    preferencesSource = FakePlaybackPreferencesSource(
+                        PlaybackPreferences(
+                            autoplayNext = false,
+                            onFinish = behaviour,
+                            resumeBehaviour = PlaybackResumeBehaviour.Resume
+                        )
+                    )
+                )
+                val recorder = EventRecorder(viewModel)
+                try {
+                    viewModel.load("item-1", "Arrival")
+                    awaitCondition { engine.prepares.size == 1 }
+                    engine.emit(PlaybackEngineEvent.Ready)
+                    viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+                    engine.emit(PlaybackEngineEvent.Ended)
+                    awaitCondition { started.isCompleted }
+                    viewModel.onBackground()
+                    release.complete(PlaybackNextUpResult.None)
+                    withContext(Dispatchers.Default) { delay(30L) }
+                    assertTrue(recorder.events.isEmpty())
+                    assertEquals(PlaybackUiPhase.Ended, viewModel.uiState.value.phase)
+
+                    viewModel.onForeground()
+                    awaitCondition { recorder.events.isNotEmpty() }
+                    assertEquals(listOf(expected), recorder.events.toList())
+                    viewModel.close()
+                } finally {
+                    recorder.close()
+                }
+            }
+        }
+
+    @Test
+    fun `background during positive wait next up fetch defers offer and countdown`() = runTest {
+        val gateway = FakePlaybackGateway()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<PlaybackNextUpResult>()
+        var calls = 0
+        gateway.nextUpHandler = {
+            calls += 1
+            if (calls == 1) {
+                started.complete(Unit)
+                release.await()
+            } else {
+                PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val sleeper = ManualCountdownSleeper()
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(autoplayPreferences(wait = 3)),
+            countdownSleeper = sleeper
+        )
+        val recorder = EventRecorder(viewModel)
+        try {
+            viewModel.load("item-1", "Arrival")
+            awaitCondition { engine.prepares.size == 1 }
+            engine.emit(PlaybackEngineEvent.Ready)
+            viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+            engine.emit(PlaybackEngineEvent.Ended)
+            awaitCondition { started.isCompleted }
+            viewModel.onBackground()
+            release.complete(
+                PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+            )
+            withContext(Dispatchers.Default) { delay(30L) }
+            assertTrue(recorder.events.isEmpty())
+            assertNull(viewModel.uiState.value.extras.nextUp)
+            assertEquals(0, sleeper.pendingCount())
+
+            viewModel.onForeground()
+            val offered = viewModel.uiState.awaitState { it.extras.nextUp != null }
+            assertEquals(3, offered.extras.nextUpRemainingSeconds)
+            awaitCondition { sleeper.pendingCount() == 1 }
+            assertTrue(recorder.events.isEmpty())
+            viewModel.close()
+        } finally {
+            recorder.close()
+        }
+    }
+
+    @Test
+    fun `retry after hls runtime failure starts from current absolute position`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(
+                PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Resume)
+            )
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.positionMs = 45_000L
+        engine.emit(PlaybackEngineEvent.Failed())
+        viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+        assertEquals(0.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
+
+        viewModel.retry()
+        awaitCondition { gateway.startHlsRequests.size == 2 }
+        assertEquals(45.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.close()
+    }
+
+    @Test
+    fun `retry after reanchor failure starts from the reanchor target`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        val defaultStart = gateway.startHlsHandler
+        gateway.startHlsHandler = { request ->
+            if (gateway.startHlsRequests.size == 2) {
+                throw MarinerError.Server(500)
+            }
+            defaultStart(request)
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(
+                PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Resume)
+            )
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.seekableEndMs = 20_000L
+        viewModel.seekTo(90_000L)
+        viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+        assertEquals(2, gateway.startHlsRequests.size)
+
+        viewModel.retry()
+        awaitCondition { gateway.startHlsRequests.size == 3 }
+        assertEquals(90.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.close()
+    }
+
+    @Test
+    fun `resume preference change while prompt is open resolves the prompt`() = runTest {
+        suspend fun promptWith(
+            behaviour: PlaybackResumeBehaviour
+        ): Triple<PlaybackViewModel, FakePlaybackEngine, FakePlaybackPreferencesSource> {
+            val gateway = FakePlaybackGateway()
+            gateway.playbackStateHandler = {
+                samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
+            }
+            val engine = FakePlaybackEngine()
+            val source = FakePlaybackPreferencesSource(
+                PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Ask)
+            )
+            val viewModel = createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine,
+                preferencesSource = source
+            )
+            viewModel.load("item-1", "Arrival")
+            viewModel.uiState.awaitState { it.resumePrompt != null }
+            source.emit(PlaybackPreferences(resumeBehaviour = behaviour))
+            return Triple(viewModel, engine, source)
+        }
+
+        val (resumed, resumeEngine, _) = promptWith(PlaybackResumeBehaviour.Resume)
+        awaitCondition { resumeEngine.prepares.size == 1 }
+        assertEquals(45_000L, resumeEngine.prepares.single().startPositionMs)
+        assertNull(resumed.uiState.value.resumePrompt)
+        resumed.close()
+
+        val (restarted, restartEngine, _) = promptWith(PlaybackResumeBehaviour.Restart)
+        awaitCondition { restartEngine.prepares.size == 1 }
+        assertEquals(0L, restartEngine.prepares.single().startPositionMs)
+        assertNull(restarted.uiState.value.resumePrompt)
+        restarted.close()
+    }
+
+    @Test
+    fun `default volume changes apply to the active playback engine`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        val engine = FakePlaybackEngine()
+        val source = FakePlaybackPreferencesSource(
+            PlaybackPreferences(
+                defaultVolume = 70,
+                autoplayNext = false,
+                resumeBehaviour = PlaybackResumeBehaviour.Resume
+            )
+        )
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = source
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(0.7f, engine.volumes.last(), 0.0001f)
+
+        source.emit(
+            PlaybackPreferences(
+                defaultVolume = 35,
+                autoplayNext = false,
+                resumeBehaviour = PlaybackResumeBehaviour.Resume
+            )
+        )
+        awaitCondition { engine.volumes.last() == 0.35f }
+        assertEquals(0.35f, engine.volumes.last(), 0.0001f)
+        viewModel.close()
+    }
+
+    @Test
+    fun `foreign audio canonicalizes en with eng and fr with fra`() = runTest {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            suspend fun selectedTrack(audioLanguage: String, preferred: String): String? {
+                val gateway = FakePlaybackGateway()
+                gateway.technicalInfoHandler = {
+                    sampleTechnicalInfo(
+                        audioTracks = listOf(
+                            AudioTrackResponse(1, "aac", audioLanguage, 2)
+                        )
+                    )
+                }
+                gateway.subtitlesHandler = {
+                    listOf(
+                        samplePlaybackSubtitleTrack(
+                            id = "fr-default",
+                            language = "fr",
+                            title = "French",
+                            isDefault = true
+                        ),
+                        samplePlaybackSubtitleTrack(
+                            id = "en",
+                            language = "en",
+                            title = "English"
+                        )
+                    )
+                }
+                gateway.subtitleVttFetchHandler = { call ->
+                    SubtitleVttFetchResult.Success(
+                        "WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nTrack ${call.trackId}\n"
+                    )
+                }
+                val engine = FakePlaybackEngine()
+                val viewModel = createPlaybackViewModel(
+                    context,
+                    gateway = gateway,
+                    engine = engine,
+                    preferencesSource = FakePlaybackPreferencesSource(
+                        PlaybackPreferences(
+                            subtitleDefaultMode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                            preferredSubtitleLanguage = preferred,
+                            resumeBehaviour = PlaybackResumeBehaviour.Resume
+                        )
+                    )
+                )
+                viewModel.load("item-1", "Arrival")
+                awaitCondition { engine.prepares.size == 1 }
+                engine.emit(PlaybackEngineEvent.Ready)
+                val state = viewModel.uiState.awaitState {
+                    it.phase == PlaybackUiPhase.Ready &&
+                        it.extras.subtitles is PlaybackSubtitlesUi.Loaded
+                }
+                val selected = state.extras.selectedSubtitleId
+                viewModel.close()
+                return selected
+            }
+
+            assertEquals("fr-default", selectedTrack("eng", "en"))
+            assertEquals("fr-default", selectedTrack("fra", "fr"))
+            assertEquals("en", selectedTrack("fra", "en"))
+            assertEquals("fr-default", selectedTrack("eng", "fr"))
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @Test
+    fun `cancelled resume prompt returns to loadable idle state`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.playbackStateHandler = {
+            samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(
+                PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Ask)
+            )
+        )
+        viewModel.load("item-1", "Arrival")
+        viewModel.uiState.awaitState { it.resumePrompt != null }
+        viewModel.cancelResumePrompt()
+        assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
+        assertEquals("", viewModel.uiState.value.itemId)
+        assertTrue(engine.prepares.isEmpty())
+
+        viewModel.load("item-1", "Arrival")
+        val prompt = viewModel.uiState.awaitState { it.resumePrompt != null }
+        assertEquals(45_000L, prompt.resumePrompt?.positionMs)
+        assertTrue(engine.prepares.isEmpty())
+        viewModel.resumeFromPrompt()
+        awaitCondition { engine.prepares.size == 1 }
+        assertEquals(45_000L, engine.prepares.single().startPositionMs)
+        viewModel.close()
+    }
+
+    @Test
+    fun `resume preference change while prompt is backgrounded resolves on foreground`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.playbackStateHandler = {
+            samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
+        }
+        val engine = FakePlaybackEngine()
+        val source = FakePlaybackPreferencesSource(
+            PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Ask)
+        )
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = source
+        )
+        viewModel.load("item-1", "Arrival")
+        viewModel.uiState.awaitState { it.resumePrompt != null }
+        viewModel.onBackground()
+        source.emit(PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Resume))
+        withContext(Dispatchers.Default) { delay(30L) }
+        assertTrue(engine.prepares.isEmpty())
+        assertTrue(viewModel.uiState.value.resumePrompt != null)
+
+        viewModel.onForeground()
+        awaitCondition { engine.prepares.size == 1 }
+        assertEquals(45_000L, engine.prepares.single().startPositionMs)
+        assertNull(viewModel.uiState.value.resumePrompt)
+        viewModel.close()
+    }
 }

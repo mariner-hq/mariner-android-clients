@@ -22,15 +22,16 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,13 +77,14 @@ class PreferencesRepositoryTest {
     private fun repository(
         gateway: FakeAccountGateway,
         session: AccountFakeSessionGateway,
-        bus: ViewerInvalidationBus = ViewerInvalidationBus()
+        bus: ViewerInvalidationBus = ViewerInvalidationBus(),
+        scopeOverride: CoroutineScope = scope
     ): PreferencesRepository = PreferencesRepository(
         accountGateway = gateway,
         sessionGateway = session,
         errorMessages = MarinerErrorMessages(context),
         invalidations = bus,
-        scope = scope
+        scope = scopeOverride
     )
 
     private fun sampleResponse(): PreferencesResponse = PreferencesResponse(
@@ -483,9 +485,281 @@ class PreferencesRepositoryTest {
     }
 
     @Test
-    fun `disposing scope cancels work cleanly`() {
-        scope.cancel()
-        assertNotNull(scope)
+    fun `reset during submit supersedes queued optimistic value and applies default`() = runTest {
+        val gateway = FakeAccountGateway()
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "playback.default_volume",
+                        JsonPrimitive(50),
+                        source = "default",
+                        kind = "percent"
+                    )
+                )
+            )
+        }
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        gateway.setPreferenceHandler = { key, value ->
+            started.complete(Unit)
+            release.await()
+            PreferenceAppliedResponse(key, value, "profile", true)
+        }
+        gateway.resetPreferenceHandler = { key ->
+            PreferenceAppliedResponse(key, JsonPrimitive(50), "default", true)
+        }
+        val repo = repository(gateway, AccountFakeSessionGateway())
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+
+        repo.submit("playback.default_volume", JsonPrimitive(90))
+        repo.submit("playback.default_volume", JsonPrimitive(95))
+        awaitCondition { started.isCompleted }
+        repo.reset("playback.default_volume")
+        assertTrue(repo.state.value.optimisticValues.isEmpty())
+        release.complete(Unit)
+
+        val settled = repo.state.awaitState {
+            !it.savingKeys.contains("playback.default_volume") &&
+                it.rowErrors.isEmpty()
+        }
+        assertEquals(listOf("playback.default_volume"), gateway.resetPreferenceCalls)
+        assertEquals(1, gateway.setPreferenceCalls.size)
+        assertEquals(50, settled.effectivePlayback.defaultVolume)
+        assertEquals("default", settled.preferences.single().source)
+        assertTrue(settled.optimisticValues.isEmpty())
+    }
+
+    @Test
+    fun `submit during reset is written after the reset completes`() = runTest {
+        val gateway = FakeAccountGateway()
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "playback.default_volume",
+                        JsonPrimitive(50),
+                        source = "default",
+                        kind = "percent"
+                    )
+                )
+            )
+        }
+        val resetStarted = CompletableDeferred<Unit>()
+        val releaseReset = CompletableDeferred<Unit>()
+        gateway.resetPreferenceHandler = { key ->
+            resetStarted.complete(Unit)
+            releaseReset.await()
+            PreferenceAppliedResponse(key, JsonPrimitive(50), "default", true)
+        }
+        val repo = repository(gateway, AccountFakeSessionGateway())
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+
+        repo.reset("playback.default_volume")
+        awaitCondition { resetStarted.isCompleted }
+        repo.submit("playback.default_volume", JsonPrimitive(80))
+        assertEquals(
+            JsonPrimitive(80),
+            repo.state.value.optimisticValues["playback.default_volume"]
+        )
+        releaseReset.complete(Unit)
+
+        val settled = repo.state.awaitState {
+            !it.savingKeys.contains("playback.default_volume") &&
+                it.optimisticValues.isEmpty()
+        }
+        assertEquals(listOf("playback.default_volume"), gateway.resetPreferenceCalls)
+        assertEquals(
+            listOf("playback.default_volume" to JsonPrimitive(80)),
+            gateway.setPreferenceCalls
+        )
+        assertEquals(JsonPrimitive(80), settled.preferences.single().value)
+        assertEquals("profile", settled.preferences.single().source)
+        assertEquals(80, settled.effectivePlayback.defaultVolume)
+    }
+
+    @Test
+    fun `empty interface language submits through reset rather than a profile write`() = runTest {
+        val gateway = FakeAccountGateway()
+        var resetDone = false
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "interface.language",
+                        JsonPrimitive(if (resetDone) "en" else "fr"),
+                        source = if (resetDone) "default" else "profile",
+                        kind = "language",
+                        section = "interface"
+                    )
+                )
+            )
+        }
+        gateway.resetPreferenceHandler = { key ->
+            resetDone = true
+            PreferenceAppliedResponse(key, JsonPrimitive("en"), "default", true)
+        }
+        val repo = repository(gateway, AccountFakeSessionGateway())
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+
+        repo.submit("interface.language", JsonPrimitive(""))
+        val settled = repo.state.awaitState {
+            !it.savingKeys.contains("interface.language") &&
+                it.preferences.single().source == "default"
+        }
+        assertEquals(listOf("interface.language"), gateway.resetPreferenceCalls)
+        assertTrue(gateway.setPreferenceCalls.isEmpty())
+        assertEquals("en", (settled.preferences.single().value as JsonPrimitive).content)
+    }
+
+    @Test
+    fun `confirmed interface language changes signal home metadata invalidation`() = runTest {
+        val gateway = FakeAccountGateway()
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "interface.language",
+                        JsonPrimitive("en"),
+                        source = "default",
+                        kind = "language",
+                        section = "interface"
+                    )
+                )
+            )
+        }
+        gateway.setPreferenceHandler = { key, value ->
+            PreferenceAppliedResponse(key, value, "profile", true)
+        }
+        val bus = ViewerInvalidationBus()
+        val repo = repository(gateway, AccountFakeSessionGateway(), bus)
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+        val before = bus.revision(ViewerInvalidationTarget.Home).value
+
+        repo.submit("interface.language", JsonPrimitive("fr"))
+        repo.state.awaitState {
+            !it.savingKeys.contains("interface.language") &&
+                it.preferences.single().value == JsonPrimitive("fr")
+        }
+        assertEquals(before + 1L, bus.revision(ViewerInvalidationTarget.Home).value)
+
+        repo.submit("interface.language", JsonPrimitive("fr"))
+        repo.state.awaitState { !it.savingKeys.contains("interface.language") }
+        assertEquals(before + 1L, bus.revision(ViewerInvalidationTarget.Home).value)
+    }
+
+    @Test
+    fun `old account cancellation cleanup cannot clear new account write state`() = runTest {
+        val gateway = FakeAccountGateway()
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "playback.default_volume",
+                        JsonPrimitive(50),
+                        source = "default",
+                        kind = "percent"
+                    )
+                )
+            )
+        }
+        val oldStarted = CompletableDeferred<Unit>()
+        val releaseOld = CompletableDeferred<Unit>()
+        val newStarted = CompletableDeferred<Unit>()
+        val releaseNew = CompletableDeferred<Unit>()
+        var writes = 0
+        gateway.setPreferenceHandler = { key, value ->
+            if (writes++ == 0) {
+                oldStarted.complete(Unit)
+                withContext(NonCancellable) { releaseOld.await() }
+                PreferenceAppliedResponse(key, value, "profile", true)
+            } else {
+                newStarted.complete(Unit)
+                releaseNew.await()
+                PreferenceAppliedResponse(key, value, "profile", true)
+            }
+        }
+        val session = AccountFakeSessionGateway()
+        val repo = repository(gateway, session)
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+
+        repo.submit("playback.default_volume", JsonPrimitive(60))
+        awaitCondition { oldStarted.isCompleted }
+        session.sessionState.value = accountSession(
+            userId = "user-2",
+            username = "other",
+            profileId = "profile-2"
+        )
+        awaitCondition { gateway.preferencesCalls >= 2 }
+        repo.state.awaitState { it.loaded && it.preferences.isNotEmpty() }
+
+        repo.submit("playback.default_volume", JsonPrimitive(80))
+        awaitCondition { newStarted.isCompleted }
+        assertEquals(
+            JsonPrimitive(80),
+            repo.state.value.optimisticValues["playback.default_volume"]
+        )
+        assertTrue(repo.state.value.savingKeys.contains("playback.default_volume"))
+
+        releaseOld.complete(Unit)
+        withContext(Dispatchers.Default) {
+            kotlinx.coroutines.delay(30)
+        }
+        assertEquals(
+            JsonPrimitive(80),
+            repo.state.value.optimisticValues["playback.default_volume"]
+        )
+        assertTrue(repo.state.value.savingKeys.contains("playback.default_volume"))
+
+        releaseNew.complete(Unit)
+        val settled = repo.state.awaitState {
+            !it.savingKeys.contains("playback.default_volume") &&
+                it.optimisticValues.isEmpty()
+        }
+        assertEquals(JsonPrimitive(80), settled.preferences.single().value)
+    }
+
+    @Test
+    fun `cancelling the repository scope clears in-flight save state`() = runTest {
+        val gateway = FakeAccountGateway()
+        gateway.preferencesHandler = {
+            PreferencesResponse(
+                listOf(
+                    preference(
+                        "playback.default_volume",
+                        JsonPrimitive(50),
+                        source = "default",
+                        kind = "percent"
+                    )
+                )
+            )
+        }
+        val started = CompletableDeferred<Unit>()
+        gateway.setPreferenceHandler = { key, value ->
+            started.complete(Unit)
+            val gate = CompletableDeferred<PreferenceAppliedResponse>()
+            gate.await()
+            PreferenceAppliedResponse(key, value, "profile", true)
+        }
+        val disposableScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val repo = repository(gateway, AccountFakeSessionGateway(), scopeOverride = disposableScope)
+        repo.onForeground()
+        repo.state.awaitState { it.loaded }
+        repo.submit("playback.default_volume", JsonPrimitive(90))
+        awaitCondition { started.isCompleted }
+
+        disposableScope.cancel()
+        val cancelled = repo.state.awaitState {
+            !it.savingKeys.contains("playback.default_volume") &&
+                it.optimisticValues.isEmpty()
+        }
+        assertEquals(1, gateway.setPreferenceCalls.size)
+        assertTrue(cancelled.savingKeys.isEmpty())
     }
 
     private fun JsonElement.jsonPrimitiveContent(): String = (this as JsonPrimitive).content

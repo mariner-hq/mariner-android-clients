@@ -92,10 +92,31 @@ class PlaybackSubtitleSelectionTest {
             )?.id
         )
         assertEquals(
-            "fr",
+            "eng",
             PlaybackSubtitleSelection.selectTrack(
                 listOf(track(id = "eng", language = "eng"), frDefault),
                 PlaybackSubtitleSelectionPreference(preferredLanguage = "en")
+            )?.id
+        )
+        assertEquals(
+            "fra",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "fra", language = "fra"), frDefault),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
+            )?.id
+        )
+        assertEquals(
+            "fre",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "fre", language = "fre"), frDefault),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
+            )?.id
+        )
+        assertEquals(
+            "fr",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "fr", language = "fr"), frDefault),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
             )?.id
         )
 
@@ -132,7 +153,7 @@ class PlaybackSubtitleSelectionTest {
     }
 
     @Test
-    fun `device locale supplies a secondary language preference after profile language`() {
+    fun `optional device locale compatibility field supplies a secondary preference`() {
         val en = track(id = "en", language = "en")
         val frDefault = track(id = "fr", language = "fr", isDefault = true)
         val fromLocale = PlaybackSubtitleSelectionPreference(
@@ -160,6 +181,41 @@ class PlaybackSubtitleSelectionTest {
         )
         val deviceCodes = PlaybackSubtitleSelectionPreference.deviceLanguages(Locale.FRANCE)
         assertEquals("fr", deviceCodes.first())
+    }
+
+    @Test
+    fun `canonical language matching handles iso 639 prefixes and bibliographic aliases`() {
+        val defaultFr = track(id = "fr", language = "fr", isDefault = true)
+        val en = track(id = "en", language = "en")
+        val eng = track(id = "eng", language = "eng")
+        assertEquals(
+            "eng",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(defaultFr, eng),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "en")
+            )?.id
+        )
+        assertEquals(
+            "en",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(defaultFr, en),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "ENG")
+            )?.id
+        )
+        assertEquals(
+            "fr",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "zz", language = "zz"), defaultFr),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr-CA")
+            )?.id
+        )
+        assertEquals(
+            "fr",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "zz", language = "zz"), defaultFr),
+                PlaybackSubtitleSelectionPreference(preferredLanguage = "zz")
+            )?.id
+        )
     }
 
     @Test
@@ -206,6 +262,63 @@ class PlaybackSubtitleSelectionTest {
         val en = track(id = "en", language = "en")
         val defaultTrack = track(id = "default", language = "fr", isDefault = true)
         val tracks = listOf(en, defaultTrack)
+        val enDefault = track(id = "en-default", language = "en", isDefault = true)
+
+        assertEquals(
+            "default",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(defaultTrack, en),
+                PlaybackSubtitleSelectionPreference(
+                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                    preferredLanguage = "fr",
+                    audioLanguage = "fra"
+                )
+            )?.id
+        )
+        assertEquals(
+            "fr-bib",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "fr-bib", language = "fr", isDefault = true), en),
+                PlaybackSubtitleSelectionPreference(
+                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                    preferredLanguage = "fr",
+                    audioLanguage = "fre"
+                )
+            )?.id
+        )
+        assertEquals(
+            "en",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(defaultTrack, en),
+                PlaybackSubtitleSelectionPreference(
+                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                    preferredLanguage = "en",
+                    audioLanguage = "fra"
+                )
+            )?.id
+        )
+        assertEquals(
+            "default",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(defaultTrack, en),
+                PlaybackSubtitleSelectionPreference(
+                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                    preferredLanguage = "en",
+                    audioLanguage = "eng"
+                )
+            )?.id
+        )
+        assertEquals(
+            "en-default",
+            PlaybackSubtitleSelection.selectTrack(
+                listOf(track(id = "br", language = "br", isDefault = true), enDefault),
+                PlaybackSubtitleSelectionPreference(
+                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+                    preferredLanguage = "en",
+                    audioLanguage = "und"
+                )
+            )?.id
+        )
 
         assertEquals(
             "default",

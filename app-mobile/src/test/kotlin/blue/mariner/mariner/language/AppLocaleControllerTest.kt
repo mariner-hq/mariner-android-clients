@@ -6,6 +6,8 @@ import android.os.LocaleList
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.LocaleBootResponse
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.session.InMemoryAppLanguagePreferences
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -16,6 +18,7 @@ import blue.mariner.mariner.playback.awaitCondition
 import blue.mariner.mariner.preferences.PreferenceRecord
 import blue.mariner.mariner.preferences.PreferencesState
 import blue.mariner.mariner.preferences.PreferencesStore
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +107,8 @@ class AppLocaleControllerTest {
         session: FakeSessionGateway = FakeSessionGateway(testSession()),
         store: FakePreferencesStore = FakePreferencesStore(),
         applier: FakeApplier = FakeApplier(),
-        deviceLocale: Locale = Locale.US
+        deviceLocale: Locale = Locale.US,
+        localeBootProvider: suspend () -> LocaleBootResponse? = { null }
     ): Triple<AppLocaleController, FakeApplier, FakePreferencesStore> {
         val controller = AppLocaleController(
             appLanguagePreferences = storage,
@@ -112,7 +116,8 @@ class AppLocaleControllerTest {
             sessionGateway = session,
             applier = applier,
             deviceLocaleProvider = { deviceLocale },
-            scope = scope
+            scope = scope,
+            localeBootProvider = localeBootProvider
         )
         return Triple(controller, applier, store)
     }
@@ -220,13 +225,153 @@ class AppLocaleControllerTest {
         store.publish("zh")
         val (controller, _, _) = controller(
             store = store,
-            deviceLocale = Locale.Builder().setLanguage("zz").build()
+            deviceLocale = Locale.Builder().setLanguage("zz").build(),
+            localeBootProvider = {
+                LocaleBootResponse(
+                    serverDefault = "zz",
+                    acceptLanguage = "zz",
+                    profileLanguage = ""
+                )
+            }
         )
         controller.start()
         controller.awaitReady()
         val fallback = controller.state.awaitState { it.locale == AppLocale.EN }
         assertEquals(AppLocaleSource.Fallback, fallback.source)
         assertEquals(AppLocale.EN, fallback.locale)
+    }
+
+    @Test
+    fun `unsupported device uses a non English server default`() = runTest {
+        val store = FakePreferencesStore()
+        store.publish("")
+        val (controller, applier, _) = controller(
+            store = store,
+            deviceLocale = Locale.Builder().setLanguage("zz").build(),
+            localeBootProvider = {
+                LocaleBootResponse(
+                    serverDefault = "de",
+                    acceptLanguage = "zz",
+                    profileLanguage = ""
+                )
+            }
+        )
+        controller.start()
+        controller.awaitReady()
+        val serverDefault = controller.state.awaitState { it.locale == AppLocale.DE }
+        assertEquals(AppLocaleSource.ServerDefault, serverDefault.source)
+        assertEquals(AppLocale.DE, serverDefault.locale)
+        assertTrue(applier.applied.any { it.first == AppLocale.DE })
+    }
+
+    @Test
+    fun `profile override wins over device and server default`() = runTest {
+        val store = FakePreferencesStore()
+        store.publish("fr")
+        val (controller, _, _) = controller(
+            store = store,
+            deviceLocale = Locale.US,
+            localeBootProvider = {
+                LocaleBootResponse(
+                    serverDefault = "de",
+                    acceptLanguage = "de-DE",
+                    profileLanguage = "fr"
+                )
+            }
+        )
+        controller.start()
+        controller.awaitReady()
+        val profile = controller.state.awaitState { it.locale == AppLocale.FR }
+        assertEquals(AppLocaleSource.Profile, profile.source)
+    }
+
+    @Test
+    fun `signed out boot default and sign in reloads boot`() = runTest {
+        val store = FakePreferencesStore()
+        store.publish("")
+        val session = FakeSessionGateway(null)
+        var bootCalls = 0
+        val (controller, applier, _) = controller(
+            store = store,
+            session = session,
+            deviceLocale = Locale.Builder().setLanguage("zz").build(),
+            localeBootProvider = {
+                bootCalls += 1
+                LocaleBootResponse(
+                    serverDefault = "de",
+                    acceptLanguage = "",
+                    profileLanguage = ""
+                )
+            }
+        )
+        controller.start()
+        controller.awaitReady()
+        val device = controller.state.awaitState { it.locale == AppLocale.DE }
+        assertEquals(AppLocaleSource.ServerDefault, device.source)
+        assertEquals(1, bootCalls)
+
+        session.sessionState.value = testSession()
+        controller.state.awaitState { it.ready }
+        awaitCondition { bootCalls == 2 }
+        assertEquals(AppLocale.DE, controller.state.value.locale)
+        assertTrue(applier.applied.map { it.first }.contains(AppLocale.DE))
+    }
+
+    @Test
+    fun `boot profile language applies before preferences finish loading`() = runTest {
+        val store = FakePreferencesStore()
+        val (controller, _, _) = controller(
+            store = store,
+            deviceLocale = Locale.US,
+            localeBootProvider = {
+                LocaleBootResponse(
+                    serverDefault = "de",
+                    acceptLanguage = "en-US",
+                    profileLanguage = "fr"
+                )
+            }
+        )
+        controller.start()
+        controller.awaitReady()
+        val profile = controller.state.awaitState { it.locale == AppLocale.FR }
+        assertEquals(AppLocaleSource.Profile, profile.source)
+    }
+
+    @Test
+    fun `device locale prefers over server default when supported`() = runTest {
+        val store = FakePreferencesStore()
+        store.publish("")
+        val (controller, _, _) = controller(
+            store = store,
+            deviceLocale = Locale.FRANCE,
+            localeBootProvider = {
+                LocaleBootResponse(
+                    serverDefault = "de",
+                    acceptLanguage = "fr-FR",
+                    profileLanguage = ""
+                )
+            }
+        )
+        controller.start()
+        controller.awaitReady()
+        val state = controller.state.awaitState { it.locale == AppLocale.FR }
+        assertEquals(AppLocaleSource.Device, state.source)
+    }
+
+    @Test
+    fun `boot endpoint error falls back to device locale`() = runTest {
+        val store = FakePreferencesStore()
+        store.publish("")
+        val (controller, _, _) = controller(
+            store = store,
+            deviceLocale = Locale.FRANCE,
+            localeBootProvider = { throw MarinerError.Network(IOException("offline")) }
+        )
+        controller.start()
+        controller.awaitReady()
+        val state = controller.state.awaitState { it.locale == AppLocale.FR }
+        assertEquals(AppLocaleSource.Device, state.source)
+        assertEquals(AppLocale.FR, state.locale)
     }
 
     @Test

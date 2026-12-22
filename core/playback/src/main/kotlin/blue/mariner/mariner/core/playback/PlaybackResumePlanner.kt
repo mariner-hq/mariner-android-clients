@@ -17,17 +17,6 @@ object PlaybackResumePlanner {
     const val MIN_RESUME_SECONDS: Double = 30.0
     const val END_GUARD_SECONDS: Double = 30.0
 
-    fun savedPositionSeconds(
-        positionSeconds: Double,
-        completed: Boolean,
-        knownDurationSeconds: Double?
-    ): Double {
-        val duration = knownDurationSeconds
-            ?.takeIf { it.isFinite() && it > 0.0 }
-            ?: return 0.0
-        return PlaybackPlanner.resumePosition(positionSeconds, completed, duration)
-    }
-
     fun decide(
         savedPositionSeconds: Double,
         completed: Boolean,

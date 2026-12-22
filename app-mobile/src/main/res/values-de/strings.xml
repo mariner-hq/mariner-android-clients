@@ -690,7 +690,7 @@
     <string name="preferences_emptyMessage">Für dieses Konto sind noch keine Einstellungen verfügbar.</string>
     <string name="preferences_emptyTitle">Keine Einstellungen zu ändern</string>
     <string name="preferences_hints_homeOrdering">„Intelligent“ sortiert die Startseite nach Bewertungen und Beliebtheit; „Neueste zuerst“ zeigt die zuletzt hinzugefügten Titel oben.</string>
-    <string name="preferences_hints_interfaceLanguage">Bei automatischer Auswahl verwendet Mariner die Sprache deines Browsers. Ist sie nicht verfügbar, gilt die Standardsprache des Servers.</string>
+    <string name="preferences_hints_interfaceLanguage">Bei automatischer Auswahl verwendet Mariner die Sprache deines Geräts. Ist sie nicht verfügbar, gilt die Standardsprache des Servers.</string>
     <string name="preferences_hints_playbackAutoplayNext">Startet die nächste Folge, wenn eine endet.</string>
     <string name="preferences_hints_playbackDefaultVolume">Lautstärke beim Start des Players.</string>
     <string name="preferences_hints_playbackNextUpWait">Sekunden, bevor die nächste Folge startet. Bei 0 beginnt sie sofort.</string>
@@ -753,8 +753,8 @@
     <string name="preferences_sourceDefault">Standard</string>
     <string name="preferences_sourceProfile">Deine Auswahl</string>
     <string name="preferences_title">Einstellungen</string>
-    <string name="preferences_unknownHint">Diese Einstellung wird in dieser App noch nicht unterstützt.</string>
-    <string name="preferences_unknownSetting">Einstellung</string>
+    <string name="preferences_unknownHintFormat">Diese Einstellung (%1$s) wird in dieser App noch nicht unterstützt.</string>
+    <string name="preferences_unknownSettingFormat">Einstellung: %1$s</string>
     <string name="search_creditCount">Mitwirkungen: %1$d</string>
     <string name="search_endOfResults">Alle Ergebnisse geladen</string>
     <string name="search_errorTitle">Suche fehlgeschlagen</string>

@@ -179,7 +179,7 @@ internal fun preferenceLabel(context: Context, key: String): String = when (key)
         R.string.preferences_labels_subtitlesPreferForced
     )
     "home.ordering" -> context.getString(R.string.preferences_labels_homeOrdering)
-    else -> context.getString(R.string.preferences_unknownSetting)
+    else -> context.getString(R.string.preferences_unknownSettingFormat, key)
 }
 
 class PreferencesTestFixturesTest {

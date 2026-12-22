@@ -105,6 +105,13 @@ class PartyLiveViewModel @Inject constructor(
                 if (!closed && loadedParty) onTick()
             }
         }
+        viewModelScope.launch {
+            preferencesSource.playbackPreferences.collect { preferences ->
+                if (!closed && hasPreparedItem) {
+                    engine.setVolume(preferences.volumeFraction)
+                }
+            }
+        }
     }
 
     fun load(newPartyId: String) {

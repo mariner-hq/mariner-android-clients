@@ -3,6 +3,7 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 
 internal data class PendingResumePrompt(
     val itemId: String,
@@ -18,10 +19,23 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
     preferences = normalized
     if (closed) return
     extras.updateNextUpPreferences(normalized)
+    if (normalized.defaultVolume != previous.defaultVolume && timeline.mode != null) {
+        playbackEngine.setVolume(normalized.volumeFraction)
+    }
     val subtitlesChanged = previous.subtitleDefaultMode != normalized.subtitleDefaultMode ||
         previous.preferredSubtitleLanguage != normalized.preferredSubtitleLanguage ||
         previous.preferForced != normalized.preferForced
     if (subtitlesChanged) reapplySubtitlePreferences()
+    if (!backgrounded &&
+        (resumePrompt != null || pendingPrompt != null) &&
+        normalized.resumeBehaviour != previous.resumeBehaviour
+    ) {
+        when (normalized.resumeBehaviour) {
+            PlaybackResumeBehaviour.Resume -> chooseResumePrompt(useResume = true)
+            PlaybackResumeBehaviour.Restart -> chooseResumePrompt(useResume = false)
+            PlaybackResumeBehaviour.Ask -> Unit
+        }
+    }
     publishState()
 }
 
@@ -68,7 +82,7 @@ internal fun PlaybackSessionController.evaluateFinishAction(
     ended: Boolean,
     snapshot: PlaybackExtrasUi
 ) {
-    if (!ended || finishHandled || closed || unauthorizedRouted) return
+    if (!ended || finishHandled || closed || unauthorizedRouted || backgrounded) return
     if (machine.phase != PlaybackPhase.Ended) return
     if (resumePrompt != null || pendingPrompt != null) return
     if (snapshot.nextUp != null) {
@@ -112,11 +126,19 @@ internal fun PlaybackSessionController.chooseResumePrompt(useResume: Boolean) {
     }
 }
 
-/** Emits nothing extra when a background prompt was cancelled before playback started. */
-internal fun PlaybackSessionController.cancelPromptOnBackground() {
+/** Clears the pending prompt and returns the session to a loadable idle state. */
+internal fun PlaybackSessionController.resetPromptSession() {
     if (pendingPrompt == null && resumePrompt == null) return
     clearResumePromptState()
     generation += 1
+    loadJob?.cancel()
+    loadJob = null
     machine.apply(blue.mariner.mariner.core.playback.PlaybackPhaseEvent.Reset)
+    started = false
+    currentItemId = null
+    currentTitle = ""
+    chosenStartPositionMs = null
+    extrasEpoch += 1
+    extras.reset()
     mutableState.value = PlaybackUiState()
 }

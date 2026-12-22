@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.playback
 
 import java.util.Locale
+import java.util.MissingResourceException
 
 /** Profile subtitle auto-selection mode, matching the server `off`, `always` and `foreign_audio`. */
 enum class PlaybackSubtitlePreferenceMode(val wireValue: String) {
@@ -23,10 +24,12 @@ enum class PlaybackSubtitlePreferenceMode(val wireValue: String) {
 /**
  * Inputs for automatic subtitle selection.
  *
- * [preferredLanguage] mirrors the profile preference (exact language code).
- * [deviceLanguages] optionally supplies the device locale's ISO 639-1 and
- * ISO 639-2 codes as a secondary language preference; leave it empty to match
- * the Apple/WebUI resolver, which only uses the profile language.
+ * [preferredLanguage] mirrors the profile preference (ISO 639-1 or ISO 639-2
+ * language code). [deviceLanguages] is a compatibility-only optional secondary
+ * preference list for callers that explicitly choose a device-language
+ * fallback; production clients leave it empty to match the Apple/WebUI
+ * resolver, which only uses the profile language, forced preference and
+ * container default.
  */
 data class PlaybackSubtitleSelectionPreference(
     val mode: PlaybackSubtitlePreferenceMode = PlaybackSubtitlePreferenceMode.Always,
@@ -60,8 +63,11 @@ object PlaybackSubtitleSelection {
     /**
      * Resolves the automatic track: profile language preference, optional
      * device-language preference, optional forced preference, then the
-     * container default. Exact language codes match; `en` never matches
-     * `eng` unless that code is supplied as a device locale code.
+     * container default. Language comparisons canonicalize ISO 639-1 and
+     * ISO 639-2 codes through the JVM Locale ISO language mapping, so `en`
+     * matches probed `eng` and `fr` matches `fra` or bibliographic `fre`.
+     * Unknown track language codes never match a known preference and fall
+     * back safely to forced or container-default selection.
      */
     fun selectTrack(
         tracks: List<PlaybackSubtitleTrack>,
@@ -205,6 +211,60 @@ object PlaybackSubtitleSelection {
         return matches.first()
     }
 
-    private fun normalizeLanguage(value: String?): String? =
-        value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+    private fun normalizeLanguage(value: String?): String? = canonicalLanguage(value)
+
+    private val iso1ByIso3: Map<String, String> by lazy {
+        Locale.getISOLanguages().mapNotNull { language ->
+            val code = language.lowercase(Locale.ROOT)
+            if (code.length != 2) return@mapNotNull null
+            val iso3 = try {
+                Locale.Builder().setLanguage(code).build().getISO3Language()
+                    .lowercase(Locale.ROOT)
+            } catch (_: MissingResourceException) {
+                return@mapNotNull null
+            }
+            iso3 to code
+        }.toMap()
+    }
+
+    private val iso3ByIso1: Map<String, String> by lazy {
+        iso1ByIso3.entries.associate { (iso3, iso1) -> iso1 to iso3 }
+    }
+
+    private val bibliographicToBasic: Map<String, String> = mapOf(
+        "alb" to "sqi",
+        "arm" to "hye",
+        "baq" to "eus",
+        "bur" to "mya",
+        "chi" to "zho",
+        "cze" to "ces",
+        "dut" to "nld",
+        "fre" to "fra",
+        "geo" to "kat",
+        "ger" to "deu",
+        "gre" to "ell",
+        "ice" to "isl",
+        "mac" to "mkd",
+        "mao" to "mri",
+        "may" to "msa",
+        "per" to "fas",
+        "rum" to "ron",
+        "slo" to "slk",
+        "tib" to "bod",
+        "wel" to "cym"
+    )
+
+    private fun canonicalLanguage(value: String?): String? {
+        val raw = value
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            ?.substringBefore('-')
+            ?.substringBefore('_')
+            ?: return null
+        if (raw.isEmpty() || raw == "und" || raw.any { it !in 'a'..'z' }) return null
+        if (raw.length == 2) return iso3ByIso1[raw]
+        if (raw.length != 3) return null
+        val basic = bibliographicToBasic[raw] ?: raw
+        return basic.takeIf { it in iso1ByIso3 }
+    }
 }

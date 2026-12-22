@@ -46,7 +46,11 @@ class PreferencesViewModel @Inject constructor(
     }
 
     fun submitString(key: String, value: String) {
-        store.submit(key, JsonPrimitive(value))
+        if (key == PreferenceKeys.INTERFACE_LANGUAGE && value.isBlank()) {
+            store.reset(key)
+        } else {
+            store.submit(key, JsonPrimitive(value))
+        }
     }
 
     fun reset(key: String) {

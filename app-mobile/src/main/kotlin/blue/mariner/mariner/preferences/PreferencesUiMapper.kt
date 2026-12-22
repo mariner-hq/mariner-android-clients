@@ -37,12 +37,12 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
         val label = if (known) {
             labelFor(record.key)
         } else {
-            context.getString(R.string.preferences_unknownSetting)
+            context.getString(R.string.preferences_unknownSettingFormat, record.key)
         }
         val hint = if (known) {
             hintFor(record.key)
         } else {
-            context.getString(R.string.preferences_unknownHint)
+            context.getString(R.string.preferences_unknownHintFormat, record.key)
         }
         val sourceLabel = if (record.isProfileSourced) {
             context.getString(R.string.preferences_sourceProfile)
@@ -163,7 +163,7 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
                 displayValue = displayRaw(record.value),
                 resetDescription = resetDescription,
                 isBusy = busy,
-                isDisabled = true,
+                isDisabled = false,
                 error = error
             )
         }
@@ -222,41 +222,53 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
         else -> code
     }
 
-    private fun labelFor(key: String): String = context.getString(
-        when (key) {
-            PreferenceKeys.INTERFACE_LANGUAGE -> R.string.preferences_labels_interfaceLanguage
-            PreferenceKeys.AUTOPLAY_NEXT -> R.string.preferences_labels_playbackAutoplayNext
-            PreferenceKeys.NEXT_UP_WAIT -> R.string.preferences_labels_playbackNextUpWait
-            PreferenceKeys.ON_FINISH -> R.string.preferences_labels_playbackOnFinish
-            PreferenceKeys.RESUME_BEHAVIOUR -> R.string.preferences_labels_playbackResumeBehaviour
-            PreferenceKeys.DEFAULT_VOLUME -> R.string.preferences_labels_playbackDefaultVolume
-            PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
-                R.string.preferences_labels_subtitlesDefaultMode
-            PreferenceKeys.PREFERRED_SUBTITLE_LANGUAGE ->
-                R.string.preferences_labels_subtitlesPreferredLanguage
-            PreferenceKeys.PREFER_FORCED -> R.string.preferences_labels_subtitlesPreferForced
-            PreferenceKeys.HOME_ORDERING -> R.string.preferences_labels_homeOrdering
-            else -> R.string.preferences_unknownSetting
-        }
-    )
+    private fun labelFor(key: String): String = when (key) {
+        PreferenceKeys.INTERFACE_LANGUAGE ->
+            context.getString(R.string.preferences_labels_interfaceLanguage)
+        PreferenceKeys.AUTOPLAY_NEXT ->
+            context.getString(R.string.preferences_labels_playbackAutoplayNext)
+        PreferenceKeys.NEXT_UP_WAIT ->
+            context.getString(R.string.preferences_labels_playbackNextUpWait)
+        PreferenceKeys.ON_FINISH ->
+            context.getString(R.string.preferences_labels_playbackOnFinish)
+        PreferenceKeys.RESUME_BEHAVIOUR ->
+            context.getString(R.string.preferences_labels_playbackResumeBehaviour)
+        PreferenceKeys.DEFAULT_VOLUME ->
+            context.getString(R.string.preferences_labels_playbackDefaultVolume)
+        PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
+            context.getString(R.string.preferences_labels_subtitlesDefaultMode)
+        PreferenceKeys.PREFERRED_SUBTITLE_LANGUAGE ->
+            context.getString(R.string.preferences_labels_subtitlesPreferredLanguage)
+        PreferenceKeys.PREFER_FORCED ->
+            context.getString(R.string.preferences_labels_subtitlesPreferForced)
+        PreferenceKeys.HOME_ORDERING ->
+            context.getString(R.string.preferences_labels_homeOrdering)
+        else -> key
+    }
 
-    private fun hintFor(key: String): String? = context.getString(
-        when (key) {
-            PreferenceKeys.INTERFACE_LANGUAGE -> R.string.preferences_hints_interfaceLanguage
-            PreferenceKeys.AUTOPLAY_NEXT -> R.string.preferences_hints_playbackAutoplayNext
-            PreferenceKeys.NEXT_UP_WAIT -> R.string.preferences_hints_playbackNextUpWait
-            PreferenceKeys.ON_FINISH -> R.string.preferences_hints_playbackOnFinish
-            PreferenceKeys.RESUME_BEHAVIOUR -> R.string.preferences_hints_playbackResumeBehaviour
-            PreferenceKeys.DEFAULT_VOLUME -> R.string.preferences_hints_playbackDefaultVolume
-            PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
-                R.string.preferences_hints_subtitlesDefaultMode
-            PreferenceKeys.PREFERRED_SUBTITLE_LANGUAGE ->
-                R.string.preferences_hints_subtitlesPreferredLanguage
-            PreferenceKeys.PREFER_FORCED -> R.string.preferences_hints_subtitlesPreferForced
-            PreferenceKeys.HOME_ORDERING -> R.string.preferences_hints_homeOrdering
-            else -> R.string.preferences_unknownHint
-        }
-    )
+    private fun hintFor(key: String): String? = when (key) {
+        PreferenceKeys.INTERFACE_LANGUAGE ->
+            context.getString(R.string.preferences_hints_interfaceLanguage)
+        PreferenceKeys.AUTOPLAY_NEXT ->
+            context.getString(R.string.preferences_hints_playbackAutoplayNext)
+        PreferenceKeys.NEXT_UP_WAIT ->
+            context.getString(R.string.preferences_hints_playbackNextUpWait)
+        PreferenceKeys.ON_FINISH ->
+            context.getString(R.string.preferences_hints_playbackOnFinish)
+        PreferenceKeys.RESUME_BEHAVIOUR ->
+            context.getString(R.string.preferences_hints_playbackResumeBehaviour)
+        PreferenceKeys.DEFAULT_VOLUME ->
+            context.getString(R.string.preferences_hints_playbackDefaultVolume)
+        PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
+            context.getString(R.string.preferences_hints_subtitlesDefaultMode)
+        PreferenceKeys.PREFERRED_SUBTITLE_LANGUAGE ->
+            context.getString(R.string.preferences_hints_subtitlesPreferredLanguage)
+        PreferenceKeys.PREFER_FORCED ->
+            context.getString(R.string.preferences_hints_subtitlesPreferForced)
+        PreferenceKeys.HOME_ORDERING ->
+            context.getString(R.string.preferences_hints_homeOrdering)
+        else -> null
+    }
 
     private fun sectionLabel(section: String): String = context.getString(
         when (section) {

@@ -690,7 +690,7 @@
     <string name="preferences_emptyMessage">Aucun réglage n\'est disponible pour ce compte pour le moment.</string>
     <string name="preferences_emptyTitle">Aucune préférence à modifier</string>
     <string name="preferences_hints_homeOrdering">Intelligent classe l’accueil par notes et popularité ; Nouveautés d’abord garde les ajouts les plus récents en tête.</string>
-    <string name="preferences_hints_interfaceLanguage">En mode automatique, Mariner utilise la langue du navigateur si elle est disponible. Sinon, il reprend la langue par défaut du serveur.</string>
+    <string name="preferences_hints_interfaceLanguage">En mode automatique, Mariner utilise la langue de votre appareil si elle est disponible. Sinon, il reprend la langue par défaut du serveur.</string>
     <string name="preferences_hints_playbackAutoplayNext">Lance l’épisode suivant à la fin du précédent.</string>
     <string name="preferences_hints_playbackDefaultVolume">Volume de départ du lecteur.</string>
     <string name="preferences_hints_playbackNextUpWait">Secondes avant le démarrage de l’épisode suivant. À 0, il démarre immédiatement.</string>
@@ -753,8 +753,8 @@
     <string name="preferences_sourceDefault">Défaut</string>
     <string name="preferences_sourceProfile">Votre choix</string>
     <string name="preferences_title">Préférences</string>
-    <string name="preferences_unknownHint">Ce réglage n\'est pas encore pris en charge dans cette application.</string>
-    <string name="preferences_unknownSetting">Réglage</string>
+    <string name="preferences_unknownHintFormat">Ce réglage (%1$s) n\'est pas encore pris en charge dans cette application.</string>
+    <string name="preferences_unknownSettingFormat">Réglage : %1$s</string>
     <string name="search_creditCount">Crédits : %1$d</string>
     <string name="search_endOfResults">Tous les résultats sont chargés</string>
     <string name="search_errorTitle">Impossible de rechercher</string>

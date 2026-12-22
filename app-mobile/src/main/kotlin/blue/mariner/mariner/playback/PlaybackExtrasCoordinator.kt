@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.error.MarinerErrorMessages
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 
 /** Aggregates subtitle, marker, trickplay and next-up sessions for one player controller. */
@@ -18,7 +17,6 @@ internal class PlaybackExtrasCoordinator(
     onChanged: () -> Unit,
     onUnauthorized: () -> Unit,
     onAutoPlayNext: (PlaybackNextUpUi) -> Unit,
-    localeProvider: () -> Locale = { Locale.getDefault() },
     audioLanguage: () -> String? = { null }
 ) {
     private val subtitles = PlaybackSubtitleSession(
@@ -26,7 +24,6 @@ internal class PlaybackExtrasCoordinator(
         errorMessages = errorMessages,
         onUnauthorized = onUnauthorized,
         preferences = preferences,
-        localeProvider = localeProvider,
         audioLanguage = audioLanguage
     )
     private val markers = PlaybackMarkersSession(
@@ -201,6 +198,10 @@ internal class PlaybackExtrasCoordinator(
 
     fun clearNextUpOffer() {
         nextUp.clearOffer()
+    }
+
+    fun resetNextUpForReplay() {
+        nextUp.resetForReplay()
     }
 
     fun snapshot(

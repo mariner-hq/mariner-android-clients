@@ -87,6 +87,16 @@ internal class PlaybackNextUpSession(
 
     fun onBackground() {
         backgrounded = true
+        if (job?.isActive == true) {
+            job?.cancel()
+            job = null
+            requested = false
+            if (offered == null) {
+                result = null
+                details = null
+                transientFailure = false
+            }
+        }
         if (offered != null) {
             cancelCountdown()
         }
@@ -112,6 +122,21 @@ internal class PlaybackNextUpSession(
         }
     }
 
+    /** Resets the cached/replayed item's next-up state so a later end offers it again. */
+    fun resetForReplay() {
+        job?.cancel()
+        job = null
+        cancelCountdown()
+        offered = null
+        remainingSeconds = null
+        autoPlayDispatched = false
+        requested = false
+        result = null
+        details = null
+        transientFailure = false
+        gate.reset(itemId)
+    }
+
     fun onEndedReached() {
         if (transientFailure) {
             transientFailure = false
@@ -129,7 +154,7 @@ internal class PlaybackNextUpSession(
     }
 
     fun evaluate(positionMs: Long, durationMs: Long, ended: Boolean, isCurrent: () -> Boolean) {
-        if (itemId.isBlank() || local) return
+        if (itemId.isBlank() || local || backgrounded) return
         val positionSeconds = positionMs.coerceAtLeast(0L) / 1000.0
         val durationSeconds = durationMs.takeIf { it > 0L }?.let { it / 1000.0 }
         if (!PlaybackNextUpRules.isNearEnd(positionSeconds, durationSeconds, ended)) return
@@ -153,16 +178,22 @@ internal class PlaybackNextUpSession(
                     requested = false
                     return@launch
                 } catch (_: MarinerError) {
-                    if (itemId == targetItemId) {
+                    if (itemId == targetItemId && !backgrounded) {
                         requested = false
                         transientFailure = true
                         result = null
                         details = null
                         onChanged()
+                    } else if (itemId == targetItemId) {
+                        requested = false
                     }
                     return@launch
                 }
                 if (!isCurrent() || itemId != targetItemId) return@launch
+                if (backgrounded) {
+                    requested = false
+                    return@launch
+                }
                 requested = true
                 when (fetched) {
                     is PlaybackNextUpFetchResult.Available -> {
@@ -205,7 +236,7 @@ internal class PlaybackNextUpSession(
             onChanged()
             if (currentPreferences.autoplayNext) {
                 if (currentPreferences.nextUpWait == 0) {
-                    dispatchAutoPlay(ui)
+                    if (!backgrounded) dispatchAutoPlay(ui)
                 } else if (!backgrounded) {
                     startCountdown(ui, currentPreferences.nextUpWait)
                 }
@@ -268,6 +299,7 @@ internal class PlaybackNextUpSession(
 
     private fun startCountdown(ui: PlaybackNextUpUi, seconds: Int) {
         cancelCountdown()
+        if (backgrounded) return
         if (seconds <= 0) {
             remainingSeconds = 0
             onChanged()
@@ -293,7 +325,7 @@ internal class PlaybackNextUpSession(
     }
 
     private fun dispatchAutoPlay(ui: PlaybackNextUpUi) {
-        if (autoPlayDispatched) return
+        if (backgrounded || autoPlayDispatched) return
         if (offered?.itemId != ui.itemId) return
         autoPlayDispatched = true
         onAutoPlay(ui)

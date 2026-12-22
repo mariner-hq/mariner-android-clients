@@ -45,11 +45,13 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
     appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
     activateSubtitlePlan(itemId, subtitlePlan, fence)
     val burnInTrackId = appliedBurnInTrackId
+    chosenStartPositionMs = targetMs
     val operation = ++generation
     cancelAttemptCore()
     buffering = false
     preparer.clearSessionState()
     machine.apply(PlaybackPhaseEvent.BeginLoading)
+    timeline.mode = null
     timeline.hlsBaseOffsetMs = 0L
     extras.releasePreviewResources()
     publishState()

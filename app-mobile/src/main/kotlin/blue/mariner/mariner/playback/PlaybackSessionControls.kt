@@ -21,14 +21,12 @@ internal fun PlaybackSessionController.togglePlayPause() {
 internal fun PlaybackSessionController.onBackground() {
     if (closed) return
     backgrounded = true
-    val promptCancelled = pendingPrompt != null || resumePrompt != null
-    if (promptCancelled) cancelPromptOnBackground()
     val phase = machine.phase
     playIntent = false
     if (resources.isPlayerActive()) playbackEngine.pause()
     extras.onBackground()
     resources.takeActiveHlsSession()?.let(resources::endHlsSessionBestEffort)
-    if (!promptCancelled) publishState()
+    publishState()
     if (phase == PlaybackPhase.Ready) {
         requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
     }
@@ -38,6 +36,15 @@ internal fun PlaybackSessionController.onForeground() {
     if (closed) return
     backgrounded = false
     extras.onForeground()
+    if (resumePrompt != null || pendingPrompt != null) {
+        when (preferences.resumeBehaviour) {
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume ->
+                chooseResumePrompt(useResume = true)
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Restart ->
+                chooseResumePrompt(useResume = false)
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Ask -> Unit
+        }
+    }
     publishState()
 }
 

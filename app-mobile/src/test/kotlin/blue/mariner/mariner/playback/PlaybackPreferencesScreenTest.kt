@@ -3,6 +3,10 @@ package blue.mariner.mariner.playback
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -88,6 +92,42 @@ class PlaybackPreferencesScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, closes)
+    }
+
+    @Test
+    fun `next up countdown is not a changing live region while the offer stays polite`() {
+        composeRule.setContent {
+            MarinerTheme {
+                PlaybackScreen(
+                    state = PlaybackUiState(
+                        title = "Arrival",
+                        phase = PlaybackUiPhase.Ended,
+                        extras = PlaybackExtrasUi(
+                            available = true,
+                            nextUp = PlaybackNextUpUi("item-2", "Next Episode"),
+                            nextUpRemainingSeconds = 7
+                        )
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    onReplay = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpTitle))
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
+        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpCountdown, 7))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.playback_nextUpCountdown, 7)
+                )
+            )
     }
 
     @Test
@@ -276,6 +316,69 @@ class PlaybackPreferencesScreenTest {
         engine.emit(PlaybackEngineEvent.Ended)
         composeRule.waitUntil(timeoutMillis = 5_000L) { opened == "item-1" }
         assertEquals("item-1", opened)
+        viewModel.close()
+    }
+
+    @Test
+    fun `playback route events are ignored while lifecycle is stopped`() {
+        val gateway = FakePlaybackGateway()
+        gateway.nextUpHandler = {
+            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(
+                PlaybackPreferences(
+                    autoplayNext = true,
+                    nextUpWait = 0,
+                    resumeBehaviour = PlaybackResumeBehaviour.Resume
+                )
+            )
+        )
+        val events = mutableListOf<String>()
+        val lifecycleOwner = object : androidx.lifecycle.LifecycleOwner {
+            val registry = androidx.lifecycle.LifecycleRegistry(this)
+            override val lifecycle: androidx.lifecycle.Lifecycle get() = registry
+        }
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.currentState = androidx.lifecycle.Lifecycle.State.CREATED
+        }
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.lifecycle.compose.LocalLifecycleOwner provides lifecycleOwner
+            ) {
+                MarinerTheme {
+                    PlaybackRoute(
+                        itemId = "item-1",
+                        title = "Arrival",
+                        onBack = {},
+                        onPlayNext = { id, _ -> events += id },
+                        viewModel = viewModel
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.phase == PlaybackUiPhase.Ready
+        }
+        engine.emit(PlaybackEngineEvent.Ended)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.phase == PlaybackUiPhase.Ended &&
+                viewModel.uiState.value.extras.nextUp != null
+        }
+        composeRule.waitForIdle()
+        assertTrue(events.isEmpty())
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED
+        }
+        composeRule.waitForIdle()
+        assertTrue(events.isEmpty())
         viewModel.close()
     }
 }

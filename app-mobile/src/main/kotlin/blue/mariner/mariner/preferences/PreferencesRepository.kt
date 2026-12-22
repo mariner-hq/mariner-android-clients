@@ -10,6 +10,7 @@ import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +56,9 @@ class PreferencesRepository(
     internal val activeWrites = mutableSetOf<String>()
     internal val writeJobs = mutableMapOf<String, Job>()
     internal val queuedValues = mutableMapOf<String, JsonElement>()
+    internal val pendingResets = mutableSetOf<String>()
+    internal val writeTokens = mutableMapOf<String, Long>()
+    internal var nextWriteToken = 0L
     internal val pendingLoadUpdates = mutableListOf<PreferenceUpdate>()
 
     init {
@@ -98,12 +102,19 @@ class PreferencesRepository(
     }
 
     override fun submit(key: String, value: JsonElement) {
+        if (key == PreferenceKeys.INTERFACE_LANGUAGE &&
+            PreferenceJson.string(value)?.isBlank() == true
+        ) {
+            reset(key)
+            return
+        }
         val account = observedAccount ?: return
         val generation = accountGeneration
         if (!isCurrentAccount(account, generation)) return
         synchronized(lock) {
             if (activeWrites.contains(key)) {
                 queuedValues[key] = value
+                pendingResets.remove(key)
                 updateStateLocked { state ->
                     state.copy(
                         optimisticValues = state.optimisticValues + (key to value),
@@ -115,6 +126,9 @@ class PreferencesRepository(
             }
             activeWrites.add(key)
             queuedValues.remove(key)
+            pendingResets.remove(key)
+            val token = ++nextWriteToken
+            writeTokens[key] = token
             updateStateLocked { state ->
                 state.copy(
                     savingKeys = state.savingKeys + key,
@@ -123,7 +137,11 @@ class PreferencesRepository(
                     error = null
                 )
             }
-            writeJobs[key] = scope.launch { runWriteLoop(account, generation, key, value) }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                runWriteLoop(account, generation, key, value, token)
+            }
+            writeJobs[key] = job
+            job.start()
         }
     }
 
@@ -132,16 +150,36 @@ class PreferencesRepository(
         val generation = accountGeneration
         if (!isCurrentAccount(account, generation)) return
         synchronized(lock) {
-            if (activeWrites.contains(key)) return
+            if (activeWrites.contains(key)) {
+                queuedValues.remove(key)
+                pendingResets.add(key)
+                updateStateLocked { state ->
+                    state.copy(
+                        optimisticValues = state.optimisticValues - key,
+                        rowErrors = state.rowErrors - key,
+                        error = null
+                    )
+                }
+                return
+            }
             activeWrites.add(key)
+            queuedValues.remove(key)
+            pendingResets.remove(key)
+            val token = ++nextWriteToken
+            writeTokens[key] = token
             updateStateLocked { state ->
                 state.copy(
                     savingKeys = state.savingKeys + key,
+                    optimisticValues = state.optimisticValues - key,
                     rowErrors = state.rowErrors - key,
                     error = null
                 )
             }
-            writeJobs[key] = scope.launch { runReset(account, generation, key) }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                runReset(account, generation, key, token)
+            }
+            writeJobs[key] = job
+            job.start()
         }
     }
 
@@ -219,8 +257,10 @@ class PreferencesRepository(
         synchronized(lock) {
             writeJobs.values.forEach { it.cancel() }
             writeJobs.clear()
+            writeTokens.clear()
             activeWrites.clear()
             queuedValues.clear()
+            pendingResets.clear()
             pendingLoadUpdates.clear()
         }
         val expired = mutableState.value.authExpired

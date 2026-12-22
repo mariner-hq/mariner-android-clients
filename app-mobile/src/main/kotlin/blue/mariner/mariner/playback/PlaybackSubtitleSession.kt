@@ -9,7 +9,6 @@ import blue.mariner.mariner.core.playback.PlaybackSubtitleSelectionPreference
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTiming
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.error.MarinerErrorMessages
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 internal data class SubtitleSnapshot(
@@ -31,7 +30,6 @@ internal class PlaybackSubtitleSession(
     private val errorMessages: MarinerErrorMessages,
     private val onUnauthorized: () -> Unit,
     private val preferences: () -> PlaybackPreferences = { PlaybackPreferences() },
-    private val localeProvider: () -> Locale = { Locale.getDefault() },
     private val audioLanguage: () -> String? = { null }
 ) {
     private sealed interface Choice {
@@ -263,10 +261,7 @@ internal class PlaybackSubtitleSession(
                 mode = settings.subtitleDefaultMode,
                 preferredLanguage = settings.preferredSubtitleLanguage,
                 preferForced = settings.preferForced,
-                audioLanguage = audioLanguage(),
-                deviceLanguages = PlaybackSubtitleSelectionPreference.deviceLanguages(
-                    localeProvider()
-                )
+                audioLanguage = audioLanguage()
             )
         )
     }

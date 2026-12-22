@@ -690,7 +690,7 @@
     <string name="preferences_emptyMessage">There are no settings to change for this account yet.</string>
     <string name="preferences_emptyTitle">No preferences to change</string>
     <string name="preferences_hints_homeOrdering">Smart ranks the home screen by ratings and popularity; Newest first keeps the most recently added on top.</string>
-    <string name="preferences_hints_interfaceLanguage">Choose the language for menus and labels. Match my device follows your browser and the server default.</string>
+    <string name="preferences_hints_interfaceLanguage">Choose the language for menus and labels. Match my device uses your device language, then the server default.</string>
     <string name="preferences_hints_playbackAutoplayNext">Start the next episode when one finishes.</string>
     <string name="preferences_hints_playbackDefaultVolume">The volume the player starts at.</string>
     <string name="preferences_hints_playbackNextUpWait">Seconds before the next episode starts. At 0 it plays right away.</string>
@@ -753,8 +753,8 @@
     <string name="preferences_sourceDefault">Default</string>
     <string name="preferences_sourceProfile">Your choice</string>
     <string name="preferences_title">Preferences</string>
-    <string name="preferences_unknownHint">This setting is not supported in this app yet.</string>
-    <string name="preferences_unknownSetting">Setting</string>
+    <string name="preferences_unknownHintFormat">This setting (%1$s) is not supported in this app yet.</string>
+    <string name="preferences_unknownSettingFormat">Setting: %1$s</string>
     <string name="search_creditCount">Credits: %1$d</string>
     <string name="search_endOfResults">All results loaded</string>
     <string name="search_errorTitle">Could not search</string>
