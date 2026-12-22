@@ -21,6 +21,7 @@ internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
     timeline.mode = null
     plan = null
     resources.releasePlayer()
+    resources.clearPendingRecovery()
     extrasEpoch += 1
     cancelSubtitleJobs()
     extras.reset()
@@ -109,6 +110,7 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
     publishState()
     resources.releasePlayer()
     resources.endActiveHlsBestEffort()
+    resources.clearPendingRecovery()
     cleanupScope.launch {
         try {
             sessionGateway.handleUnauthorized()
@@ -153,6 +155,7 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     chosenStartPositionMs = null
     generation += 1
     cancelAttemptCore()
+    resources.clearPendingRecovery()
     buffering = false
     lifecycle.reset()
     preparer.clearSessionState()

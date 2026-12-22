@@ -71,7 +71,9 @@ class SessionPlaybackGateway(
         subtitleTrackId: String?,
         hdr: Boolean?
     ): PlaybackHlsSessionStart {
+        val owner = currentAccount()
         val client = authenticatedClient()
+        if (owner == null || currentAccount() != owner) throw MarinerError.Unauthorized()
         val response = client.startHlsSession(
             itemId = itemId,
             startSeconds = startSeconds,
@@ -81,8 +83,19 @@ class SessionPlaybackGateway(
         )
         return PlaybackHlsSessionStart(
             response = response,
-            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
-                client.endHlsSession(sessionId, cleanupClientSessionId)
+            cleanup = object : PlaybackHlsCleanup {
+                override fun isOwnerCurrent(): Boolean = isOwnerCurrent(owner)
+
+                override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
+                    // The owner fence is checked before reading the live client. After a
+                    // switch or sign-out the retained client carries no credentials, so
+                    // issuing this DELETE would go out anonymous; after a switch the new
+                    // client belongs to a different account. Neither is safe to send.
+                    if (!isOwnerCurrent(owner)) return
+                    val client = authenticatedClient()
+                    if (!isOwnerCurrent(owner)) return
+                    client.endHlsSession(sessionId, clientSessionId)
+                }
             }
         )
     }
@@ -296,6 +309,9 @@ class SessionPlaybackGateway(
 
     private fun currentAccount(): AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun isOwnerCurrent(owner: AccountIdentity?): Boolean =
+        owner != null && currentAccount() == owner
 
     private fun notifyTracksChanged(itemId: String, account: AccountIdentity?) {
         if (account == null) return

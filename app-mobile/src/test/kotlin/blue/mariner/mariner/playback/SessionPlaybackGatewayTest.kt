@@ -6,11 +6,14 @@ import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
+import blue.mariner.mariner.core.session.InMemorySessionPersistence
+import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway
 import blue.mariner.mariner.downloads.sampleLocalCopy
-import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.SessionStoreGateway
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -148,71 +151,163 @@ class SessionPlaybackGatewayTest {
     }
 
     @Test
-    fun `owned hls cleanup uses the start client across a session switch`() = runTest {
+    fun `owned hls cleanup uses the active client while the owner is current`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(loginResponse(token = "session-token"))
+            server.enqueue(jsonResponse(200, hlsSessionJson()))
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            val gateway = SessionPlaybackGateway(
+                SessionStoreGateway(store),
+                FakeOfflineDownloadsGateway()
+            )
+
+            val started = gateway.startHlsSessionOwned(
+                itemId = "item/1",
+                startSeconds = 12.5,
+                clientSessionId = "tab-1",
+                hdr = true
+            )
+            started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
+
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            val startRequest = server.takeRequest()
+            assertEquals(
+                "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1&hdr=true",
+                startRequest.target
+            )
+            assertEquals("Bearer session-token", startRequest.headers["Authorization"])
+            val endRequest = server.takeRequest()
+            assertEquals("DELETE", endRequest.method)
+            assertEquals("/api/v1/hls/session-1?client_session_id=tab-1", endRequest.target)
+            assertEquals("Bearer session-token", endRequest.headers["Authorization"])
+        }
+    }
+
+    @Test
+    fun `owned hls cleanup skips account switch without stale credentials`() = runTest {
         MockWebServer().use { oldServer ->
             MockWebServer().use { newServer ->
+                oldServer.enqueue(loginResponse(token = "old-session-token"))
                 oldServer.enqueue(jsonResponse(200, hlsSessionJson()))
-                oldServer.enqueue(MockResponse.Builder().code(204).build())
-                newServer.enqueue(MockResponse.Builder().code(204).build())
+                newServer.enqueue(
+                    loginResponse(
+                        token = "new-session-token",
+                        username = "other",
+                        userId = "user-2"
+                    )
+                )
                 oldServer.start()
                 newServer.start()
-                val oldClient = MarinerApiClient(
-                    baseUrl = oldServer.url("/").toString().trimEnd('/'),
-                    credentials = AuthCredentialsProvider {
-                        AuthCredentials("old-session-token", "old-device-token")
-                    }
+                val store = SessionStore(
+                    InMemorySessionPersistence(),
+                    InMemoryServerAddressPreferences()
                 )
-                val newClient = MarinerApiClient(
-                    baseUrl = newServer.url("/").toString().trimEnd('/'),
-                    credentials = AuthCredentialsProvider {
-                        AuthCredentials("new-session-token", "new-device-token")
-                    }
+                store.signIn(serverAddress(oldServer), "alex", "secret")
+                val gateway = SessionPlaybackGateway(
+                    SessionStoreGateway(store),
+                    FakeOfflineDownloadsGateway()
                 )
-                val session = FakeSessionGateway().apply {
-                    this.client = oldClient
-                }
-                var acquisitions = 0
-                val switching = object : SessionGateway by session {
-                    override fun authenticatedClient(): MarinerApiClient? {
-                        acquisitions += 1
-                        val client = session.authenticatedClient()
-                        if (acquisitions == 1) {
-                            session.sessionState.value = testSession(
-                                userId = "user-2",
-                                username = "other"
-                            )
-                            session.client = newClient
-                        }
-                        return client
-                    }
-                }
-                val gateway = SessionPlaybackGateway(switching, FakeOfflineDownloadsGateway())
-
                 val started = gateway.startHlsSessionOwned(
                     itemId = "item/1",
                     startSeconds = 12.5,
                     clientSessionId = "tab-1",
                     hdr = true
                 )
+                store.signIn(serverAddress(newServer), "other", "secret")
+                val oldRequestsBeforeCleanup = oldServer.requestCount
+                val newRequestsBeforeCleanup = newServer.requestCount
+
                 started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
 
-                assertEquals(1, acquisitions)
-                val startRequest = oldServer.takeRequest()
-                assertEquals("GET", startRequest.method)
+                assertEquals(oldRequestsBeforeCleanup, oldServer.requestCount)
+                assertEquals(newRequestsBeforeCleanup, newServer.requestCount)
+                assertEquals(2, oldServer.requestCount)
+                assertEquals(1, newServer.requestCount)
+                assertEquals("/api/v1/auth/login", oldServer.takeRequest().target)
                 assertEquals(
-                    "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1&hdr=true",
-                    startRequest.target
+                    "/api/v1/items/item%2F1/hls" +
+                        "?start_seconds=12.5&client_session_id=tab-1&hdr=true",
+                    oldServer.takeRequest().target
                 )
-                assertEquals("Bearer old-session-token", startRequest.headers["Authorization"])
-                val endRequest = oldServer.takeRequest()
-                assertEquals("DELETE", endRequest.method)
-                assertEquals(
-                    "/api/v1/hls/session-1?client_session_id=tab-1",
-                    endRequest.target
-                )
-                assertEquals("Bearer old-session-token", endRequest.headers["Authorization"])
-                assertEquals(0, newServer.requestCount)
+                assertEquals("/api/v1/auth/login", newServer.takeRequest().target)
             }
+        }
+    }
+
+    @Test
+    fun `owned hls cleanup is skipped after session expiry without an anonymous delete`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(loginResponse(token = "session-token"))
+                server.enqueue(jsonResponse(200, hlsSessionJson()))
+                server.start()
+                val store = SessionStore(
+                    InMemorySessionPersistence(),
+                    InMemoryServerAddressPreferences()
+                )
+                store.signIn(serverAddress(server), "alex", "secret")
+                val gateway = SessionPlaybackGateway(
+                    SessionStoreGateway(store),
+                    FakeOfflineDownloadsGateway()
+                )
+                val started = gateway.startHlsSessionOwned(
+                    itemId = "item/1",
+                    startSeconds = 12.5,
+                    clientSessionId = "tab-1"
+                )
+                store.handleUnauthorized()
+                val requestsBeforeCleanup = server.requestCount
+
+                started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
+
+                assertEquals(requestsBeforeCleanup, server.requestCount)
+                assertEquals(2, server.requestCount)
+            }
+        }
+
+    @Test
+    fun `owned hls cleanup is skipped after sign out without an anonymous delete`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(loginResponse(token = "session-token"))
+            server.enqueue(jsonResponse(200, hlsSessionJson()))
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            val gateway = SessionPlaybackGateway(
+                SessionStoreGateway(store),
+                FakeOfflineDownloadsGateway()
+            )
+            val started = gateway.startHlsSessionOwned(
+                itemId = "item/1",
+                startSeconds = 12.5,
+                clientSessionId = "tab-1"
+            )
+            store.signOut()
+            val requestsBeforeCleanup = server.requestCount
+
+            started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
+
+            assertEquals(requestsBeforeCleanup, server.requestCount)
+            assertEquals(3, server.requestCount)
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            assertEquals(
+                "/api/v1/items/item%2F1/hls" +
+                    "?start_seconds=12.5&client_session_id=tab-1",
+                server.takeRequest().target
+            )
+            val logout = server.takeRequest()
+            assertEquals("/api/v1/auth/logout", logout.target)
+            assertEquals("Bearer session-token", logout.headers["Authorization"])
         }
     }
 
@@ -361,6 +456,23 @@ class SessionPlaybackGatewayTest {
         assertEquals(1, offline.restoreRequests.size)
     }
 
+    private fun serverAddress(server: MockWebServer): String =
+        server.url("/").toString().trimEnd('/')
+
+    private fun loginResponse(
+        token: String,
+        username: String = "alex",
+        userId: String = "user-1"
+    ): MockResponse = jsonResponse(
+        200,
+        """{"token":"$token","user":{"id":"$userId","username":"$username",""" +
+            """"display_name":"$username","is_admin":false,"profile":{""" +
+            """"id":"profile-1","display_name":"$username","kind":"standard",""" +
+            """"created_at":1704067200,"updated_at":1704067300}}}""",
+        "Set-Cookie" to "mariner_session=$token; HttpOnly; Path=/",
+        "Set-Cookie" to "mariner_device=device-token; HttpOnly; Path=/"
+    )
+
     private fun technicalInfoJson(): String =
         """{"probe_state":"ok","source_hdr":false,"high_bit_depth":false,""" +
             """"hdr_output_available":false,"probe_attempts":0,"audio_tracks":[],""" +
@@ -372,11 +484,18 @@ class SessionPlaybackGatewayTest {
         """"/api/v1/hls/session-1/master.m3u8","active_tiers":["720p"],""" +
         """"duration_seconds":100.0,"start_seconds":12.5,"delivered_mode":"sdr_tone_mapped"}"""
 
-    private fun jsonResponse(code: Int, body: String): MockResponse = MockResponse.Builder()
-        .code(code)
-        .addHeader("Content-Type", "application/json")
-        .body(body)
-        .build()
+    private fun jsonResponse(
+        code: Int,
+        body: String,
+        vararg headers: Pair<String, String>
+    ): MockResponse {
+        val builder = MockResponse.Builder()
+            .code(code)
+            .addHeader("Content-Type", "application/json")
+            .body(body)
+        headers.forEach { (name, value) -> builder.addHeader(name, value) }
+        return builder.build()
+    }
 
     private suspend fun assertUnauthorized(block: suspend () -> Unit) {
         try {

@@ -67,8 +67,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
     val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
+    val rejectedHlsCleanups = CopyOnWriteArrayList<HlsEndRequest>()
     val hlsOwnerAcquisitions = CopyOnWriteArrayList<String?>()
     var hlsOwnerProvider: () -> String? = { "fake-owner" }
+    var hlsCurrentOwnerProvider: (() -> String?)? = null
     val directRequests = CopyOnWriteArrayList<String>()
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val directSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
@@ -227,11 +229,25 @@ internal class FakePlaybackGateway : PlaybackGateway {
         )
         return PlaybackHlsSessionStart(
             response = response,
-            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
-                recordEndHls(sessionId, cleanupClientSessionId, owner)
+            cleanup = object : PlaybackHlsCleanup {
+                override fun isOwnerCurrent(): Boolean = currentOwner() == owner
+
+                override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
+                    if (currentOwner() != owner) {
+                        rejectedHlsCleanups += HlsEndRequest(
+                            sessionId,
+                            clientSessionId,
+                            owner
+                        )
+                        return
+                    }
+                    recordEndHls(sessionId, clientSessionId, owner)
+                }
             }
         )
     }
+
+    private fun currentOwner(): String? = hlsCurrentOwnerProvider?.invoke() ?: hlsOwnerProvider()
 
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
         recordEndHls(sessionId, clientSessionId, owner = null)
@@ -594,7 +610,7 @@ internal val testPlaybackTiming = PlaybackTiming(
     hlsPlaylistPollIntervalMs = 5L,
     hlsPlaylistTimeoutMs = 200L,
     hlsStartRetryDelaysMs = listOf(5L, 5L),
-    hlsDeleteTimeoutMs = 200L,
+    hlsDeleteTimeoutMs = 10_000L,
     extrasLoadTimeoutMs = 150L,
     markersPollIntervalMs = 10L,
     markersPollMaxAttempts = 2,
@@ -606,6 +622,13 @@ internal val testPlaybackTiming = PlaybackTiming(
     nextUpTimeoutMs = 60_000L
 )
 
+internal fun sequentialClientSessionIds(
+    prefix: String = "client-session-"
+): PlaybackClientSessionIdProvider {
+    var next = 0
+    return PlaybackClientSessionIdProvider { "$prefix${++next}" }
+}
+
 internal fun createPlaybackViewModel(
     context: Context,
     gateway: FakePlaybackGateway = FakePlaybackGateway(),
@@ -613,10 +636,7 @@ internal fun createPlaybackViewModel(
     engine: FakePlaybackEngine = FakePlaybackEngine(),
     ticker: FakePlaybackTicker = FakePlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
-    clientSessionId: String = "client-session-1",
-    clientSessionIdProvider: PlaybackClientSessionIdProvider = PlaybackClientSessionIdProvider {
-        clientSessionId
-    },
+    clientSessionIdProvider: PlaybackClientSessionIdProvider = sequentialClientSessionIds(),
     timing: PlaybackTiming = testPlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
     trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),

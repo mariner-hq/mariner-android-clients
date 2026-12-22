@@ -204,6 +204,16 @@ server may reuse a session ID. Reader cleanup is scoped to the attempt that
 created it using its per-attempt `client_session_id` and account fence, so
 delayed or superseded starts, stale DELETE requests, repeated stops and account
 switches cannot end a replacement reader or act with another account's client.
+Failed or timed-out cleanups and starts whose response never arrived stay in a
+bounded unresolved-reader set. Before a later HLS start, the old client id is
+used only to detach the stranded server reader on the new request shape, then
+the fresh playback reader attaches and the temporary old reader is deleted, so
+single-slot replacement recovers without reusing an ambiguous id. A 404 or 401
+cleanup response resolves or drops the reader without retry; known HTTP
+failures remain recoverable, while ambiguous timeouts, network failures and
+late responses are treated as possibly still live and are never reused for a
+new playback reader. Cleanup is skipped after the owning session switches,
+expires or signs out, so no anonymous or replacement-account DELETE is sent.
 Manual physical-device playback checks remain in `core/playback/README.md`;
 release sign-off checks, including stale HLS DELETE, rapid pause/resume,
 multiple-reader and account-change cases, are in `docs/release.md`.
@@ -247,7 +257,8 @@ windows, trickplay scrubbing previews and next-up. Pure rules in
 selection/skip windows, trickplay manifest/tile lookup, next-up eligibility and
 side-loaded subtitle boundary capability. The mobile app renders selected
 servable WebVTT through a custom Compose overlay driven by content position
-(engine position plus HLS anchor/direct resume mapping) with scoped bounded VTT
+(engine position plus HLS anchor/direct resume mapping, or parked absolute
+content time when detached) with scoped bounded VTT
 fetching, separate user-choice vs effective forced-track state, background
 subtitle discovery without blocking playback, queued burn-in changes and
 honest disabled controls outside Ready; burn-in-only PGS/DVD tracks restart

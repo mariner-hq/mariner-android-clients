@@ -51,7 +51,6 @@ internal class PlaybackSessionController(
     internal val machine = PlaybackStateMachine()
     internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
-    private val hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing)
     internal var preferences: PlaybackPreferences =
         preferencesSource.playbackPreferences.value.normalized()
     internal val eventsBuffer = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
@@ -65,6 +64,12 @@ internal class PlaybackSessionController(
         clientSessionIdProvider = clientSessionIdProvider,
         cleanupScope = cleanupScope,
         timing = timing
+    )
+    private val hlsLauncher = PlaybackHlsLauncher(
+        gateway = playbackGateway,
+        timing = timing,
+        resources = resources,
+        lateScope = cleanupScope
     )
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
@@ -451,6 +456,8 @@ internal class PlaybackSessionController(
         val mode = timeline.mode
         val ended = machine.phase == PlaybackPhase.Ended
         val overlayVisible = machine.phase == PlaybackPhase.Ready && !localPlayback
+        val (playerPositionSeconds, contentOffsetSeconds) =
+            timeline.subtitleTimelineSeconds(positionMs)
         val extrasSnapshot = if (localPlayback || itemId.isBlank()) {
             PlaybackExtrasUi()
         } else {
@@ -458,8 +465,8 @@ internal class PlaybackSessionController(
                 itemId = itemId,
                 mode = mode,
                 positionMs = positionMs,
-                playerPositionSeconds = timeline.playerPositionMs() / 1000.0,
-                contentOffsetSeconds = timeline.contentOffsetSeconds(),
+                playerPositionSeconds = playerPositionSeconds,
+                contentOffsetSeconds = contentOffsetSeconds,
                 overlayVisible = overlayVisible,
                 pendingSubtitleSelection = pendingBurnInTrackId != null
             )

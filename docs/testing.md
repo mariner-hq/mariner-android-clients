@@ -68,9 +68,13 @@
   startup and parked seek), Ready final save versus interrupted startup
   without a final save, direct/local background resume, attempt-specific
   reader cleanup and fresh reader IDs even when a server session ID is reused,
-  stale or delayed DELETE isolation, account switch fencing, replay-from-zero,
-  401 cleanup, item-ID validation, delivered-mode/error mapping, player screen
-  states and accessibility/RTL/large-font layouts.
+  stale or delayed DELETE isolation, single-slot reconciliation after failed
+  cleanup or unknown start with late responses, bounded recovery, stale 401
+  isolation, real SessionStore switch/expiry/logout cleanup fencing without
+  anonymous or replacement deletes, parked subtitle overlay timing at non-zero
+  anchors and parked seeks, replay-from-zero, item-ID validation, delivered-
+  mode/error mapping, player screen states and accessibility/RTL/large-font
+  layouts.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,

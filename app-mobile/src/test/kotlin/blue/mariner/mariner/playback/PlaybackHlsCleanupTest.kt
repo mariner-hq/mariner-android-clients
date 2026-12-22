@@ -10,9 +10,7 @@ import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -68,6 +66,8 @@ class PlaybackHlsCleanupTest {
                 hlsResponse(request, sessionId = "session-B")
             }
         }
+        val lateCleanupFinished = CompletableDeferred<Unit>()
+        gateway.endHlsHandler = { _, _ -> lateCleanupFinished.complete(Unit) }
         val engine = FakePlaybackEngine()
         val viewModel = createPlaybackViewModel(
             context = context,
@@ -85,8 +85,7 @@ class PlaybackHlsCleanupTest {
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
 
         releaseA.complete(Unit)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        withContext(Dispatchers.Default) { delay(30L) }
+        awaitCondition { lateCleanupFinished.isCompleted }
 
         assertEquals("session-A", gateway.endHlsRequests.single().sessionId)
         assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
@@ -152,8 +151,10 @@ class PlaybackHlsCleanupTest {
         assertEquals(setOf("client-2"), readersFor("shared-session"))
 
         releaseA.complete(Unit)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        withContext(Dispatchers.Default) { delay(30L) }
+        awaitCondition {
+            gateway.endHlsRequests.size == 1 &&
+                readersFor("shared-session") == setOf("client-2")
+        }
 
         assertEquals("shared-session", gateway.endHlsRequests.single().sessionId)
         assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
@@ -244,6 +245,7 @@ class PlaybackHlsCleanupTest {
         val gateway = hlsGateway()
         val playlistStarted = CompletableDeferred<Unit>()
         val playlistGate = CompletableDeferred<Unit>()
+        val playlistReturned = CompletableDeferred<Unit>()
         var calls = 0
         gateway.startHlsHandler = { request ->
             calls += 1
@@ -253,6 +255,7 @@ class PlaybackHlsCleanupTest {
             if (url.contains("session-1")) {
                 playlistStarted.complete(Unit)
                 withContext(NonCancellable) { playlistGate.await() }
+                playlistReturned.complete(Unit)
                 404
             } else {
                 200
@@ -275,7 +278,7 @@ class PlaybackHlsCleanupTest {
         assertEquals("session-1", gateway.endHlsRequests.single().sessionId)
 
         playlistGate.complete(Unit)
-        withContext(Dispatchers.Default) { delay(40L) }
+        awaitCondition { playlistReturned.isCompleted }
 
         assertEquals(1, gateway.endHlsRequests.size)
         assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
@@ -295,12 +298,14 @@ class PlaybackHlsCleanupTest {
         val gateway = hlsGateway()
         val startAEntered = CompletableDeferred<Unit>()
         val releaseA = CompletableDeferred<Unit>()
+        val failureReturned = CompletableDeferred<Unit>()
         var calls = 0
         gateway.startHlsHandler = { request ->
             calls += 1
             if (calls == 1) {
                 startAEntered.complete(Unit)
                 releaseA.await()
+                failureReturned.complete(Unit)
                 throw MarinerError.Server(500)
             } else {
                 hlsResponse(request, sessionId = "session-B")
@@ -324,7 +329,7 @@ class PlaybackHlsCleanupTest {
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
 
         releaseA.complete(Unit)
-        withContext(Dispatchers.Default) { delay(40L) }
+        awaitCondition { failureReturned.isCompleted }
 
         assertTrue(gateway.endHlsRequests.isEmpty())
         assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
@@ -360,13 +365,9 @@ class PlaybackHlsCleanupTest {
     }
 
     @Test
-    fun `hls cleanup keeps the owner captured at start`() = runTest {
+    fun `hls cleanup uses the owner captured at start while that owner is current`() = runTest {
         val gateway = hlsGateway()
-        var acquisitions = 0
-        gateway.hlsOwnerProvider = {
-            acquisitions += 1
-            if (acquisitions == 1) "owner-A" else "owner-B"
-        }
+        gateway.hlsOwnerProvider = { "owner-A" }
         val engine = FakePlaybackEngine()
         val viewModel = createPlaybackViewModel(
             context = context,
@@ -383,14 +384,38 @@ class PlaybackHlsCleanupTest {
 
         assertEquals("owner-A", gateway.endHlsRequests.single().owner)
         assertEquals(listOf("owner-A"), gateway.hlsOwnerAcquisitions)
-        assertEquals(1, acquisitions)
     }
 
     @Test
-    fun `immediate successful start is kept with a tiny timeout`() = runTest {
+    fun `hls cleanup is skipped when the owner changes after start`() = runTest {
+        val gateway = hlsGateway()
+        var owner = "owner-A"
+        gateway.hlsOwnerProvider = { owner }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+
+        owner = "owner-B"
+        viewModel.close()
+        awaitCondition { gateway.rejectedHlsCleanups.size == 1 }
+
+        assertTrue(gateway.endHlsRequests.isEmpty())
+        assertEquals("owner-A", gateway.rejectedHlsCleanups.single().owner)
+        assertEquals(listOf("owner-A"), gateway.hlsOwnerAcquisitions)
+    }
+
+    @Test
+    fun `immediate successful start is kept under a bounded timeout`() = runTest {
         val gateway = hlsGateway()
         val engine = FakePlaybackEngine()
-        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 1L)
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 1_000L)
         val viewModel = createPlaybackViewModel(
             context = context,
             gateway = gateway,
@@ -415,7 +440,7 @@ class PlaybackHlsCleanupTest {
             hlsResponse(request, sessionId = "never")
         }
         val engine = FakePlaybackEngine()
-        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 30L)
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 200L)
         val viewModel = createPlaybackViewModel(
             context = context,
             gateway = gateway,

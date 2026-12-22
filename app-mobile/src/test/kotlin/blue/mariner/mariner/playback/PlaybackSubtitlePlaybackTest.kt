@@ -272,6 +272,72 @@ class PlaybackSubtitlePlaybackTest {
     }
 
     @Test
+    fun `parked hls overlay uses parked content time across anchor and parked seek`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        gateway.playbackStateHandler = {
+            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
+        }
+        gateway.subtitlesHandler = {
+            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
+        }
+        gateway.subtitleVttFetchHandler = {
+            SubtitleVttFetchResult.Success(
+                """WEBVTT
+
+00:01:50.000 --> 00:02:10.000
+At content 115
+
+00:02:20.000 --> 00:03:00.000
+At content 150
+"""
+            )
+        }
+        gateway.startHlsHandler = { request ->
+            HlsSessionResponse(
+                sessionId = "hls-session-${gateway.startHlsRequests.size}",
+                masterPlaylistUrl = "/api/v1/hls/session-${gateway.startHlsRequests.size}" +
+                    "/master.m3u8",
+                activeTiers = listOf("720p"),
+                durationSeconds = 300.0,
+                startSeconds = request.startSeconds ?: 0.0,
+                deliveredMode = "sdr_tone_mapped"
+            )
+        }
+        val engine = FakePlaybackEngine()
+        val ticker = FakePlaybackTicker()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            ticker = ticker
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        assertEquals(100.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.positionMs = 15_000L
+        ticker.tick()
+        viewModel.uiState.awaitState { it.extras.subtitleOverlayText == "At content 115" }
+
+        viewModel.onBackground()
+        awaitCondition { gateway.endHlsRequests.size == 1 }
+        val parked = viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(115_000L, parked.positionMs)
+        assertEquals("At content 115", parked.extras.subtitleOverlayText)
+
+        viewModel.seekTo(150_000L)
+        val parkedSeek = viewModel.uiState.awaitState {
+            it.positionMs == 150_000L && it.extras.subtitleOverlayText == "At content 150"
+        }
+        assertEquals(PlaybackUiPhase.Ready, parkedSeek.phase)
+        assertTrue(engine.seekCalls.isEmpty())
+        assertEquals(1, gateway.startHlsRequests.size)
+        viewModel.close()
+    }
+
+    @Test
     fun `hls reanchor recomputes overlay content offset without shifting cues`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }

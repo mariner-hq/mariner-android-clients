@@ -296,7 +296,7 @@ class PlaybackHardeningTest {
         assertEquals(0L, forwardPrepare.startPositionMs)
         assertTrue(forwardPrepare.playWhenReady)
         assertEquals(200.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
-        assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
+        assertEquals("client-session-2", gateway.startHlsRequests.last().clientSessionId)
         awaitCondition { gateway.endHlsRequests.size == 1 }
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         assertEquals(200_000L, viewModel.uiState.value.positionMs)
@@ -310,7 +310,7 @@ class PlaybackHardeningTest {
         awaitCondition { engine.prepares.size == 3 }
         assertFalse(engine.prepares.last().playWhenReady)
         assertEquals(250.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
-        assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
+        assertEquals("client-session-3", gateway.startHlsRequests.last().clientSessionId)
         awaitCondition { gateway.endHlsRequests.size == 2 }
     }
 

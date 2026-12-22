@@ -21,12 +21,16 @@ import kotlinx.coroutines.flow.emptyFlow
 data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
 
 /**
- * Ends an HLS reader with the exact client that owns it. The bound client is
- * generation-fenced by the session boundary, so cleanup can never borrow a
- * switched account's client.
+ * Ends an HLS reader with the exact owner that started it. The owner is
+ * fenced by the session boundary and the live client is only used while that
+ * owner is still current, so cleanup never retains revoked credentials or
+ * borrows a switched account's client.
  */
 fun interface PlaybackHlsCleanup {
     suspend fun endHlsSession(sessionId: String, clientSessionId: String?)
+
+    /** True while the owner that started this reader is the active owner. */
+    fun isOwnerCurrent(): Boolean = true
 }
 
 /** HLS start response paired with the cleanup bound to the client that started it. */
