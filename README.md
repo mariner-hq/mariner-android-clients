@@ -28,7 +28,7 @@ The Android mobile shell now includes Milestone 1 (sign in against your Mariner 
 
 Signed-in Home and destination screens keep their place when Android recreates the screen and reset on Back, sign-out or account switch. Mobile solo HLS playback keeps your place, pauses when backgrounded and resumes from that position only when you tap Play; direct and offline playback stay ready without rebuilding.
 
-Signing out on mobile lives in Account under This device and asks for confirmation first. The prompt explains that downloaded media on this device will be removed while your server library and downloads are not deleted; Cancel or Back leaves you signed in. Signing out works offline too, clearing your saved session and local downloads on this device, with any unfinished cleanup available to retry from a notice. Saved servers, encrypted sessions and offline copies carry over across app upgrades.
+To sign out on mobile, open Account > This device > Sign out and confirm. The prompt explains that downloaded media on this device will be removed while your server library and downloads are not deleted; Cancel or Back leaves you signed in. Signing out also works offline, clearing your session and local downloads on this device; any unfinished cleanup is reported in a notice. Saved server addresses and encrypted sessions restore across app upgrades.
 
 The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
 

@@ -384,12 +384,13 @@ expiry, and probe failures stay typed without false sign-out. Mobile sign-out
 lives only on Account under This device; Home no longer exposes a sign-out
 control. The destructive action opens a confirmation stating that downloaded
 media on this device is removed while the server library and downloads are not
-deleted. Cancel, Back and outside taps dismiss without signing out.
-Confirmation and submission are keyed to the displayed server/user key and
-reset on account switch or profile loss; repeated confirm taps and active
-`AppViewModel.signOut` submissions are single-flight. Local session clear and
-local-only offline purge proceed while best-effort server logout runs, and
-pending local cleanup surfaces a signed-out maintenance notice for retry. The
+deleted; Cancel, Back and outside taps dismiss without signing out.
+Confirmation state is scoped to the current signed-in session and clears when
+that session changes or is lost. Repeated confirm taps and active
+`AppViewModel.signOut` submissions are guarded per session so only the first
+takes effect. Local session clear and local-only offline purge proceed while
+best-effort server logout runs, and pending local cleanup surfaces a signed-out
+maintenance notice. The
 Welcome Tour is a modal full-screen Dialog owning Back and blocking underlying
 interaction while saving; first-run completion/Skip writes the server preference
 `onboarding.tour_completed` only after confirmation with retry, load failure
@@ -574,24 +575,29 @@ and exposes the authenticated client for Home. `restore()` loads the cached
 session optimistically, validates once with `GET /api/v1/auth/me`, clears on a
 401 with a typed `SessionNotice.SessionExpired`, and keeps the cached session
 usable when the server is unreachable. `EncryptedSessionPersistence`
-serializes the session and runs Android Keystore key lookup/creation and
-AES-GCM encrypt/decrypt on an injected worker dispatcher (`Dispatchers.IO` by
-default), keeping cipher work off the main thread while DataStore edits stay
-ordered. A failed cipher on write propagates without replacing the stored
-session, and cancellation before the DataStore commit leaves the previous
-record in place; a successful commit is not discarded by caller cancellation.
-Pending-clear cleanup rechecks the marker inside its atomic DataStore edit, and
-corrupt-record cleanup removes the ciphertext only when it still equals the
-snapshot that failed to decode, so a delayed or stale read cannot erase a
-replacement written meanwhile. Legacy stored sessions decode with additive
-identity defaults. Typed notices distinguish
-`SessionExpired`, `SessionNotSaved`, `SessionRestoreFailed` and
-`SignOutClearFailed`. `signOut()` clears local state before a best-effort
-server logout and writes a non-secret pending-clear marker so a failed clear
-cannot resurrect the old account offline; `handleUnauthorized()` owns
-contextual expiry. Async callbacks are fenced by a monotonic generation so
-late work cannot resurrect a signed-out session. `SessionModule` in
-`app-mobile` and `TvModule` in `app-tv` provide the production persistence,
+serializes the session and runs cipher and key work through `SessionCipher` on
+an injected worker dispatcher (`Dispatchers.IO` by default), so the production
+Android Keystore lookup/creation and AES-GCM encrypt/decrypt stay off the main
+thread while DataStore edits stay ordered. A failed cipher on write propagates
+without replacing the stored session. Cancellation during worker encryption or
+decryption leaves the stored record unchanged, while a write committed before
+caller cancellation is kept. The encrypted-session pending-clear marker is
+rechecked inside its atomic DataStore edit, and corrupt-record cleanup removes
+the ciphertext only when it still equals the snapshot that failed to decode, so
+delayed corrupt decodes or stale pending-clear reads preserve a replacement
+written meanwhile. Legacy stored sessions decode with additive identity
+defaults. Corrupt ciphertext or an unreadable key returns null and clears the
+corrupt record without a restore notice; `SessionStore.restore()` sets
+`SessionRestoreFailed` only on thrown persistence read/write or client-creation
+errors. Typed notices distinguish `SessionExpired`, `SessionNotSaved`,
+`SessionRestoreFailed` and `SignOutClearFailed`. `signOut()` clears local state
+before a best-effort server logout and writes a non-secret pending-clear marker
+in session DataStore so a failed session clear cannot resurrect the old account
+offline; a separate durable offline purge marker in Room tracks local download
+cleanup. `handleUnauthorized()` owns contextual expiry. Async callbacks are
+fenced by a monotonic generation so late work cannot resurrect a signed-out
+session. `SessionModule` in `app-mobile` and `TvModule` in `app-tv` provide the
+production persistence,
 preferences, store and gateway singletons for their respective app shells.
 Production-graph JVM/Robolectric shell tests run those production graphs with
 encrypted session persistence and an in-memory test Keystore; they do not

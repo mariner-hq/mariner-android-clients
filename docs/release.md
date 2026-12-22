@@ -52,11 +52,9 @@ only.
 4. Build signed artifacts from a clean tag or clean checkout with secrets
    supplied by environment or CI; keep keystores and credentials out of git.
 5. Smoke-test the release artifact on phone, tablet, Android TV and Fire TV
-   targets, including the manual solo HLS recovery, stale DELETE, rapid
-   pause/resume, multiple-reader and account-change checks in the sign-off
-   table plus the mobile sign-out, upgrade restoration and Keystore trace
-   checks below; archive the signed artifacts and mapping files in restricted
-   storage.
+   targets, covering the manual checks in the sign-off table and the mobile
+   session, sign-out and upgrade protocol below; archive the signed artifacts
+   and mapping files in restricted storage.
 6. Record the release commit, tool versions, version code and notable changes
    in `CHANGELOG.md` and the release record.
 
@@ -68,7 +66,7 @@ crashes, data loss, account isolation failures or missing coverage.
 
 | Hardware | Required checks |
 |---|---|
-| Phone on oldest supported Android and current Android | Fresh install and upgrade over previous build; saved server address, session restore, encrypted persistence, signed-in Home/destination state survives Activity recreation and clears on pop/sign-out/account switch, Account-confirmed sign-out clears local session and local downloads without deleting server downloads, cleartext HTTP warning, HTTPS, direct/HLS playback, subtitles, offline copy purge. Also run the mobile session, sign-out and upgrade protocol below. Solo HLS recovery: background during Ready (playing or paused) stops the active reader, final-saves progress and parks playback, while background during Loading parks the resolved start position without a final save; foreground remains paused, explicit Play starts a fresh reader with a new `client_session_id` at the retained position (the server may reuse a session ID), repeated background/close and parked seek stay idempotent, subtitle choice survives rebuild, and account switch/sign-out or in-flight starts never leak old reader cleanup to the new account; on the real server verify stale DELETE isolation (a delayed DELETE from an old reader, including a reused server session ID with a different `client_session_id`, does not detach replacement playback), repeat rapid pause/resume cycles, and run multiple concurrent readers (for example on two devices), confirming none are prematurely reaped, leaked or detached by another reader's cleanup. Watch parties: lobby join/ready/start, live shared playback sync, chat/reactions, shared burn-in subtitles, background pause and foreground resync, leave on close, viewer live refresh. Discovery breadth: favorites toggle/list, collection create/rename/delete/add/remove picker, smart-playlist editor/live preview/save/delete, localized genres/open-tail labels and person detail credits. Account/onboarding: profile rename persistence across relaunch, password change wrong/expired behavior, watch stats, device rename/merge/revoke, session revoke/current protection, signed-in storage notice banner, modal first-run/manual welcome tour with Back and underlying block. Preferences/playback: preference write/reset/rollback, interface language with server-default locale boot and metadata refresh, next-up countdown/background/replay, finish navigation, resume prompt/background recovery, default volume and subtitle defaults including foreign-audio matching. Discovery polish: Browse/Favorites/Person-credit filters/sorts/chips/grid-list including 422 reset recovery, account-fenced lookups with retry, People role/sort/direction controls, Home watch party invitation eligibility/busy/error/navigation and favorites remove-vs-load-more paging consistency. Theme/artwork: server theme boot/catalog/selection/cache/sign-out reset/engine kill switch, light/dark/custom palette roles/contrast/localized built-in themes, remote artwork/headshots/season art/avatars with EXIF orientation/non-power-of-two caps/placeholders/transient retry, lazy avatar picker and TV Back ordering. |
+| Phone on oldest supported Android and current Android | Fresh install and upgrade over previous build; saved server address, session restore, encrypted persistence, signed-in Home/destination state survives Activity recreation and clears on pop/sign-out/account switch, cleartext HTTP warning, HTTPS, direct/HLS playback, subtitles, offline copy purge; run the mobile session, sign-out and upgrade protocol below. Solo HLS recovery: background during Ready (playing or paused) stops the active reader, final-saves progress and parks playback, while background during Loading parks the resolved start position without a final save; foreground remains paused, explicit Play starts a fresh reader with a new `client_session_id` at the retained position (the server may reuse a session ID), repeated background/close and parked seek stay idempotent, subtitle choice survives rebuild, and account switch/sign-out or in-flight starts never leak old reader cleanup to the new account; on the real server verify stale DELETE isolation (a delayed DELETE from an old reader, including a reused server session ID with a different `client_session_id`, does not detach replacement playback), repeat rapid pause/resume cycles, and run multiple concurrent readers (for example on two devices), confirming none are prematurely reaped, leaked or detached by another reader's cleanup. Watch parties: lobby join/ready/start, live shared playback sync, chat/reactions, shared burn-in subtitles, background pause and foreground resync, leave on close, viewer live refresh. Discovery breadth: favorites toggle/list, collection create/rename/delete/add/remove picker, smart-playlist editor/live preview/save/delete, localized genres/open-tail labels and person detail credits. Account/onboarding: profile rename persistence across relaunch, password change wrong/expired behavior, watch stats, device rename/merge/revoke, session revoke/current protection, signed-in storage notice banner, modal first-run/manual welcome tour with Back and underlying block. Preferences/playback: preference write/reset/rollback, interface language with server-default locale boot and metadata refresh, next-up countdown/background/replay, finish navigation, resume prompt/background recovery, default volume and subtitle defaults including foreign-audio matching. Discovery polish: Browse/Favorites/Person-credit filters/sorts/chips/grid-list including 422 reset recovery, account-fenced lookups with retry, People role/sort/direction controls, Home watch party invitation eligibility/busy/error/navigation and favorites remove-vs-load-more paging consistency. Theme/artwork: server theme boot/catalog/selection/cache/sign-out reset/engine kill switch, light/dark/custom palette roles/contrast/localized built-in themes, remote artwork/headshots/season art/avatars with EXIF orientation/non-power-of-two caps/placeholders/transient retry, lazy avatar picker and TV Back ordering. |
 | Tablet | Rotation, split screen, RTL, largest font scale, TalkBack, reduced motion, focus and touch target checks, including party lobby/live/chat sheets and reaction flyovers. |
 | Android TV and Google TV | Remote focus/D-pad/center/Back behavior, leanback launcher banner and baseline manifest posture, fresh install/session restore/sign-out and typed notices, global dismissible signed-in notice outside Account, Home/Browse/Item/Show/Season/Search/Account navigation and focus restoration, direct/adaptive HLS playback with one-time fallback notice only while active (no HDR requested, delivered SDR), background/foreground policy (active resumes, paused restores paused, failed/ended preserved), progress/completion writes and sign-out/session cleanup. TV subtitles/burn-in are not implemented and are not part of TV sign-off. |
 | Fire TV | Amazon flavor install, remote navigation/focus/Back, leanback launcher, session restore/sign-out/global notice, direct/HLS playback (no HDR). |
@@ -79,25 +77,28 @@ crashes, data loss, account isolation failures or missing coverage.
 Run these checks on the oldest supported and current Android phone targets with
 a real server, using airplane mode or a disabled network where noted:
 
-- **Upgrade restoration:** Starting from the previous candidate build, sign
-  in, remember the server address and save an offline copy. Install the new
-  build over it without clearing app data. Confirm the saved server and
-  encrypted session restore without re-entering credentials, existing offline
-  copies and resume state remain usable, and Activity recreation preserves
-  signed-in Home/destination state.
-- **Sign-out confirmation and local-only removal:** Sign out from Account under
-  This device. Confirm the dialog states that downloaded media on this device
+- **Upgrade restoration:** On the previous candidate build, sign in, remember
+  the server address, save an offline copy and leave a resume position. Install
+  the new build over it without clearing app data. Confirm the saved server and
+  encrypted session restore without re-entering credentials, the offline copy
+  and resume state remain usable, and Activity recreation preserves signed-in
+  Home/destination state.
+- **Sign-out confirmation and local-only removal:** In Account > This device,
+  tap Sign out. Confirm the dialog states that downloaded media on this device
   is removed while the server library and downloads are not deleted. Cancel,
   Back and tapping outside dismiss without signing out; repeated confirm taps
-  submit once. Confirming returns to Login, removes the local encrypted
+  submit once. While the dialog is open, an account switch or loss of the
+  signed-in profile clears it without signing out, and reopening requires a
+  fresh confirmation. Confirming returns to Login, clears the local encrypted
   session and device downloads, sends an authenticated logout, and sends no
-  server download DELETE request; server download records remain unchanged.
-- **Offline and pending cleanup:** With the network disabled, sign out and
+  server download DELETE request.
+- **Offline and interrupted cleanup:** With the network disabled, sign out and
   confirm local session clear, local download removal and return to Login
   complete without network access. Force or simulate a failed local purge and
-  confirm the signed-out maintenance notice appears, retry on foreground
-  completes and clears it after cleanup, and a pending marker prevents old
-  account downloads from resurrecting before cleanup finishes.
+  confirm the signed-out maintenance notice appears, retry completes cleanup
+  and clears it, and the durable offline purge marker survives a killed and
+  relaunched app until cleanup completes, preventing old account downloads from
+  resurrecting.
 - **Keystore trace protocol:** On a debug or method-traceable physical-device
   build, capture a method or CPU trace while signing in, cold-restoring and
   signing out. Confirm Android Keystore key lookup/creation and AES-GCM
@@ -105,15 +106,17 @@ a real server, using airplane mode or a disabled network where noted:
   session token, device token or password appears in logcat, saved instance
   state, traces or plaintext storage; the app-private session record holds only
   ciphertext and non-secret preference keys. Corrupt an encrypted record or make
-  the key unreadable and confirm the app fails closed with a typed notice and
-  clears the record without crashing. Record trace type, device, OS, build
+  the key unreadable and confirm the app clears the record and returns to
+  signed out without crashing or showing a restore notice; a typed restore
+  notice is expected only when reading persistence, creating the client or
+  refreshing the stored session throws. Record trace type, device, OS, build
   and redacted evidence only; never include tokens, server addresses or
-  private media titles.
-- **Stale read safeguards:** Compare-and-remove and pending-clear recheck races
-  are owned by JVM tests. On device, confirm a pending clear marker survives a
-  killed and relaunched app until local cleanup completes, corrupt ciphertext
-  clears fail-closed, and account switch never shows the previous account's
-  session or downloads.
+  private media titles. JVM tests use an injected key provider or the in-memory
+  test Keystore, so this trace is the actual Android Keystore check.
+- **Stale read safeguards:** Compare-and-remove and encrypted-session
+  pending-clear recheck races are owned by JVM tests. On device, confirm corrupt
+  ciphertext is cleared on read without resurrecting a session, and account
+  switch never shows the previous account's session or downloads.
 
 TV intentionally does not request HDR; delivered SDR is expected and no
 delivered-mode/tone-map notice is implemented. TV subtitles/burn-in, markers,

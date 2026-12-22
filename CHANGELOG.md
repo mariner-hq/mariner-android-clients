@@ -193,30 +193,32 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Collections overview and SmartPlaylist list rows have no poster paths;
   offline Downloads rows have no poster metadata; People grid remains
   unexposed.
-- Production-graph JVM/Robolectric shell smoke tests launching the real mobile
+- Production-graph JVM/Robolectric shell smoke tests launch the real mobile
   and TV `MainActivity` instances through production Hilt DI, `hiltViewModel`
   lookup, a deterministic MockWebServer fixture and an in-memory test
-  AndroidKeyStore provider for encrypted persisted-session restore and mobile
-  Account sign-out confirmation; these are JVM tests, not APK installation or
-  device instrumentation.
-- Mobile sign-out now lives only in Account under This device and requires
+  AndroidKeyStore provider; they cover encrypted session restore and mobile
+  Account sign-out confirmation, and are JVM tests rather than APK
+  installation or device instrumentation.
+- Mobile sign-out lives only in Account under This device and requires
   confirmation that downloaded media on this device is removed while the
-  server library and downloads are not deleted. Cancel, Back and outside taps
-  dismiss without signing out; repeated confirm taps and duplicate sign-out
-  requests are ignored after the first, and confirmation resets on account
-  switch or profile loss. Local session clear and local-only offline purge
-  proceed while best-effort server logout runs, with pending local cleanup
-  surfaced for retry.
+  server library and downloads are not deleted. Cancel and Back dismiss without
+  signing out. Confirmation is scoped to the current signed-in session and
+  cleared when that session changes; repeated confirm taps and duplicate
+  `AppViewModel.signOut` submissions are guarded per session. Local session
+  clear and local-only offline purge proceed while best-effort server logout
+  runs, and pending local cleanup surfaces in a signed-out maintenance notice.
 
 ### Fixed
 
-- Encrypted session persistence now runs session serialization and Android
-  Keystore key lookup/creation and AES-GCM encrypt/decrypt on an injected
-  worker dispatcher (`Dispatchers.IO` by default), keeping cipher work off the
-  main thread while DataStore edits stay ordered. Pending-clear and corrupt
-  record cleanup recheck stored state inside atomic edits so delayed or stale
-  reads cannot erase a replacement session, and cancellation before commit
-  leaves the stored session unchanged.
+- Encrypted session persistence runs session serialization, cipher work and key
+  lookup/creation on an injected worker dispatcher (`Dispatchers.IO` by
+  default), keeping cipher and key work off the main thread while DataStore
+  edits stay ordered. Corrupt-record cleanup removes the ciphertext only when
+  it still matches the failed snapshot, and the encrypted-session pending-clear
+  marker is rechecked inside its atomic edit, so delayed corrupt decodes or
+  stale pending-clear reads preserve a replacement session. Cancellation during
+  worker encryption or decryption leaves the stored record unchanged, and a
+  write committed before caller cancellation is kept.
 - Signed-in mobile and TV Home and destination routes now receive
   saved-state-aware per-destination ViewModel owners, restoring production
   `hiltViewModel` lookup across navigation and recreation.

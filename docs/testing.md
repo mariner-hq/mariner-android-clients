@@ -31,22 +31,23 @@
   client before published signed-out state; a cancelled restore during `auth/me`
   retains the cached session already published; and a cancelled sign-in before
   persistence keeps the previous account with its retained client credentials.
-  Robolectric has no device AndroidKeyStore; production factory tests cover the
-  injected AES-GCM cipher seam, while production-graph JVM/Robolectric shell
-  tests install the test-only in-memory `TestAndroidKeyStore` JCA provider so
-  the production encrypted session path runs unchanged without an auth bypass.
-  `EncryptedSessionPersistenceTest` also covers worker dispatch: cipher work
-  leaves the caller thread by default, the injected worker dispatcher runs both
-  cipher and Keystore key work, write/read/clear ordering is preserved, cipher
-  failures on read clear corrupt records and failures on write leave the stored
-  session unchanged, invalid decrypted payloads fail closed, cancellation
-  during encryption or decryption leaves the stored record intact, a completed
-  write is not discarded by cancellation after commit, and delayed corrupt
-  decodes or stale pending-clear reads preserve a replacement written meanwhile.
-  Legacy stored sessions decode with additive identity defaults for upgrade
-  restoration. The real `AndroidKeystoreSessionCipher` remains guarded by
-  ADR-003 and device sign-off using the Keystore trace protocol in
-  `docs/release.md`.
+  Robolectric has no device AndroidKeyStore. JVM tests cover the injected
+  AES-GCM cipher seam with an injected key provider, while production-graph
+  JVM/Robolectric shell tests install the test-only in-memory
+  `TestAndroidKeyStore` JCA provider so the production encrypted session path
+  runs unchanged without an auth bypass. `EncryptedSessionPersistenceTest`
+  covers worker dispatch with that seam: cipher work leaves the caller thread
+  by default, the injected worker dispatcher runs cipher and injected
+  key-provider work, write/read/clear ordering is preserved, cipher failures on
+  read clear corrupt records and failures on write leave the stored session
+  unchanged, invalid decrypted payloads fail closed, cancellation during worker
+  encryption or decryption leaves the stored record intact, a completed write
+  is not discarded by cancellation after commit, and delayed corrupt decodes or
+  stale encrypted-session pending-clear reads preserve a replacement written
+  meanwhile. Legacy stored sessions decode with additive identity defaults.
+  These JVM tests do not exercise the real Android Keystore; the real
+  `AndroidKeystoreSessionCipher` remains guarded by ADR-003 and the
+  physical-device Keystore trace protocol in `docs/release.md`.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
@@ -152,14 +153,15 @@
   formatting, six-locale resource parity and accessibility/RTL/large-font
   Account/Tour screen tests. Mobile Account sign-out tests cover Account-only
   entry with no Home sign-out control, confirmation copy naming local download
-  removal without server deletion, Cancel/Back/outside dismissal, single
-  submission on double confirm, reset on account switch or profile loss,
-  compact large-font and Arabic layouts, and six-locale parity.
-  `AppViewModelTest` covers duplicate sign-out single-flight, immediate local
-  purge while logout hangs and pending-cleanup maintenance retry; the mobile
-  production shell smoke test covers Account sign-out cancel/confirm back to
-  Login, authenticated logout, local encrypted session removal and no download
-  DELETE requests.
+  removal without server deletion, Cancel and Back dismissal, single submission
+  on double confirm, stale confirmation clearing on account switch, compact
+  large-font and Arabic layouts, and six-locale parity. Outside-tap dismissal
+  and sign-out-profile-loss behavior remain manual device checks in
+  `docs/release.md`. `AppViewModelTest` covers duplicate sign-out single-flight,
+  immediate local purge while logout hangs and pending-cleanup maintenance
+  retry; the mobile production shell smoke test covers Account sign-out
+  cancel/confirm back to Login, authenticated logout, local encrypted session
+  removal and no download DELETE requests.
 - M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
   91 DTOs after M12),
   locale boot script parsing/bounds/content-type/errors, preference
