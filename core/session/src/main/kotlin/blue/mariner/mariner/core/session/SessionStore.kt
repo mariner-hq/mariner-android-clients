@@ -8,6 +8,9 @@ import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Owns the active session and supplies credentials to the API boundary. */
 class SessionStore(
@@ -219,52 +223,42 @@ class SessionStore(
     suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
         acceptSignOutChecked(expectedFence = fence) ?: SessionSignOutResult.Stale
 
-    /**
-     * Signs out only when [fence] still matches the active session generation
-     * under the mutation lock. Returns false without clearing, notifying or
-     * logging out when the fence is stale, including after a same-user
-     * re-login.
-     */
-    suspend fun signOut(fence: SessionSignOutFence): Boolean {
-        val accepted = acceptSignOut(fence) as? SessionSignOutResult.Accepted ?: return false
-        accepted.completeRemote()
-        accepted.throwIfLocalClearFailed()
-        return true
-    }
-
     private suspend fun acceptSignOutChecked(
         expectedFence: SessionSignOutFence?
     ): SessionSignOutResult.Accepted? = mutation.withLock {
+        currentCoroutineContext().ensureActive()
         val owner = ownerState.value
         if (expectedFence != null && owner?.signOutFence() != expectedFence) {
             return@withLock null
         }
-        generation += 1
-        val session = owner?.session
-        noticeState.value = null
-        clearActive()
-        val clearError = try {
-            persistence.clear()
-            null
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            noticeState.value = SessionNotice.SignOutClearFailed
-            error
-        }
-        SessionSignOutResult.accepted(
-            outgoing = session,
-            completionFailure = clearError?.let(::SessionStorageException),
-            remoteLogout = {
-                if (session != null) {
-                    val logoutClient = apiClientFactory.create(
-                        session.serverUrl,
-                        snapshotCredentialsFor(session)
-                    )
-                    logoutClient.logout()
-                }
+        withContext(NonCancellable) {
+            generation += 1
+            val session = owner?.session
+            noticeState.value = null
+            clearActive()
+            val clearError = try {
+                persistence.clear()
+                null
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                noticeState.value = SessionNotice.SignOutClearFailed
+                error
             }
-        )
+            SessionSignOutResult.accepted(
+                outgoing = session,
+                completionFailure = clearError?.let(::SessionStorageException),
+                remoteLogout = {
+                    if (session != null) {
+                        val logoutClient = apiClientFactory.create(
+                            session.serverUrl,
+                            snapshotCredentialsFor(session)
+                        )
+                        logoutClient.logout()
+                    }
+                }
+            )
+        }
     }
 
     /**

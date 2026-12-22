@@ -54,9 +54,9 @@ class SessionStoreSignOutFenceTest {
                 val secondSession = checkNotNull(persistence.read())
                 assertEquals("second-token", secondSession.sessionToken)
 
-                val stale = store.signOut(firstFence)
+                val stale = store.acceptSignOut(firstFence)
 
-                assertFalse(stale)
+                assertEquals(SessionSignOutResult.Stale, stale)
                 assertEquals(secondSession, store.session.value)
                 assertEquals("second-token", store.current()?.sessionToken)
                 assertEquals("second-device", store.current()?.deviceToken)
@@ -71,7 +71,11 @@ class SessionStoreSignOutFenceTest {
                         .body("""{"status":"logged_out"}""")
                         .build()
                 )
-                assertTrue(store.signOut(secondFence))
+                val accepted = store.acceptSignOut(secondFence)
+                assertTrue(accepted is SessionSignOutResult.Accepted)
+                accepted as SessionSignOutResult.Accepted
+                accepted.completeRemote()
+                accepted.throwIfLocalClearFailed()
                 val logoutRequest = server.takeRequest()
                 assertEquals("/api/v1/auth/logout", logoutRequest.target)
                 assertEquals(
@@ -119,15 +123,15 @@ class SessionStoreSignOutFenceTest {
                 }
                 persistence.writeEntered.await()
 
-                var staleResult = true
+                var staleResult: SessionSignOutResult? = null
                 val staleSignOut = launch(start = CoroutineStart.UNDISPATCHED) {
-                    staleResult = store.signOut(firstFence)
+                    staleResult = store.acceptSignOut(firstFence)
                 }
                 persistence.releaseWrite.complete(Unit)
                 secondSignIn.await()
                 staleSignOut.join()
 
-                assertFalse(staleResult)
+                assertEquals(SessionSignOutResult.Stale, staleResult)
                 val switched = checkNotNull(store.session.value)
                 assertEquals("second-token", switched.sessionToken)
                 assertEquals("second-device", switched.deviceToken)

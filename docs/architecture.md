@@ -603,12 +603,16 @@ pending-clear marker in session DataStore so a failed session clear cannot
 resurrect the old account offline; a separate durable offline purge marker in
 Room tracks local download cleanup for the signed-out account. Mobile Account
 sign-out confirmation binds its operation to a non-secret `SessionSignOutFence`
-(server, user and session generation), and the fenced `signOut(fence)` overload
-verifies it under the mutation lock before clearing, so stale prompts and
-same-user re-login actions
-are skipped. `SessionLifecycleCoordinator` requires the confirmed session
-generation before releasing local playback or purging offline data and scopes
-duplicate protection per session generation. `handleUnauthorized()` owns
+(server, user and session generation), and `acceptSignOut(fence)` verifies it
+under the mutation lock before acceptance, so stale prompts and same-user
+re-login actions are skipped. Cancellation before acceptance, including while
+waiting for locks, leaves the session retryable; once accepted, local
+persistence clear and the coordinator's scoped playback release, offline purge
+and restore-null hooks run to completion, while best-effort remote logout stays
+outside locks and cancellable and caller cancellation still propagates after
+accepted local cleanup. `SessionLifecycleCoordinator` requires the confirmed
+session generation before releasing local playback or purging offline data and
+scopes duplicate protection per session generation. `handleUnauthorized()` owns
 contextual expiry, and async callbacks are fenced by a monotonic generation so
 late work cannot resurrect a signed-out session. `SessionModule` in `app-mobile`
 and `TvModule` in `app-tv` provide the production persistence, preferences,

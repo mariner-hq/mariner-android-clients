@@ -109,6 +109,7 @@ class SessionLifecycleCoordinator(
      */
     suspend fun signOut(fence: SessionSignOutFence): Boolean {
         val accepted = mutex.withLock {
+            currentCoroutineContext().ensureActive()
             if (sessionGateway.session.value == null ||
                 sessionGateway.currentSignOutFence() != fence
             ) {

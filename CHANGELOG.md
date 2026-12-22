@@ -226,7 +226,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Persistence clear runs marker and ciphertext removal protected from caller
   cancellation and reports cancellation after that work completes. Cancellation
   during worker encryption or decryption leaves the stored record unchanged,
-  and a write committed before caller cancellation is kept.
+  and a write committed before caller cancellation is kept. Sign-out acceptance
+  protects local session clear through the coordinator's scoped purge and
+  restore-null completion from caller cancellation, skips remote logout after
+  cancellation and still propagates cancellation to the caller.
 - Signed-in mobile and TV Home and destination routes now receive
   saved-state-aware per-destination ViewModel owners, restoring production
   `hiltViewModel` lookup across navigation and recreation.

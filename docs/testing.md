@@ -25,7 +25,10 @@
   fencing and address preferences. `SessionStoreSignOutFenceTest` covers stale
   and same-user re-login fences and a mutation-lock-gated switch before
   execution; `SessionLifecycleCoordinatorTest` covers the coordinator skipping
-  stale clear, playback release and purge. `SessionStorePublicationTest` covers
+  stale clear, playback release and purge; `SessionSignOutCancellationTest`
+  covers cancellation during a gated persistence clear through
+  `SessionStoreGateway`, completing exactly one scoped purge and restore-null
+  without remote logout or stale actions. `SessionStorePublicationTest` covers
   one-owner publication: immediate collectors see a session with its
   authenticated client, credentials and theme-boot client; immediate
   validation from restore or sign-in does not false-expire; same-owner

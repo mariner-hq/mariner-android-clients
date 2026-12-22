@@ -77,17 +77,6 @@ interface SessionGateway {
         )
     }
 
-    /**
-     * Signs out only when [fence] still matches the active session generation.
-     * Returns false without clearing local state or logging out when stale.
-     */
-    suspend fun signOut(fence: SessionSignOutFence): Boolean {
-        val accepted = acceptSignOut(fence) as? SessionSignOutResult.Accepted ?: return false
-        accepted.completeRemote()
-        accepted.throwIfLocalClearFailed()
-        return true
-    }
-
     suspend fun handleUnauthorized()
 
     /**
@@ -140,8 +129,6 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
 
     override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
         store.acceptSignOut(fence)
-
-    override suspend fun signOut(fence: SessionSignOutFence): Boolean = store.signOut(fence)
 
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()

@@ -1,6 +1,8 @@
 package blue.mariner.mariner.core.session
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Outcome of atomically accepting a fenced sign-out.
@@ -28,6 +30,7 @@ sealed interface SessionSignOutResult {
          * session. Remote failures are ignored; cancellation still propagates.
          */
         suspend fun completeRemote() {
+            currentCoroutineContext().ensureActive()
             try {
                 remoteLogout()
             } catch (cancellation: CancellationException) {
