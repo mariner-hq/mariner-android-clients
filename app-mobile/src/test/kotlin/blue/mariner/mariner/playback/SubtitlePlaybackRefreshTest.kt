@@ -55,7 +55,7 @@ class SubtitlePlaybackRefreshTest {
                 tracks = tracks.filterNot { it.id == trackId }
             }
             val engine = FakePlaybackEngine()
-            val playback = createPlaybackViewModel(
+            val playback = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 session = session,
@@ -145,7 +145,11 @@ class SubtitlePlaybackRefreshTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)

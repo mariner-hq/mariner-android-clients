@@ -46,7 +46,7 @@ class PlaybackHardeningTest {
         val engine = FakePlaybackEngine()
         engine.duration = 10_000L
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -95,7 +95,7 @@ class PlaybackHardeningTest {
         val engine = FakePlaybackEngine()
         engine.duration = 10_000L
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -114,7 +114,6 @@ class PlaybackHardeningTest {
         assertEquals(30.0, gateway.updateRequests.single().second.positionSeconds, 0.0)
         assertEquals(300.0, gateway.updateRequests.single().second.durationSeconds, 0.0)
         assertEquals(300_000L, viewModel.uiState.value.durationMs)
-        viewModel.close()
     }
 
     @Test
@@ -126,7 +125,11 @@ class PlaybackHardeningTest {
             if (statuses.isNotEmpty()) statuses.removeAt(0) else 200
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
@@ -141,7 +144,6 @@ class PlaybackHardeningTest {
         )
         assertEquals(1, gateway.startHlsRequests.size)
         assertEquals(PlaybackMode.Hls, engine.prepares.single().request.source.mode)
-        viewModel.close()
     }
 
     @Test
@@ -155,7 +157,7 @@ class PlaybackHardeningTest {
                 hlsPlaylistPollIntervalMs = 5L,
                 hlsPlaylistTimeoutMs = 40L
             )
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -173,7 +175,6 @@ class PlaybackHardeningTest {
             awaitCondition { gateway.endHlsRequests.size == 1 }
             assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
-            viewModel.close()
         }
 
     @Test
@@ -186,7 +187,7 @@ class PlaybackHardeningTest {
             hlsPlaylistPollIntervalMs = 10L,
             hlsPlaylistTimeoutMs = 1_000L
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -220,7 +221,7 @@ class PlaybackHardeningTest {
             hlsPlaylistPollIntervalMs = 10L,
             hlsPlaylistTimeoutMs = 1_000L
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -238,7 +239,6 @@ class PlaybackHardeningTest {
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         assertEquals("New", viewModel.uiState.value.title)
         assertEquals(1, gateway.startHlsRequests.size)
-        viewModel.close()
     }
 
     @Test
@@ -248,7 +248,7 @@ class PlaybackHardeningTest {
         gateway.hlsPlaylistStatusHandler = { 401 }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -262,7 +262,6 @@ class PlaybackHardeningTest {
         assertNull(session.session.value)
         assertTrue(engine.prepares.isEmpty())
         awaitCondition { viewModel.uiState.value.phase == PlaybackUiPhase.Idle }
-        viewModel.close()
     }
 
     @Test
@@ -284,7 +283,11 @@ class PlaybackHardeningTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
@@ -316,7 +319,6 @@ class PlaybackHardeningTest {
         assertEquals(250.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         assertEquals("client-session-3", gateway.startHlsRequests.last().clientSessionId)
         awaitCondition { gateway.endHlsRequests.size == 2 }
-        viewModel.close()
     }
 
     @Test
@@ -330,7 +332,11 @@ class PlaybackHardeningTest {
             sampleTechnicalInfo()
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Arrival")
         awaitCondition { started.isCompleted }
@@ -346,14 +352,17 @@ class PlaybackHardeningTest {
         viewModel.onForeground()
         assertFalse(viewModel.uiState.value.isPlaying)
         assertEquals(0, engine.playCalls)
-        viewModel.close()
     }
 
     @Test
     fun `background during loading after prepare pauses active engine`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
@@ -368,7 +377,6 @@ class PlaybackHardeningTest {
         assertFalse(viewModel.uiState.value.isPlaying)
         assertEquals(0, engine.playCalls)
         assertTrue(gateway.updateRequests.isEmpty())
-        viewModel.close()
     }
 
     @Test
@@ -389,7 +397,11 @@ class PlaybackHardeningTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
@@ -397,7 +409,6 @@ class PlaybackHardeningTest {
         assertEquals(3, gateway.startHlsRequests.size)
         assertEquals(1, gateway.hlsPlaylistStatusRequests.size)
         assertEquals(PlaybackMode.Hls, viewModel.uiState.value.mode)
-        viewModel.close()
     }
 
     @Test
@@ -408,7 +419,11 @@ class PlaybackHardeningTest {
             throw MarinerError.Server(503, "busy raw prose", "busy")
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
@@ -419,7 +434,6 @@ class PlaybackHardeningTest {
         assertEquals(3, gateway.startHlsRequests.size)
         assertTrue(gateway.hlsPlaylistStatusRequests.isEmpty())
         assertTrue(engine.prepares.isEmpty())
-        viewModel.close()
     }
 
     @Test
@@ -435,7 +449,7 @@ class PlaybackHardeningTest {
         var oldCalls = 0
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartRetryDelaysMs = listOf(60L))
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -465,7 +479,6 @@ class PlaybackHardeningTest {
         assertEquals(PlaybackMode.Direct, engine.prepares.single().request.source.mode)
         assertEquals("item-new", viewModel.uiState.value.itemId)
         assertFalse(viewModel.uiState.value.phase is PlaybackUiPhase.Failed)
-        viewModel.close()
     }
 
     @Test
@@ -474,7 +487,11 @@ class PlaybackHardeningTest {
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         gateway.hlsMediaRequestFailure = IllegalArgumentException("malformed url")
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
@@ -485,7 +502,6 @@ class PlaybackHardeningTest {
         awaitCondition { gateway.endHlsRequests.size == 1 }
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         assertTrue(engine.prepares.isEmpty())
-        viewModel.close()
     }
 
     @Test
@@ -494,7 +510,11 @@ class PlaybackHardeningTest {
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         val engine = FakePlaybackEngine()
         engine.prepareFailure = IllegalStateException("engine exploded")
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Adaptive")
         val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
@@ -506,7 +526,6 @@ class PlaybackHardeningTest {
         assertEquals(1, engine.prepares.size)
         awaitCondition { gateway.endHlsRequests.size == 1 }
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
-        viewModel.close()
     }
 
     @Test
@@ -518,7 +537,11 @@ class PlaybackHardeningTest {
                 samplePlaybackState(positionSeconds = 80.0, durationSeconds = 100.0)
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
 
             viewModel.load("item-1", "Arrival")
             awaitCondition { engine.prepares.size == 1 }
@@ -561,7 +584,6 @@ class PlaybackHardeningTest {
             val finalSave = gateway.updateRequests.single().second
             assertEquals(100.0, finalSave.positionSeconds, 0.0)
             assertEquals(100.0, finalSave.durationSeconds, 0.0)
-            viewModel.close()
         }
 
     @Test
@@ -589,7 +611,7 @@ class PlaybackHardeningTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -603,7 +625,6 @@ class PlaybackHardeningTest {
         assertTrue(state.hdrRequested)
         assertEquals("sdr_tone_mapped", state.deliveredMode)
         assertTrue(isToneMappedFallback(state))
-        viewModel.close()
     }
 
     @Test
@@ -618,7 +639,11 @@ class PlaybackHardeningTest {
             val gateway = FakePlaybackGateway()
             gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
             viewModel.load("item-1", "Adaptive")
             awaitCondition { engine.prepares.size == 1 }
             engine.emit(PlaybackEngineEvent.Ready)
@@ -630,7 +655,6 @@ class PlaybackHardeningTest {
                 context.getString(messageResource),
                 (failed.phase as PlaybackUiPhase.Failed).message
             )
-            viewModel.close()
         }
     }
 
@@ -646,7 +670,7 @@ class PlaybackHardeningTest {
             deleteStarted.complete(Unit)
             deleteGate.await()
         }
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -664,14 +688,17 @@ class PlaybackHardeningTest {
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         deleteGate.complete(Unit)
         awaitCondition { viewModel.uiState.value.phase == PlaybackUiPhase.Idle }
-        viewModel.close()
     }
 
     @Test
     fun `automatic paused event saves final progress without duplicates`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.duration = 100_000L
@@ -687,7 +714,6 @@ class PlaybackHardeningTest {
         engine.emit(PlaybackEngineEvent.Paused)
         withContext(Dispatchers.Default) { delay(40L) }
         assertEquals(1, gateway.updateRequests.size)
-        viewModel.close()
     }
 
     @Test
@@ -702,7 +728,11 @@ class PlaybackHardeningTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
@@ -710,6 +740,5 @@ class PlaybackHardeningTest {
         assertEquals(0L, engine.prepares.single().startPositionMs)
         assertNull(gateway.directStartSeconds.single())
         assertFalse(engine.prepares.single().request.source.url.contains("start_seconds"))
-        viewModel.close()
     }
 }

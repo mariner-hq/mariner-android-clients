@@ -29,7 +29,7 @@ class PlaybackLifecycleTest {
             listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = FakeSessionGateway(),
@@ -63,7 +63,11 @@ class PlaybackLifecycleTest {
     fun `configuration change stop does not background playback`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }

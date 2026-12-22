@@ -1,7 +1,6 @@
 package blue.mariner.mariner.playback
 
 import android.content.Context
-import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.HlsSessionResponse
@@ -10,9 +9,7 @@ import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -32,14 +29,6 @@ class PlaybackHlsCleanupTest {
     private fun sequentialClientIds(): PlaybackClientSessionIdProvider {
         var next = 0
         return PlaybackClientSessionIdProvider { "client-${++next}" }
-    }
-
-    private suspend fun disposePlaybackViewModel(viewModel: PlaybackViewModel) {
-        val method = PlaybackViewModel::class.java.getDeclaredMethod("onCleared")
-        method.isAccessible = true
-        method.invoke(viewModel)
-        viewModel.viewModelScope.cancel()
-        viewModel.viewModelScope.coroutineContext[Job]?.join()
     }
 
     private fun hlsResponse(
@@ -79,7 +68,7 @@ class PlaybackHlsCleanupTest {
         val lateCleanupFinished = CompletableDeferred<Unit>()
         gateway.endHlsHandler = { _, _ -> lateCleanupFinished.complete(Unit) }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -145,7 +134,7 @@ class PlaybackHlsCleanupTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -213,7 +202,7 @@ class PlaybackHlsCleanupTest {
             if (deleteCalls == 1) deleteFinished.complete(Unit)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -272,7 +261,7 @@ class PlaybackHlsCleanupTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -323,7 +312,7 @@ class PlaybackHlsCleanupTest {
         }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -357,7 +346,7 @@ class PlaybackHlsCleanupTest {
         gateway.hlsOwnerProvider = { null }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -379,7 +368,7 @@ class PlaybackHlsCleanupTest {
         val gateway = hlsGateway()
         gateway.hlsOwnerProvider = { "owner-A" }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -402,7 +391,7 @@ class PlaybackHlsCleanupTest {
         var owner = "owner-A"
         gateway.hlsOwnerProvider = { owner }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -439,7 +428,7 @@ class PlaybackHlsCleanupTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 10_000L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -449,7 +438,7 @@ class PlaybackHlsCleanupTest {
         viewModel.load("item-1", "Adaptive")
         awaitCondition { startEntered.isCompleted }
 
-        disposePlaybackViewModel(viewModel)
+        mainDispatcherRule.clearPlaybackViewModel(viewModel)
         awaitCondition { startCancelled.isCompleted }
 
         assertTrue(engine.prepares.isEmpty())
@@ -481,7 +470,7 @@ class PlaybackHlsCleanupTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -493,7 +482,7 @@ class PlaybackHlsCleanupTest {
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
         engine.positionMs = 42_000L
 
-        disposePlaybackViewModel(viewModel)
+        mainDispatcherRule.clearPlaybackViewModel(viewModel)
         awaitCondition { deleteEntered.isCompleted && updateEntered.isCompleted }
         releaseDelete.complete(Unit)
         releaseUpdate.complete(Unit)
@@ -510,7 +499,7 @@ class PlaybackHlsCleanupTest {
         val gateway = hlsGateway()
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 1_000L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -535,7 +524,7 @@ class PlaybackHlsCleanupTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 200L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,

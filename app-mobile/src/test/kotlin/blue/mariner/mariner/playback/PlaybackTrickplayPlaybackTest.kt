@@ -43,11 +43,13 @@ class PlaybackTrickplayPlaybackTest {
             gateway.trickplayHandler = { manifest }
             val image = testImageBitmap()
             val loader = FakeTrickplayImageLoader(decodeResult = image)
+            val releaseSprite = CompletableDeferred<Unit>()
             gateway.spriteFetchHandler = {
+                releaseSprite.await()
                 TrickplaySpriteFetchResult.Success(byteArrayOf(1, 2, 3))
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -69,6 +71,7 @@ class PlaybackTrickplayPlaybackTest {
                 it.extras.trickplayPreview is PlaybackTrickplayPreviewUi.Loading
             }
             assertEquals(25_000L, loading.extras.trickplayPreview?.timestampMs)
+            releaseSprite.complete(Unit)
             val preview = viewModel.uiState.awaitState {
                 it.extras.trickplayPreview is PlaybackTrickplayPreviewUi.Ready
             }
@@ -109,7 +112,7 @@ class PlaybackTrickplayPlaybackTest {
         val nullGateway = FakePlaybackGateway()
         nullGateway.trickplayHandler = { null }
         val nullEngine = FakePlaybackEngine()
-        val nullViewModel = createPlaybackViewModel(
+        val nullViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = nullGateway,
             engine = nullEngine
@@ -128,7 +131,7 @@ class PlaybackTrickplayPlaybackTest {
         val invalidGateway = FakePlaybackGateway()
         invalidGateway.trickplayHandler = { sampleTrickplayManifest(thumbWidth = 0) }
         val invalidEngine = FakePlaybackEngine()
-        val invalidViewModel = createPlaybackViewModel(
+        val invalidViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = invalidGateway,
             engine = invalidEngine
@@ -160,7 +163,7 @@ class PlaybackTrickplayPlaybackTest {
         }
         val loader = FakeTrickplayImageLoader(decodeResult = testImageBitmap())
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -204,7 +207,7 @@ class PlaybackTrickplayPlaybackTest {
             trickplayManifestPollIntervalMs = 10L,
             trickplayManifestPollMaxAttempts = 5
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -232,7 +235,7 @@ class PlaybackTrickplayPlaybackTest {
             trickplayManifestPollIntervalMs = 15L,
             trickplayManifestPollMaxAttempts = 3
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -256,7 +259,11 @@ class PlaybackTrickplayPlaybackTest {
         val gateway = FakePlaybackGateway()
         gateway.trickplayHandler = { sampleTrickplayManifest(frameCount = 0) }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Zero")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -280,7 +287,7 @@ class PlaybackTrickplayPlaybackTest {
         }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -306,7 +313,7 @@ class PlaybackTrickplayPlaybackTest {
             gateway.spriteFetchHandler = { result }
             val loader = FakeTrickplayImageLoader()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -337,7 +344,7 @@ class PlaybackTrickplayPlaybackTest {
         val loader = FakeTrickplayImageLoader()
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(trickplayFetchTimeoutMs = 25L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -374,7 +381,7 @@ class PlaybackTrickplayPlaybackTest {
         }
         val loader = FakeTrickplayImageLoader(decodeResult = testImageBitmap())
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -409,7 +416,7 @@ class PlaybackTrickplayPlaybackTest {
         manifestGateway.trickplayHandler = { throw MarinerError.Unauthorized() }
         val manifestSession = FakeSessionGateway()
         val manifestEngine = FakePlaybackEngine()
-        val manifestViewModel = createPlaybackViewModel(
+        val manifestViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = manifestGateway,
             session = manifestSession,
@@ -425,7 +432,7 @@ class PlaybackTrickplayPlaybackTest {
         spriteGateway.spriteFetchHandler = { TrickplaySpriteFetchResult.Unauthorized }
         val spriteSession = FakeSessionGateway()
         val spriteEngine = FakePlaybackEngine()
-        val spriteViewModel = createPlaybackViewModel(
+        val spriteViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = spriteGateway,
             session = spriteSession,
@@ -450,7 +457,7 @@ class PlaybackTrickplayPlaybackTest {
         }
         val loader = FakeTrickplayImageLoader(decodeResult = testImageBitmap())
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -489,7 +496,7 @@ class PlaybackTrickplayPlaybackTest {
         }
         val loader = FakeTrickplayImageLoader()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,

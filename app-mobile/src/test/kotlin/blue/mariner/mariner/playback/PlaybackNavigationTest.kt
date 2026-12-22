@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.FakeDiscoveryGateway
 import blue.mariner.mariner.discovery.FakeSessionGateway
@@ -39,7 +40,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class PlaybackNavigationTest {
     @get:Rule
-    val mainDispatcherRule = PlaybackTestRule()
+    val mainDispatcherRule = MainDispatcherRule()
 
     @Test
     fun `playback destination persists fields and round trips through saved state`() = runTest {
@@ -106,7 +107,7 @@ class PlaybackRouteNavigationTest {
         )
         val playbackGateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = playbackGateway,
             session = session,
@@ -200,16 +201,17 @@ class PlaybackStateRetentionTest {
             gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
             val session = FakeSessionGateway()
             val engine = FakePlaybackEngine()
-            val playbackViewModel = createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                session = session,
-                engine = engine
-            )
             val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
             navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
             val key = DiscoveryDestination.Playback("item-1", "Arrival").key
             val owner = navigation.ownerFor(key)
+            val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
+                context = context,
+                gateway = gateway,
+                session = session,
+                engine = engine,
+                owner = owner
+            )
             val factory = object : ViewModelProvider.Factory {
                 override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
                     assertTrue(modelClass.isAssignableFrom(PlaybackViewModel::class.java))
@@ -244,7 +246,6 @@ class PlaybackStateRetentionTest {
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
             awaitCondition { gateway.updateRequests.isNotEmpty() }
             assertEquals(20.0, gateway.updateRequests.single().second.positionSeconds, 0.0)
-            playbackViewModel.close()
         }
 
     @Test
@@ -253,16 +254,17 @@ class PlaybackStateRetentionTest {
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine
-        )
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
         val key = DiscoveryDestination.Playback("item-1", "Arrival").key
         val owner = navigation.ownerFor(key)
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine,
+            owner = owner
+        )
         val factory = object : ViewModelProvider.Factory {
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
                 val viewModel: androidx.lifecycle.ViewModel = playbackViewModel
@@ -283,6 +285,5 @@ class PlaybackStateRetentionTest {
         org.junit.Assert.assertNotSame(owner, newOwner)
         assertEquals(1, engine.releaseCount)
         assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
-        playbackViewModel.close()
     }
 }

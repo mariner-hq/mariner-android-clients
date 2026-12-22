@@ -203,7 +203,7 @@ class PlaybackHlsRecoveryTest {
             server.end(sessionId, clientSessionId)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -260,7 +260,7 @@ class PlaybackHlsRecoveryTest {
             server.end(sessionId, clientSessionId)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -312,7 +312,7 @@ class PlaybackHlsRecoveryTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -366,7 +366,7 @@ class PlaybackHlsRecoveryTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -430,7 +430,7 @@ class PlaybackHlsRecoveryTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -502,7 +502,7 @@ class PlaybackHlsRecoveryTest {
                 hlsDeleteTimeoutMs = 100L,
                 hlsStartRetryDelaysMs = listOf(150L, 150L)
             )
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -557,7 +557,7 @@ class PlaybackHlsRecoveryTest {
             if (clientSessionId == "client-1") throw MarinerError.Unauthorized()
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -604,7 +604,7 @@ class PlaybackHlsRecoveryTest {
             server.end(sessionId, clientSessionId)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -899,7 +899,7 @@ class PlaybackHlsRecoveryTest {
         }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,

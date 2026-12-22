@@ -240,7 +240,7 @@ class PlaybackPreferencesScreenTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -277,14 +277,13 @@ class PlaybackPreferencesScreenTest {
             events
         )
         assertTrue(viewModel.uiState.value.extras.nextUp == null)
-        viewModel.close()
     }
 
     @Test
     fun `playback route emits details navigation after local finish`() {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -326,7 +325,7 @@ class PlaybackPreferencesScreenTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
