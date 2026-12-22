@@ -1,5 +1,7 @@
 package blue.mariner.mariner.account
 
+import blue.mariner.mariner.core.session.SessionSignOutFence
+
 /** Localized profile card content derived from the active session or a profile update. */
 data class AccountProfileUi(
     val userId: String,
@@ -116,6 +118,7 @@ data class AccountThemeUi(
 /** Immutable Account screen state with independent sections and per-device busy ids. */
 data class AccountUiState(
     val profile: AccountProfileUi? = null,
+    val signOutFence: SessionSignOutFence? = null,
     val editDisplayName: String = "",
     val isSavingProfile: Boolean = false,
     val profileError: String? = null,

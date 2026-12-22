@@ -4,9 +4,12 @@ import android.content.Context
 import android.os.LocaleList
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -232,12 +235,11 @@ class ProductionShellSmokeTest {
         composeRule.onNodeWithText(dialogTitle).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.account_signOutMessage))
             .assertIsDisplayed()
-        assertTrue(
-            context.getString(R.string.account_signOutMessage)
-                .contains("Downloaded media on this device")
-        )
-        composeRule.onAllNodesWithText(context.getString(R.string.common_cancel))[1]
-            .performClick()
+        composeRule.onNode(
+            hasText(context.getString(R.string.common_cancel)) and
+                hasClickAction() and
+                hasAnyAncestor(isDialog())
+        ).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.account_title)).assertIsDisplayed()

@@ -569,8 +569,16 @@ usable when the server is unreachable. Typed notices distinguish
 `SignOutClearFailed`. `signOut()` clears local state before a best-effort
 server logout and writes a non-secret pending-clear marker so a failed clear
 cannot resurrect the old account offline; `handleUnauthorized()` owns
-contextual expiry. Async callbacks are fenced by a monotonic generation so
-late work cannot resurrect a signed-out session. `SessionModule` in
+contextual expiry. The mobile Account confirmation binds its operation to a
+non-secret `SessionSignOutFence` (server, user and session generation) and the
+fenced `signOut(fence)` overload verifies it under the mutation lock before
+clearing, so stale prompts and same-user re-login actions are skipped.
+`SessionLifecycleCoordinator` also checks the fence under its mutex before
+releasing local playback or purging offline data, keeps duplicate protection
+per session generation, and releases its mutex before awaiting remote logout
+so a hanging logout cannot block a later session. Async callbacks are fenced by
+a monotonic generation so late work cannot resurrect a signed-out session.
+`SessionModule` in
 `app-mobile` and `TvModule` in `app-tv` provide the production persistence,
 preferences, store and gateway singletons for their respective app shells.
 Production-graph JVM/Robolectric shell tests run those production graphs with

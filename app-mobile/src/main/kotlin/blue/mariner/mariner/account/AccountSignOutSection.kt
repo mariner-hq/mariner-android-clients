@@ -26,41 +26,42 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.session.SessionSignOutFence
 
 /**
  * Account-local sign-out entry with an explicit confirmation. Confirmation
- * state is scoped to the signed-in account and discarded when the account
- * changes or the screen leaves composition, so a stale prompt can never sign
- * out a different session.
+ * state is scoped to the exact nonsecret session fence (server, account and
+ * generation), so same-user re-login or an account change discards stale
+ * prompts. A rejected submission re-enables the action for a retry.
  */
 @Composable
 internal fun AccountSignOutSection(
-    accountKey: String,
-    onSignOut: () -> Unit,
+    fence: SessionSignOutFence?,
+    onSignOut: (SessionSignOutFence) -> Boolean,
     modifier: Modifier = Modifier
 ) {
-    var confirmationOpen by remember(accountKey) { mutableStateOf(false) }
-    var submitted by remember(accountKey) { mutableStateOf(false) }
-    val accountReady = accountKey.isNotBlank()
+    var confirmationOpen by remember(fence) { mutableStateOf(false) }
+    var submitted by remember(fence) { mutableStateOf(false) }
+    val accountReady = fence != null
     AccountSectionCard(
         title = stringResource(R.string.account_signOutSectionTitle),
         modifier = modifier
     ) {
         MarinerSecondaryButton(
             text = stringResource(R.string.common_signOut),
-            onClick = { if (!submitted && accountReady) confirmationOpen = true },
+            onClick = { if (!submitted && fence != null) confirmationOpen = true },
             enabled = !submitted && accountReady,
             destructive = true,
             modifier = Modifier.fillMaxWidth()
         )
     }
-    if (confirmationOpen && !submitted) {
+    if (confirmationOpen && !submitted && fence != null) {
         AccountSignOutDialog(
             onConfirm = {
                 if (!submitted) {
                     submitted = true
                     confirmationOpen = false
-                    onSignOut()
+                    if (!onSignOut(fence)) submitted = false
                 }
             },
             onDismiss = {

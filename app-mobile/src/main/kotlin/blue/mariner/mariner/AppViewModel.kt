@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.session.SessionGateway
@@ -11,7 +12,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,7 @@ class AppViewModel @Inject constructor(
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
-    private var signOutJob: Job? = null
+    private val activeSignOuts = mutableSetOf<SessionSignOutFence>()
 
     val uiState: StateFlow<AppUiState> = combine(
         sessionGateway.session,
@@ -82,17 +82,32 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    /** Preserves the existing parameterless call by binding to the current session fence. */
     fun signOut() {
-        if (signOutJob?.isActive == true || sessionGateway.session.value == null) return
-        signOutJob = viewModelScope.launch {
+        val fence = sessionGateway.signOutFence.value ?: return
+        signOut(fence)
+    }
+
+    /**
+     * Submits sign-out for the confirmed [fence]. Returns false for a stale or
+     * duplicate fence so the UI can allow a retry; duplicate protection is
+     * tracked per session generation, never globally across accounts.
+     */
+    fun signOut(fence: SessionSignOutFence): Boolean {
+        if (sessionGateway.signOutFence.value != fence) return false
+        if (!activeSignOuts.add(fence)) return false
+        viewModelScope.launch {
             try {
-                lifecycleCoordinator.signOut()
+                lifecycleCoordinator.signOut(fence)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: SessionStorageException) {
                 // Local state is already cleared; SignOutClearFailed is surfaced as a notice.
+            } finally {
+                activeSignOuts.remove(fence)
             }
         }
+        return true
     }
 
     fun onForeground() {

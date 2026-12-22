@@ -22,7 +22,11 @@
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
-  fencing and address preferences. `SessionStorePublicationTest` covers
+  fencing and address preferences. Fenced sign-out tests cover stale and
+  same-user re-login fences, a mutation-lock-gated switch before execution,
+  the coordinator skipping stale clear, playback release and purge, a hanging
+  first logout followed by a second session's sign-out, duplicate confirmation,
+  and UI retry after rejection. `SessionStorePublicationTest` covers
   one-owner publication: immediate collectors see a session with its
   authenticated client, credentials and theme-boot client; immediate
   validation from restore or sign-in does not false-expire; same-owner

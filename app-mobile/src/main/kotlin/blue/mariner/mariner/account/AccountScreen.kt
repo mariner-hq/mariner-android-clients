@@ -24,12 +24,13 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.core.session.SessionSignOutFence
 
 /** Account route binding the view model, lifecycle refresh and manual tour replay. */
 @Composable
 fun AccountRoute(
     onBack: () -> Unit,
-    onSignOut: () -> Unit,
+    onSignOut: (SessionSignOutFence) -> Boolean,
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel()
@@ -101,7 +102,7 @@ fun AccountScreen(
     onMergeDevice: (String, String) -> Unit = { _, _ -> },
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
-    onSignOut: () -> Unit = {},
+    onSignOut: (SessionSignOutFence) -> Boolean = { true },
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     onSelectTheme: (String?) -> Unit = {},
@@ -201,9 +202,8 @@ fun AccountScreen(
                     }
                 )
             }
-            val accountKey = state.profile?.let { "${it.serverUrl}|${it.userId}" }.orEmpty()
             AccountSignOutSection(
-                accountKey = accountKey,
+                fence = state.signOutFence,
                 onSignOut = onSignOut
             )
         }

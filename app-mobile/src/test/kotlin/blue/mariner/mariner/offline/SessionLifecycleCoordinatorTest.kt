@@ -109,6 +109,50 @@ class SessionLifecycleCoordinatorTest {
     }
 
     @Test
+    fun `stale sign out waits on coordinator lock and skips clear playback release and purge`() =
+        runTest {
+            val first = offlineTestSession(userId = "user-1")
+            val second = offlineTestSession(userId = "user-2", username = "other")
+            val gateway = OfflineFakeSessionGateway(first)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+            val staleFence = checkNotNull(gateway.signOutFence.value)
+            val maintenanceStarted = CompletableDeferred<Unit>()
+            val releaseMaintenance = CompletableDeferred<Unit>()
+            hooks.onRetryHandler = {
+                maintenanceStarted.complete(Unit)
+                releaseMaintenance.await()
+            }
+
+            val gating = async { coordinator.onForeground() }
+            maintenanceStarted.await()
+            gateway.sessionState.value = second
+            val staleSignOut = async { coordinator.signOut(staleFence) }
+            releaseMaintenance.complete(Unit)
+            gating.await()
+            val accepted = staleSignOut.await()
+
+            assertFalse(accepted)
+            assertEquals(0, gateway.signOutCalls)
+            assertTrue(
+                hooks.events.none {
+                    it.startsWith("signOut:") || it == "restore:null"
+                }
+            )
+            assertEquals(second, gateway.sessionState.value)
+            testScheduler.runCurrent()
+            assertTrue(releases.isEmpty())
+            assertFalse(coordinator.maintenanceNotice.value)
+        }
+
+    @Test
     fun `hook failure never crashes or leaks exception text and still signs out`() = runTest {
         val session = offlineTestSession(userId = "user-1")
         val gateway = OfflineFakeSessionGateway(session)
@@ -251,6 +295,7 @@ class SessionLifecycleCoordinatorTest {
         var onRestoreHandler: suspend (Session?) -> Unit = {}
         var onSignedInHandler: suspend (Session) -> Unit = {}
         var onSignOutHandler: suspend (Session?) -> Unit = {}
+        var onRetryHandler: suspend (Session?) -> Unit = {}
         var onSignOutOutcome: OfflinePurgeOutcome = OfflinePurgeOutcome(complete = true)
         var maintenanceSummary: OfflineRetrySummary = OfflineRetrySummary(0, 0)
 
@@ -279,6 +324,7 @@ class SessionLifecycleCoordinatorTest {
         }
 
         override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
+            onRetryHandler(session)
             events += "maintenance:${session?.userId}"
             return maintenanceSummary
         }
