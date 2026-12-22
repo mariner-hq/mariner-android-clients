@@ -71,8 +71,8 @@ class SessionPlaybackGateway(
         subtitleTrackId: String?,
         hdr: Boolean?
     ): PlaybackHlsSessionStart {
-        val owner = currentAccount()
         val client = authenticatedClient()
+        val owner = currentAccount()
         if (owner == null || currentAccount() != owner) throw MarinerError.Unauthorized()
         val response = client.startHlsSession(
             itemId = itemId,
@@ -83,18 +83,13 @@ class SessionPlaybackGateway(
         )
         return PlaybackHlsSessionStart(
             response = response,
-            cleanup = object : PlaybackHlsCleanup {
-                override fun isOwnerCurrent(): Boolean = isOwnerCurrent(owner)
-
-                override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-                    // The owner fence is checked before reading the live client. After a
-                    // switch or sign-out the retained client carries no credentials, so
-                    // issuing this DELETE would go out anonymous; after a switch the new
-                    // client belongs to a different account. Neither is safe to send.
-                    if (!isOwnerCurrent(owner)) return
-                    val client = authenticatedClient()
-                    if (!isOwnerCurrent(owner)) return
-                    client.endHlsSession(sessionId, clientSessionId)
+            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
+                // The exact start-generation client must still be the live authenticated
+                // client. A sign-out, switch, expiry or same-user re-login replaces the
+                // client or removes it, so cleanup skips instead of borrowing replacement
+                // credentials or going out anonymous.
+                if (isOwnerCurrent(owner) && sessionGateway.authenticatedClient() === client) {
+                    client.endHlsSession(sessionId, cleanupClientSessionId)
                 }
             }
         )

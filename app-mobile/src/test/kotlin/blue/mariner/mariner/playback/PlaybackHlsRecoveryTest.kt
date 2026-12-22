@@ -189,7 +189,7 @@ class PlaybackHlsRecoveryTest {
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
         assertEquals("client-1", gateway.endHlsRequests.last().clientSessionId)
         assertEquals(
-            listOf("client-1", "client-1", "client-2"),
+            listOf("client-1", "client-2"),
             gateway.startHlsRequests.map { it.clientSessionId }
         )
         assertTrue(viewModel.uiState.value.isPlaying)
@@ -358,10 +358,10 @@ class PlaybackHlsRecoveryTest {
             val gateway = recoveryGateway(server)
             val deleteStarted = CompletableDeferred<Unit>()
             val deleteCancelled = CompletableDeferred<Unit>()
-            var firstDelete = true
+            var deleteCalls = 0
             gateway.endHlsHandler = { sessionId, clientSessionId ->
-                if (firstDelete) {
-                    firstDelete = false
+                deleteCalls += 1
+                if (deleteCalls == 1) {
                     deleteStarted.complete(Unit)
                     try {
                         CompletableDeferred<Unit>().await()
@@ -370,6 +370,7 @@ class PlaybackHlsRecoveryTest {
                         throw cancellation
                     }
                 }
+                if (deleteCalls == 2) throw MarinerError.Server(500)
                 server.end(sessionId, clientSessionId)
             }
             val engine = FakePlaybackEngine()
@@ -455,6 +456,90 @@ class PlaybackHlsRecoveryTest {
         viewModel.close()
         awaitCondition { gateway.endHlsRequests.size == 2 }
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+    }
+
+    @Test
+    fun `gated reconciliation abort cleans temporary reader before stale start`() = runTest {
+        val server = SingleSlotServer()
+        val gateway = recoveryGateway(server)
+        val reconcileStarted = CompletableDeferred<Unit>()
+        val releaseReconcile = CompletableDeferred<Unit>()
+        var startCalls = 0
+        gateway.startHlsHandler = { request ->
+            startCalls += 1
+            if (startCalls > 1) {
+                reconcileStarted.complete(Unit)
+                releaseReconcile.await()
+            }
+            server.start(request)
+        }
+        var deleteCalls = 0
+        gateway.endHlsHandler = { sessionId, clientSessionId ->
+            deleteCalls += 1
+            if (deleteCalls <= 2) throw MarinerError.Server(500)
+            server.end(sessionId, clientSessionId)
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
+            timing = testPlaybackTiming
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+
+        viewModel.onBackground()
+        awaitCondition { deleteCalls >= 1 }
+        viewModel.onForeground()
+        viewModel.togglePlayPause()
+        awaitCondition { reconcileStarted.isCompleted }
+
+        viewModel.close()
+        releaseReconcile.complete(Unit)
+        awaitCondition { deleteCalls >= 3 && server.sessionIds().isEmpty() }
+
+        assertEquals(
+            listOf("client-1", "client-1"),
+            gateway.startHlsRequests.map { it.clientSessionId }
+        )
+        assertEquals(1, engine.prepares.size)
+        assertTrue(server.sessionIds().isEmpty())
+    }
+
+    @Test
+    fun `unknown starts do not recreate cleared evicted or newer pending tokens`() = runTest {
+        val resources = PlaybackSessionResources(
+            engine = FakePlaybackEngine(),
+            clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
+            cleanupScope = this,
+            timing = testPlaybackTiming
+        )
+        val clearedToken = resources.markStartInFlight("client-cleared")
+        resources.clearPendingRecovery()
+        resources.markStartUnknown("client-cleared", clearedToken)
+        assertFalse(resources.isPendingTokenCurrent("client-cleared", clearedToken))
+
+        val evictedToken = resources.markStartInFlight("client-evicted")
+        repeat(4) { index -> resources.markStartInFlight("client-fill-$index") }
+        assertFalse(resources.isPendingTokenCurrent("client-evicted", evictedToken))
+        resources.markStartUnknown("client-evicted", evictedToken)
+        assertTrue(
+            resources.pendingForRecovery(includeInFlight = true)
+                .none { it.clientSessionId == "client-evicted" }
+        )
+
+        val staleToken = resources.markStartInFlight("client-fenced")
+        val freshToken = resources.markStartInFlight("client-fenced")
+        resources.markStartUnknown("client-fenced", staleToken)
+        assertTrue(resources.isPendingTokenCurrent("client-fenced", freshToken))
+        assertFalse(resources.isPendingTokenCurrent("client-fenced", staleToken))
+        val cleanup = PlaybackHlsCleanup { _, _ -> }
+        resources.markLateStart("client-fenced", staleToken, "stale-session", cleanup)
+        assertTrue(resources.isPendingTokenCurrent("client-fenced", freshToken))
     }
 
     @Test

@@ -190,6 +190,47 @@ class SessionPlaybackGatewayTest {
     }
 
     @Test
+    fun `owned hls cleanup skips same user re-login replacement client`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(loginResponse(token = "old-session-token"))
+            server.enqueue(jsonResponse(200, hlsSessionJson()))
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.enqueue(loginResponse(token = "new-session-token"))
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            val gateway = SessionPlaybackGateway(
+                SessionStoreGateway(store),
+                FakeOfflineDownloadsGateway()
+            )
+            val started = gateway.startHlsSessionOwned(
+                itemId = "item/1",
+                startSeconds = 12.5,
+                clientSessionId = "tab-1"
+            )
+            store.signOut()
+            store.signIn(serverAddress(server), "alex", "secret")
+            val requestsBeforeCleanup = server.requestCount
+
+            started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
+
+            assertEquals(requestsBeforeCleanup, server.requestCount)
+            assertEquals(4, server.requestCount)
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+            assertEquals(
+                "/api/v1/items/item%2F1/hls" +
+                    "?start_seconds=12.5&client_session_id=tab-1",
+                server.takeRequest().target
+            )
+            assertEquals("/api/v1/auth/logout", server.takeRequest().target)
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+        }
+    }
+
+    @Test
     fun `owned hls cleanup skips account switch without stale credentials`() = runTest {
         MockWebServer().use { oldServer ->
             MockWebServer().use { newServer ->

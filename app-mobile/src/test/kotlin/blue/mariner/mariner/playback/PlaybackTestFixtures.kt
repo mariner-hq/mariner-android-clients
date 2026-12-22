@@ -229,20 +229,16 @@ internal class FakePlaybackGateway : PlaybackGateway {
         )
         return PlaybackHlsSessionStart(
             response = response,
-            cleanup = object : PlaybackHlsCleanup {
-                override fun isOwnerCurrent(): Boolean = currentOwner() == owner
-
-                override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-                    if (currentOwner() != owner) {
-                        rejectedHlsCleanups += HlsEndRequest(
-                            sessionId,
-                            clientSessionId,
-                            owner
-                        )
-                        return
-                    }
-                    recordEndHls(sessionId, clientSessionId, owner)
+            cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->
+                if (currentOwner() != owner) {
+                    rejectedHlsCleanups += HlsEndRequest(
+                        sessionId,
+                        clientSessionId,
+                        owner
+                    )
+                    return@PlaybackHlsCleanup
                 }
+                recordEndHls(sessionId, clientSessionId, owner)
             }
         )
     }

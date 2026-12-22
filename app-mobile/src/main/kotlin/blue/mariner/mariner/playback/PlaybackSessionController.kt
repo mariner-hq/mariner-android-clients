@@ -69,7 +69,7 @@ internal class PlaybackSessionController(
         gateway = playbackGateway,
         timing = timing,
         resources = resources,
-        lateScope = cleanupScope
+        requestScope = cleanupScope
     )
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,

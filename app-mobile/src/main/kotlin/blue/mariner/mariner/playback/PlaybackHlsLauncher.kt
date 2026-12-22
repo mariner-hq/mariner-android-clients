@@ -3,16 +3,14 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import java.net.SocketTimeoutException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -22,18 +20,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Failed cleanups and starts whose response never arrived can leave the
  * server reader attached under the old client id. Before a later start this
- * launcher reconciles those bounded pending ids with a start using the old id
- * on the new request shape, so the server detaches the stranded reader, then
- * attaches the fresh playback reader and deletes the temporary reader.
+ * launcher reconciles those bounded pending ids inside one total time budget:
+ * known sessions retry their scoped DELETE first, failed or unknown entries
+ * fall back to a start using the old id on the new request shape, then the
+ * fresh playback reader attaches and the temporary old reader is deleted.
  */
 internal class PlaybackHlsLauncher(
     private val gateway: PlaybackGateway,
     private val timing: PlaybackTiming,
-    private val resources: PlaybackSessionResources? = null,
-    lateScope: CoroutineScope? = null
+    private val resources: PlaybackSessionResources,
+    private val requestScope: CoroutineScope
 ) {
-    private val requestScope: CoroutineScope =
-        lateScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private data class ReconciledReader(val clientSessionId: String, val token: Long)
 
     private sealed interface StartOutcome {
         data class Started(val start: PlaybackHlsSessionStart) : StartOutcome
@@ -41,12 +39,6 @@ internal class PlaybackHlsLauncher(
         data class Failed(val error: MarinerError) : StartOutcome
 
         data object Superseded : StartOutcome
-    }
-
-    private sealed interface StartRequestResult {
-        data class Success(val start: PlaybackHlsSessionStart) : StartRequestResult
-
-        data class Failure(val error: Throwable) : StartRequestResult
     }
 
     suspend fun startSession(
@@ -74,84 +66,67 @@ internal class PlaybackHlsLauncher(
                     includeInFlight = retryIndex > 0
                 )
             }
-            val startToken = resources?.markStartInFlight(clientSessionId)
-            // The server may create a session even when this attempt is cancelled.
-            // Keep the non-cancellable response wait explicit and bounded so a late
-            // response can still discard only its own reader without hanging teardown.
-            // The request continues in its own scope so a timed-out response can still
-            // clean up the exact session it eventually returns.
-            val outcome = withContext(NonCancellable) {
-                try {
-                    val deferred = launchStartRequest(
-                        itemId = itemId,
-                        startSeconds = startSeconds,
-                        clientSessionId = clientSessionId,
-                        subtitleTrackId = subtitleTrackId,
-                        hdr = hdr
-                    )
-                    val result = awaitStartWithTimeout(deferred)
-                    when (result) {
-                        null -> {
-                            if (resources != null && startToken != null) {
+            try {
+                if (!isCurrent()) throw PlaybackAttemptException.Superseded()
+                val startToken = resources.markStartInFlight(clientSessionId)
+                val outcome = withContext(NonCancellable) {
+                    var keepPending = false
+                    try {
+                        val deferred = launchStartRequest(
+                            itemId = itemId,
+                            startSeconds = startSeconds,
+                            clientSessionId = clientSessionId,
+                            subtitleTrackId = subtitleTrackId,
+                            hdr = hdr
+                        )
+                        val start = awaitStartWithTimeout(
+                            deferred = deferred,
+                            timeoutMs = timing.hlsStartTimeoutMs
+                        )
+                        when {
+                            start == null -> {
                                 resources.markStartUnknown(clientSessionId, startToken)
+                                keepPending = true
+                                watchLateStart(clientSessionId, startToken, deferred)
+                                StartOutcome.Failed(MarinerError.Network(SocketTimeoutException()))
                             }
-                            watchLateStart(clientSessionId, deferred)
-                            StartOutcome.Failed(MarinerError.Network(SocketTimeoutException()))
-                        }
-                        is StartRequestResult.Success -> {
-                            val start = result.start
-                            when {
-                                !isCurrent() -> {
-                                    onSessionDiscarded(start)
-                                    StartOutcome.Superseded
-                                }
-                                else -> {
-                                    onSessionStarted(start)
-                                    StartOutcome.Started(start)
-                                }
+                            !isCurrent() -> {
+                                onSessionDiscarded(start)
+                                StartOutcome.Superseded
+                            }
+                            else -> {
+                                onSessionStarted(start)
+                                StartOutcome.Started(start)
                             }
                         }
-                        is StartRequestResult.Failure -> {
-                            val error = result.error
-                            if (error is MarinerError) {
-                                if (resources != null && startToken != null) {
-                                    if (error is MarinerError.Network ||
-                                        error is MarinerError.Decoding
-                                    ) {
-                                        resources.markStartUnknown(clientSessionId, startToken)
-                                    } else {
-                                        resources.markStartSettled(clientSessionId, startToken)
-                                    }
-                                }
-                                StartOutcome.Failed(error)
-                            } else {
-                                if (resources != null && startToken != null) {
-                                    resources.markStartSettled(clientSessionId, startToken)
-                                }
-                                throw error
-                            }
+                    } catch (error: MarinerError) {
+                        if (error is MarinerError.Network || error is MarinerError.Decoding) {
+                            resources.markStartUnknown(clientSessionId, startToken)
+                            keepPending = true
+                        }
+                        StartOutcome.Failed(error)
+                    } finally {
+                        if (!keepPending) {
+                            resources.markStartSettled(clientSessionId, startToken)
                         }
                     }
-                } catch (error: MarinerError) {
-                    if (resources != null && startToken != null) {
-                        resources.markStartSettled(clientSessionId, startToken)
-                    }
-                    StartOutcome.Failed(error)
-                } finally {
-                    reconciled.forEach { resources?.schedulePendingCleanup(it) }
                 }
-            }
-            when (outcome) {
-                is StartOutcome.Started -> return outcome.start
-                StartOutcome.Superseded -> throw PlaybackAttemptException.Superseded()
-                is StartOutcome.Failed -> {
-                    val error = outcome.error
-                    val busy = error is MarinerError.Server && error.statusCode == HTTP_BUSY
-                    val delayMs = timing.hlsStartRetryDelaysMs.getOrNull(retryIndex)
-                    if (!busy || delayMs == null) throw error
-                    retryIndex += 1
-                    pause(delayMs)
-                    if (!isCurrent()) throw PlaybackAttemptException.Superseded()
+                when (outcome) {
+                    is StartOutcome.Started -> return outcome.start
+                    StartOutcome.Superseded -> throw PlaybackAttemptException.Superseded()
+                    is StartOutcome.Failed -> {
+                        val error = outcome.error
+                        val busy = error is MarinerError.Server && error.statusCode == HTTP_BUSY
+                        val delayMs = timing.hlsStartRetryDelaysMs.getOrNull(retryIndex)
+                        if (!busy || delayMs == null) throw error
+                        retryIndex += 1
+                        pause(delayMs)
+                        if (!isCurrent()) throw PlaybackAttemptException.Superseded()
+                    }
+                }
+            } finally {
+                reconciled.forEach {
+                    resources.schedulePendingCleanup(it.clientSessionId, it.token)
                 }
             }
         }
@@ -178,12 +153,14 @@ internal class PlaybackHlsLauncher(
         }
     }
 
-    private suspend fun <T> awaitStartWithTimeout(deferred: Deferred<T>): T? =
-        withContext(Dispatchers.Default) {
-            withTimeoutOrNull(timing.hlsStartTimeoutMs.coerceAtLeast(1L)) {
-                deferred.await()
-            }
+    private suspend fun awaitStartWithTimeout(
+        deferred: Deferred<PlaybackHlsSessionStart>,
+        timeoutMs: Long
+    ): PlaybackHlsSessionStart? = withContext(Dispatchers.Default) {
+        withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) {
+            deferred.await()
         }
+    }
 
     private fun launchStartRequest(
         itemId: String,
@@ -191,39 +168,29 @@ internal class PlaybackHlsLauncher(
         clientSessionId: String,
         subtitleTrackId: String?,
         hdr: Boolean?
-    ): Deferred<StartRequestResult> =
+    ): Deferred<PlaybackHlsSessionStart> =
         requestScope.async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-            try {
-                StartRequestResult.Success(
-                    gateway.startHlsSessionOwned(
-                        itemId = itemId,
-                        startSeconds = startSeconds,
-                        clientSessionId = clientSessionId,
-                        subtitleTrackId = subtitleTrackId,
-                        hdr = hdr
-                    )
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
-                StartRequestResult.Failure(error)
-            }
+            gateway.startHlsSessionOwned(
+                itemId = itemId,
+                startSeconds = startSeconds,
+                clientSessionId = clientSessionId,
+                subtitleTrackId = subtitleTrackId,
+                hdr = hdr
+            )
         }
 
-    private fun watchLateStart(clientSessionId: String, deferred: Deferred<StartRequestResult>) {
-        val recovery = resources ?: return
-        requestScope.launch(Dispatchers.Default) {
-            val result = try {
-                deferred.await()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                return@launch
-            }
-            if (result is StartRequestResult.Success) {
-                val start = result.start
-                recovery.markLateStart(
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun watchLateStart(
+        clientSessionId: String,
+        token: Long,
+        deferred: Deferred<PlaybackHlsSessionStart>
+    ) {
+        deferred.invokeOnCompletion { cause ->
+            if (cause == null) {
+                val start = deferred.getCompleted()
+                resources.markLateStart(
                     clientSessionId = clientSessionId,
+                    token = token,
                     sessionId = start.response.sessionId,
                     cleanup = start.cleanup
                 )
@@ -239,24 +206,53 @@ internal class PlaybackHlsLauncher(
         isCurrent: () -> Boolean,
         excludeClientSessionId: String,
         includeInFlight: Boolean
-    ): List<String> {
-        val recovery = resources ?: return emptyList()
-        val pending = recovery.pendingForRecovery(
+    ): List<ReconciledReader> {
+        val pending = resources.pendingForRecovery(
             includeInFlight = includeInFlight,
             excludeClientSessionId = excludeClientSessionId
         )
-        val reconciled = mutableListOf<String>()
+        val reconciled = mutableListOf<ReconciledReader>()
+        val deadlineNanos = System.nanoTime() +
+            timing.hlsStartTimeoutMs.coerceAtLeast(1L) * NANOS_PER_MILLISECOND
+        var completed = false
         try {
             for (entry in pending) {
                 if (!isCurrent()) break
-                if (!recovery.isPendingTokenCurrent(entry.clientSessionId, entry.token)) {
+                if (!resources.isPendingTokenCurrent(entry.clientSessionId, entry.token)) {
                     continue
                 }
-                val cleanup = entry.cleanup
-                if (cleanup != null && !cleanup.isOwnerCurrent()) {
-                    recovery.dropPending(entry.clientSessionId, entry.token)
-                    continue
+                val knownSessionId = entry.sessionId
+                val knownCleanup = entry.cleanup
+                if (knownSessionId != null && knownCleanup != null) {
+                    val remaining = remainingMs(deadlineNanos)
+                    if (remaining <= 0L) break
+                    val outcome = attemptHlsCleanup(
+                        cleanup = knownCleanup,
+                        sessionId = knownSessionId,
+                        clientSessionId = entry.clientSessionId,
+                        timeoutMs = minOf(
+                            timing.hlsDeleteTimeoutMs.coerceAtLeast(1L),
+                            remaining
+                        )
+                    )
+                    when (outcome) {
+                        HlsCleanupOutcome.Settled -> {
+                            resources.dropPending(entry.clientSessionId, entry.token)
+                            continue
+                        }
+                        HlsCleanupOutcome.Revoked -> {
+                            resources.dropPending(entry.clientSessionId, entry.token)
+                            throw MarinerError.Unauthorized()
+                        }
+                        HlsCleanupOutcome.Failed -> Unit
+                    }
+                    if (!isCurrent()) break
+                    if (!resources.isPendingTokenCurrent(entry.clientSessionId, entry.token)) {
+                        continue
+                    }
                 }
+                val remaining = remainingMs(deadlineNanos)
+                if (remaining <= 0L) break
                 val deferred = launchStartRequest(
                     itemId = itemId,
                     startSeconds = startSeconds,
@@ -264,42 +260,46 @@ internal class PlaybackHlsLauncher(
                     subtitleTrackId = subtitleTrackId,
                     hdr = hdr
                 )
-                val result = awaitStartWithTimeout(deferred)
-                when (result) {
-                    null -> watchLateStart(entry.clientSessionId, deferred)
-                    is StartRequestResult.Success -> {
-                        if (recovery.updateReconciled(
-                                entry.clientSessionId,
-                                entry.token,
-                                result.start
-                            )
-                        ) {
-                            reconciled += entry.clientSessionId
-                        } else {
-                            recovery.markLateStart(
-                                entry.clientSessionId,
-                                result.start.response.sessionId,
-                                result.start.cleanup
-                            )
-                        }
+                val start = try {
+                    awaitStartWithTimeout(deferred, remaining)
+                } catch (error: MarinerError) {
+                    if (error is MarinerError.Unauthorized) {
+                        resources.dropPending(entry.clientSessionId, entry.token)
+                        throw error
                     }
-                    is StartRequestResult.Failure -> {
-                        val error = result.error
-                        if (error is MarinerError.Unauthorized) {
-                            recovery.dropPending(entry.clientSessionId, entry.token)
-                            throw error
-                        }
-                        // Keep failed/ambiguous reconciliations bounded to this
-                        // pending entry for a later start.
+                    // Other typed failures keep this pending entry for a later start.
+                    continue
+                }
+                when {
+                    start == null -> {
+                        watchLateStart(entry.clientSessionId, entry.token, deferred)
+                    }
+                    resources.updateReconciled(entry.clientSessionId, entry.token, start) -> {
+                        reconciled += ReconciledReader(entry.clientSessionId, entry.token)
+                    }
+                    else -> {
+                        resources.markLateStart(
+                            clientSessionId = entry.clientSessionId,
+                            token = entry.token,
+                            sessionId = start.response.sessionId,
+                            cleanup = start.cleanup
+                        )
                     }
                 }
             }
-        } catch (error: Throwable) {
-            reconciled.forEach { recovery.schedulePendingCleanup(it) }
-            throw error
+            completed = true
+            return reconciled
+        } finally {
+            if (!completed) {
+                reconciled.forEach {
+                    resources.schedulePendingCleanup(it.clientSessionId, it.token)
+                }
+            }
         }
-        return reconciled
     }
+
+    private fun remainingMs(deadlineNanos: Long): Long =
+        ((deadlineNanos - System.nanoTime()) / NANOS_PER_MILLISECOND).coerceAtLeast(0L)
 
     private suspend fun pause(delayMs: Long) {
         if (delayMs <= 0L) return
