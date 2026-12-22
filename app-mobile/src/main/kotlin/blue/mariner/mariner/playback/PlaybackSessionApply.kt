@@ -1,6 +1,7 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 
 internal suspend fun PlaybackSessionController.applyResolved(
     itemId: String,
@@ -8,6 +9,10 @@ internal suspend fun PlaybackSessionController.applyResolved(
     operation: Long
 ) {
     if (operation != generation) return
+    val owner = playbackSourceOwner(
+        mode = resolved.plan.mode,
+        local = resolved.localCopy != null
+    )
     probe = resolved.probe
     plan = resolved.plan
     localPlayback = resolved.localCopy != null
@@ -16,7 +21,7 @@ internal suspend fun PlaybackSessionController.applyResolved(
     buffering = false
     val promptMs = resolved.promptPositionMs
     if (promptMs != null && promptMs > 0L) {
-        playIntent = false
+        lifecycle.setPlayIntent(false)
         resumePrompt = PlaybackResumePromptUi(promptMs, resolved.knownDurationMs)
         pendingPrompt = PendingResumePrompt(
             itemId = itemId,
@@ -30,7 +35,8 @@ internal suspend fun PlaybackSessionController.applyResolved(
     resumePrompt = null
     pendingPrompt = null
     chosenStartPositionMs = resolved.resumeMs
-    playIntent = resolved.playWhenReady && !backgrounded
+    lifecycle.useSource(owner)
+    lifecycle.setPlayIntent(resolved.playWhenReady && !lifecycle.backgrounded)
     val extrasOperation = extrasEpoch
     val isExtrasCurrent = {
         extrasOperation == extrasEpoch && currentItemId == itemId && !closed
@@ -43,7 +49,7 @@ internal suspend fun PlaybackSessionController.applyResolved(
     }
     publishState()
     val isCurrent = { operation == generation && !closed }
-    val shouldPlay = { playIntent && !backgrounded }
+    val shouldPlay = { lifecycle.playIntent && !lifecycle.backgrounded }
     val subtitlePlan = if (localPlayback) {
         PlaybackSubtitleRenderPlan.Off
     } else {
@@ -55,6 +61,16 @@ internal suspend fun PlaybackSessionController.applyResolved(
     } else {
         clearSubtitleOverlayAndFetch(itemId)
     }
+    if (owner == PlaybackSourceOwner.SoloHls && lifecycle.backgrounded) {
+        val durationMs = resolved.knownDurationMs.takeIf { it > 0L } ?: currentDurationMs()
+        val parked = lifecycle.detachHls(itemId, resolved.resumeMs, durationMs)
+        if (parked != null) {
+            chosenStartPositionMs = parked.positionMs
+            machine.apply(PlaybackPhaseEvent.ItemReady)
+            publishState()
+            return
+        }
+    }
     val burnInTrackId = appliedBurnInTrackId
     when (resolved.plan.mode) {
         PlaybackMode.Direct -> preparer.prepareDirect(
@@ -63,7 +79,7 @@ internal suspend fun PlaybackSessionController.applyResolved(
             resolved = resolved,
             subtitleConfigurations = emptyList(),
             isCurrent = isCurrent,
-            playWhenReady = { resolved.playWhenReady && !backgrounded },
+            playWhenReady = { resolved.playWhenReady && !lifecycle.backgrounded },
             volume = preferences.volumeFraction,
             publish = { publishState() }
         )

@@ -17,7 +17,7 @@ internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
     loadJob = null
     collectors.cancel()
     buffering = false
-    playIntent = false
+    lifecycle.reset()
     timeline.mode = null
     plan = null
     resources.releasePlayer()
@@ -30,6 +30,18 @@ internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
     publishState()
 }
 
+internal fun PlaybackSessionController.currentPositionMs(): Long = lifecycle.positionMs(
+    enginePositionMs = if (resources.isPlayerActive()) {
+        timeline.absolutePositionMs()
+    } else {
+        null
+    },
+    fallbackPositionMs = chosenStartPositionMs ?: 0L
+)
+
+internal fun PlaybackSessionController.currentDurationMs(): Long =
+    lifecycle.durationMs(timeline.durationMs())
+
 internal fun PlaybackSessionController.releaseAttemptResources(saveFinal: Boolean) {
     collectors.cancel()
     if (saveFinal) requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
@@ -39,7 +51,7 @@ internal fun PlaybackSessionController.releaseAttemptResources(saveFinal: Boolea
 
 internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Long) {
     val currentPlan = plan ?: return
-    val shouldPlay = playIntent && !backgrounded
+    val shouldPlay = lifecycle.playIntent && !lifecycle.backgrounded
     val fence = subtitleSelectionFence(itemId)
     val subtitlePlan = extras.subtitleRenderPlan(itemId, PlaybackMode.Hls, fence)
     appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
@@ -49,6 +61,8 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
     val operation = ++generation
     cancelAttemptCore()
     buffering = false
+    lifecycle.beginAttempt(playWhenReady = shouldPlay)
+    lifecycle.useSource(PlaybackSourceOwner.SoloHls)
     preparer.clearSessionState()
     machine.apply(PlaybackPhaseEvent.BeginLoading)
     timeline.mode = null
@@ -64,7 +78,9 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
             subtitleTrackId = burnInTrackId,
             subtitleConfigurations = emptyList(),
             isCurrent = isCurrent,
-            playWhenReady = { playIntent && !backgrounded && shouldPlay },
+            playWhenReady = {
+                lifecycle.playIntent && !lifecycle.backgrounded && shouldPlay
+            },
             volume = preferences.volumeFraction,
             publish = { publishState() }
         )
@@ -83,7 +99,8 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
     loadJob = null
     collectors.cancel()
     buffering = false
-    playIntent = false
+    lifecycle.setPlayIntent(false)
+    lifecycle.clearSource()
     extrasEpoch += 1
     cancelSubtitleJobs()
     extras.reset()
@@ -113,7 +130,7 @@ internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
     loadJob = null
     collectors.cancel()
     buffering = false
-    playIntent = false
+    lifecycle.setPlayIntent(false)
     if (!unauthorizedRouted) {
         requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
     }
@@ -123,6 +140,7 @@ internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
     extras.reset()
     resources.endActiveHlsBestEffort()
     resources.releasePlayer()
+    lifecycle.reset()
     if (resetState) {
         preparer.clearSessionState()
         machine.apply(PlaybackPhaseEvent.Reset)
@@ -137,8 +155,7 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     generation += 1
     cancelAttemptCore()
     buffering = false
-    backgrounded = false
-    playIntent = false
+    lifecycle.reset()
     preparer.clearSessionState()
     timeline.mode = null
     timeline.hlsBaseOffsetMs = 0L
@@ -164,12 +181,14 @@ internal fun PlaybackSessionController.resetForSessionChange() {
 internal fun PlaybackSessionController.requestCurrentProgressSave(
     scope: CoroutineScope,
     trigger: PlaybackProgressTrigger,
-    positionOverrideMs: Long? = null
+    positionOverrideMs: Long? = null,
+    durationOverrideMs: Long? = null
 ) {
     val itemId = currentItemId ?: return
-    val durationMs = timeline.durationMs()
+    val durationMs = durationOverrideMs ?: currentDurationMs()
     if (durationMs <= 0L) return
-    val positionMs = positionOverrideMs ?: timeline.absolutePositionMs()
+    val positionMs = positionOverrideMs ?: lifecycle.parked?.positionMs
+        ?: timeline.absolutePositionMs()
     val operation = generation
     progressSync.save(
         scope = scope,

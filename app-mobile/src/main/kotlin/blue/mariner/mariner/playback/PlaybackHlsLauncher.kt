@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -16,34 +17,63 @@ internal class PlaybackHlsLauncher(
     private val gateway: PlaybackGateway,
     private val timing: PlaybackTiming
 ) {
+    private sealed interface StartOutcome {
+        data class Started(val session: HlsSessionResponse) : StartOutcome
+
+        data class Failed(val error: MarinerError) : StartOutcome
+
+        data object Superseded : StartOutcome
+    }
+
     suspend fun startSession(
         itemId: String,
         startSeconds: Double,
         clientSessionId: String,
         hlsPlan: PlaybackPlan,
         subtitleTrackId: String?,
-        isCurrent: () -> Boolean
+        isCurrent: () -> Boolean,
+        onSessionStarted: (HlsSessionResponse) -> Unit = {},
+        onSessionDiscarded: (HlsSessionResponse) -> Unit = {}
     ): HlsSessionResponse {
         var retryIndex = 0
         while (true) {
             if (!isCurrent()) throw PlaybackAttemptException.Superseded()
-            try {
-                return gateway.startHlsSession(
-                    itemId = itemId,
-                    startSeconds = startSeconds,
-                    clientSessionId = clientSessionId,
-                    subtitleTrackId = subtitleTrackId,
-                    hdr = hlsPlan.requestHdr.takeIf { it }
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                val busy = error is MarinerError.Server && error.statusCode == HTTP_BUSY
-                val delayMs = timing.hlsStartRetryDelaysMs.getOrNull(retryIndex)
-                if (!busy || delayMs == null) throw error
-                retryIndex += 1
-                pause(delayMs)
-                if (!isCurrent()) throw PlaybackAttemptException.Superseded()
+            // Let an in-flight start response arrive so a session the server created
+            // is registered or deleted even when backgrounding or close cancelled us.
+            val outcome = withContext(NonCancellable) {
+                try {
+                    val session = gateway.startHlsSession(
+                        itemId = itemId,
+                        startSeconds = startSeconds,
+                        clientSessionId = clientSessionId,
+                        subtitleTrackId = subtitleTrackId,
+                        hdr = hlsPlan.requestHdr.takeIf { it }
+                    )
+                    if (!isCurrent()) {
+                        onSessionDiscarded(session)
+                        StartOutcome.Superseded
+                    } else {
+                        onSessionStarted(session)
+                        StartOutcome.Started(session)
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: MarinerError) {
+                    StartOutcome.Failed(error)
+                }
+            }
+            when (outcome) {
+                is StartOutcome.Started -> return outcome.session
+                StartOutcome.Superseded -> throw PlaybackAttemptException.Superseded()
+                is StartOutcome.Failed -> {
+                    val error = outcome.error
+                    val busy = error is MarinerError.Server && error.statusCode == HTTP_BUSY
+                    val delayMs = timing.hlsStartRetryDelaysMs.getOrNull(retryIndex)
+                    if (!busy || delayMs == null) throw error
+                    retryIndex += 1
+                    pause(delayMs)
+                    if (!isCurrent()) throw PlaybackAttemptException.Superseded()
+                }
             }
         }
     }

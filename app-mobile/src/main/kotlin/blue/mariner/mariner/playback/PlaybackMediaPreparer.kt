@@ -1,5 +1,6 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
@@ -64,16 +65,33 @@ internal class PlaybackMediaPreparer(
         volume: Float = 1f,
         publish: () -> Unit
     ) {
-        val session = hlsLauncher.startSession(
-            itemId = itemId,
-            startSeconds = startPositionMs / 1000.0,
-            clientSessionId = clientSessionId,
-            hlsPlan = hlsPlan,
-            subtitleTrackId = subtitleTrackId,
-            isCurrent = isCurrent
-        )
+        val session = try {
+            hlsLauncher.startSession(
+                itemId = itemId,
+                startSeconds = startPositionMs / 1000.0,
+                clientSessionId = clientSessionId,
+                hlsPlan = hlsPlan,
+                subtitleTrackId = subtitleTrackId,
+                isCurrent = isCurrent,
+                onSessionStarted = { started ->
+                    resources.setActiveHlsSession(started.sessionId)
+                },
+                onSessionDiscarded = { discarded ->
+                    resources.endHlsSessionBestEffort(discarded.sessionId)
+                }
+            )
+        } catch (cancellation: CancellationException) {
+            resources.endActiveHlsBestEffort()
+            throw cancellation
+        } catch (failure: PlaybackAttemptException) {
+            resources.endActiveHlsBestEffort()
+            throw failure
+        } catch (error: MarinerError) {
+            resources.endActiveHlsBestEffort()
+            throw error
+        }
         if (!isCurrent()) {
-            resources.endHlsSessionBestEffort(session.sessionId)
+            resources.endActiveHlsBestEffort()
             return
         }
         resources.setActiveHlsSession(session.sessionId)

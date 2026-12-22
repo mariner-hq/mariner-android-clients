@@ -108,8 +108,7 @@ internal class PlaybackSessionController(
     internal var appliedBurnInTrackId: String? = null
     internal var pendingBurnInTrackId: String? = null
     internal var buffering = false
-    internal var backgrounded = false
-    internal var playIntent = true
+    internal val lifecycle: SoloPlaybackLifecycle = DefaultSoloPlaybackLifecycle()
     internal val timeline = PlaybackTimeline(engine, resources)
     internal val preparer = PlaybackMediaPreparer(
         gateway = playbackGateway,
@@ -227,7 +226,7 @@ internal class PlaybackSessionController(
         startAttempt(
             fallback = false,
             fallbackPositionMs = 0L,
-            playWhenReady = !backgrounded,
+            playWhenReady = !lifecycle.backgrounded,
             fixedStartMs = fixedStart
         )
     }
@@ -241,7 +240,7 @@ internal class PlaybackSessionController(
         startAttempt(
             fallback = false,
             fallbackPositionMs = 0L,
-            playWhenReady = !backgrounded,
+            playWhenReady = !lifecycle.backgrounded,
             startAtZero = true
         )
     }
@@ -263,8 +262,23 @@ internal class PlaybackSessionController(
 
     fun seekTo(positionMs: Long) {
         if (closed || machine.phase != PlaybackPhase.Ready) return
+        val parked = lifecycle.parked
+        if (parked != null) {
+            val itemId = currentItemId ?: return
+            if (parked.itemId != itemId) return
+            val updated = lifecycle.seekParked(positionMs, parked.durationMs) ?: return
+            chosenStartPositionMs = updated.positionMs
+            publishState()
+            requestCurrentProgressSave(
+                scope = scope,
+                trigger = PlaybackProgressTrigger.Seek,
+                positionOverrideMs = updated.positionMs,
+                durationOverrideMs = updated.durationMs
+            )
+            return
+        }
         val currentMode = timeline.mode ?: return
-        val durationMs = timeline.durationMs()
+        val durationMs = currentDurationMs()
         val target = if (durationMs > 0L) {
             positionMs.coerceIn(0L, durationMs)
         } else {
@@ -292,11 +306,11 @@ internal class PlaybackSessionController(
         requestCurrentProgressSave(scope, PlaybackProgressTrigger.Seek, target)
     }
 
-    override fun isBackgrounded(): Boolean = backgrounded
+    override fun isBackgrounded(): Boolean = lifecycle.backgrounded
     override fun isDirectPlayback(): Boolean = timeline.mode == PlaybackMode.Direct
     override fun hasFallenBack(): Boolean = hasFallenBack
-    override fun currentAbsolutePositionMs(): Long = timeline.absolutePositionMs()
-    override fun currentPlayIntent(): Boolean = playIntent
+    override fun currentAbsolutePositionMs(): Long = currentPositionMs()
+    override fun currentPlayIntent(): Boolean = lifecycle.playIntent
     override fun isReadyPhase(): Boolean = machine.phase == PlaybackPhase.Ready
     override fun isLoadingOrReadyPhase(): Boolean =
         machine.phase == PlaybackPhase.Loading || machine.phase == PlaybackPhase.Ready
@@ -305,7 +319,7 @@ internal class PlaybackSessionController(
         buffering = value
     }
     override fun setPlayIntent(value: Boolean) {
-        playIntent = value
+        lifecycle.setPlayIntent(value)
     }
     override fun applyPhase(event: PlaybackPhaseEvent) {
         machine.apply(event)
@@ -331,14 +345,15 @@ internal class PlaybackSessionController(
     }
     override fun failPlayback(message: String) {
         if (machine.phase == PlaybackPhase.Ready && timeline.mode != null) {
-            chosenStartPositionMs = timeline.absolutePositionMs()
+            chosenStartPositionMs = currentPositionMs()
         }
         generation += 1
         loadJob?.cancel()
         loadJob = null
         machine.apply(PlaybackPhaseEvent.Fail(message))
         buffering = false
-        playIntent = false
+        lifecycle.setPlayIntent(false)
+        lifecycle.clearSource()
         publishState()
         releaseAttemptResources(saveFinal = true)
     }
@@ -373,7 +388,7 @@ internal class PlaybackSessionController(
         cancelAttemptCore()
         extras.releasePreviewResources()
         buffering = false
-        playIntent = playWhenReady && !backgrounded
+        lifecycle.beginAttempt(playWhenReady = playWhenReady)
         preparer.clearSessionState()
         timeline.mode = null
         plan = null
@@ -394,7 +409,7 @@ internal class PlaybackSessionController(
                     cachedProbe = fallbackProbe,
                     cachedDurationMs = fallbackDurationMs,
                     positionMs = fallbackPositionMs,
-                    playWhenReady = playWhenReady && !backgrounded
+                    playWhenReady = playWhenReady && !lifecycle.backgrounded
                 )
             } else {
                 val local = resolver.resolveLocal(
@@ -433,8 +448,8 @@ internal class PlaybackSessionController(
     }
 
     override fun publishState() {
-        val positionMs = timeline.absolutePositionMs()
-        val durationMs = timeline.durationMs()
+        val positionMs = currentPositionMs()
+        val durationMs = currentDurationMs()
         val itemId = currentItemId.orEmpty()
         val mode = timeline.mode
         val ended = machine.phase == PlaybackPhase.Ended
@@ -459,7 +474,7 @@ internal class PlaybackSessionController(
             buffering = buffering,
             positionMs = positionMs,
             durationMs = durationMs,
-            isPlaying = playIntent && machine.phase == PlaybackPhase.Ready,
+            isPlaying = lifecycle.playIntent && machine.phase == PlaybackPhase.Ready,
             mode = mode,
             reason = plan?.reason,
             hdrRequested = preparer.hdrRequested,
