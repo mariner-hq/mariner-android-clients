@@ -29,9 +29,8 @@ class HomeAccountEntryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `home header exposes optional account entry and keeps sign out`() {
+    fun `home header exposes optional account entry without sign out`() {
         var accounts = 0
-        var signOuts = 0
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -39,7 +38,6 @@ class HomeAccountEntryTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(HomeContent(hasLibraries = true))
                     ),
-                    onSignOut = { signOuts += 1 },
                     onRetry = {},
                     onRefresh = {},
                     onOpenAccount = { accounts += 1 }
@@ -60,10 +58,7 @@ class HomeAccountEntryTest {
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(1, signOuts)
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
     }
 
     @Test
@@ -72,7 +67,6 @@ class HomeAccountEntryTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex"),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -90,7 +84,6 @@ class HomeAccountEntryTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex"),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onOpenAccount = { opened += 1 }

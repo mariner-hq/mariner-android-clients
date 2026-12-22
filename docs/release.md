@@ -89,9 +89,10 @@ a real server, using airplane mode or a disabled network where noted:
   Back and tapping outside dismiss without signing out; repeated confirm taps
   submit once. While the dialog is open, an account switch or loss of the
   signed-in profile clears it without signing out, and reopening requires a
-  fresh confirmation. Confirming returns to Login, clears the local encrypted
-  session and device downloads, sends an authenticated logout, and sends no
-  server download DELETE request.
+  fresh confirmation. Confirming signs out local-first: the local encrypted
+  session clears and the app returns to Login, local device downloads are
+  removed, an authenticated logout is attempted as best-effort, and no server
+  download DELETE request is sent.
 - **Offline and interrupted cleanup:** With the network disabled, sign out and
   confirm local session clear, local download removal and return to Login
   complete without network access. Force or simulate a failed local purge and

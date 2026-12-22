@@ -37,6 +37,9 @@ class SessionStore(
     /** The active session, or null while signed out. */
     val session: StateFlow<Session?> = SessionStateFlow(ownerState)
 
+    /** Nonsecret fence of the active session generation, or null while signed out. */
+    val signOutFence: StateFlow<SessionSignOutFence?> = SignOutFenceFlow(ownerState)
+
     /** A typed notice for expiry or storage failures, or null when absent. */
     val notice: StateFlow<SessionNotice?> = noticeState.asStateFlow()
 
@@ -194,10 +197,28 @@ class SessionStore(
 
     /** Clears local state first, then attempts server logout with the outgoing session. */
     suspend fun signOut() {
+        signOutChecked(expectedFence = null)
+    }
+
+    /**
+     * Signs out only when [fence] still matches the active session generation
+     * under the mutation lock. Returns false without clearing, notifying or
+     * logging out when the fence is stale, including after a same-user
+     * re-login.
+     */
+    suspend fun signOut(fence: SessionSignOutFence): Boolean = signOutChecked(expectedFence = fence)
+
+    private suspend fun signOutChecked(expectedFence: SessionSignOutFence?): Boolean {
         var clearError: Exception? = null
+        var stale = false
         val outgoing = mutation.withLock {
+            val owner = ownerState.value
+            if (expectedFence != null && owner?.signOutFence() != expectedFence) {
+                stale = true
+                return@withLock null
+            }
             generation += 1
-            val session = ownerState.value?.session
+            val session = owner?.session
             noticeState.value = null
             clearActive()
             try {
@@ -210,6 +231,7 @@ class SessionStore(
             }
             session
         }
+        if (stale) return false
 
         if (outgoing != null) {
             try {
@@ -225,6 +247,7 @@ class SessionStore(
             }
         }
         clearError?.let { throw SessionStorageException(it) }
+        return true
     }
 
     /**
@@ -338,7 +361,9 @@ class SessionStore(
         val session: Session,
         val client: MarinerApiClient,
         val identity: Long
-    )
+    ) {
+        fun signOutFence(): SessionSignOutFence = SessionSignOutFence.from(session, identity)
+    }
 
     @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
     private class SessionStateFlow(private val owners: StateFlow<ActiveSession?>) :
@@ -352,6 +377,23 @@ class SessionStore(
         override suspend fun collect(collector: FlowCollector<Session?>): Nothing {
             owners
                 .map { it?.session }
+                .distinctUntilChanged()
+                .collect(collector)
+            error("StateFlow collection completed")
+        }
+    }
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class SignOutFenceFlow(private val owners: StateFlow<ActiveSession?>) :
+        StateFlow<SessionSignOutFence?> {
+        override val value: SessionSignOutFence? get() = owners.value?.signOutFence()
+
+        override val replayCache: List<SessionSignOutFence?>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<SessionSignOutFence?>): Nothing {
+            owners
+                .map { it?.signOutFence() }
                 .distinctUntilChanged()
                 .collect(collector)
             error("StateFlow collection completed")

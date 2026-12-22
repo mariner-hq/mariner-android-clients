@@ -1,10 +1,12 @@
 package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ class SessionLifecycleCoordinator(
     private var restoring = true
     private var lastAccount: AccountIdentity? = null
     private var generation: Long = 0L
+    private val activeSignOuts = mutableSetOf<SessionSignOutFence>()
 
     fun clearMaintenanceNotice() {
         mutableMaintenanceNotice.value = false
@@ -85,38 +88,75 @@ class SessionLifecycleCoordinator(
     }
 
     /**
-     * Starts the local-first credential clear, then purges the captured account
-     * locally while best-effort server logout may still be in flight. The local
-     * purge never calls remote download cleanup and receives the captured
-     * session so it still runs after the session flow is cleared.
+     * Preserves the unfenced coordinator API for existing callers by capturing
+     * the current session fence before delegating to [signOut].
      */
     suspend fun signOut() {
-        localPlaybackAccess.releaseLocalPlayback()
+        val fence = sessionGateway.signOutFence.value ?: return
+        signOut(fence)
+    }
+
+    /**
+     * Starts the local-first credential clear, then purges the captured account
+     * locally while best-effort server logout may still be in flight. The
+     * [SessionSignOutFence] is checked under the coordinator mutex before local
+     * playback is released or anything is purged, and the session gateway
+     * re-checks it atomically before clearing credentials. A stale or duplicate
+     * fence performs no clearing, playback release or purge. The coordinator
+     * mutex is released before awaiting remote logout so another session can
+     * sign in and out while an earlier logout hangs.
+     */
+    suspend fun signOut(fence: SessionSignOutFence): Boolean = coroutineScope {
+        var accepted = false
+        var signOutJob: Deferred<Boolean>? = null
+        var signOutFailure: Throwable? = null
+        var immediateOutcome: Boolean? = null
         mutex.withLock {
             val captured = sessionGateway.session.value
-            ++generation
-            var signOutFailure: Throwable? = null
-            coroutineScope {
-                val signOutJob = async(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        sessionGateway.signOut()
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (error: Exception) {
-                        signOutFailure = error
-                    }
-                }
-                lastAccount = null
-                val purge = invoke { hooks.onSignOut(captured) }
-                val cleanup = invoke { hooks.onRestore(null) }
-                mutableMaintenanceNotice.value = purge.failed ||
-                    purge.value?.hasPendingMaintenance() == true ||
-                    cleanup.failed ||
-                    cleanup.value?.hasPendingMaintenance() == true
-                signOutJob.await()
+            if (captured == null ||
+                sessionGateway.signOutFence.value != fence ||
+                fence in activeSignOuts
+            ) {
+                return@withLock
             }
-            signOutFailure?.let { throw it }
+            activeSignOuts += fence
+            accepted = true
+            val job = async(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    val performed = sessionGateway.signOut(fence)
+                    immediateOutcome = performed
+                    performed
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    signOutFailure = error
+                    true
+                }
+            }
+            signOutJob = job
+            if (job.isCompleted && immediateOutcome == false) {
+                activeSignOuts -= fence
+                accepted = false
+                return@withLock
+            }
+            ++generation
+            localPlaybackAccess.releaseLocalPlayback()
+            lastAccount = null
+            val purge = invoke { hooks.onSignOut(captured) }
+            val cleanup = invoke { hooks.onRestore(null) }
+            mutableMaintenanceNotice.value = purge.failed ||
+                purge.value?.hasPendingMaintenance() == true ||
+                cleanup.failed ||
+                cleanup.value?.hasPendingMaintenance() == true
         }
+        if (!accepted) return@coroutineScope false
+        try {
+            signOutJob?.await()
+        } finally {
+            mutex.withLock { activeSignOuts -= fence }
+        }
+        signOutFailure?.let { throw it }
+        true
     }
 
     /** Retries durable offline maintenance when the app returns to foreground. */

@@ -385,19 +385,19 @@ lives only on Account under This device; Home no longer exposes a sign-out
 control. The destructive action opens a confirmation stating that downloaded
 media on this device is removed while the server library and downloads are not
 deleted; Cancel, Back and outside taps dismiss without signing out.
-Confirmation state is scoped to the current signed-in session and clears when
-that session changes or is lost. Repeated confirm taps and active
+Confirmation state is scoped to the current signed-in session generation and
+clears when that session changes or is lost. Repeated confirm taps and active
 `AppViewModel.signOut` submissions are guarded per session so only the first
-takes effect. Local session clear and local-only offline purge proceed while
-best-effort server logout runs, and pending local cleanup surfaces a signed-out
-maintenance notice. The
-Welcome Tour is a modal full-screen Dialog owning Back and blocking underlying
-interaction while saving; first-run completion/Skip writes the server preference
-`onboarding.tour_completed` only after confirmation with retry, load failure
-does not block Home, manual replay closes locally without writing, and state
-resets on sign-out/account switch. Explicit M8 deferred scope: a full
-Preferences settings UI and theme selector/runtime/avatar picker/remote
-avatar-image transport landed in M9/M12.
+takes effect. Sign-out is local-first: local session clear precedes best-effort
+server logout, playback release and local-only offline purge require the
+confirmed session generation, and pending local cleanup surfaces a signed-out
+maintenance notice. The Welcome Tour is a modal full-screen Dialog owning Back
+and blocking underlying interaction while saving; first-run completion/Skip
+writes the server preference `onboarding.tour_completed` only after
+confirmation with retry, load failure does not block Home, manual replay closes
+locally without writing, and state resets on sign-out/account switch. Explicit
+M8 deferred scope: a full Preferences settings UI and theme
+selector/runtime/avatar picker/remote avatar-image transport landed in M9/M12.
 
 M9 Preferences and Preference-Driven Playback adds a registry-driven
 Preferences screen reachable from Account and persisted navigation. An
@@ -590,18 +590,23 @@ defaults. Corrupt ciphertext or an unreadable key returns null and clears the
 corrupt record without a restore notice; `SessionStore.restore()` sets
 `SessionRestoreFailed` only on thrown persistence read/write or client-creation
 errors. Typed notices distinguish `SessionExpired`, `SessionNotSaved`,
-`SessionRestoreFailed` and `SignOutClearFailed`. `signOut()` clears local state
-before a best-effort server logout and writes a non-secret pending-clear marker
-in session DataStore so a failed session clear cannot resurrect the old account
-offline; a separate durable offline purge marker in Room tracks local download
-cleanup. `handleUnauthorized()` owns contextual expiry. Async callbacks are
-fenced by a monotonic generation so late work cannot resurrect a signed-out
-session. `SessionModule` in `app-mobile` and `TvModule` in `app-tv` provide the
-production persistence,
-preferences, store and gateway singletons for their respective app shells.
-Production-graph JVM/Robolectric shell tests run those production graphs with
-encrypted session persistence and an in-memory test Keystore; they do not
-install an APK.
+`SessionRestoreFailed` and `SignOutClearFailed`. `signOut()` is local-first: it
+clears local state before a best-effort server logout and writes a non-secret
+pending-clear marker in session DataStore so a failed session clear cannot
+resurrect the old account offline; a separate durable offline purge marker in
+Room tracks local download cleanup. Mobile Account sign-out confirmation binds
+its operation to a non-secret `SessionSignOutFence` (server, user and session
+generation), and the fenced `signOut(fence)` overload verifies it under the
+mutation lock before clearing, so stale prompts and same-user re-login actions
+are skipped. `SessionLifecycleCoordinator` requires the confirmed session
+generation before releasing local playback or purging offline data and scopes
+duplicate protection per session generation. `handleUnauthorized()` owns
+contextual expiry, and async callbacks are fenced by a monotonic generation so
+late work cannot resurrect a signed-out session. `SessionModule` in `app-mobile`
+and `TvModule` in `app-tv` provide the production persistence, preferences,
+store and gateway singletons for their respective app shells. Production-graph
+JVM/Robolectric shell tests run those production graphs with encrypted session
+persistence and an in-memory test Keystore; they do not install an APK.
 
 ## Placeholder identifiers
 

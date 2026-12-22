@@ -1056,7 +1056,11 @@
           "avatarOptionFormat": "Avatar %1$d",
           "avatarSelected": "Selected",
           "avatarChange": "Change avatar",
-          "avatarChangeDescription": "Change avatar for %1$s"
+          "avatarChangeDescription": "Change avatar for %1$s",
+          "signOutSectionTitle": "This device",
+          "signOutTitle": "Sign out of this device?",
+          "signOutMessage": "Downloaded media on this device will be removed. Your server library and downloads are not deleted.",
+          "signOutConfirm": "Sign out and remove downloads"
         },
         "onboarding": {
           "title": "Quick tour",
@@ -2443,7 +2447,11 @@
           "avatarOptionFormat": "الصورة الرمزية %1$d",
           "avatarSelected": "محدد",
           "avatarChange": "تغيير الصورة الرمزية",
-          "avatarChangeDescription": "تغيير الصورة الرمزية لـ %1$s"
+          "avatarChangeDescription": "تغيير الصورة الرمزية لـ %1$s",
+          "signOutSectionTitle": "هذا الجهاز",
+          "signOutTitle": "تسجيل الخروج من هذا الجهاز؟",
+          "signOutMessage": "ستتم إزالة الوسائط المنزّلة على هذا الجهاز. لن تُحذف مكتبتك وتنزيلاتك على الخادم.",
+          "signOutConfirm": "تسجيل الخروج وإزالة التنزيلات"
         },
         "onboarding": {
           "title": "جولة سريعة",
@@ -3830,7 +3838,11 @@
           "avatarOptionFormat": "Avatar %1$d",
           "avatarSelected": "Ausgewählt",
           "avatarChange": "Avatar ändern",
-          "avatarChangeDescription": "Avatar für %1$s ändern"
+          "avatarChangeDescription": "Avatar für %1$s ändern",
+          "signOutSectionTitle": "Dieses Gerät",
+          "signOutTitle": "Auf diesem Gerät abmelden?",
+          "signOutMessage": "Auf diesem Gerät heruntergeladene Medien werden entfernt. Deine Bibliothek und Downloads auf dem Server werden nicht gelöscht.",
+          "signOutConfirm": "Abmelden und Downloads entfernen"
         },
         "onboarding": {
           "title": "Kurztour",
@@ -5217,7 +5229,11 @@
           "avatarOptionFormat": "Avatar %1$d",
           "avatarSelected": "Seleccionado",
           "avatarChange": "Cambiar avatar",
-          "avatarChangeDescription": "Cambiar el avatar de %1$s"
+          "avatarChangeDescription": "Cambiar el avatar de %1$s",
+          "signOutSectionTitle": "Este dispositivo",
+          "signOutTitle": "¿Cerrar sesión en este dispositivo?",
+          "signOutMessage": "Se eliminarán los medios descargados en este dispositivo. Tu biblioteca y tus descargas en el servidor no se borrarán.",
+          "signOutConfirm": "Cerrar sesión y eliminar descargas"
         },
         "onboarding": {
           "title": "Visita rápida",
@@ -6604,7 +6620,11 @@
           "avatarOptionFormat": "Avatar %1$d",
           "avatarSelected": "Sélectionné",
           "avatarChange": "Changer l'avatar",
-          "avatarChangeDescription": "Changer l'avatar de %1$s"
+          "avatarChangeDescription": "Changer l'avatar de %1$s",
+          "signOutSectionTitle": "Cet appareil",
+          "signOutTitle": "Se déconnecter sur cet appareil ?",
+          "signOutMessage": "Les médias téléchargés sur cet appareil seront supprimés. Votre bibliothèque et vos téléchargements sur le serveur ne seront pas supprimés.",
+          "signOutConfirm": "Se déconnecter et supprimer les téléchargements"
         },
         "onboarding": {
           "title": "Visite rapide",
@@ -7991,7 +8011,11 @@
           "avatarOptionFormat": "Avatar %1$d",
           "avatarSelected": "Selecionado",
           "avatarChange": "Alterar avatar",
-          "avatarChangeDescription": "Alterar o avatar de %1$s"
+          "avatarChangeDescription": "Alterar o avatar de %1$s",
+          "signOutSectionTitle": "Este dispositivo",
+          "signOutTitle": "Sair deste dispositivo?",
+          "signOutMessage": "As mídias baixadas neste dispositivo serão removidas. Sua biblioteca e seus downloads no servidor não serão excluídos.",
+          "signOutConfirm": "Sair e remover downloads"
         },
         "onboarding": {
           "title": "Tour rápido",

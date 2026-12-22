@@ -42,7 +42,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -51,9 +50,7 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_loadingAccessibility)
         ).assertIsDisplayed()
@@ -68,7 +65,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Error(message)),
-                    onSignOut = {},
                     onRetry = { retries += 1 },
                     onRefresh = {}
                 )
@@ -86,8 +82,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `loaded state renders content sections, refresh, downloads, placeholders and sign out`() {
-        var signOuts = 0
+    fun `loaded state renders content sections, refresh, downloads and placeholders`() {
         var refreshes = 0
         var downloads = 0
         composeRule.setContent {
@@ -97,7 +92,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(sampleContent())
                     ),
-                    onSignOut = { signOuts += 1 },
                     onRetry = {},
                     onRefresh = { refreshes += 1 },
                     onOpenDownloads = { downloads += 1 }
@@ -138,11 +132,8 @@ class HomeScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, downloads)
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, signOuts)
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(5)
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(4)
     }
 
     @Test
@@ -182,7 +173,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onOpenLibrary = { openedLibrary = it },
@@ -249,7 +239,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -289,7 +278,6 @@ class HomeScreenTest {
                             refreshError = context.getString(R.string.home_refreshFailed)
                         )
                     ),
-                    onSignOut = {},
                     onRetry = { retries += 1 },
                     onRefresh = { refreshes += 1 }
                 )
@@ -318,7 +306,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(content = sampleContent(), isRefreshing = true)
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -343,7 +330,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(sampleContent())
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -372,7 +358,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -398,7 +383,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -421,7 +405,6 @@ class HomeScreenTest {
                             HomeContent(hasLibraries = false)
                         )
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = { refreshes += 1 }
                 )
@@ -448,7 +431,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(HomeContent(hasLibraries = true))
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = { refreshes += 1 }
                 )
@@ -476,7 +458,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(sampleContent())
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -488,9 +469,7 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_refresh))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
     }
 
     @Test
@@ -503,7 +482,6 @@ class HomeScreenTest {
                         displayName = "Alex",
                         state = HomeState.Loaded(sampleContent())
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -512,7 +490,7 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_featured)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.home_refresh)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
@@ -531,7 +509,6 @@ class HomeScreenTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     maintenanceNotice = notice,

@@ -22,7 +22,10 @@
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
-  fencing and address preferences. `SessionStorePublicationTest` covers
+  fencing and address preferences. `SessionStoreSignOutFenceTest` covers stale
+  and same-user re-login fences and a mutation-lock-gated switch before
+  execution; `SessionLifecycleCoordinatorTest` covers the coordinator skipping
+  stale clear, playback release and purge. `SessionStorePublicationTest` covers
   one-owner publication: immediate collectors see a session with its
   authenticated client, credentials and theme-boot client; immediate
   validation from restore or sign-in does not false-expire; same-owner
@@ -151,17 +154,19 @@
   underlying-block, relative activity ticker past 90 seconds, sub-hour
   duration formatting, IME/focus/8-character validation, locale-change
   formatting, six-locale resource parity and accessibility/RTL/large-font
-  Account/Tour screen tests. Mobile Account sign-out tests cover Account-only
-  entry with no Home sign-out control, confirmation copy naming local download
-  removal without server deletion, Cancel and Back dismissal, single submission
-  on double confirm, stale confirmation clearing on account switch, compact
-  large-font and Arabic layouts, and six-locale parity. Outside-tap dismissal
-  and sign-out-profile-loss behavior remain manual device checks in
-  `docs/release.md`. `AppViewModelTest` covers duplicate sign-out single-flight,
-  immediate local purge while logout hangs and pending-cleanup maintenance
-  retry; the mobile production shell smoke test covers Account sign-out
-  cancel/confirm back to Login, authenticated logout, local encrypted session
-  removal and no download DELETE requests.
+  Account/Tour screen tests. `AccountSignOutTest` covers Account-only entry with
+  no Home sign-out control, confirmation copy naming local download removal
+  without server deletion, Cancel and Back dismissal, double-confirm single
+  submission, retry after rejection, stale confirmation clearing on account
+  switch and same-user re-login, compact large-font and Arabic layouts, and
+  six-locale parity. Outside-tap dismissal and sign-out-profile-loss behavior
+  remain manual device checks in `docs/release.md`. `AppViewModelTest` covers
+  duplicate sign-out single-flight, stale same-user re-login rejection with
+  fresh-fence sign-out, a hanging first logout followed by a second session's
+  sign-out, immediate local purge while logout hangs and pending-cleanup
+  maintenance retry; the mobile production shell smoke test covers Account
+  sign-out cancel/confirm back to Login, authenticated logout, local encrypted
+  session removal and no download DELETE requests.
 - M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
   91 DTOs after M12),
   locale boot script parsing/bounds/content-type/errors, preference
