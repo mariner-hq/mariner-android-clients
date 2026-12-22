@@ -163,7 +163,6 @@ class ArtworkIntegrationTest {
                         state = HomeState.Loaded(content),
                         partySpotlight = spotlight
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -202,7 +201,6 @@ class ArtworkIntegrationTest {
                             posterPath = "/invite.webp"
                         )
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )

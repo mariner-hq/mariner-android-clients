@@ -10,7 +10,6 @@ import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -38,7 +37,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackPreferencesBehaviorTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -96,7 +95,7 @@ class PlaybackPreferencesBehaviorTest {
         val engine = FakePlaybackEngine()
         val source = FakePlaybackPreferencesSource(autoplayPreferences(wait = 0))
         val sleeper = ManualCountdownSleeper()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -134,7 +133,7 @@ class PlaybackPreferencesBehaviorTest {
         val engine = FakePlaybackEngine()
         val source = FakePlaybackPreferencesSource(autoplayPreferences(wait = 3))
         val sleeper = ManualCountdownSleeper()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -177,7 +176,7 @@ class PlaybackPreferencesBehaviorTest {
         val engine = FakePlaybackEngine()
         val source = FakePlaybackPreferencesSource(autoplayPreferences(autoplay = false))
         val sleeper = ManualCountdownSleeper()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -216,7 +215,7 @@ class PlaybackPreferencesBehaviorTest {
                 }
                 val engine = FakePlaybackEngine()
                 val sleeper = ManualCountdownSleeper()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -284,7 +283,7 @@ class PlaybackPreferencesBehaviorTest {
             val session = FakeSessionGateway()
             val engine = FakePlaybackEngine()
             val sleeper = ManualCountdownSleeper()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 session = session,
@@ -317,7 +316,7 @@ class PlaybackPreferencesBehaviorTest {
         val engine = FakePlaybackEngine()
         val source = FakePlaybackPreferencesSource(autoplayPreferences(wait = 4))
         val sleeper = ManualCountdownSleeper()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -363,7 +362,7 @@ class PlaybackPreferencesBehaviorTest {
     fun `finish stay shows ended overlay and emits no navigation`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -401,7 +400,7 @@ class PlaybackPreferencesBehaviorTest {
         cases.forEach { (behaviour, expected) ->
             val gateway = FakePlaybackGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -446,7 +445,7 @@ class PlaybackPreferencesBehaviorTest {
                 PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -477,7 +476,7 @@ class PlaybackPreferencesBehaviorTest {
             authGateway.nextUpHandler = { throw MarinerError.Unauthorized() }
             val session = FakeSessionGateway()
             val authEngine = FakePlaybackEngine()
-            val authViewModel = createPlaybackViewModel(
+            val authViewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = authGateway,
                 session = session,
@@ -517,7 +516,7 @@ class PlaybackPreferencesBehaviorTest {
             gateway.playbackStateHandler = { error("network playback state requested") }
             gateway.technicalInfoHandler = { error("network technical info requested") }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -558,7 +557,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -588,7 +587,7 @@ class PlaybackPreferencesBehaviorTest {
             samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -614,7 +613,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
             }
             val resumeEngine = FakePlaybackEngine()
-            val resumePrefs = createPlaybackViewModel(
+            val resumePrefs = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = resumeGateway,
                 engine = resumeEngine,
@@ -632,7 +631,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
             }
             val restartEngine = FakePlaybackEngine()
-            val restartPrefs = createPlaybackViewModel(
+            val restartPrefs = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = restartGateway,
                 engine = restartEngine,
@@ -650,7 +649,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 30.0, durationSeconds = 100.0)
             }
             val shortEngine = FakePlaybackEngine()
-            val shortPrefs = createPlaybackViewModel(
+            val shortPrefs = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = shortGateway,
                 engine = shortEngine,
@@ -668,7 +667,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 85.0, durationSeconds = 100.0)
             }
             val nearEndEngine = FakePlaybackEngine()
-            val nearEndPrefs = createPlaybackViewModel(
+            val nearEndPrefs = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = nearEndGateway,
                 engine = nearEndEngine,
@@ -701,7 +700,7 @@ class PlaybackPreferencesBehaviorTest {
             gateway.technicalInfoHandler = { error("network technical info requested") }
             gateway.playbackStateHandler = { error("network playback state requested") }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -738,7 +737,7 @@ class PlaybackPreferencesBehaviorTest {
                 samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 session = session,
@@ -793,7 +792,7 @@ class PlaybackPreferencesBehaviorTest {
         }
         val engine = FakePlaybackEngine()
         engine.prepareFailure = RuntimeException("decoder failure")
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -827,7 +826,7 @@ class PlaybackPreferencesBehaviorTest {
                     sampleTechnicalInfo(probeState = "pending")
                 }
                 val engine = FakePlaybackEngine()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -900,7 +899,7 @@ class PlaybackPreferencesBehaviorTest {
                     )
                 )
                 val engine = FakePlaybackEngine()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -1002,7 +1001,7 @@ class PlaybackPreferencesBehaviorTest {
                         )
                     }
                     val engine = FakePlaybackEngine()
-                    val viewModel = createPlaybackViewModel(
+                    val viewModel = mainDispatcherRule.createPlaybackViewModel(
                         context,
                         gateway = gateway,
                         engine = engine,
@@ -1098,7 +1097,7 @@ class PlaybackPreferencesBehaviorTest {
                     )
                 }
                 val engine = FakePlaybackEngine()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -1142,7 +1141,7 @@ class PlaybackPreferencesBehaviorTest {
             }
             val engine = FakePlaybackEngine()
             val sleeper = ManualCountdownSleeper()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -1201,7 +1200,7 @@ class PlaybackPreferencesBehaviorTest {
                     PlaybackNextUpResult.None
                 }
                 val engine = FakePlaybackEngine()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -1254,7 +1253,7 @@ class PlaybackPreferencesBehaviorTest {
         }
         val engine = FakePlaybackEngine()
         val sleeper = ManualCountdownSleeper()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -1294,7 +1293,7 @@ class PlaybackPreferencesBehaviorTest {
         val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -1312,7 +1311,7 @@ class PlaybackPreferencesBehaviorTest {
         assertEquals(0.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
 
         viewModel.retry()
-        awaitCondition { gateway.startHlsRequests.size == 2 }
+        awaitCondition { engine.prepares.size == 2 && gateway.startHlsRequests.size == 2 }
         assertEquals(45.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -1331,7 +1330,7 @@ class PlaybackPreferencesBehaviorTest {
             defaultStart(request)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -1349,7 +1348,7 @@ class PlaybackPreferencesBehaviorTest {
         assertEquals(2, gateway.startHlsRequests.size)
 
         viewModel.retry()
-        awaitCondition { gateway.startHlsRequests.size == 3 }
+        awaitCondition { engine.prepares.size == 2 && gateway.startHlsRequests.size == 3 }
         assertEquals(90.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -1369,7 +1368,7 @@ class PlaybackPreferencesBehaviorTest {
             val source = FakePlaybackPreferencesSource(
                 PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Ask)
             )
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context,
                 gateway = gateway,
                 engine = engine,
@@ -1406,7 +1405,7 @@ class PlaybackPreferencesBehaviorTest {
                 resumeBehaviour = PlaybackResumeBehaviour.Resume
             )
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -1465,7 +1464,7 @@ class PlaybackPreferencesBehaviorTest {
                     )
                 }
                 val engine = FakePlaybackEngine()
-                val viewModel = createPlaybackViewModel(
+                val viewModel = mainDispatcherRule.createPlaybackViewModel(
                     context,
                     gateway = gateway,
                     engine = engine,
@@ -1505,7 +1504,7 @@ class PlaybackPreferencesBehaviorTest {
             samplePlaybackState(positionSeconds = 45.0, durationSeconds = 100.0)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -1540,7 +1539,7 @@ class PlaybackPreferencesBehaviorTest {
         val source = FakePlaybackPreferencesSource(
             PlaybackPreferences(resumeBehaviour = PlaybackResumeBehaviour.Ask)
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,

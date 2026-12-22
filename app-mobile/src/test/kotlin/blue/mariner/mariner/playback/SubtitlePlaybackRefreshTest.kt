@@ -2,7 +2,6 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -24,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SubtitlePlaybackRefreshTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -56,7 +55,7 @@ class SubtitlePlaybackRefreshTest {
                 tracks = tracks.filterNot { it.id == trackId }
             }
             val engine = FakePlaybackEngine()
-            val playback = createPlaybackViewModel(
+            val playback = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 session = session,
@@ -146,7 +145,11 @@ class SubtitlePlaybackRefreshTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)

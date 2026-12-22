@@ -6,7 +6,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.io.IOException
@@ -25,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackMarkersPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -56,7 +55,7 @@ class PlaybackMarkersPlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -119,7 +118,7 @@ class PlaybackMarkersPlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -179,7 +178,11 @@ class PlaybackMarkersPlaybackTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -206,7 +209,7 @@ class PlaybackMarkersPlaybackTest {
                 sampleMarkersResponse(emptyList(), PlaybackMarkerAnalysisState.Pending)
             }
             val pendingEngine = FakePlaybackEngine()
-            val pendingViewModel = createPlaybackViewModel(
+            val pendingViewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = pendingGateway,
                 engine = pendingEngine
@@ -246,7 +249,7 @@ class PlaybackMarkersPlaybackTest {
                     PlaybackMarkerAnalysisState.Failed
                 )
             }
-            val failedViewModel = createPlaybackViewModel(
+            val failedViewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = failedGateway,
                 engine = FakePlaybackEngine()
@@ -267,7 +270,11 @@ class PlaybackMarkersPlaybackTest {
         val gateway = FakePlaybackGateway()
         gateway.markersHandler = { throw MarinerError.Network(IOException("offline")) }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -288,7 +295,7 @@ class PlaybackMarkersPlaybackTest {
         gateway.markersHandler = { throw MarinerError.Unauthorized() }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -313,7 +320,11 @@ class PlaybackMarkersPlaybackTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -336,7 +347,7 @@ class PlaybackMarkersPlaybackTest {
         }
         val failedEngine = FakePlaybackEngine()
         failedEngine.prepareFailure = null
-        val failedViewModel = createPlaybackViewModel(
+        val failedViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = failedGateway,
             engine = failedEngine
@@ -367,7 +378,7 @@ class PlaybackMarkersPlaybackTest {
             markersPollIntervalMs = 20L,
             markersPollMaxAttempts = 6
         )
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,

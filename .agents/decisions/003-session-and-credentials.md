@@ -8,6 +8,7 @@ enforced_by:
   - scripts/adr/guards/adr-003.sh
   - core/session/src/test/kotlin/blue/mariner/mariner/core/session/AesGcmSessionCipherTest.kt
   - core/session/src/test/kotlin/blue/mariner/mariner/core/session/EncryptedSessionPersistenceTest.kt
+  - core/session/src/test/kotlin/blue/mariner/mariner/core/session/SessionStoreSignOutFenceTest.kt
 ---
 
 # ADR-003: Session state has one owner and secrets live only in encrypted storage
@@ -49,6 +50,13 @@ enforced_by:
   pending-clear marker so a failed clear cannot restore the old account offline.
   Retained API clients consult live session identity and send no credentials
   after sign-out, expiry or account switch.
+- 2026-12-22 -- sign-out confirmations carry a non-secret server, account and
+  session-generation fence through the operation. `SessionStore` verifies the
+  fence under its mutation lock before clearing or server logout, and the
+  lifecycle coordinator verifies it under its mutex before releasing playback
+  or purging offline data, so stale or same-user re-login actions are skipped
+  while per-session duplicate protection keeps remote logout from blocking a
+  later session.
 
 ## Consequences
 

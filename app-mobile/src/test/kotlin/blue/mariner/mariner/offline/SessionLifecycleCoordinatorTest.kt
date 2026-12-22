@@ -4,6 +4,8 @@ import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionStorageException
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -101,12 +103,177 @@ class SessionLifecycleCoordinatorTest {
         coordinator.signOut()
         testScheduler.runCurrent()
 
-        assertEquals(listOf("gateway", "hook:user-1"), order)
+        assertEquals(listOf("hook:user-1", "gateway"), order)
         assertNull(gateway.sessionState.value)
         assertEquals(1, gateway.signOutCalls)
         assertEquals(listOf("release"), releases)
         assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
     }
+
+    @Test
+    fun `stale sign out waits on coordinator lock and skips clear playback release and purge`() =
+        runTest {
+            val first = offlineTestSession(userId = "user-1")
+            val second = offlineTestSession(userId = "user-2", username = "other")
+            val gateway = OfflineFakeSessionGateway(first)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+            val staleFence = checkNotNull(gateway.currentSignOutFence())
+            val maintenanceStarted = CompletableDeferred<Unit>()
+            val releaseMaintenance = CompletableDeferred<Unit>()
+            hooks.onRetryHandler = {
+                maintenanceStarted.complete(Unit)
+                releaseMaintenance.await()
+            }
+
+            val gating = async { coordinator.onForeground() }
+            maintenanceStarted.await()
+            gateway.sessionState.value = second
+            val staleSignOut = async { coordinator.signOut(staleFence) }
+            releaseMaintenance.complete(Unit)
+            gating.await()
+            val accepted = staleSignOut.await()
+
+            assertFalse(accepted)
+            assertEquals(0, gateway.signOutCalls)
+            assertTrue(
+                hooks.events.none {
+                    it.startsWith("signOut:") || it == "restore:null"
+                }
+            )
+            assertEquals(second, gateway.sessionState.value)
+            testScheduler.runCurrent()
+            assertTrue(releases.isEmpty())
+            assertFalse(coordinator.maintenanceNotice.value)
+        }
+
+    @Test
+    fun `gateway suspending then rejecting stale sign out skips release purge and null restore`() =
+        runTest {
+            val first = offlineTestSession(userId = "user-1")
+            val second = offlineTestSession(userId = "user-2", username = "other")
+            val gateway = OfflineFakeSessionGateway(first)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+            val staleFence = checkNotNull(gateway.currentSignOutFence())
+            val signOutStarted = CompletableDeferred<Unit>()
+            val releaseSignOut = CompletableDeferred<Unit>()
+            gateway.beforeAcceptSignOut = {
+                signOutStarted.complete(Unit)
+                releaseSignOut.await()
+            }
+
+            val signOutResult = async { coordinator.signOut(staleFence) }
+            signOutStarted.await()
+            gateway.sessionState.value = second
+            releaseSignOut.complete(Unit)
+            val accepted = signOutResult.await()
+
+            assertFalse(accepted)
+            assertEquals(second, gateway.sessionState.value)
+            assertTrue(
+                hooks.events.none {
+                    it.startsWith("signOut:") || it == "restore:null"
+                }
+            )
+            testScheduler.runCurrent()
+            assertTrue(releases.isEmpty())
+            assertFalse(coordinator.maintenanceNotice.value)
+        }
+
+    @Test
+    fun `cancelled pre-acceptance sign out stays retryable without stuck guard`() = runTest {
+        val session = offlineTestSession(userId = "user-1")
+        val gateway = OfflineFakeSessionGateway(session)
+        val hooks = RecordingHooks()
+        val playback = LocalPlaybackAccess()
+        val releases = CopyOnWriteArrayList<String>()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.releaseSignals.collect { releases += "release" }
+        }
+        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+        coordinator.onRestoreCompleted()
+        hooks.events.clear()
+        val fence = checkNotNull(gateway.currentSignOutFence())
+        val acceptStarted = CompletableDeferred<Unit>()
+        val acceptGate = CompletableDeferred<Unit>()
+        gateway.beforeAcceptSignOut = {
+            acceptStarted.complete(Unit)
+            acceptGate.await()
+        }
+
+        val cancelled = async { coordinator.signOut(fence) }
+        acceptStarted.await()
+        cancelled.cancel()
+        cancelled.join()
+
+        assertEquals(session, gateway.sessionState.value)
+        assertEquals(0, gateway.signOutCalls)
+        assertTrue(
+            hooks.events.none {
+                it.startsWith("signOut:") || it == "restore:null"
+            }
+        )
+        testScheduler.runCurrent()
+        assertTrue(releases.isEmpty())
+
+        gateway.beforeAcceptSignOut = {}
+        assertTrue(coordinator.signOut(fence))
+
+        assertNull(gateway.sessionState.value)
+        assertEquals(1, gateway.signOutCalls)
+        assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+        testScheduler.runCurrent()
+        assertEquals(listOf("release"), releases)
+    }
+
+    @Test
+    fun `accepted sign out completes local purge and null restore after caller cancellation`() =
+        runTest {
+            val session = offlineTestSession(userId = "user-1")
+            val gateway = OfflineFakeSessionGateway(session)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val hookStarted = CompletableDeferred<Unit>()
+            val releaseHook = CompletableDeferred<Unit>()
+            hooks.onSignOutHandler = {
+                hookStarted.complete(Unit)
+                releaseHook.await()
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+
+            val signOutJob = launch { coordinator.signOut() }
+            hookStarted.await()
+            signOutJob.cancel()
+            releaseHook.complete(Unit)
+            signOutJob.join()
+
+            assertNull(gateway.sessionState.value)
+            assertEquals(0, gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            testScheduler.runCurrent()
+            assertEquals(listOf("release"), releases)
+        }
 
     @Test
     fun `hook failure never crashes or leaks exception text and still signs out`() = runTest {
@@ -129,6 +296,32 @@ class SessionLifecycleCoordinatorTest {
         coordinator.clearMaintenanceNotice()
         assertFalse(coordinator.maintenanceNotice.value)
     }
+
+    @Test
+    fun `failed local clear still releases purges and surfaces storage error after acceptance`() =
+        runTest {
+            val session = offlineTestSession(userId = "user-1")
+            val gateway = OfflineFakeSessionGateway(session)
+            gateway.acceptCompletionFailure = SessionStorageException(IOException("storage"))
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+
+            val error = runCatching { coordinator.signOut() }.exceptionOrNull()
+
+            assertTrue(error is SessionStorageException)
+            assertNull(gateway.sessionState.value)
+            assertEquals(1, gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            testScheduler.runCurrent()
+            assertEquals(listOf("release"), releases)
+        }
 
     @Test
     fun `incomplete local purge and pending foreground cleanup surface maintenance notice`() =
@@ -178,11 +371,12 @@ class SessionLifecycleCoordinatorTest {
         hooks.events.clear()
 
         val signOutJob = async { coordinator.signOut() }
-        logoutStarted.await()
         hookStarted.await()
         assertNull(gateway.sessionState.value)
-        assertEquals(1, gateway.signOutCalls)
+        assertEquals(0, gateway.signOutCalls)
         releaseHook.complete(Unit)
+        logoutStarted.await()
+        assertEquals(1, gateway.signOutCalls)
         releaseLogout.complete(Unit)
         signOutJob.await()
 
@@ -251,6 +445,7 @@ class SessionLifecycleCoordinatorTest {
         var onRestoreHandler: suspend (Session?) -> Unit = {}
         var onSignedInHandler: suspend (Session) -> Unit = {}
         var onSignOutHandler: suspend (Session?) -> Unit = {}
+        var onRetryHandler: suspend (Session?) -> Unit = {}
         var onSignOutOutcome: OfflinePurgeOutcome = OfflinePurgeOutcome(complete = true)
         var maintenanceSummary: OfflineRetrySummary = OfflineRetrySummary(0, 0)
 
@@ -279,6 +474,7 @@ class SessionLifecycleCoordinatorTest {
         }
 
         override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
+            onRetryHandler(session)
             events += "maintenance:${session?.userId}"
             return maintenanceSummary
         }

@@ -232,7 +232,6 @@ class DownloadsNavigationTest {
                     displayName = "Alex",
                     state = HomeState.Loaded(HomeContent(hasLibraries = true))
                 ),
-                onSignOut = {},
                 onRetry = {},
                 onRefresh = {},
                 onOpenDownloads = { navigation.navigate(DiscoveryDestination.Downloads) }

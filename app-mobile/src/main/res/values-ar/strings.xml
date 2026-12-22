@@ -100,6 +100,10 @@
     <string name="account_sessionsEmpty">لا توجد جلسات بعد.</string>
     <string name="account_sessionsLoadFailed">تعذّر تحميل الجلسات. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="account_sessionsTitle">الجلسات</string>
+    <string name="account_signOutConfirm">تسجيل الخروج وإزالة تنزيلات هذا الحساب</string>
+    <string name="account_signOutMessage">لا يزيل تسجيل الخروج إلا النسخ غير المتصلة لهذا الحساب من هذا الجهاز. تبقى مكتبتك وتنزيلاتك على الخادم سليمة.</string>
+    <string name="account_signOutSectionTitle">هذا الجهاز</string>
+    <string name="account_signOutTitle">تسجيل الخروج من هذا الجهاز؟</string>
     <string name="account_statsCompleted">العناوين المكتملة</string>
     <string name="account_statsEmpty">لم تُشاهد شيئًا بعد. سيظهر ملخص مشاهدتك هنا.</string>
     <string name="account_statsLastSixMonths">آخر ستة أشهر</string>

@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -30,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackLocalPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -53,7 +52,11 @@ class PlaybackLocalPlaybackTest {
             gateway.playbackStateHandler = { error("Network playback state must not be requested") }
             gateway.technicalInfoHandler = { error("Technical info must not be requested offline") }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
 
             viewModel.load("item-1", "Arrival")
             awaitCondition { engine.prepares.size == 1 }
@@ -101,7 +104,7 @@ class PlaybackLocalPlaybackTest {
                 OfflineLocalPlaybackState(itemId, 80.0, 100.0, completed = true, updatedAt = 1L)
             }
             val completedEngine = FakePlaybackEngine()
-            val completed = createPlaybackViewModel(
+            val completed = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = completedGateway,
                 engine = completedEngine
@@ -115,7 +118,7 @@ class PlaybackLocalPlaybackTest {
                 sampleLocalCopy(file = file, itemId = itemId)
             }
             val absentEngine = FakePlaybackEngine()
-            val absent = createPlaybackViewModel(
+            val absent = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = absentGateway,
                 engine = absentEngine
@@ -141,7 +144,7 @@ class PlaybackLocalPlaybackTest {
             }
             val engine = FakePlaybackEngine()
             val ticker = FakePlaybackTicker()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -219,7 +222,7 @@ class PlaybackLocalPlaybackTest {
                 true
             }
             val engine = FakePlaybackEngine()
-            val first = createPlaybackViewModel(
+            val first = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = firstGateway,
                 engine = engine
@@ -240,7 +243,7 @@ class PlaybackLocalPlaybackTest {
             }
             secondGateway.localResumeHandler = { resumeStore["item-1"] }
             val secondEngine = FakePlaybackEngine()
-            val second = createPlaybackViewModel(
+            val second = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = secondGateway,
                 engine = secondEngine
@@ -273,7 +276,7 @@ class PlaybackLocalPlaybackTest {
                     )
                 }
                 val expiredEngine = FakePlaybackEngine()
-                val expired = createPlaybackViewModel(
+                val expired = mainDispatcherRule.createPlaybackViewModel(
                     context = context,
                     gateway = expiredGateway,
                     engine = expiredEngine
@@ -297,7 +300,7 @@ class PlaybackLocalPlaybackTest {
                     sampleLocalCopy(file = deletedFile, itemId = itemId)
                 }
                 val deletedEngine = FakePlaybackEngine()
-                val deleted = createPlaybackViewModel(
+                val deleted = mainDispatcherRule.createPlaybackViewModel(
                     context = context,
                     gateway = deletedGateway,
                     engine = deletedEngine
@@ -316,7 +319,11 @@ class PlaybackLocalPlaybackTest {
     fun `missing local copy lookup uses online path when gateway returns null`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
 
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.isNotEmpty() }
@@ -336,7 +343,7 @@ class PlaybackLocalPlaybackTest {
             val engine = FakePlaybackEngine()
             val gateway = FakePlaybackGateway()
             gateway.localCopyHandler = { itemId -> sampleLocalCopy(file = file, itemId = itemId) }
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 session = session,
@@ -358,7 +365,7 @@ class PlaybackLocalPlaybackTest {
                 sampleLocalCopy(file = file, itemId = itemId)
             }
             val playbackAccess = LocalPlaybackAccess()
-            val purgeViewModel = createPlaybackViewModel(
+            val purgeViewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = purgeGateway,
                 engine = purgeEngine,

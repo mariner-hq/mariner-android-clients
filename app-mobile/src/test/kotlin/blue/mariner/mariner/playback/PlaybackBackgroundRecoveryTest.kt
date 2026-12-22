@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
@@ -30,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackBackgroundRecoveryTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -66,7 +65,7 @@ class PlaybackBackgroundRecoveryTest {
         runTest {
             val gateway = hlsGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine
@@ -145,7 +144,7 @@ class PlaybackBackgroundRecoveryTest {
             sampleTechnicalInfo(probeState = "pending")
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -190,7 +189,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -232,7 +231,7 @@ class PlaybackBackgroundRecoveryTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -264,7 +263,7 @@ class PlaybackBackgroundRecoveryTest {
     fun `seek while parked updates retained position and explicit play starts there`() = runTest {
         val gateway = hlsGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -298,7 +297,7 @@ class PlaybackBackgroundRecoveryTest {
         runTest {
             val gateway = hlsGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine
@@ -347,7 +346,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -396,7 +395,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -407,7 +406,8 @@ class PlaybackBackgroundRecoveryTest {
         viewModel.selectSubtitle("pgs-1")
         engine.emit(PlaybackEngineEvent.Ready)
         awaitCondition {
-            gateway.startHlsRequests.size == 2 &&
+            engine.prepares.size == 2 &&
+                gateway.startHlsRequests.size == 2 &&
                 gateway.startHlsRequests.last().subtitleTrackId == "pgs-1"
         }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -430,7 +430,7 @@ class PlaybackBackgroundRecoveryTest {
     fun `repeated background stops and close after park are idempotent`() = runTest {
         val gateway = hlsGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -470,7 +470,7 @@ class PlaybackBackgroundRecoveryTest {
         val gateway = hlsGateway()
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -517,7 +517,7 @@ class PlaybackBackgroundRecoveryTest {
         val session = FakeSessionGateway()
         gateway.hlsOwnerProvider = { session.sessionState.value?.userId }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -544,7 +544,7 @@ class PlaybackBackgroundRecoveryTest {
     fun `configuration change does not detach hls source`() = runTest {
         val gateway = hlsGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine
@@ -572,7 +572,7 @@ class PlaybackBackgroundRecoveryTest {
         runTest {
             val gateway = FakePlaybackGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine
@@ -610,7 +610,7 @@ class PlaybackBackgroundRecoveryTest {
                 OfflineLocalPlaybackState(itemId, 0.0, 100.0, false, 1L)
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine

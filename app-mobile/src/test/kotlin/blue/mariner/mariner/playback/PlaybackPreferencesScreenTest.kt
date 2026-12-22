@@ -21,7 +21,6 @@ import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w600dp-h1600dp")
 class PlaybackPreferencesScreenTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -241,7 +240,7 @@ class PlaybackPreferencesScreenTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -284,7 +283,7 @@ class PlaybackPreferencesScreenTest {
     fun `playback route emits details navigation after local finish`() {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,
@@ -326,7 +325,7 @@ class PlaybackPreferencesScreenTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,

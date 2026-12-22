@@ -109,7 +109,7 @@ class PlaybackExtrasNavigationViewModelTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackExtrasNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -189,7 +189,7 @@ class PlaybackExtrasNavigationTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("ep-2", "Episode Two"))
         }
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,

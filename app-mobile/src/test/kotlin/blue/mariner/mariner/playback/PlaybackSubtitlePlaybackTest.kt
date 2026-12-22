@@ -6,7 +6,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -29,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackSubtitlePlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -57,7 +56,7 @@ class PlaybackSubtitlePlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -108,7 +107,7 @@ class PlaybackSubtitlePlaybackTest {
             }
             val engine = FakePlaybackEngine()
             val ticker = FakePlaybackTicker()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -165,7 +164,11 @@ class PlaybackSubtitlePlaybackTest {
                 )
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
             viewModel.load("item-1", "Arrival")
             awaitCondition { engine.prepares.size == 1 }
             engine.emit(PlaybackEngineEvent.Ready)
@@ -205,7 +208,11 @@ class PlaybackSubtitlePlaybackTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -250,7 +257,7 @@ class PlaybackSubtitlePlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -306,7 +313,7 @@ At content 150
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -374,7 +381,7 @@ Reanchor cue
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -421,7 +428,11 @@ Reanchor cue
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
         assertEquals(null, gateway.startHlsRequests.single().subtitleTrackId)
@@ -459,7 +470,11 @@ Reanchor cue
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Direct")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -500,7 +515,11 @@ Reanchor cue
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
         viewModel.uiState.awaitState {
@@ -515,7 +534,9 @@ Reanchor cue
         assertEquals("pgs-2", pending.extras.selectedSubtitleId)
 
         engine.emit(PlaybackEngineEvent.Ready)
-        awaitCondition { gateway.startHlsRequests.size == 2 }
+        awaitCondition {
+            engine.prepares.size == 2 && gateway.startHlsRequests.size == 2
+        }
         assertEquals("pgs-2", gateway.startHlsRequests.last().subtitleTrackId)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState {
@@ -537,7 +558,7 @@ Reanchor cue
             }
             val engine = FakePlaybackEngine()
             val ticker = FakePlaybackTicker()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine,
@@ -580,7 +601,11 @@ Reanchor cue
             SubtitleVttFetchResult.Success(vtt("00:00:00.000", "00:01:00.000", "Retried cue"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         val failed = viewModel.uiState.awaitState {
@@ -613,7 +638,11 @@ Reanchor cue
         }
         gateway.subtitleVttFetchHandler = { SubtitleVttFetchResult.UnsupportedContentType }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -635,7 +664,7 @@ Reanchor cue
         gateway.subtitlesHandler = { throw MarinerError.Unauthorized() }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -663,7 +692,7 @@ Reanchor cue
             }
             val session = FakeSessionGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 session = session,
@@ -695,7 +724,11 @@ Reanchor cue
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -724,7 +757,11 @@ Reanchor cue
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "One")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -759,7 +796,11 @@ Reanchor cue
             gateway.trickplayHandler = { error("trickplay must not be requested offline") }
             gateway.nextUpHandler = { error("next-up must not be requested offline") }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
 
             viewModel.load("item-1", "Offline")
             awaitCondition { engine.prepares.size == 1 }

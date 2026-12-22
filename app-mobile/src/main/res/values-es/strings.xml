@@ -100,6 +100,10 @@
     <string name="account_sessionsEmpty">Aún no hay sesiones.</string>
     <string name="account_sessionsLoadFailed">No se pudieron cargar las sesiones. Revisa la conexión e inténtalo de nuevo.</string>
     <string name="account_sessionsTitle">Sesiones</string>
+    <string name="account_signOutConfirm">Cerrar sesión y eliminar las descargas de esta cuenta</string>
+    <string name="account_signOutMessage">Al cerrar sesión solo se eliminan las copias sin conexión de esta cuenta en este dispositivo. Tu biblioteca y tus descargas en el servidor permanecen intactas.</string>
+    <string name="account_signOutSectionTitle">Este dispositivo</string>
+    <string name="account_signOutTitle">¿Cerrar sesión en este dispositivo?</string>
     <string name="account_statsCompleted">Títulos completados</string>
     <string name="account_statsEmpty">Aún no has visto nada: tu resumen aparecerá aquí.</string>
     <string name="account_statsLastSixMonths">Últimos seis meses</string>

@@ -138,7 +138,7 @@ fun MarinerRoot(
                             .weight(1f)
                     ) {
                         DiscoveryRoot(
-                            onSignOut = viewModel::signOut,
+                            onSignOut = { fence -> viewModel.signOut(fence) },
                             maintenanceNotice = current.maintenanceNotice,
                             onDismissMaintenanceNotice = viewModel::clearMaintenanceNotice,
                             onReplayTour = onboardingViewModel::replayTour

@@ -21,6 +21,7 @@ import blue.mariner.mariner.collections.AddToCollectionRoute
 import blue.mariner.mariner.collections.CollectionDetailRoute
 import blue.mariner.mariner.collections.CollectionTargetKind
 import blue.mariner.mariner.collections.CollectionsRoute
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.discovery.BrowseRoute
 import blue.mariner.mariner.discovery.ItemDetailRoute
 import blue.mariner.mariner.discovery.SearchRoute
@@ -48,7 +49,7 @@ import blue.mariner.mariner.subtitles.SubtitleManagementRoute
 /** Auth-safe discovery navigation shell hosting Home, browse, detail and search destinations. */
 @Composable
 fun DiscoveryRoot(
-    onSignOut: () -> Unit,
+    onSignOut: (SessionSignOutFence) -> Boolean,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
     onReplayTour: () -> Unit = {},
@@ -99,7 +100,6 @@ fun DiscoveryRoot(
         saveableStateHolder.SaveableStateProvider(destination.key) {
             when (val current = destination) {
                 DiscoveryDestination.Home -> HomeRoute(
-                    onSignOut = onSignOut,
                     onOpenLibrary = { library ->
                         navigationViewModel.navigate(
                             DiscoveryDestination.Browse(
@@ -398,6 +398,7 @@ fun DiscoveryRoot(
                 )
                 DiscoveryDestination.Account -> AccountRoute(
                     onBack = { navigationViewModel.back() },
+                    onSignOut = onSignOut,
                     onReplayTour = onReplayTour,
                     onOpenPreferences = {
                         navigationViewModel.navigate(DiscoveryDestination.Preferences)

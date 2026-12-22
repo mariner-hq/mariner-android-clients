@@ -9,6 +9,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
@@ -69,6 +70,9 @@ class AccountViewModel @Inject constructor(
         sessionGateway.session.value?.let(::bindAccount)
         viewModelScope.launch {
             sessionGateway.session.collect(::onSessionChanged)
+        }
+        viewModelScope.launch {
+            sessionGateway.signOutFence.collect(::onSignOutFenceChanged)
         }
         viewModelScope.launch {
             themeStore.state.collect(::onThemeState)
@@ -378,12 +382,21 @@ class AccountViewModel @Inject constructor(
         invalidateSections()
         unauthorizedRouted = false
         val profile = mapper.mapProfile(session)
-        mutableState.value =
-            AccountUiState(profile = profile, editDisplayName = profile.displayName)
+        mutableState.value = AccountUiState(
+            profile = profile,
+            signOutFence = sessionGateway.currentSignOutFence(),
+            editDisplayName = profile.displayName
+        )
         applyAccountThemeState()
         loadStats(account)
         loadDevices(account)
         loadSessions(account)
+    }
+
+    private fun onSignOutFenceChanged(fence: SessionSignOutFence?) {
+        mutableState.update { state ->
+            if (state.signOutFence == fence) state else state.copy(signOutFence = fence)
+        }
     }
 
     private fun resetForSignedOut() {

@@ -82,7 +82,7 @@ class PlaybackNavigationTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackRouteNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -107,7 +107,7 @@ class PlaybackRouteNavigationTest {
         )
         val playbackGateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = playbackGateway,
             session = session,
@@ -190,7 +190,7 @@ class PlaybackRouteNavigationTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackStateRetentionTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -201,16 +201,17 @@ class PlaybackStateRetentionTest {
             gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
             val session = FakeSessionGateway()
             val engine = FakePlaybackEngine()
-            val playbackViewModel = createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                session = session,
-                engine = engine
-            )
             val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
             navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
             val key = DiscoveryDestination.Playback("item-1", "Arrival").key
             val owner = navigation.ownerFor(key)
+            val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
+                context = context,
+                gateway = gateway,
+                session = session,
+                engine = engine,
+                owner = owner
+            )
             val factory = object : ViewModelProvider.Factory {
                 override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
                     assertTrue(modelClass.isAssignableFrom(PlaybackViewModel::class.java))
@@ -253,16 +254,17 @@ class PlaybackStateRetentionTest {
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine
-        )
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
         val key = DiscoveryDestination.Playback("item-1", "Arrival").key
         val owner = navigation.ownerFor(key)
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine,
+            owner = owner
+        )
         val factory = object : ViewModelProvider.Factory {
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
                 val viewModel: androidx.lifecycle.ViewModel = playbackViewModel

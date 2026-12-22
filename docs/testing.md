@@ -22,7 +22,13 @@
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
-  fencing and address preferences. `SessionStorePublicationTest` covers
+  fencing and address preferences. `SessionStoreSignOutFenceTest` covers stale
+  and same-user re-login fences and a mutation-lock-gated switch before
+  execution; `SessionLifecycleCoordinatorTest` covers the coordinator skipping
+  stale clear, playback release and purge; `SessionSignOutCancellationTest`
+  covers cancellation during a gated persistence clear through
+  `SessionStoreGateway`, completing exactly one scoped purge and restore-null
+  without remote logout or stale actions. `SessionStorePublicationTest` covers
   one-owner publication: immediate collectors see a session with its
   authenticated client, credentials and theme-boot client; immediate
   validation from restore or sign-in does not false-expire; same-owner
@@ -31,12 +37,31 @@
   client before published signed-out state; a cancelled restore during `auth/me`
   retains the cached session already published; and a cancelled sign-in before
   persistence keeps the previous account with its retained client credentials.
-  Robolectric has no device AndroidKeyStore; production factory tests cover the
-  injected AES-GCM cipher seam, while production-graph JVM/Robolectric shell
-  tests install the test-only in-memory `TestAndroidKeyStore` JCA provider so
-  the production encrypted session path runs unchanged without an auth bypass.
-  The real `AndroidKeystoreSessionCipher` remains guarded by ADR-003 and device
-  sign-off.
+  Robolectric has no device AndroidKeyStore. JVM tests cover the injected
+  AES-GCM cipher seam with an injected key provider, while production-graph
+  JVM/Robolectric shell tests install the test-only in-memory
+  `TestAndroidKeyStore` JCA provider so the production encrypted session path
+  runs unchanged without an auth bypass. `AesGcmSessionCipherTest` separates
+  corrupt ciphertext from injected Keystore/provider access failures, which are
+  classified as unavailable. `EncryptedSessionPersistenceTest` covers worker
+  dispatch with that seam: cipher work leaves the caller thread by default, the
+  injected worker dispatcher runs cipher and injected key-provider work,
+  write/read/clear ordering is preserved, corrupt ciphertext and invalid
+  decrypted payloads clear the matching record, temporary key-access failure
+  preserves the record and retry restores it, failures on write leave the
+  stored session unchanged, cancellation during worker encryption or decryption
+  leaves the stored record intact, a completed write is not discarded by
+  cancellation after commit, a cancelled clear still completes marker/removal
+  work so the session is removed and the next restore stays signed out, and
+  delayed corrupt decodes or stale encrypted-session pending-clear reads
+  preserve a replacement written meanwhile. `SessionStoreClearFailureTest`
+  covers temporary restore failure leaving no active session or credentials,
+  setting `SessionRestoreFailed` without a server request, preserving the
+  record, and retry restoring and clearing the notice. Legacy stored sessions
+  decode with additive identity defaults. These JVM tests do not exercise the
+  real Android Keystore; the real `AndroidKeystoreSessionCipher` remains guarded
+  by ADR-003 and the physical-device Keystore trace protocol in
+  `docs/release.md`.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
@@ -140,7 +165,22 @@
   underlying-block, relative activity ticker past 90 seconds, sub-hour
   duration formatting, IME/focus/8-character validation, locale-change
   formatting, six-locale resource parity and accessibility/RTL/large-font
-  Account/Tour screen tests.
+  Account/Tour screen tests. `AccountLocalizationParityTest` covers six-locale
+  key parity across the account sign-out and appearance strings, generated
+  mobile resources without TV leakage and absence of em dashes; translation
+  meaning remains a manual review. `AccountSignOutTest` covers confirmation
+  dialog rendering, Cancel and Back dismissal, double-confirm single
+  submission, retry after rejection, stale confirmation clearing on account
+  switch and same-user re-login, and compact large-font and Arabic layouts.
+  `HomeAccountEntryTest` covers the optional Home account entry with no
+  sign-out control. Outside-tap dismissal and sign-out-profile-loss behavior
+  remain manual device checks in `docs/release.md`. `AppViewModelTest` covers
+  duplicate sign-out single-flight, stale same-user re-login rejection with
+  fresh-fence sign-out, a hanging first logout followed by a second session's
+  sign-out, immediate local purge while logout hangs and pending-cleanup
+  maintenance retry; the mobile production shell smoke test covers Account
+  sign-out cancel/confirm back to Login, authenticated logout, local encrypted
+  session removal and no download DELETE requests.
 - M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
   91 DTOs after M12),
   locale boot script parsing/bounds/content-type/errors, preference

@@ -100,6 +100,10 @@
     <string name="account_sessionsEmpty">Noch keine Sitzungen.</string>
     <string name="account_sessionsLoadFailed">Sitzungen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="account_sessionsTitle">Sitzungen</string>
+    <string name="account_signOutConfirm">Abmelden und Downloads dieses Kontos entfernen</string>
+    <string name="account_signOutMessage">Beim Abmelden werden nur die Offline-Kopien dieses Kontos von diesem Gerät entfernt. Deine Bibliothek und Downloads auf dem Server bleiben erhalten.</string>
+    <string name="account_signOutSectionTitle">Dieses Gerät</string>
+    <string name="account_signOutTitle">Auf diesem Gerät abmelden?</string>
     <string name="account_statsCompleted">Abgeschlossene Titel</string>
     <string name="account_statsEmpty">Noch nichts angesehen. Deine Zusammenfassung erscheint hier.</string>
     <string name="account_statsLastSixMonths">Letzte sechs Monate</string>

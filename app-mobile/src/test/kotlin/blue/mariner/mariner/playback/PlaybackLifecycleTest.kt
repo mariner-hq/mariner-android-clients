@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import android.app.Activity
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import kotlinx.coroutines.test.runTest
@@ -18,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackLifecycleTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -30,7 +29,7 @@ class PlaybackLifecycleTest {
             listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = FakeSessionGateway(),
@@ -64,7 +63,11 @@ class PlaybackLifecycleTest {
     fun `configuration change stop does not background playback`() = runTest {
         val gateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }

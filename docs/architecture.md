@@ -250,9 +250,9 @@ download work through the app-installed `DownloadWorkRuntime` and
 `DownloadFileTransport` seams with no tokens in work data. M4 uses a
 single-local-copy-per-item invariant: a newer server rendition cannot delete a
 committed ready local copy. Sign-out/expiry purge is local-only per ADR-010
-(no server record deletion) and durable pending markers prevent resurrection
-until local cleanup completes; explicit download deletion remains the only
-remote-cleanup path.
+(no server record deletion), scoped to the signed-out or expired account, and
+durable pending markers prevent resurrection until local cleanup completes;
+explicit download deletion remains the only remote-cleanup path.
 
 The app mobile offline runtime (`OfflineModule`, `SessionOfflineDownloadsGateway`,
 `ScopedDownloadFileTransport`, `OfflineSessionHooks`) streams download artifacts
@@ -380,14 +380,26 @@ localized relative activity labels, sub-hour duration formatting, locale-fresh
 formatting, and IME Next/Done plus client 8-character password validation.
 Change-password 401 ambiguity is resolved by probing `GET /api/v1/auth/me`:
 valid session yields a wrong-password form error, invalid session routes
-expiry, and probe failures stay typed without false sign-out. The Welcome Tour
-is a modal full-screen Dialog owning Back and blocking underlying interaction
-while saving; first-run completion/Skip writes the server preference
-`onboarding.tour_completed` only after confirmation with retry, load failure
-does not block Home, manual replay closes locally without writing, and state
-resets on sign-out/account switch. Explicit M8 deferred scope: a full
-Preferences settings UI and theme selector/runtime/avatar picker/remote
-avatar-image transport landed in M9/M12.
+expiry, and probe failures stay typed without false sign-out. Mobile sign-out
+lives only on Account under This device; Home no longer exposes a sign-out
+control. The destructive action opens a confirmation stating that downloaded
+media on this device is removed while the server library and downloads are not
+deleted; the local purge removes only the signed-out account's downloaded
+copies on this device, not other accounts' copies. Cancel, Back and outside
+taps dismiss without signing out. Confirmation state is scoped to the current
+signed-in session generation and clears when that session changes or is lost.
+Repeated confirm taps and active `AppViewModel.signOut` submissions are guarded
+per session so only the first takes effect. Sign-out is local-first: local
+session clear precedes best-effort server logout, playback release and
+local-only offline purge require the confirmed session generation, and failed
+or pending local cleanup surfaces the signed-out maintenance notice. The
+Welcome Tour is a modal full-screen Dialog owning Back and blocking underlying
+interaction while saving; first-run completion/Skip writes the server
+preference `onboarding.tour_completed` only after confirmation with retry, load
+failure does not block Home, manual replay closes
+locally without writing, and state resets on sign-out/account switch. Explicit
+M8 deferred scope: a full Preferences settings UI and theme
+selector/runtime/avatar picker/remote avatar-image transport landed in M9/M12.
 
 M9 Preferences and Preference-Driven Playback adds a registry-driven
 Preferences screen reachable from Account and persisted navigation. An
@@ -564,18 +576,49 @@ remembers the last successful server address as non-secret DataStore state,
 and exposes the authenticated client for Home. `restore()` loads the cached
 session optimistically, validates once with `GET /api/v1/auth/me`, clears on a
 401 with a typed `SessionNotice.SessionExpired`, and keeps the cached session
-usable when the server is unreachable. Typed notices distinguish
-`SessionExpired`, `SessionNotSaved`, `SessionRestoreFailed` and
-`SignOutClearFailed`. `signOut()` clears local state before a best-effort
-server logout and writes a non-secret pending-clear marker so a failed clear
-cannot resurrect the old account offline; `handleUnauthorized()` owns
-contextual expiry. Async callbacks are fenced by a monotonic generation so
-late work cannot resurrect a signed-out session. `SessionModule` in
-`app-mobile` and `TvModule` in `app-tv` provide the production persistence,
-preferences, store and gateway singletons for their respective app shells.
-Production-graph JVM/Robolectric shell tests run those production graphs with
-encrypted session persistence and an in-memory test Keystore; they do not
-install an APK.
+usable when the server is unreachable. `EncryptedSessionPersistence`
+serializes the session and runs cipher and key work through `SessionCipher` on
+an injected worker dispatcher (`Dispatchers.IO` by default), so the production
+Android Keystore lookup/creation and AES-GCM encrypt/decrypt stay off the main
+thread while DataStore edits stay ordered. A failed cipher on write propagates
+without replacing the stored session. Cancellation during worker encryption or
+decryption leaves the stored record unchanged, while a write committed before
+caller cancellation is kept. The encrypted-session pending-clear marker is
+rechecked inside its atomic DataStore edit, and corrupt-record cleanup removes
+the ciphertext only when it still equals the snapshot that failed to decode, so
+delayed corrupt decodes or stale pending-clear reads preserve a replacement
+written meanwhile. Persistence clear writes the pending-clear marker and removes
+the ciphertext and marker inside non-cancellable work, then rethrows caller
+cancellation after that work completes. Legacy stored sessions decode with
+additive identity defaults. Malformed, truncated or tampered ciphertext and
+undecodable payloads return null and clear the matching corrupt record without a
+restore notice. A temporary cipher or Keystore access failure is typed as
+unavailable and propagates: `SessionStore.restore()` publishes no active session
+or credentials, preserves the stored record and sets `SessionRestoreFailed`,
+and a later retry restores the session when cipher and key access succeeds.
+Typed notices distinguish `SessionExpired`, `SessionNotSaved`,
+`SessionRestoreFailed` and `SignOutClearFailed`. `signOut()` is local-first: it
+clears local state before a best-effort server logout and writes a non-secret
+pending-clear marker in session DataStore so a failed session clear cannot
+resurrect the old account offline; a separate durable offline purge marker in
+Room tracks local download cleanup for the signed-out account. Mobile Account
+sign-out confirmation binds its operation to a non-secret `SessionSignOutFence`
+(server, user and session generation), and `acceptSignOut(fence)` verifies it
+under the mutation lock before acceptance, so stale prompts and same-user
+re-login actions are skipped. Cancellation before acceptance, including while
+waiting for locks, leaves the session retryable; once accepted, local
+persistence clear and the coordinator's scoped playback release, offline purge
+and restore-null hooks run to completion, while best-effort remote logout stays
+outside locks and cancellable and caller cancellation still propagates after
+accepted local cleanup. `SessionLifecycleCoordinator` requires the confirmed
+session generation before releasing local playback or purging offline data and
+scopes duplicate protection per session generation. `handleUnauthorized()` owns
+contextual expiry, and async callbacks are fenced by a monotonic generation so
+late work cannot resurrect a signed-out session. `SessionModule` in `app-mobile`
+and `TvModule` in `app-tv` provide the production persistence, preferences,
+store and gateway singletons for their respective app shells. Production-graph
+JVM/Robolectric shell tests run those production graphs with encrypted session
+persistence and an in-memory test Keystore; they do not install an APK.
 
 ## Placeholder identifiers
 

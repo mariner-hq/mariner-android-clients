@@ -24,11 +24,13 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.core.session.SessionSignOutFence
 
 /** Account route binding the view model, lifecycle refresh and manual tour replay. */
 @Composable
 fun AccountRoute(
     onBack: () -> Unit,
+    onSignOut: (SessionSignOutFence) -> Boolean,
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel()
@@ -69,6 +71,7 @@ fun AccountRoute(
         onMergeDevice = viewModel::mergeDevice,
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
+        onSignOut = onSignOut,
         onReplayTour = onReplayTour,
         onOpenPreferences = onOpenPreferences,
         onSelectTheme = viewModel::selectTheme,
@@ -99,6 +102,7 @@ fun AccountScreen(
     onMergeDevice: (String, String) -> Unit = { _, _ -> },
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
+    onSignOut: (SessionSignOutFence) -> Boolean = { true },
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     onSelectTheme: (String?) -> Unit = {},
@@ -198,6 +202,10 @@ fun AccountScreen(
                     }
                 )
             }
+            AccountSignOutSection(
+                fence = state.signOutFence,
+                onSignOut = onSignOut
+            )
         }
     }
     if (state.isAvatarPickerOpen) {

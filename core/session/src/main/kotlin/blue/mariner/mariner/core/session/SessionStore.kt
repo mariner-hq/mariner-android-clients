@@ -8,6 +8,10 @@ import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Owns the active session and supplies credentials to the API boundary. */
 class SessionStore(
@@ -36,6 +41,14 @@ class SessionStore(
 
     /** The active session, or null while signed out. */
     val session: StateFlow<Session?> = SessionStateFlow(ownerState)
+
+    /** Nonsecret fence flow of the active session generation, or null while signed out. */
+    val signOutFence: Flow<SessionSignOutFence?> = ownerState
+        .map { it?.signOutFence() }
+        .distinctUntilChanged()
+
+    /** Current nonsecret fence of the active session generation, or null while signed out. */
+    fun currentSignOutFence(): SessionSignOutFence? = ownerState.value?.signOutFence()
 
     /** A typed notice for expiry or storage failures, or null when absent. */
     val notice: StateFlow<SessionNotice?> = noticeState.asStateFlow()
@@ -192,39 +205,60 @@ class SessionStore(
         }
     }
 
-    /** Clears local state first, then attempts server logout with the outgoing session. */
+    /** Clears local state first, then attempts best-effort server logout. */
     suspend fun signOut() {
-        var clearError: Exception? = null
-        val outgoing = mutation.withLock {
+        val accepted = acceptSignOutChecked(expectedFence = null) ?: return
+        accepted.completeRemote()
+        accepted.throwIfLocalClearFailed()
+    }
+
+    /**
+     * Atomically validates [fence] and clears local state under the mutation
+     * lock. Returns [SessionSignOutResult.Stale] without changing anything when
+     * the fence no longer matches, including after a same-user re-login. An
+     * accepted result carries the captured outgoing session for local purge and
+     * a narrowly scoped best-effort remote completion that callers run outside
+     * store and lifecycle locks.
+     */
+    suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
+        acceptSignOutChecked(expectedFence = fence) ?: SessionSignOutResult.Stale
+
+    private suspend fun acceptSignOutChecked(
+        expectedFence: SessionSignOutFence?
+    ): SessionSignOutResult.Accepted? = mutation.withLock {
+        currentCoroutineContext().ensureActive()
+        val owner = ownerState.value
+        if (expectedFence != null && owner?.signOutFence() != expectedFence) {
+            return@withLock null
+        }
+        withContext(NonCancellable) {
             generation += 1
-            val session = ownerState.value?.session
+            val session = owner?.session
             noticeState.value = null
             clearActive()
-            try {
+            val clearError = try {
                 persistence.clear()
+                null
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                clearError = error
                 noticeState.value = SessionNotice.SignOutClearFailed
+                error
             }
-            session
+            SessionSignOutResult.accepted(
+                outgoing = session,
+                completionFailure = clearError?.let(::SessionStorageException),
+                remoteLogout = {
+                    if (session != null) {
+                        val logoutClient = apiClientFactory.create(
+                            session.serverUrl,
+                            snapshotCredentialsFor(session)
+                        )
+                        logoutClient.logout()
+                    }
+                }
+            )
         }
-
-        if (outgoing != null) {
-            try {
-                val logoutClient = apiClientFactory.create(
-                    outgoing.serverUrl,
-                    snapshotCredentialsFor(outgoing)
-                )
-                logoutClient.logout()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // Best-effort server logout: local credentials are already cleared.
-            }
-        }
-        clearError?.let { throw SessionStorageException(it) }
     }
 
     /**
@@ -338,7 +372,9 @@ class SessionStore(
         val session: Session,
         val client: MarinerApiClient,
         val identity: Long
-    )
+    ) {
+        fun signOutFence(): SessionSignOutFence = SessionSignOutFence.from(session, identity)
+    }
 
     @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
     private class SessionStateFlow(private val owners: StateFlow<ActiveSession?>) :
