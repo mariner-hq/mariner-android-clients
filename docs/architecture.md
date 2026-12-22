@@ -98,11 +98,15 @@ The server owns the API and data contract. The client uses:
   discovery breadth adds favorites list/add/remove and browse-favorites,
   collections CRUD/items/add/remove with XOR membership probe
   (`contains_item_id` or `contains_show_id`, never both), smart playlists
-  CRUD/items, genres list/detail/items and people list/detail/credits. The
-  pinned manifest covers 70 endpoints and 73 DTOs, including browse
-  scope/request/filter, detail credits/genres/seasons, playback technical/HLS,
-  M5 subtitle/marker/trickplay/next-up, M6 party rooms/chat/control/events and
-  room/viewer SSE, and M7 organization/discovery responses. Path parameters are
+  CRUD/items, genres list/detail/items and people list/detail/credits; M8
+  account/onboarding adds profile update, password change, preferences
+  get/set/reset, own devices list/rename/merge/revoke, own sessions list/
+  revoke and own stats (12 endpoints / 13 DTOs). The pinned manifest covers 82
+  endpoints and 86 DTOs, including browse scope/request/filter, detail
+  credits/genres/seasons, playback technical/HLS, M5 subtitle/marker/
+  trickplay/next-up, M6 party rooms/chat/control/events and room/viewer SSE,
+  M7 organization/discovery responses and M8 account/onboarding responses.
+  Path parameters are
   escaped as single segments by `MarinerPathSegment`, including HLS serving
   path segments. `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
@@ -110,12 +114,13 @@ The server owns the API and data contract. The client uses:
   the server OpenAPI document, and the hand-written boundary owns headers,
   retries, cancellation, streaming, downloads and error mapping. Playback DTOs
   use additive defaults for older-server missing HDR/HLS fields, `hdr` is
-  omitted from HLS start queries unless HDR is requested, and M5-M7 pin
-  subtitles, markers, trickplay, next-up, party/live-event and discovery
-  shapes with additive defaults, source-compatible constructor ordering for
-  `Person`/`BrowseRequest`/`MediaItem`, bounded preview fetching, tolerant
-  trickplay frame decoding, scoped subtitle/sprite/SSE transport and typed
-  error mapping for malformed or unknown responses.
+  omitted from HLS start queries unless HDR is requested, and M5-M8 pin
+  subtitles, markers, trickplay, next-up, party/live-event, discovery and
+  account/onboarding shapes with additive defaults, source-compatible
+  constructor ordering for `Person`/`BrowseRequest`/`MediaItem`/`User` and
+  `UserProfile`, bounded preview fetching, tolerant trickplay frame decoding,
+  scoped subtitle/sprite/SSE transport, registry-typed preference JsonElement
+  pass-through and typed error mapping for malformed or unknown responses.
 
 ## Design system and localization
 
@@ -270,8 +275,9 @@ re-fetches/resyncs. Closing/leaving executes POST /leave through an
 application-scoped dispatcher so navigation/store clearing cannot cancel it.
 Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
-Remote artwork/avatar transport, Home start invitations, Activity/Devices shells
-and TV party surfaces remain deferred.
+Remote artwork/avatar transport, Home start invitations, Activity shell and TV
+party surfaces remain deferred (Devices and Sessions management landed in M8
+Account).
 
 M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
 People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
@@ -305,6 +311,33 @@ use `browseFavorites`/`BrowseRequest.filter` yet; People role/sort controls and
 grid views are not exposed; remote artwork/headshots and the person images
 endpoint are not implemented; smart playlists keep honest default ordering with
 no fake filters.
+
+M8 Account and Onboarding adds profile editing, password change, watch stats,
+own devices and sessions management, preference reads/writes for onboarding,
+and the first-run/manual five-step Welcome Tour. Display-name precedence is
+trimmed `profile.display_name`, then `user.display_name`, then username across
+login, `auth/me` restore, `me()` and profile update so profile renames survive
+relaunch. `core:session` adds additive profile fields with backward-compatible
+serialized defaults and an atomic `SessionProfileFence` (server, user, profile)
+for profile application; retained session notices are surfaced as a
+dismissible signed-in banner and cleared after successful persistence or
+sign-out. The Account screen owns independent profile, edit-profile,
+change-password, stats, devices, sessions and Help sections with per-operation
+concurrent mutation fences, current-session revoke protection, password-change
+reload of devices/sessions, rename/merge session refresh, 30-second ticking
+localized relative activity labels, sub-hour duration formatting, locale-fresh
+formatting, and IME Next/Done plus client 8-character password validation.
+Change-password 401 ambiguity is resolved by probing `GET /api/v1/auth/me`:
+valid session yields a wrong-password form error, invalid session routes
+expiry, and probe failures stay typed without false sign-out. The Welcome Tour
+is a modal full-screen Dialog owning Back and blocking underlying interaction
+while saving; first-run completion/Skip writes the server preference
+`onboarding.tour_completed` only after confirmation with retry, load failure
+does not block Home, manual replay closes locally without writing, and state
+resets on sign-out/account switch. Explicit M8 deferred scope: a full
+Preferences settings UI, theme selector/runtime, avatar picker and remote
+avatar/image transport remain unimplemented and are not exposed as inert
+controls.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the

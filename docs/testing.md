@@ -63,8 +63,8 @@
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M7 total is
-  70/73), single authoritative SSE parser
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M8 total is
+  82/86), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -90,6 +90,18 @@
   neutral unresolved lookup placeholders, editor save/load fencing, stale
   lookup 401 fences, accessibility current-value/selected/radio assertions and
   generated localization parity.
+- M8 account/onboarding tests cover the 0.4.3 manifest (82 endpoints / 86
+  DTOs), account/profile/password/preferences/devices/sessions/stats API
+  mapping and wrong-password-versus-expiry probe semantics (including
+  unexpected 401 wording and probe network failure), profile display-name
+  precedence across login/restore/me/restart, legacy session migration and
+  cross-server applyProfile fencing, signed-in storage notices and profile
+  storage warnings, concurrent device/session mutation and refresh fences,
+  password/device mutation reloads, modal Welcome Tour Back/semantics/focus/
+  underlying-block, relative activity ticker past 90 seconds, sub-hour
+  duration formatting, IME/focus/8-character validation, locale-change
+  formatting, six-locale resource parity and accessibility/RTL/large-font
+  Account/Tour screen tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.
