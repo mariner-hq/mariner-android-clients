@@ -107,8 +107,8 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
     val message = context.getString(R.string.login_sessionExpired)
     machine.apply(PlaybackPhaseEvent.Unauthorized(message))
     publishState()
-    val sessionId = resources.takeActiveHlsSession()
     resources.releasePlayer()
+    resources.endActiveHlsBestEffort()
     cleanupScope.launch {
         try {
             sessionGateway.handleUnauthorized()
@@ -118,7 +118,6 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
             // The session gateway has already exposed the expiry notice.
         }
     }
-    if (sessionId != null) resources.endHlsSessionBestEffort(sessionId)
 }
 
 internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
@@ -153,7 +152,7 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     finishHandled = false
     chosenStartPositionMs = null
     generation += 1
-    cancelAttemptCore()
+    cancelAttemptCore(allowSwitchedAccountCleanup = true)
     buffering = false
     lifecycle.reset()
     preparer.clearSessionState()

@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Public account identity fence for local playback progress writes. */
 data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
 
+/** Server and account identity that must still be active to end an old HLS reader. */
+data class PlaybackHlsCleanupFence(val serverUrl: String, val userId: String)
+
 /**
  * One server-scoped media URL resolved through `core:api`. Credentials stay in
  * the scoped transport and never appear in this value or its text form.
@@ -105,6 +108,19 @@ interface PlaybackGateway {
     ): HlsSessionResponse
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
+
+    /**
+     * Ends an old HLS reader only while the active account still matches
+     * [fence]. The default keeps simpler fakes working; the production
+     * gateway refuses to send stale cleanup with a switched user client.
+     */
+    suspend fun endHlsSessionForAccount(
+        sessionId: String,
+        clientSessionId: String?,
+        fence: PlaybackHlsCleanupFence
+    ) {
+        endHlsSession(sessionId, clientSessionId)
+    }
 
     /** Polls a server-scoped HLS master playlist URL and returns its HTTP status. */
     suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int

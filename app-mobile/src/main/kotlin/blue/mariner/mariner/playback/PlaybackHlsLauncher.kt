@@ -3,10 +3,15 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPlan
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,6 +30,8 @@ internal class PlaybackHlsLauncher(
         data object Superseded : StartOutcome
     }
 
+    private class StartCallTimedOut : Exception()
+
     suspend fun startSession(
         itemId: String,
         startSeconds: Double,
@@ -38,23 +45,32 @@ internal class PlaybackHlsLauncher(
         var retryIndex = 0
         while (true) {
             if (!isCurrent()) throw PlaybackAttemptException.Superseded()
-            // Let an in-flight start response arrive so a session the server created
-            // is registered or deleted even when backgrounding or close cancelled us.
+            // The server may create a session even when this attempt is cancelled.
+            // Keep the non-cancellable response wait explicit and bounded so a late
+            // response can still discard only its own reader without hanging teardown.
             val outcome = withContext(NonCancellable) {
                 try {
-                    val session = gateway.startHlsSession(
-                        itemId = itemId,
-                        startSeconds = startSeconds,
-                        clientSessionId = clientSessionId,
-                        subtitleTrackId = subtitleTrackId,
-                        hdr = hlsPlan.requestHdr.takeIf { it }
-                    )
-                    if (!isCurrent()) {
-                        onSessionDiscarded(session)
-                        StartOutcome.Superseded
-                    } else {
-                        onSessionStarted(session)
-                        StartOutcome.Started(session)
+                    val session = awaitStartOrNull(timing.hlsStartTimeoutMs) {
+                        gateway.startHlsSession(
+                            itemId = itemId,
+                            startSeconds = startSeconds,
+                            clientSessionId = clientSessionId,
+                            subtitleTrackId = subtitleTrackId,
+                            hdr = hlsPlan.requestHdr.takeIf { it }
+                        )
+                    }
+                    when {
+                        session == null -> {
+                            StartOutcome.Failed(MarinerError.Network(SocketTimeoutException()))
+                        }
+                        !isCurrent() -> {
+                            onSessionDiscarded(session)
+                            StartOutcome.Superseded
+                        }
+                        else -> {
+                            onSessionStarted(session)
+                            StartOutcome.Started(session)
+                        }
                     }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
@@ -75,6 +91,48 @@ internal class PlaybackHlsLauncher(
                     if (!isCurrent()) throw PlaybackAttemptException.Superseded()
                 }
             }
+        }
+    }
+
+    /**
+     * Runs the start call synchronously on the caller's dispatcher while a
+     * real-time timer on [Dispatchers.Default] bounds the non-cancellable wait.
+     */
+    private suspend fun awaitStartOrNull(
+        timeoutMs: Long,
+        call: suspend () -> HlsSessionResponse
+    ): HlsSessionResponse? = coroutineScope {
+        val result = CompletableDeferred<Result<HlsSessionResponse>>()
+        val request = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                result.complete(Result.success(call()))
+            } catch (cancellation: CancellationException) {
+                result.complete(Result.failure(cancellation))
+            } catch (error: MarinerError) {
+                result.complete(Result.failure(error))
+            } catch (error: RuntimeException) {
+                result.complete(Result.failure(error))
+            }
+        }
+        if (result.isCompleted) return@coroutineScope result.await().getOrThrow()
+        val timer = launch(Dispatchers.Default) {
+            try {
+                delay(timeoutMs.coerceAtLeast(1L))
+                result.complete(Result.failure(StartCallTimedOut()))
+            } catch (_: CancellationException) {
+                // The response arrived before the deadline.
+            }
+        }
+        val outcome = try {
+            result.await()
+        } finally {
+            timer.cancel()
+        }
+        if (outcome.exceptionOrNull() is StartCallTimedOut) {
+            request.cancel()
+            null
+        } else {
+            outcome.getOrThrow()
         }
     }
 

@@ -498,7 +498,7 @@ class PlaybackBackgroundRecoveryTest {
     }
 
     @Test
-    fun `account switch during in-flight hls start ends late session`() = runTest {
+    fun `account switch during in-flight hls start skips old cleanup`() = runTest {
         val gateway = hlsGateway()
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
@@ -526,11 +526,11 @@ class PlaybackBackgroundRecoveryTest {
         awaitCondition { startEntered.isCompleted }
 
         session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
         releaseStart.complete(Unit)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
         withContext(Dispatchers.Default) { delay(30L) }
 
-        assertEquals("late-account-session", gateway.endHlsRequests.single().sessionId)
+        assertTrue(gateway.endHlsRequests.isEmpty())
         assertTrue(engine.prepares.isEmpty())
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
         viewModel.close()

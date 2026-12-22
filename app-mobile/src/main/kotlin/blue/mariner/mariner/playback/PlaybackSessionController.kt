@@ -50,7 +50,6 @@ internal class PlaybackSessionController(
     val playbackEngine: PlaybackEngine get() = engine
     internal val machine = PlaybackStateMachine()
     internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val clientSessionId = clientSessionIdProvider.newId()
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     private val hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing)
     internal var preferences: PlaybackPreferences =
@@ -64,7 +63,8 @@ internal class PlaybackSessionController(
     internal val resources = PlaybackSessionResources(
         gateway = playbackGateway,
         engine = engine,
-        clientSessionId = clientSessionId,
+        clientSessionIdProvider = clientSessionIdProvider,
+        currentAccount = { sessionGateway.session.value?.let(AccountIdentity::from) },
         cleanupScope = cleanupScope,
         timing = timing
     )
@@ -108,7 +108,7 @@ internal class PlaybackSessionController(
     internal var appliedBurnInTrackId: String? = null
     internal var pendingBurnInTrackId: String? = null
     internal var buffering = false
-    internal val lifecycle: SoloPlaybackLifecycle = DefaultSoloPlaybackLifecycle()
+    internal val lifecycle = SoloPlaybackLifecycle()
     internal val timeline = PlaybackTimeline(engine, resources)
     internal val preparer = PlaybackMediaPreparer(
         gateway = playbackGateway,
@@ -116,8 +116,7 @@ internal class PlaybackSessionController(
         resources = resources,
         timeline = timeline,
         engine = engine,
-        collectors = collectors,
-        clientSessionId = clientSessionId
+        collectors = collectors
     )
     internal var plan: PlaybackPlan? = null
     internal var probe: PlaybackProbeSummary? = null
@@ -365,11 +364,11 @@ internal class PlaybackSessionController(
         }
     }
 
-    internal fun cancelAttemptCore() {
+    internal fun cancelAttemptCore(allowSwitchedAccountCleanup: Boolean = false) {
         loadJob?.cancel()
         loadJob = null
         collectors.cancel()
-        resources.endActiveHlsBestEffort()
+        resources.endActiveHlsBestEffort(allowSwitchedAccountCleanup)
         resources.releasePlayer()
     }
 

@@ -579,6 +579,9 @@ internal fun createPlaybackViewModel(
     ticker: FakePlaybackTicker = FakePlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
     clientSessionId: String = "client-session-1",
+    clientSessionIdProvider: PlaybackClientSessionIdProvider = PlaybackClientSessionIdProvider {
+        clientSessionId
+    },
     timing: PlaybackTiming = testPlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
     trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),
@@ -599,7 +602,7 @@ internal fun createPlaybackViewModel(
         capabilities = capabilities,
         errorMessages = MarinerErrorMessages(context),
         ticker = ticker,
-        clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
+        clientSessionIdProvider = clientSessionIdProvider,
         timing = timing,
         localPlaybackAccess = localPlaybackAccess,
         trickplayImageLoader = trickplayImageLoader,

@@ -10,14 +10,14 @@ class SoloPlaybackLifecycleTest {
     @Test
     fun `direct and local sources stay engaged while hls detaches once`() {
         listOf(PlaybackSourceOwner.Direct, PlaybackSourceOwner.Local).forEach { owner ->
-            val lifecycle = DefaultSoloPlaybackLifecycle()
+            val lifecycle = SoloPlaybackLifecycle()
             lifecycle.beginAttempt(playWhenReady = true)
             lifecycle.useSource(owner)
             assertNull(lifecycle.detachHls("item-1", 20_000L, 100_000L))
             assertEquals(owner, lifecycle.owner)
         }
 
-        val lifecycle = DefaultSoloPlaybackLifecycle()
+        val lifecycle = SoloPlaybackLifecycle()
         lifecycle.beginAttempt(playWhenReady = true)
         lifecycle.useSource(PlaybackSourceOwner.SoloHls)
         lifecycle.setBackgrounded(true)
@@ -31,7 +31,7 @@ class SoloPlaybackLifecycleTest {
 
     @Test
     fun `parked position drives state and clamps seeks until rebuild or reset`() {
-        val lifecycle = DefaultSoloPlaybackLifecycle()
+        val lifecycle = SoloPlaybackLifecycle()
         lifecycle.beginAttempt(playWhenReady = true)
         lifecycle.useSource(PlaybackSourceOwner.SoloHls)
         lifecycle.setBackgrounded(true)

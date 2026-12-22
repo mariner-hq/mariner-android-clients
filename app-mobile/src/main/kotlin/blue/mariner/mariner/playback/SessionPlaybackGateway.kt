@@ -68,6 +68,16 @@ class SessionPlaybackGateway(
         authenticatedClient().endHlsSession(sessionId, clientSessionId)
     }
 
+    override suspend fun endHlsSessionForAccount(
+        sessionId: String,
+        clientSessionId: String?,
+        fence: PlaybackHlsCleanupFence
+    ) {
+        val active = currentAccount() ?: return
+        if (active.serverUrl != fence.serverUrl || active.userId != fence.userId) return
+        authenticatedClient().endHlsSession(sessionId, clientSessionId)
+    }
+
     override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
         authenticatedClient().hlsPlaylistStatus(masterPlaylistUrl)
 

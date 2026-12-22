@@ -86,7 +86,7 @@ internal fun PlaybackSessionController.onBackground() {
         )
     }
     if (resources.isPlayerActive()) playbackEngine.pause()
-    resources.takeActiveHlsSession()?.let(resources::endHlsSessionBestEffort)
+    resources.endActiveHlsBestEffort()
     publishState()
 }
 

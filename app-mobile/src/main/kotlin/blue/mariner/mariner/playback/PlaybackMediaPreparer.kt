@@ -17,8 +17,7 @@ internal class PlaybackMediaPreparer(
     private val resources: PlaybackSessionResources,
     private val timeline: PlaybackTimeline,
     private val engine: PlaybackEngine,
-    private val collectors: PlaybackCollectors,
-    private val clientSessionId: String
+    private val collectors: PlaybackCollectors
 ) {
     var hdrRequested: Boolean = false
         private set
@@ -65,47 +64,52 @@ internal class PlaybackMediaPreparer(
         volume: Float = 1f,
         publish: () -> Unit
     ) {
+        val lease = resources.beginHlsAttempt()
         val session = try {
             hlsLauncher.startSession(
                 itemId = itemId,
                 startSeconds = startPositionMs / 1000.0,
-                clientSessionId = clientSessionId,
+                clientSessionId = lease.clientSessionId,
                 hlsPlan = hlsPlan,
                 subtitleTrackId = subtitleTrackId,
                 isCurrent = isCurrent,
                 onSessionStarted = { started ->
-                    resources.setActiveHlsSession(started.sessionId)
+                    if (!lease.registerStarted(started.sessionId)) {
+                        lease.discardLate(started.sessionId)
+                    }
                 },
                 onSessionDiscarded = { discarded ->
-                    resources.endHlsSessionBestEffort(discarded.sessionId)
+                    lease.discardLate(discarded.sessionId)
                 }
             )
         } catch (cancellation: CancellationException) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             throw cancellation
         } catch (failure: PlaybackAttemptException) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             throw failure
         } catch (error: MarinerError) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             throw error
         }
-        if (!isCurrent()) {
-            resources.endActiveHlsBestEffort()
+        if (!isCurrent() || !lease.isActive) {
+            lease.end()
             return
         }
-        resources.setActiveHlsSession(session.sessionId)
         try {
             hlsLauncher.awaitPlaylistReady(session.masterPlaylistUrl, isCurrent)
         } catch (cancellation: CancellationException) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             throw cancellation
         } catch (failure: PlaybackAttemptException) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             throw failure
+        } catch (error: MarinerError) {
+            lease.end()
+            throw error
         }
         if (!isCurrent()) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             return
         }
         timeline.hlsBaseOffsetMs = (session.startSeconds * 1000.0).toLong().coerceAtLeast(0L)
@@ -120,7 +124,7 @@ internal class PlaybackMediaPreparer(
         publish()
         val request = gateway.hlsMediaRequest(session.masterPlaylistUrl, subtitleConfigurations)
         if (!isCurrent()) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             return
         }
         collectors.startEngine(isCurrent)

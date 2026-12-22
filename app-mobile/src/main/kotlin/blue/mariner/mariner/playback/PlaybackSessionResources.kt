@@ -2,49 +2,118 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.session.AccountIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Owns the active player and HLS session handles so each player release and
- * HLS end request happens exactly once and stale start responses are ended.
+ * Owns the active player and attempt-scoped HLS reader leases so every
+ * reader cleanup targets only the attempt that started it, happens once, and
+ * never runs with a different account's client.
  */
 internal class PlaybackSessionResources(
     private val gateway: PlaybackGateway,
     private val engine: PlaybackEngine,
-    private val clientSessionId: String,
+    private val clientSessionIdProvider: PlaybackClientSessionIdProvider,
+    private val currentAccount: () -> AccountIdentity?,
     private val cleanupScope: CoroutineScope,
     private val timing: PlaybackTiming
 ) {
-    private var activeHlsSessionId: String? = null
+    private data class CleanupRequest(
+        val sessionId: String,
+        val clientSessionId: String,
+        val expectedAccount: AccountIdentity?,
+        val allowSwitchedAccount: Boolean
+    )
+
+    private val lock = Any()
+    private var activeHlsLease: HlsSessionLease? = null
     private var playerActive = false
+    private var nextLeaseId = 0L
 
-    fun setActiveHlsSession(sessionId: String) {
-        activeHlsSessionId = sessionId
-    }
+    /** One HLS attempt's reader handle; cleanup is scoped to this lease only. */
+    inner class HlsSessionLease internal constructor(
+        val id: Long,
+        val clientSessionId: String,
+        private val expectedAccount: AccountIdentity?
+    ) {
+        private var sessionId: String? = null
+        private var closed = false
+        private var cleanupRequested = false
 
-    fun takeActiveHlsSession(): String? {
-        val sessionId = activeHlsSessionId
-        activeHlsSessionId = null
-        return sessionId
-    }
-
-    fun endActiveHlsBestEffort() {
-        takeActiveHlsSession()?.let(::endHlsSessionBestEffort)
-    }
-
-    fun endHlsSessionBestEffort(sessionId: String) {
-        cleanupScope.launch {
-            withContext(Dispatchers.Default) {
-                withTimeoutOrNull(timing.hlsDeleteTimeoutMs) {
-                    endHlsSessionIgnoringTypedFailure(sessionId)
-                }
+        val isActive: Boolean
+            get() = synchronized(lock) {
+                !closed && !cleanupRequested && activeHlsLease === this
             }
+
+        fun registerStarted(boundSessionId: String): Boolean = synchronized(lock) {
+            if (closed || cleanupRequested) return false
+            if (activeHlsLease != null && activeHlsLease !== this) return false
+            sessionId = boundSessionId
+            activeHlsLease = this
+            true
         }
+
+        fun discardLate(boundSessionId: String) {
+            val request = synchronized(lock) {
+                if (cleanupRequested) return
+                sessionId = boundSessionId
+                cleanupRequested = true
+                closed = true
+                if (activeHlsLease === this) activeHlsLease = null
+                CleanupRequest(
+                    sessionId = boundSessionId,
+                    clientSessionId = clientSessionId,
+                    expectedAccount = expectedAccount,
+                    allowSwitchedAccount = false
+                )
+            }
+            startCleanup(request)
+        }
+
+        fun end(allowSwitchedAccount: Boolean = false) {
+            val request = synchronized(lock) {
+                if (cleanupRequested) return
+                val bound = sessionId
+                if (bound == null) {
+                    closed = true
+                    return
+                }
+                cleanupRequested = true
+                closed = true
+                if (activeHlsLease === this) activeHlsLease = null
+                CleanupRequest(
+                    sessionId = bound,
+                    clientSessionId = clientSessionId,
+                    expectedAccount = expectedAccount,
+                    allowSwitchedAccount = allowSwitchedAccount
+                )
+            }
+            startCleanup(request)
+        }
+    }
+
+    fun beginHlsAttempt(): HlsSessionLease {
+        val account = currentAccount()
+        val id = synchronized(lock) { ++nextLeaseId }
+        return HlsSessionLease(
+            id = id,
+            clientSessionId = clientSessionIdProvider.newId(),
+            expectedAccount = account
+        )
+    }
+
+    fun endActiveHlsBestEffort(allowSwitchedAccount: Boolean = false) {
+        val lease = synchronized(lock) {
+            val current = activeHlsLease
+            activeHlsLease = null
+            current
+        }
+        lease?.end(allowSwitchedAccount)
     }
 
     fun isPlayerActive(): Boolean = playerActive
@@ -71,12 +140,46 @@ internal class PlaybackSessionResources(
         engine.release()
     }
 
-    private suspend fun endHlsSessionIgnoringTypedFailure(sessionId: String) {
+    private fun startCleanup(request: CleanupRequest) {
+        if (!request.allowSwitchedAccount && currentAccount() != request.expectedAccount) {
+            return
+        }
+        val fence = request.expectedAccount?.let { account ->
+            PlaybackHlsCleanupFence(serverUrl = account.serverUrl, userId = account.userId)
+        }
+        // Start undispatched so the account check and request launch happen in the
+        // same main-thread turn as the teardown decision; the network call suspends.
+        cleanupScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                withTimeoutOrNull(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L)) {
+                    endHlsSessionIgnoringTypedFailure(
+                        sessionId = request.sessionId,
+                        clientSessionId = request.clientSessionId,
+                        fence = fence
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            }
+        }
+    }
+
+    private suspend fun endHlsSessionIgnoringTypedFailure(
+        sessionId: String,
+        clientSessionId: String,
+        fence: PlaybackHlsCleanupFence?
+    ) {
         try {
-            gateway.endHlsSession(sessionId, clientSessionId)
+            if (fence != null) {
+                gateway.endHlsSessionForAccount(sessionId, clientSessionId, fence)
+            } else {
+                gateway.endHlsSession(sessionId, clientSessionId)
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: MarinerError) {
+            // Best-effort session cleanup; the server idle timeout backstops it.
+        } catch (_: RuntimeException) {
             // Best-effort session cleanup; the server idle timeout backstops it.
         }
     }

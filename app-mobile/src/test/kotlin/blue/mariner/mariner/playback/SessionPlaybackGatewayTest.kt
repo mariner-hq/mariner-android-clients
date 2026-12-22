@@ -146,6 +146,51 @@ class SessionPlaybackGatewayTest {
     }
 
     @Test
+    fun `fenced hls cleanup refuses a switched account and sends only for the matching account`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse.Builder().code(204).build())
+                server.start()
+                val client = MarinerApiClient(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    credentials = AuthCredentialsProvider {
+                        AuthCredentials("session-token", "device-token")
+                    }
+                )
+                val session = FakeSessionGateway().apply {
+                    this.client = client
+                }
+                val gateway = SessionPlaybackGateway(session, FakeOfflineDownloadsGateway())
+
+                gateway.endHlsSessionForAccount(
+                    sessionId = "session/1",
+                    clientSessionId = "tab-1",
+                    fence = PlaybackHlsCleanupFence(
+                        serverUrl = "https://media.example.com",
+                        userId = "user-2"
+                    )
+                )
+                assertEquals(0, server.requestCount)
+
+                gateway.endHlsSessionForAccount(
+                    sessionId = "session/1",
+                    clientSessionId = "tab-1",
+                    fence = PlaybackHlsCleanupFence(
+                        serverUrl = "https://media.example.com",
+                        userId = "user-1"
+                    )
+                )
+                val request = server.takeRequest()
+                assertEquals("DELETE", request.method)
+                assertEquals(
+                    "/api/v1/hls/session%2F1?client_session_id=tab-1",
+                    request.target
+                )
+                assertEquals("Bearer session-token", request.headers["Authorization"])
+            }
+        }
+
+    @Test
     fun `media request builders keep scoped headers out of out of scope urls and redact text`() {
         val client = MarinerApiClient(
             baseUrl = "https://media.example.com/mariner",

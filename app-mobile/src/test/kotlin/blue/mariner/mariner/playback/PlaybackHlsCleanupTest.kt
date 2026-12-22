@@ -1,0 +1,366 @@
+package blue.mariner.mariner.playback
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.discovery.awaitState
+import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PlaybackHlsCleanupTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun sequentialClientIds(): PlaybackClientSessionIdProvider {
+        var next = 0
+        return PlaybackClientSessionIdProvider { "client-${++next}" }
+    }
+
+    private fun hlsResponse(
+        request: HlsStartRequest,
+        sessionId: String,
+        masterUrl: String = "/api/v1/hls/$sessionId/master.m3u8"
+    ): HlsSessionResponse = HlsSessionResponse(
+        sessionId = sessionId,
+        masterPlaylistUrl = masterUrl,
+        activeTiers = listOf("720p"),
+        durationSeconds = 100.0,
+        startSeconds = request.startSeconds ?: 0.0,
+        deliveredMode = "sdr_tone_mapped"
+    )
+
+    private fun hlsGateway(): FakePlaybackGateway = FakePlaybackGateway().apply {
+        technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        playbackStateHandler = { samplePlaybackState(positionSeconds = 10.0) }
+    }
+
+    @Test
+    fun `late start A after replacement B ready leaves B active until close`() = runTest {
+        val gateway = hlsGateway()
+        val startAEntered = CompletableDeferred<Unit>()
+        val releaseA = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.startHlsHandler = { request ->
+            calls += 1
+            if (calls == 1) {
+                startAEntered.complete(Unit)
+                releaseA.await()
+                hlsResponse(request, sessionId = "session-A")
+            } else {
+                hlsResponse(request, sessionId = "session-B")
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive A")
+        awaitCondition { startAEntered.isCompleted }
+
+        viewModel.load("item-2", "Adaptive B")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
+
+        releaseA.complete(Unit)
+        awaitCondition { gateway.endHlsRequests.size == 1 }
+        withContext(Dispatchers.Default) { delay(30L) }
+
+        assertEquals("session-A", gateway.endHlsRequests.single().sessionId)
+        assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
+        assertEquals(1, engine.prepares.size)
+        assertTrue(engine.prepares.single().request.source.url.contains("session-B"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals("item-2", viewModel.uiState.value.itemId)
+        assertEquals(0, engine.releaseCount)
+
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 2 }
+        assertEquals("session-B", gateway.endHlsRequests.last().sessionId)
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+        assertEquals(1, engine.releaseCount)
+    }
+
+    @Test
+    fun `same server session id late start cleanup keeps B reader owned until close`() = runTest {
+        val gateway = hlsGateway()
+        val readers = Collections.synchronizedMap(mutableMapOf<String, MutableSet<String>>())
+        val readerLock = Any()
+        fun readersFor(sessionId: String): Set<String> = synchronized(readerLock) {
+            readers[sessionId]?.toSet().orEmpty()
+        }
+        val startAEntered = CompletableDeferred<Unit>()
+        val releaseA = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.startHlsHandler = { request ->
+            calls += 1
+            val clientId = request.clientSessionId.orEmpty()
+            if (calls == 1) {
+                startAEntered.complete(Unit)
+                releaseA.await()
+            }
+            synchronized(readerLock) {
+                readers.getOrPut("shared-session") { mutableSetOf() }.add(clientId)
+            }
+            hlsResponse(request, sessionId = "shared-session")
+        }
+        gateway.endHlsHandler = { sessionId, clientSessionId ->
+            val attached = synchronized(readerLock) { readers[sessionId] }
+            if (attached != null) {
+                attached.remove(clientSessionId.orEmpty())
+                if (attached.isEmpty()) {
+                    synchronized(readerLock) { readers.remove(sessionId) }
+                }
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive A")
+        awaitCondition { startAEntered.isCompleted }
+
+        viewModel.load("item-2", "Adaptive B")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(setOf("client-2"), readersFor("shared-session"))
+
+        releaseA.complete(Unit)
+        awaitCondition { gateway.endHlsRequests.size == 1 }
+        withContext(Dispatchers.Default) { delay(30L) }
+
+        assertEquals("shared-session", gateway.endHlsRequests.single().sessionId)
+        assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
+        assertEquals(setOf("client-2"), readersFor("shared-session"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
+
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 2 }
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+        assertTrue(readersFor("shared-session").isEmpty())
+    }
+
+    @Test
+    fun `delayed delete for old reader does not detach same id replacement reader`() = runTest {
+        val gateway = hlsGateway()
+        val readers = Collections.synchronizedMap(mutableMapOf<String, MutableSet<String>>())
+        val readerLock = Any()
+        fun readersFor(sessionId: String): Set<String> = synchronized(readerLock) {
+            readers[sessionId]?.toSet().orEmpty()
+        }
+        gateway.startHlsHandler = { request ->
+            synchronized(readerLock) {
+                readers.getOrPut("shared-session") { mutableSetOf() }
+                    .add(request.clientSessionId.orEmpty())
+            }
+            hlsResponse(request, sessionId = "shared-session")
+        }
+        val deleteStarted = CompletableDeferred<Unit>()
+        val deleteGate = CompletableDeferred<Unit>()
+        val deleteFinished = CompletableDeferred<Unit>()
+        var deleteCalls = 0
+        gateway.endHlsHandler = { sessionId, clientSessionId ->
+            deleteCalls += 1
+            if (deleteCalls == 1) {
+                deleteStarted.complete(Unit)
+                deleteGate.await()
+            }
+            val attached = synchronized(readerLock) { readers[sessionId] }
+            if (attached != null) {
+                attached.remove(clientSessionId.orEmpty())
+                if (attached.isEmpty()) {
+                    synchronized(readerLock) { readers.remove(sessionId) }
+                }
+            }
+            if (deleteCalls == 1) deleteFinished.complete(Unit)
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+
+        viewModel.onBackground()
+        awaitCondition { deleteStarted.isCompleted }
+        assertEquals(setOf("client-1"), readersFor("shared-session"))
+        viewModel.onForeground()
+        viewModel.togglePlayPause()
+        awaitCondition { engine.prepares.size == 2 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(setOf("client-1", "client-2"), readersFor("shared-session"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+
+        deleteGate.complete(Unit)
+        awaitCondition { deleteFinished.isCompleted }
+        assertEquals(setOf("client-2"), readersFor("shared-session"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
+        assertEquals(0, engine.playCalls)
+        assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
+
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 2 }
+        assertEquals("shared-session", gateway.endHlsRequests.last().sessionId)
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+        assertTrue(readersFor("shared-session").isEmpty())
+    }
+
+    @Test
+    fun `superseded playlist wait cancellation does not end replacement B`() = runTest {
+        val gateway = hlsGateway()
+        val playlistStarted = CompletableDeferred<Unit>()
+        val playlistGate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.startHlsHandler = { request ->
+            calls += 1
+            hlsResponse(request, sessionId = "session-$calls")
+        }
+        gateway.hlsPlaylistStatusHandler = { url ->
+            if (url.contains("session-1")) {
+                playlistStarted.complete(Unit)
+                withContext(NonCancellable) { playlistGate.await() }
+                404
+            } else {
+                200
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive A")
+        awaitCondition { playlistStarted.isCompleted }
+
+        viewModel.load("item-2", "Adaptive B")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals("session-1", gateway.endHlsRequests.single().sessionId)
+
+        playlistGate.complete(Unit)
+        withContext(Dispatchers.Default) { delay(40L) }
+
+        assertEquals(1, gateway.endHlsRequests.size)
+        assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
+        assertEquals(1, engine.prepares.size)
+        assertTrue(engine.prepares.single().request.source.url.contains("session-2"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals("item-2", viewModel.uiState.value.itemId)
+
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 2 }
+        assertEquals("session-2", gateway.endHlsRequests.last().sessionId)
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+    }
+
+    @Test
+    fun `superseded start failure after replacement B ready leaves B untouched`() = runTest {
+        val gateway = hlsGateway()
+        val startAEntered = CompletableDeferred<Unit>()
+        val releaseA = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.startHlsHandler = { request ->
+            calls += 1
+            if (calls == 1) {
+                startAEntered.complete(Unit)
+                releaseA.await()
+                throw MarinerError.Server(500)
+            } else {
+                hlsResponse(request, sessionId = "session-B")
+            }
+        }
+        val session = FakeSessionGateway()
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive A")
+        awaitCondition { startAEntered.isCompleted }
+
+        viewModel.load("item-2", "Adaptive B")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+
+        releaseA.complete(Unit)
+        withContext(Dispatchers.Default) { delay(40L) }
+
+        assertTrue(gateway.endHlsRequests.isEmpty())
+        assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
+        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals("item-2", viewModel.uiState.value.itemId)
+        assertEquals(0, session.unauthorizedCalls)
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 1 }
+        assertEquals("session-B", gateway.endHlsRequests.single().sessionId)
+    }
+
+    @Test
+    fun `hls start timeout bounds noncancellable wait and fails safely`() = runTest {
+        val gateway = hlsGateway()
+        val never = CompletableDeferred<Unit>()
+        gateway.startHlsHandler = { request ->
+            never.await()
+            hlsResponse(request, sessionId = "never")
+        }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 30L)
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            timing = timing
+        )
+        viewModel.load("item-1", "Adaptive")
+        val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+
+        assertEquals(
+            context.getString(R.string.errors_timeout),
+            (failed.phase as PlaybackUiPhase.Failed).message
+        )
+        assertTrue(engine.prepares.isEmpty())
+        assertTrue(gateway.endHlsRequests.isEmpty())
+        viewModel.close()
+    }
+}
