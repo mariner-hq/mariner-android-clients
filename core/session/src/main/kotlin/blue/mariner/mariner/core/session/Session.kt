@@ -2,6 +2,7 @@ package blue.mariner.mariner.core.session
 
 import blue.mariner.mariner.core.api.LoginResult
 import blue.mariner.mariner.core.api.User
+import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.serialization.Serializable
 
 /** Local session state for one signed-in Mariner account. */
@@ -14,7 +15,11 @@ data class Session(
     val username: String,
     val displayName: String? = null,
     val isAdmin: Boolean = false,
-    val profileKind: String = ""
+    val profileKind: String = "",
+    val profileId: String = "",
+    val avatarKey: String? = null,
+    val maxContentRating: String? = null,
+    val themeId: String? = null
 ) {
     /** Display name for Home, falling back to the username when unset. */
     val effectiveDisplayName: String
@@ -24,7 +29,8 @@ data class Session(
         "serverUrl=$serverUrl, sessionToken=<redacted>, " +
         "deviceToken=${if (deviceToken == null) "null" else "<redacted>"}, " +
         "userId=$userId, username=$username, displayName=$displayName, " +
-        "isAdmin=$isAdmin, profileKind=$profileKind)"
+        "isAdmin=$isAdmin, profileKind=$profileKind, profileId=$profileId, " +
+        "avatarKey=$avatarKey, maxContentRating=$maxContentRating, themeId=$themeId)"
 
     companion object {
         fun fromLogin(serverAddress: String, result: LoginResult): Session {
@@ -37,7 +43,11 @@ data class Session(
                 username = user.username,
                 displayName = user.resolvedDisplayName(),
                 isAdmin = user.isAdmin,
-                profileKind = user.profile.kind
+                profileKind = user.profile.kind,
+                profileId = user.profile.id,
+                avatarKey = user.profile.avatarKey,
+                maxContentRating = user.profile.maxContentRating,
+                themeId = user.profile.themeId
             )
         }
     }
@@ -48,7 +58,20 @@ internal fun Session.updatedWith(user: User): Session = copy(
     username = user.username,
     displayName = user.resolvedDisplayName(),
     isAdmin = user.isAdmin,
-    profileKind = user.profile.kind
+    profileKind = user.profile.kind,
+    profileId = user.profile.id,
+    avatarKey = user.profile.avatarKey,
+    maxContentRating = user.profile.maxContentRating,
+    themeId = user.profile.themeId
+)
+
+internal fun Session.updatedWith(profile: UserProfile): Session = copy(
+    displayName = profile.displayName.trim().takeIf(String::isNotEmpty) ?: username,
+    profileKind = profile.kind,
+    profileId = profile.id,
+    avatarKey = profile.avatarKey,
+    maxContentRating = profile.maxContentRating,
+    themeId = profile.themeId
 )
 
 private fun User.resolvedDisplayName(): String? {

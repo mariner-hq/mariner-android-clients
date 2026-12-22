@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.Session
@@ -371,5 +372,10 @@ class LoginViewModelTest {
             sessionState.value = null
             noticeState.value = SessionNotice.SessionExpired
         }
+
+        override suspend fun applyProfile(
+            profile: UserProfile,
+            expectedProfileId: String
+        ): Boolean = false
     }
 }

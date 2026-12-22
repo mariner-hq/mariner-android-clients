@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.DownloadProgressResponse
 import blue.mariner.mariner.core.api.DownloadResponse
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerJson
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.DownloadWorkRequest
 import blue.mariner.mariner.core.offline.DownloadWorkScheduler
@@ -70,6 +71,9 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
         sessionState.value = null
         noticeState.value = SessionNotice.SessionExpired
     }
+
+    override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        false
 }
 
 internal class RecordingScheduler : DownloadWorkScheduler {

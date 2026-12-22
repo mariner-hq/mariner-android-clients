@@ -52,6 +52,7 @@ fun HomeRoute(
     onOpenSmartPlaylists: (() -> Unit)? = null,
     onOpenGenres: (() -> Unit)? = null,
     onOpenPeople: (() -> Unit)? = null,
+    onOpenAccount: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
@@ -91,6 +92,7 @@ fun HomeRoute(
         onOpenSmartPlaylists = onOpenSmartPlaylists,
         onOpenGenres = onOpenGenres,
         onOpenPeople = onOpenPeople,
+        onOpenAccount = onOpenAccount,
         maintenanceNotice = maintenanceNotice,
         onDismissMaintenanceNotice = onDismissMaintenanceNotice
     )
@@ -115,6 +117,7 @@ fun HomeScreen(
     onOpenSmartPlaylists: (() -> Unit)? = null,
     onOpenGenres: (() -> Unit)? = null,
     onOpenPeople: (() -> Unit)? = null,
+    onOpenAccount: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {}
 ) {
@@ -134,6 +137,7 @@ fun HomeScreen(
             onOpenSmartPlaylists = onOpenSmartPlaylists,
             onOpenGenres = onOpenGenres,
             onOpenPeople = onOpenPeople,
+            onOpenAccount = onOpenAccount,
             maintenanceNotice = maintenanceNotice,
             onDismissMaintenanceNotice = onDismissMaintenanceNotice
         )
@@ -179,6 +183,7 @@ private fun HomeHeader(
     onOpenSmartPlaylists: (() -> Unit)?,
     onOpenGenres: (() -> Unit)?,
     onOpenPeople: (() -> Unit)?,
+    onOpenAccount: (() -> Unit)?,
     maintenanceNotice: String?,
     onDismissMaintenanceNotice: () -> Unit
 ) {
@@ -236,6 +241,16 @@ private fun HomeHeader(
                     contentDescription = downloadsDescription
                 }
             )
+            onOpenAccount?.let { openAccount ->
+                val accountDescription = stringResource(R.string.home_openAccount)
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.account_title),
+                    onClick = openAccount,
+                    modifier = Modifier.semantics {
+                        contentDescription = accountDescription
+                    }
+                )
+            }
         }
         val discoveryEntries = listOfNotNull(
             onOpenFavorites?.let { action ->

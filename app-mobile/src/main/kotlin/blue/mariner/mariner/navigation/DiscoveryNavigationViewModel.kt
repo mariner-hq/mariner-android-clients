@@ -186,6 +186,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
             encodeField(destination.personId),
             encodeField(destination.name)
         ).joinToString(FIELD_SEPARATOR)
+        DiscoveryDestination.Account -> "account"
     }
 
     private fun decode(value: String): DiscoveryDestination? {
@@ -302,6 +303,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
             } else {
                 null
             }
+            "account" -> DiscoveryDestination.Account
             else -> null
         }
     }

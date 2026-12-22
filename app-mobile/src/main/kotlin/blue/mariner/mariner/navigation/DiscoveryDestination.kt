@@ -114,6 +114,10 @@ sealed interface DiscoveryDestination {
     data class PersonDetail(val personId: String, val name: String) : DiscoveryDestination {
         override val key: String = "person:$personId"
     }
+
+    data object Account : DiscoveryDestination {
+        override val key: String = "account"
+    }
 }
 
 /** Immutable discovery navigation stack with the current destination on top. */

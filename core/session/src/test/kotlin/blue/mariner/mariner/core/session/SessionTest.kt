@@ -47,6 +47,10 @@ class SessionTest {
         assertEquals("Profile Alex", created.displayName)
         assertEquals("Profile Alex", created.effectiveDisplayName)
         assertEquals("admin", created.profileKind)
+        assertEquals("profile-1", created.profileId)
+        assertEquals("1", created.avatarKey)
+        assertEquals(null, created.maxContentRating)
+        assertEquals(null, created.themeId)
         assertEquals(true, created.isAdmin)
         assertFalse(created.toString().contains("session-token"))
         assertFalse(created.toString().contains("device-token"))
@@ -75,7 +79,53 @@ class SessionTest {
         assertEquals(null, decoded.displayName)
         assertEquals(false, decoded.isAdmin)
         assertEquals("", decoded.profileKind)
+        assertEquals("", decoded.profileId)
+        assertEquals(null, decoded.avatarKey)
+        assertEquals(null, decoded.maxContentRating)
+        assertEquals(null, decoded.themeId)
         assertEquals("viewer", decoded.effectiveDisplayName)
+    }
+
+    @Test
+    fun `fromLogin maps additive profile fields and updatedWith profile preserves tokens`() {
+        val profile = UserProfile(
+            id = "profile-9",
+            displayName = "Renamed",
+            kind = "kid",
+            avatarKey = "12-1",
+            maxContentRating = "PG",
+            themeId = "theme-2"
+        )
+        val user = User(
+            id = "user-9",
+            username = "alex",
+            displayName = null,
+            isAdmin = false,
+            profile = profile
+        )
+        val created = Session.fromLogin(
+            "https://media.example.com",
+            LoginResult(AuthResponse("token-9", user), "device-9")
+        )
+
+        assertEquals("profile-9", created.profileId)
+        assertEquals("kid", created.profileKind)
+        assertEquals("12-1", created.avatarKey)
+        assertEquals("PG", created.maxContentRating)
+        assertEquals("theme-2", created.themeId)
+        assertEquals("Renamed", created.displayName)
+
+        val updated = created.updatedWith(
+            profile.copy(displayName = "Updated", avatarKey = null, maxContentRating = "R")
+        )
+        assertEquals("Updated", updated.displayName)
+        assertEquals("Updated", updated.effectiveDisplayName)
+        assertEquals("profile-9", updated.profileId)
+        assertEquals(null, updated.avatarKey)
+        assertEquals("R", updated.maxContentRating)
+        assertEquals("theme-2", updated.themeId)
+        assertEquals("token-9", updated.sessionToken)
+        assertEquals("device-9", updated.deviceToken)
     }
 
     private fun session(displayName: String?) = Session(

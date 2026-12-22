@@ -1,6 +1,7 @@
 package blue.mariner.mariner.session
 
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStore
@@ -21,6 +22,13 @@ interface SessionGateway {
     suspend fun signOut()
 
     suspend fun handleUnauthorized()
+
+    /**
+     * Applies a server-confirmed profile update to the active session when
+     * [expectedProfileId] still matches. Returns false for stale or switched
+     * accounts without changing persisted state.
+     */
+    suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean
 }
 
 /** Production gateway delegating every call to the core session store. */
@@ -46,4 +54,7 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()
     }
+
+    override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        store.applyProfile(profile, expectedProfileId)
 }

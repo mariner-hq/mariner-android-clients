@@ -20,6 +20,7 @@ import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.ShowMetadata
 import blue.mariner.mariner.core.api.ShowReference
 import blue.mariner.mariner.core.api.Trailer
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -125,6 +126,9 @@ internal class FakeSessionGateway(initialSession: Session? = testSession()) : Se
         sessionState.value = null
         noticeState.value = SessionNotice.SessionExpired
     }
+
+    override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        false
 }
 
 internal suspend fun <T> StateFlow<T>.awaitState(predicate: (T) -> Boolean): T =

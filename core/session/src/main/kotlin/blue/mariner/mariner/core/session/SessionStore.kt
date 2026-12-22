@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
+import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -209,6 +210,32 @@ class SessionStore(
         }
         clearError?.let { throw SessionStorageException(it) }
     }
+
+    /**
+     * Applies a fresh profile returned by update-profile or auth/me to the
+     * active session and persists it. The caller supplies the profile id it
+     * captured before the request so a late response after sign-out or an
+     * account switch is rejected. A persistence failure keeps the refreshed
+     * in-memory session usable and exposes the secure-storage notice.
+     */
+    suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        mutation.withLock {
+            val active = state.value ?: return@withLock false
+            if (active.profileId != expectedProfileId) return@withLock false
+            if (active.profileId.isNotEmpty() && active.profileId != profile.id) {
+                return@withLock false
+            }
+            val updated = active.updatedWith(profile)
+            state.value = updated
+            try {
+                persistence.write(updated)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                noticeState.value = SessionNotice.SessionNotSaved
+            }
+            true
+        }
 
     /** Clears persisted and active state after a session-scoped 401 response. */
     suspend fun handleUnauthorized() {

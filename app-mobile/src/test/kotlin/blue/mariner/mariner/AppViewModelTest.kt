@@ -3,6 +3,7 @@ package blue.mariner.mariner
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
@@ -278,5 +279,10 @@ class AppViewModelTest {
             sessionState.value = null
             noticeState.value = SessionNotice.SessionExpired
         }
+
+        override suspend fun applyProfile(
+            profile: UserProfile,
+            expectedProfileId: String
+        ): Boolean = false
     }
 }

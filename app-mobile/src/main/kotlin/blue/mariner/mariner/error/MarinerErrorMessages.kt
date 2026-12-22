@@ -125,6 +125,94 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         else -> extrasMessage(error)
     }
 
+    fun accountProfileMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            422 -> context.getString(R.string.account_profileInvalid)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_profileFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_profileFailed)
+    }
+
+    fun accountPasswordMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.account_wrongPassword)
+            422 -> context.getString(R.string.account_passwordTooShort)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_passwordFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_passwordFailed)
+    }
+
+    fun accountStatsMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_statsLoadError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_statsLoadError)
+    }
+
+    fun accountDevicesMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_devicesLoadFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_devicesLoadFailed)
+    }
+
+    fun accountDeviceActionMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            404 -> context.getString(R.string.account_deviceNotFound)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_devicesActionFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_devicesActionFailed)
+    }
+
+    fun accountSessionsMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_sessionsLoadFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_sessionsLoadFailed)
+    }
+
+    fun accountSessionActionMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            404 -> context.getString(R.string.account_sessionNotFound)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_sessionsActionFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_sessionsActionFailed)
+    }
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
