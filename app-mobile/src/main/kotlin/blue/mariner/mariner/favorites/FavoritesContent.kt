@@ -54,7 +54,7 @@ internal fun FavoritesLoadedContent(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier) {
+    val queryHeader: @Composable () -> Unit = {
         FavoritesQueryHeader(
             state = state,
             mapper = mapper,
@@ -63,32 +63,33 @@ internal fun FavoritesLoadedContent(
             onLayoutChange = onLayoutChange,
             onRemoveFilterChip = onRemoveFilterChip,
             onClearFilters = onClearFilters,
-            modifier = Modifier.padding(
-                horizontal = MarinerSpacing.lg,
-                vertical = MarinerSpacing.sm
-            )
+            modifier = Modifier.padding(vertical = MarinerSpacing.sm)
         )
-        if (loaded.entries.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
+    }
+    if (loaded.entries.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
+        Column(
+            modifier = modifier
+                .verticalScroll(rememberScrollState())
+                .padding(MarinerSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            queryHeader()
             if (state.hasActiveFilters) {
                 MarinerMessage(
                     title = stringResource(R.string.favorites_noMatchesTitle),
                     message = stringResource(R.string.favorites_noMatchesMessage),
                     actionText = stringResource(R.string.browse_clearFilters),
                     onAction = onClearFilters,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(MarinerSpacing.lg),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(
+                        space = MarinerSpacing.md,
+                        alignment = Alignment.CenterVertically
+                    )
                 ) {
                     MarinerMessage(
                         title = stringResource(R.string.favorites_emptyTitle),
@@ -100,35 +101,33 @@ internal fun FavoritesLoadedContent(
                     )
                 }
             }
-            return@Column
         }
-        if (state.query.layout == DiscoveryLayout.Grid) {
-            FavoritesGridContent(
-                loaded = loaded,
-                busyItemIds = state.busyItemIds,
-                itemErrors = state.itemErrors,
-                onRefresh = onRefresh,
-                onLoadMore = onLoadMore,
-                onOpenItem = onOpenItem,
-                onRemove = onRemove,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-        } else {
-            FavoritesListContent(
-                loaded = loaded,
-                busyItemIds = state.busyItemIds,
-                itemErrors = state.itemErrors,
-                onRefresh = onRefresh,
-                onLoadMore = onLoadMore,
-                onOpenItem = onOpenItem,
-                onRemove = onRemove,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-        }
+        return
+    }
+    if (state.query.layout == DiscoveryLayout.Grid) {
+        FavoritesGridContent(
+            loaded = loaded,
+            busyItemIds = state.busyItemIds,
+            itemErrors = state.itemErrors,
+            headerContent = queryHeader,
+            onRefresh = onRefresh,
+            onLoadMore = onLoadMore,
+            onOpenItem = onOpenItem,
+            onRemove = onRemove,
+            modifier = modifier
+        )
+    } else {
+        FavoritesListContent(
+            loaded = loaded,
+            busyItemIds = state.busyItemIds,
+            itemErrors = state.itemErrors,
+            headerContent = queryHeader,
+            onRefresh = onRefresh,
+            onLoadMore = onLoadMore,
+            onOpenItem = onOpenItem,
+            onRemove = onRemove,
+            modifier = modifier
+        )
     }
 }
 
@@ -137,6 +136,7 @@ private fun FavoritesListContent(
     loaded: FavoritesState.Loaded,
     busyItemIds: Set<String>,
     itemErrors: Map<String, String>,
+    headerContent: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
@@ -149,7 +149,10 @@ private fun FavoritesListContent(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        item {
+        item(key = "favorites-query") {
+            headerContent()
+        }
+        item(key = "favorites-count") {
             FavoritesCountHeader(loaded = loaded, onRefresh = onRefresh)
         }
         if (loaded.isRefreshing) {
@@ -217,6 +220,7 @@ private fun FavoritesGridContent(
     loaded: FavoritesState.Loaded,
     busyItemIds: Set<String>,
     itemErrors: Map<String, String>,
+    headerContent: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
@@ -232,7 +236,10 @@ private fun FavoritesGridContent(
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "favorites-query", span = { GridItemSpan(maxLineSpan) }) {
+            headerContent()
+        }
+        item(key = "favorites-count", span = { GridItemSpan(maxLineSpan) }) {
             FavoritesCountHeader(loaded = loaded, onRefresh = onRefresh)
         }
         if (loaded.isRefreshing) {

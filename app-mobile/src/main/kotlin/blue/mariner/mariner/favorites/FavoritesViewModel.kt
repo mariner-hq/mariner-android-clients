@@ -7,17 +7,13 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.DiscoveryEntryUi
 import blue.mariner.mariner.discovery.DiscoveryFilterController
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.GenreLabels
-import blue.mariner.mariner.discovery.appendDistinctEntries
-import blue.mariner.mariner.discovery.firstDistinctEntries
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
@@ -57,6 +53,7 @@ class FavoritesViewModel @Inject constructor(
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
     private var generation: Long = 0L
+    private var pagingGeneration: Long = 0L
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
     private var unauthorizedHandled = false
@@ -67,7 +64,8 @@ class FavoritesViewModel @Inject constructor(
         breadthGateway = breadthGateway,
         discoveryGateway = discoveryGateway,
         failureMessage = context.getString(R.string.smartPlaylists_rulePersonSearchFailed),
-        isCurrentSession = { sessionGateway.session.value != null },
+        lookupFailureMessage = context.getString(R.string.browse_lookupFailed),
+        currentAccount = ::currentAccount,
         onUnauthorized = ::handleUnauthorizedOnce
     )
 
@@ -109,6 +107,23 @@ class FavoritesViewModel @Inject constructor(
     fun clearFilters() {
         if (filterController.clearApplied()) startFirstPage(resetContent = true)
     }
+
+    fun resetQuery() {
+        val clearedFilter = filterController.clearApplied()
+        val defaultSort = DiscoverySortDraft.fromTokens(
+            tokens = emptyList(),
+            defaultToken = DiscoverySortDraft.ADDED_DESC
+        )
+        val resetSort = mutableState.value.query.sort.tokens != defaultSort.tokens
+        if (resetSort) {
+            mutableState.update { state ->
+                state.copy(query = state.query.copy(sort = defaultSort))
+            }
+        }
+        if (clearedFilter || resetSort) startFirstPage(resetContent = true)
+    }
+
+    fun retryFilterLookups() = filterController.retryLookups()
 
     fun removeFilterChip(nodeId: String) {
         if (filterController.removeChip(nodeId)) startFirstPage(resetContent = true)
@@ -175,6 +190,7 @@ class FavoritesViewModel @Inject constructor(
         val loaded = mutableState.value.state as? FavoritesState.Loaded ?: return
         if (!loaded.hasMore || loaded.isLoadingMore || loaded.isRefreshing) return
         val operation = generation
+        val pagingOperation = pagingGeneration
         val requestedOffset = loaded.nextOffset
         val cursor = loaded.nextCursor
         loadMoreJob?.cancel()
@@ -188,10 +204,12 @@ class FavoritesViewModel @Inject constructor(
                 val page = breadthGateway.browseFavorites(
                     browseRequest(cursor = cursor, offset = requestedOffset.toLong())
                 )
-                if (operation != generation) return@launch
+                if (operation != generation || pagingOperation != pagingGeneration) {
+                    return@launch
+                }
                 val current = mutableState.value.state as? FavoritesState.Loaded ?: return@launch
                 val newEntries = page.items.map(contentMapper::mediaItemEntry)
-                val pageResult = pageState(page, requestedOffset)
+                val pageResult = favoritesPageState(page, requestedOffset)
                 mutableState.update { state ->
                     val latest = state.state as? FavoritesState.Loaded ?: return@update state
                     state.copy(
@@ -210,7 +228,7 @@ class FavoritesViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (operation != generation || pagingOperation != pagingGeneration) return@launch
                 handleFailure(error) {
                     val latest = mutableState.value.state as? FavoritesState.Loaded
                         ?: return@handleFailure
@@ -248,6 +266,22 @@ class FavoritesViewModel @Inject constructor(
             try {
                 breadthGateway.removeFavorite(itemId)
                 if (!isCurrent(operation, account)) return@launch
+                val snapshot = mutableState.value.state as? FavoritesState.Loaded
+                if (snapshot == null) {
+                    mutableState.update { state ->
+                        state.copy(
+                            busyItemIds = state.busyItemIds - itemId,
+                            itemErrors = state.itemErrors - itemId
+                        )
+                    }
+                    return@launch
+                }
+                val removedFromSnapshot = snapshot.entries.any { it.id == itemId }
+                if (removedFromSnapshot) {
+                    pagingGeneration += 1
+                    loadMoreJob?.cancel()
+                    loadMoreJob = null
+                }
                 mutableState.update { state ->
                     val latest = state.state as? FavoritesState.Loaded ?: return@update state
                     val remaining = latest.entries.filterNot { it.id == itemId }
@@ -271,7 +305,9 @@ class FavoritesViewModel @Inject constructor(
                                 latest.nextCursor != null || nextOffset.toLong() < total
                             } else {
                                 latest.hasMore
-                            }
+                            },
+                            isLoadingMore = if (removed) false else latest.isLoadingMore,
+                            loadMoreError = if (removed) null else latest.loadMoreError
                         ),
                         busyItemIds = state.busyItemIds - itemId,
                         itemErrors = state.itemErrors - itemId
@@ -317,6 +353,7 @@ class FavoritesViewModel @Inject constructor(
 
     private fun startFirstPage(resetContent: Boolean) {
         val operation = ++generation
+        pagingGeneration += 1
         loadJob?.cancel()
         loadMoreJob?.cancel()
         loadMoreJob = null
@@ -346,7 +383,7 @@ class FavoritesViewModel @Inject constructor(
                     browseRequest(cursor = null, offset = 0L)
                 )
                 if (operation != generation) return@launch
-                val pageResult = pageState(page, requestedOffset = 0)
+                val pageResult = favoritesPageState(page, requestedOffset = 0)
                 val entries = page.items.map(contentMapper::mediaItemEntry)
                     .firstDistinctBreadth()
                 mutableState.update {
@@ -391,34 +428,16 @@ class FavoritesViewModel @Inject constructor(
                         )
                     }
                 } else {
-                    mutableState.value = FavoritesUiState(
-                        state = FavoritesState.Error(
-                            errorMessages.discoveryListingMessage(error)
-                        ),
-                        query = query
-                    )
+                    mutableState.update { state ->
+                        state.copy(
+                            state = FavoritesState.Error(
+                                errorMessages.discoveryListingMessage(error)
+                            )
+                        )
+                    }
                 }
             }
         }
-    }
-
-    private fun pageState(page: PaginatedMediaItems, requestedOffset: Int): PageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val nextOffsetLong = returnedOffset + page.items.size.toLong()
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val nextCursor = page.nextCursor?.trim()?.takeIf(String::isNotEmpty)
-        val hasMore = page.items.isNotEmpty() &&
-            (nextCursor != null || nextOffsetLong < page.total)
-        return PageState(
-            offset = returnedOffset,
-            nextOffset = nextOffset,
-            nextCursor = nextCursor,
-            hasMore = hasMore
-        )
     }
 
     private fun isInvalidQuery(error: MarinerError): Boolean =
@@ -440,6 +459,7 @@ class FavoritesViewModel @Inject constructor(
 
     private fun resetForSessionChange() {
         generation += 1
+        pagingGeneration += 1
         loadJob?.cancel()
         loadMoreJob?.cancel()
         loadJob = null
@@ -463,22 +483,8 @@ class FavoritesViewModel @Inject constructor(
         }
     }
 
-    private data class PageState(
-        val offset: Long,
-        val nextOffset: Int,
-        val nextCursor: String?,
-        val hasMore: Boolean
-    )
-
     private companion object {
         const val SCOPE_KIND = "favorites"
         const val PAGE_SIZE = 20L
     }
 }
-
-internal fun List<DiscoveryEntryUi>.firstDistinctBreadth(): List<DiscoveryEntryUi> =
-    firstDistinctEntries()
-
-internal fun List<DiscoveryEntryUi>.appendDistinctBreadth(
-    incoming: List<DiscoveryEntryUi>
-): List<DiscoveryEntryUi> = appendDistinctEntries(incoming)

@@ -148,6 +148,45 @@ class HomeContentMapperTest {
     }
 
     @Test
+    fun `null and invalid progress and ineligible show or music cards stay explicit`() {
+        val response = HomeResponse(
+            continueWatching = listOf(
+                MediaItem(id = "null-progress", title = "No Progress"),
+                MediaItem(
+                    id = "zero-duration",
+                    title = "Zero Duration",
+                    positionSeconds = 10.0,
+                    durationSeconds = 0.0
+                )
+            ),
+            upNext = listOf(MediaItem(id = "up-next", title = "Up Next")),
+            featured = listOf(
+                LibraryEntry(
+                    kind = "tv",
+                    show = Show(id = "show-1", title = "Show")
+                ),
+                LibraryEntry(
+                    kind = "music",
+                    item = MediaItem(id = "music-1", title = "Track")
+                ),
+                LibraryEntry(
+                    kind = "movie",
+                    item = MediaItem(id = "album-track", title = "Album", albumId = "album-1")
+                )
+            ),
+            favorites = listOf(
+                MediaItem(id = "missing", title = "Missing", missingSince = 10L)
+            )
+        )
+        val content = mapper.map(response)
+        assertEquals(listOf(null, null), content.continueWatching.map { it.progress })
+        assertEquals(listOf(false, false, false), content.featured.map { it.canStartParty })
+        assertEquals(HomeCardDestination.Show, content.featured.first().destination)
+        assertTrue(content.upNext.single().canStartParty)
+        assertFalse(content.favorites.single().canStartParty)
+    }
+
+    @Test
     fun `maps tv entries unknown kinds library types and episode counts`() {
         val response = HomeResponse(
             libraries = listOf(

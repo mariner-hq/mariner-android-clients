@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">Could not load more items. Check the connection and try again.</string>
     <string name="browse_loading">Loading library</string>
     <string name="browse_loadingAccessibility">Loading library</string>
+    <string name="browse_lookupFailed">Could not load filter options. Check the connection and try again.</string>
     <string name="browse_noMatchesMessage">No titles match these filters. Clear or adjust them to see more.</string>
     <string name="browse_noMatchesTitle">No matches</string>
     <string name="browse_openDescription">Open %1$s</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">%1$s has too many values.</string>
     <string name="browse_validationProviderScore">Choose a provider, metric and threshold between 0 and 100.</string>
     <string name="browse_validationUnsupportedOperator">The chosen operator is not supported for %1$s.</string>
+    <string name="browse_validationUnsupportedRule">This filter contains an unsupported rule. Remove it and try again.</string>
     <string name="collections_busy">Updating collection</string>
     <string name="collections_couldNotLoad">Could not load collections</string>
     <string name="collections_create">New collection</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">Start watching</string>
     <string name="party_startedByFormat">Started by %1$s</string>
     <string name="party_startingParty">Starting party…</string>
+    <string name="party_startingPartyFor">Starting a watch party for %1$s</string>
     <string name="party_streamFailed">The stream failed and the party ended</string>
     <string name="party_synced">Synced</string>
     <string name="party_title">Watch parties</string>

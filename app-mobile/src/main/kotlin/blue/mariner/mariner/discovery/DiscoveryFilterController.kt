@@ -1,5 +1,6 @@
 package blue.mariner.mariner.discovery
 
+import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
 import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
@@ -22,7 +23,8 @@ internal class DiscoveryFilterController(
     breadthGateway: DiscoveryBreadthGateway,
     discoveryGateway: DiscoveryGateway,
     failureMessage: String,
-    isCurrentSession: () -> Boolean,
+    lookupFailureMessage: String,
+    currentAccount: () -> AccountIdentity?,
     onUnauthorized: () -> Unit
 ) {
     private val lookupStore = DiscoveryFilterLookupStore(
@@ -30,8 +32,9 @@ internal class DiscoveryFilterController(
         discoveryGateway = discoveryGateway,
         mapper = mapper,
         failureMessage = failureMessage,
+        lookupFailureMessage = lookupFailureMessage,
         scope = scope,
-        isCurrentSession = isCurrentSession,
+        currentAccount = currentAccount,
         onUnauthorized = onUnauthorized
     )
     private val mutableApplied = MutableStateFlow(DiscoveryFilterDraft.empty())
@@ -62,6 +65,11 @@ internal class DiscoveryFilterController(
         refreshUi()
     }
 
+    fun retryLookups() {
+        lookupStore.retryLookups()
+        refreshUi()
+    }
+
     fun closeSheet() {
         mutableSheet.value = null
         lookupStore.clearPersonSearch()
@@ -78,11 +86,12 @@ internal class DiscoveryFilterController(
     fun applySheet(): Boolean {
         val sheet = mutableSheet.value ?: return false
         if (!sheet.canApply()) return false
+        val normalized = sheet.normalized()
         val current = mutableApplied.value
-        val changed = sheet.compiledFilter != current.compiledFilter
+        val changed = normalized.compiledFilter != current.compiledFilter
         if (changed) {
-            mutableApplied.value = sheet
-            lookupStore.ensurePersonNames(sheet.compiledFilter)
+            mutableApplied.value = normalized
+            lookupStore.ensurePersonNames(normalized.compiledFilter)
         }
         mutableSheet.value = null
         lookupStore.clearPersonSearch()

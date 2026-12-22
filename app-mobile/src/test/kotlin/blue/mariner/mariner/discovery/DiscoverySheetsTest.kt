@@ -149,6 +149,59 @@ class DiscoverySheetsTest {
     }
 
     @Test
+    fun `filter sheet shows lookup error with try again and blocks opaque rules`() {
+        var retries = 0
+        val opaque = DiscoveryFilterDraft.fromJson(
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"kind":"group","conjunction":"and","children":[
+                {"kind":"future_rule"}]}"""
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DiscoveryFilterSheet(
+                    draft = opaque,
+                    issues = opaque.validationIssues(),
+                    lookup = DiscoveryFilterLookupUi(
+                        lookupsError = context.getString(R.string.browse_lookupFailed)
+                    ),
+                    mapper = mapper,
+                    actions = DiscoveryFilterSheetActions(
+                        onDismiss = {},
+                        onClear = {},
+                        onApply = {},
+                        onSetConjunction = { _, _ -> },
+                        onAddClause = {},
+                        onAddGroup = {},
+                        onRemoveNode = {},
+                        onUpdateField = { _, _ -> },
+                        onUpdateOperator = { _, _ -> },
+                        onTextChange = { _, _ -> },
+                        onNumberChange = { _, _ -> },
+                        onBoolChange = { _, _ -> },
+                        onToggleListValue = { _, _ -> },
+                        onProviderChange = { _, _ -> },
+                        onMetricChange = { _, _ -> },
+                        onThresholdChange = { _, _ -> },
+                        onPersonQueryChange = {},
+                        onRetryLookups = { retries += 1 }
+                    )
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.browse_lookupFailed))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, retries)
+        composeRule.onNodeWithText(context.getString(R.string.browse_validationUnsupportedRule))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_apply))
+            .assertIsNotEnabled()
+    }
+
+    @Test
     fun `sort sheet adds tiebreaker toggles direction removes resets and applies`() {
         var applied: DiscoverySortDraft? = null
         composeRule.setContent {

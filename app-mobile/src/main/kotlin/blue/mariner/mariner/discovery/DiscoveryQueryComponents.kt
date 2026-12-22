@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DropdownMenu
@@ -129,6 +128,7 @@ internal fun discoverySortSummary(sort: DiscoverySortDraft, mapper: SmartPlaylis
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DiscoveryLayoutToggle(
     layout: DiscoveryLayout,
@@ -137,9 +137,10 @@ internal fun DiscoveryLayoutToggle(
 ) {
     val gridLabel = stringResource(R.string.browse_gridView)
     val listLabel = stringResource(R.string.browse_listView)
-    Row(
+    FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
         LayoutChoiceButton(
             label = gridLabel,
@@ -248,6 +249,42 @@ internal fun DiscoveryQueryBar(
             chips = filter.chips,
             onRemove = onRemoveFilterChip,
             onClear = onClearFilters
+        )
+    }
+}
+
+@Composable
+internal fun DiscoveryQueryRecovery(
+    query: DiscoveryQueryUi,
+    mapper: SmartPlaylistUiMapper,
+    onOpenFilters: () -> Unit,
+    onOpenSort: () -> Unit,
+    onLayoutChange: (DiscoveryLayout) -> Unit,
+    onRemoveFilterChip: (String) -> Unit,
+    onClearFilters: () -> Unit,
+    onResetQuery: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!query.needsQueryRecovery) return
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        DiscoveryQueryBar(
+            filter = query.filter,
+            sort = query.sort,
+            layout = query.layout,
+            mapper = mapper,
+            onOpenFilters = onOpenFilters,
+            onOpenSort = onOpenSort,
+            onLayoutChange = onLayoutChange,
+            onRemoveFilterChip = onRemoveFilterChip,
+            onClearFilters = onClearFilters
+        )
+        MarinerSecondaryButton(
+            text = stringResource(R.string.browse_clearFilters),
+            onClick = onResetQuery,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

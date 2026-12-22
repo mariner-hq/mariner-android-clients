@@ -173,7 +173,9 @@
           "validationGroupTooDeep": "Filters are nested too deeply.",
           "validationGroupTooWide": "This filter group has too many rules.",
           "openDescription": "Open %1$s",
-          "clearFilters": "Clear filters"
+          "clearFilters": "Clear filters",
+          "lookupFailed": "Could not load filter options. Check the connection and try again.",
+          "validationUnsupportedRule": "This filter contains an unsupported rule. Remove it and try again."
         },
         "detail": {
           "itemTitle": "Item details",
@@ -640,7 +642,8 @@
           "couldNotPlay": "Could not play this party",
           "conflict": "This party changed or is unavailable right now. Refresh and try again.",
           "alreadyMember": "You're already in this party.",
-          "startingParty": "Starting party…"
+          "startingParty": "Starting party…",
+          "startingPartyFor": "Starting a watch party for %1$s"
         },
         "favorites": {
           "title": "Favorites",
@@ -1499,7 +1502,9 @@
           "validationGroupTooDeep": "عوامل التصفية متداخلة بعمق كبير جدًا.",
           "validationGroupTooWide": "تحتوي مجموعة عوامل التصفية هذه على قواعد كثيرة جدًا.",
           "openDescription": "فتح %1$s",
-          "clearFilters": "مسح عوامل التصفية"
+          "clearFilters": "مسح عوامل التصفية",
+          "lookupFailed": "تعذر تحميل خيارات عوامل التصفية. تحقق من الاتصال وحاول مرة أخرى.",
+          "validationUnsupportedRule": "يحتوي عامل التصفية هذا على قاعدة غير مدعومة. أزلها وحاول مرة أخرى."
         },
         "detail": {
           "itemTitle": "تفاصيل العنصر",
@@ -1966,7 +1971,8 @@
           "couldNotPlay": "تعذّر تشغيل هذه الجلسة",
           "conflict": "تغيّرت هذه الجلسة أو لم تعد متاحة الآن. حدّث الصفحة وحاول مرة أخرى.",
           "alreadyMember": "أنت بالفعل في هذه الجلسة.",
-          "startingParty": "جارٍ بدء الجلسة…"
+          "startingParty": "جارٍ بدء الجلسة…",
+          "startingPartyFor": "جارٍ بدء حفلة مشاهدة لـ %1$s"
         },
         "favorites": {
           "title": "المفضلة",
@@ -2825,7 +2831,9 @@
           "validationGroupTooDeep": "Filter sind zu tief verschachtelt.",
           "validationGroupTooWide": "Diese Filtergruppe hat zu viele Regeln.",
           "openDescription": "%1$s öffnen",
-          "clearFilters": "Filter löschen"
+          "clearFilters": "Filter löschen",
+          "lookupFailed": "Filteroptionen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+          "validationUnsupportedRule": "Dieser Filter enthält eine nicht unterstützte Regel. Entferne sie und versuche es erneut."
         },
         "detail": {
           "itemTitle": "Eintragsdetails",
@@ -3292,7 +3300,8 @@
           "couldNotPlay": "Diese Party konnte nicht abgespielt werden",
           "conflict": "Diese Party hat sich geändert oder ist gerade nicht verfügbar. Aktualisiere und versuche es erneut.",
           "alreadyMember": "Du bist bereits in dieser Party.",
-          "startingParty": "Party wird gestartet…"
+          "startingParty": "Party wird gestartet…",
+          "startingPartyFor": "Watch-Party für %1$s wird gestartet"
         },
         "favorites": {
           "title": "Favoriten",
@@ -4151,7 +4160,9 @@
           "validationGroupTooDeep": "Los filtros están demasiado anidados.",
           "validationGroupTooWide": "Este grupo de filtros tiene demasiadas reglas.",
           "openDescription": "Abrir %1$s",
-          "clearFilters": "Borrar filtros"
+          "clearFilters": "Borrar filtros",
+          "lookupFailed": "No se pudieron cargar las opciones de filtro. Comprueba la conexión e inténtalo de nuevo.",
+          "validationUnsupportedRule": "Este filtro contiene una regla no compatible. Elimínala e inténtalo de nuevo."
         },
         "detail": {
           "itemTitle": "Detalles del elemento",
@@ -4618,7 +4629,8 @@
           "couldNotPlay": "No se pudo reproducir esta fiesta",
           "conflict": "Esta fiesta cambió o no está disponible en este momento. Actualiza e inténtalo de nuevo.",
           "alreadyMember": "Ya estás en esta fiesta.",
-          "startingParty": "Iniciando fiesta…"
+          "startingParty": "Iniciando fiesta…",
+          "startingPartyFor": "Iniciando una fiesta para ver %1$s"
         },
         "favorites": {
           "title": "Favoritos",
@@ -5477,7 +5489,9 @@
           "validationGroupTooDeep": "Les filtres sont imbriqués trop profondément.",
           "validationGroupTooWide": "Ce groupe de filtres contient trop de règles.",
           "openDescription": "Ouvrir %1$s",
-          "clearFilters": "Effacer les filtres"
+          "clearFilters": "Effacer les filtres",
+          "lookupFailed": "Impossible de charger les options de filtre. Vérifiez la connexion et réessayez.",
+          "validationUnsupportedRule": "Ce filtre contient une règle non prise en charge. Supprimez-la et réessayez."
         },
         "detail": {
           "itemTitle": "Détails de l'élément",
@@ -5944,7 +5958,8 @@
           "couldNotPlay": "Impossible de lire cette soirée",
           "conflict": "Cette soirée a changé ou n'est pas disponible pour le moment. Actualisez et réessayez.",
           "alreadyMember": "Vous êtes déjà dans cette soirée.",
-          "startingParty": "Lancement de la soirée…"
+          "startingParty": "Lancement de la soirée…",
+          "startingPartyFor": "Démarrage d'une soirée pour %1$s"
         },
         "favorites": {
           "title": "Favoris",
@@ -6803,7 +6818,9 @@
           "validationGroupTooDeep": "Os filtros estão aninhados profundamente demais.",
           "validationGroupTooWide": "Este grupo de filtros tem regras demais.",
           "openDescription": "Abrir %1$s",
-          "clearFilters": "Limpar filtros"
+          "clearFilters": "Limpar filtros",
+          "lookupFailed": "Não foi possível carregar as opções de filtro. Verifique a conexão e tente novamente.",
+          "validationUnsupportedRule": "Este filtro contém uma regra não suportada. Remova-a e tente novamente."
         },
         "detail": {
           "itemTitle": "Detalhes do item",
@@ -7270,7 +7287,8 @@
           "couldNotPlay": "Não foi possível reproduzir esta sessão",
           "conflict": "Esta sessão mudou ou não está disponível no momento. Atualize e tente novamente.",
           "alreadyMember": "Você já está nesta sessão.",
-          "startingParty": "Iniciando sessão…"
+          "startingParty": "Iniciando sessão…",
+          "startingPartyFor": "Iniciando uma festa para assistir %1$s"
         },
         "favorites": {
           "title": "Favoritos",

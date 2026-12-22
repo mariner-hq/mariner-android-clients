@@ -187,6 +187,85 @@ class HomePartyInviteViewModelTest {
         }
     }
 
+    @Test
+    fun `invite error clears on home reload and when the invite item changes`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, homeJson()))
+            server.enqueue(jsonResponse(200, homeJson()))
+            server.enqueue(jsonResponse(200, homeJson(featuredTitle = "Other", featuredId = "m2")))
+            server.start()
+            val session = sessionGateway(server)
+            val discovery = FakePartyDiscovery(PartyDiscoveryState(hasLoaded = true))
+            val partyGateway = FakePartyGateway()
+            partyGateway.createHandler = { throw MarinerError.Server(500, "raw server prose") }
+            val viewModel = createViewModel(session, discovery, partyGateway)
+            viewModel.uiState.awaitState { it.partyInvite?.itemId == "m1" }
+
+            viewModel.startParty()
+            val failed = viewModel.uiState.awaitState { it.partyInviteError != null }
+            assertEquals(context.getString(R.string.errors_requestFailed), failed.partyInviteError)
+
+            viewModel.refresh()
+            val reloaded = viewModel.uiState.awaitState {
+                val loaded = it.state as? HomeState.Loaded
+                loaded != null && !loaded.isRefreshing && it.partyInviteError == null
+            }
+            assertEquals("m1", reloaded.partyInvite?.itemId)
+
+            viewModel.startParty()
+            viewModel.uiState.awaitState { it.partyInviteError != null }
+            viewModel.refresh()
+            val changed = viewModel.uiState.awaitState {
+                it.partyInvite?.itemId == "m2" && it.partyInviteError == null
+            }
+            assertEquals("Other", changed.partyInvite?.title)
+            assertFalse(changed.partyInviteBusy)
+        }
+    }
+
+    @Test
+    fun `busy resets and stale start is fenced when the invite disappears`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, homeJson()))
+            server.start()
+            val session = sessionGateway(server)
+            val discovery = FakePartyDiscovery(PartyDiscoveryState(hasLoaded = true))
+            val partyGateway = FakePartyGateway()
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            partyGateway.createHandler = { itemId ->
+                started.complete(Unit)
+                gate.await()
+                samplePartyDetail(id = "stale-party", itemId = itemId)
+            }
+            val viewModel = createViewModel(session, discovery, partyGateway)
+            viewModel.uiState.awaitState { it.partyInvite?.itemId == "m1" }
+            viewModel.startParty()
+            started.await()
+            assertTrue(viewModel.uiState.value.partyInviteBusy)
+
+            discovery.setState(
+                PartyDiscoveryState(
+                    hasLoaded = true,
+                    summaries = listOf(
+                        blue.mariner.mariner.party.samplePartySummary(
+                            id = "room-1",
+                            state = blue.mariner.mariner.core.playback.party.PartyState.Live
+                        )
+                    )
+                )
+            )
+            val hidden = viewModel.uiState.awaitState {
+                it.partyInvite == null && !it.partyInviteBusy
+            }
+            assertNull(hidden.partyInviteError)
+            gate.complete(Unit)
+            viewModel.uiState.awaitState { it.state is HomeState.Loaded }
+            assertNull(viewModel.uiState.value.openPartyId)
+            assertTrue(discovery.applied.isEmpty())
+        }
+    }
+
     private fun createViewModel(
         session: FakeSessionGateway,
         discovery: FakePartyDiscovery,
@@ -219,11 +298,11 @@ class HomePartyInviteViewModelTest {
         .body(body)
         .build()
 
-    private fun homeJson(featuredTitle: String = "Arrival"): String =
+    private fun homeJson(featuredTitle: String = "Arrival", featuredId: String = "m1"): String =
         """
         {
           "libraries": [{"id":"lib-1","name":"Movies","type":"movie","item_count":1}],
-          "featured": [{"kind":"movie","item":{"id":"m1","title":"$featuredTitle","year":2016}}],
+          "featured": [{"kind":"movie","item":{"id":"$featuredId","title":"$featuredTitle","year":2016}}],
           "continue_watching": [],
           "up_next": [],
           "favorites": [],

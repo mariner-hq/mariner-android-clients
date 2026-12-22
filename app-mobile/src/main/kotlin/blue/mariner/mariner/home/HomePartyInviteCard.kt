@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -55,7 +56,11 @@ internal fun HomePartyInviteCard(
     } else {
         stringResource(R.string.party_startParty)
     }
-    val startDescription = stringResource(R.string.party_startPartyFor, title)
+    val startDescription = if (busy) {
+        stringResource(R.string.party_startingPartyFor, title)
+    } else {
+        stringResource(R.string.party_startPartyFor, title)
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.large),
@@ -119,7 +124,11 @@ internal fun HomePartyInviteCard(
                 loading = busy,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = startDescription }
+                    .semantics {
+                        contentDescription = startDescription
+                        if (busy) stateDescription = buttonText
+                        liveRegion = LiveRegionMode.Polite
+                    }
             )
             errorMessage?.takeIf { it.isNotBlank() }?.let { message ->
                 Text(

@@ -50,7 +50,8 @@ data class DiscoveryFilterSheetActions(
     val onProviderChange: (String, String) -> Unit,
     val onMetricChange: (String, String) -> Unit,
     val onThresholdChange: (String, String) -> Unit,
-    val onPersonQueryChange: (String) -> Unit
+    val onPersonQueryChange: (String) -> Unit,
+    val onRetryLookups: () -> Unit = {}
 ) {
     fun ruleActions(): SmartPlaylistRuleEditorActions = SmartPlaylistRuleEditorActions(
         onSetConjunction = onSetConjunction,
@@ -113,6 +114,25 @@ internal fun DiscoveryFilterSheet(
                         },
                         modifier = Modifier.semantics { heading() }
                     )
+                    lookup.lookupsError?.takeIf { it.isNotBlank() }?.let { message ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                        ) {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MarinerPalette.Error
+                            )
+                            MarinerSecondaryButton(
+                                text = stringResource(R.string.common_tryAgain),
+                                onClick = actions.onRetryLookups,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                     if (issues.isNotEmpty()) {
                         Column(
                             modifier = Modifier
@@ -188,5 +208,7 @@ internal fun validationMessage(
             stringResource(R.string.browse_validationGroupTooDeep)
         DiscoveryFilterValidationIssue.GroupTooWide ->
             stringResource(R.string.browse_validationGroupTooWide)
+        DiscoveryFilterValidationIssue.UnsupportedRule ->
+            stringResource(R.string.browse_validationUnsupportedRule)
     }
 }

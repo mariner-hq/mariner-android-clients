@@ -50,6 +50,7 @@ internal fun PersonDetailContent(
     onLayoutChange: (DiscoveryLayout) -> Unit,
     onRemoveFilterChip: (String) -> Unit,
     onClearFilters: () -> Unit,
+    onResetQuery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val separator = stringResource(R.string.common_listSeparator)
@@ -137,6 +138,13 @@ internal fun PersonDetailContent(
                         retryText = stringResource(R.string.people_detailCreditsRetry),
                         onRetry = onRetryCredits
                     )
+                    if (state.query.needsQueryRecovery) {
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.browse_clearFilters),
+                            onClick = onResetQuery,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
             is PersonCreditsState.Loaded -> {
@@ -193,11 +201,16 @@ internal fun PersonDetailContent(
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    PersonCreditsFooter(
-                        loaded = credits,
-                        onLoadMore = onLoadMoreCredits
-                    )
+                if (credits.entries.isNotEmpty() ||
+                    credits.loadMoreError != null ||
+                    credits.hasMore
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        PersonCreditsFooter(
+                            loaded = credits,
+                            onLoadMore = onLoadMoreCredits
+                        )
+                    }
                 }
             }
         }

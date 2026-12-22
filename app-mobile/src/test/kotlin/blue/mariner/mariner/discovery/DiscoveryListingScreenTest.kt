@@ -7,11 +7,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -115,6 +118,194 @@ class DiscoveryListingScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters)).performClick()
         assertEquals(1, cleared)
+    }
+
+    @Test
+    fun `browse error with active filter and sort exposes recovery controls and reset`() {
+        var filters = 0
+        var resets = 0
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = BrowseUiState(
+                        libraryTitle = "Movies",
+                        typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                        libraryType = "movie",
+                        state = BrowseState.Error(context.getString(R.string.errors_invalidQuery)),
+                        query = queryWithFilter(DiscoveryLayout.Grid)
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {},
+                    onOpenFilters = { filters += 1 },
+                    onClearFilters = { resets += 100 },
+                    onResetQuery = { resets += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.errors_invalidQuery))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, filters)
+        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).assertIsDisplayed()
+        composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, resets)
+    }
+
+    @Test
+    fun `favorites error with active filter exposes recovery controls and reset`() {
+        var resets = 0
+        composeRule.setContent {
+            MarinerTheme {
+                FavoritesScreen(
+                    state = FavoritesUiState(
+                        state = FavoritesState.Error(
+                            context.getString(R.string.errors_invalidQuery)
+                        ),
+                        query = queryWithFilter(DiscoveryLayout.List)
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onRemove = {},
+                    onResetQuery = { resets += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.favorites_couldNotLoad))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).assertIsDisplayed()
+        composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, resets)
+    }
+
+    @Test
+    fun `person detail failed with active filter exposes recovery controls and reset`() {
+        var resets = 0
+        composeRule.setContent {
+            MarinerTheme {
+                PersonDetailScreen(
+                    state = PersonDetailUiState(
+                        personId = "p1",
+                        routeName = "Jane Doe",
+                        person = PersonRecordState.Error("Offline"),
+                        credits = PersonCreditsState.Error("Offline"),
+                        query = queryWithFilter(DiscoveryLayout.List)
+                    ),
+                    fallbackName = "Jane Doe",
+                    onBack = {},
+                    onRetryAll = {},
+                    onRetryPerson = {},
+                    onRetryCredits = {},
+                    onLoadMoreCredits = {},
+                    onOpenItem = {},
+                    onOpenShow = {},
+                    onResetQuery = { resets += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.people_detailCouldNotLoad))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, resets)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 1.8f)
+    fun `arabic rtl large font keeps browse query controls and first result reachable`() {
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = BrowseUiState(
+                        libraryTitle = "Movies",
+                        typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                        libraryType = "movie",
+                        state = BrowseState.Loaded(
+                            entries = listOf(
+                                DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
+                            ),
+                            total = 1,
+                            nextOffset = 1,
+                            hasMore = false
+                        ),
+                        query = queryWithFilter(DiscoveryLayout.List)
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(
+                hasText(context.getString(R.string.browse_filtersWithCount, 1))
+            )
+        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+            .assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Arrival"))
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 1.8f)
+    fun `arabic rtl large font keeps favorites query controls and first result reachable`() {
+        composeRule.setContent {
+            MarinerTheme {
+                FavoritesScreen(
+                    state = FavoritesUiState(
+                        state = FavoritesState.Loaded(
+                            entries = listOf(
+                                DiscoveryEntryUi(
+                                    id = "m1",
+                                    kind = DiscoveryEntryKind.Item,
+                                    title = "Arrival",
+                                    subtitle = "2016"
+                                )
+                            ),
+                            total = 1
+                        ),
+                        query = queryWithFilter(DiscoveryLayout.List)
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onRemove = {}
+                )
+            }
+        }
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(
+                hasText(context.getString(R.string.browse_filtersWithCount, 1))
+            )
+        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+            .assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Arrival"))
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
     }
 
     @Test
@@ -363,6 +554,8 @@ class DiscoveryListingScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.people_detailNoMatchesMessage))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.people_detailEndOfList))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters)).performClick()
         assertEquals(1, cleared)
         composeRule.onNodeWithText(context.getString(R.string.browse_gridView)).performClick()

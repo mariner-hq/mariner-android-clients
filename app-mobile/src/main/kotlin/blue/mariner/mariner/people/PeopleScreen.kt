@@ -85,37 +85,57 @@ fun PeopleScreen(
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )
-        PeopleFilterControls(
-            controls = state.controls,
-            onSortChange = onSortChange,
-            onDirectionChange = onDirectionChange,
-            onRoleInputChange = onRoleInputChange,
-            onApplyRoles = onApplyRoles,
-            onClearRoles = onClearRoles,
-            modifier = Modifier.padding(
-                horizontal = MarinerSpacing.lg,
-                vertical = MarinerSpacing.sm
-            )
-        )
         when (val content = state.state) {
-            PeopleState.Loading -> PeopleLoading(
+            PeopleState.Loading -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
-            is PeopleState.Error -> PeopleError(
-                message = content.message,
-                onRetry = onRetry,
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = MarinerSpacing.sm)
+            ) {
+                PeopleFilterControls(
+                    controls = state.controls,
+                    onSortChange = onSortChange,
+                    onDirectionChange = onDirectionChange,
+                    onRoleInputChange = onRoleInputChange,
+                    onApplyRoles = onApplyRoles,
+                    onClearRoles = onClearRoles,
+                    modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
+                )
+                PeopleLoading(modifier = Modifier.fillMaxWidth())
+            }
+            is PeopleState.Error -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = MarinerSpacing.sm)
+            ) {
+                PeopleFilterControls(
+                    controls = state.controls,
+                    onSortChange = onSortChange,
+                    onDirectionChange = onDirectionChange,
+                    onRoleInputChange = onRoleInputChange,
+                    onApplyRoles = onApplyRoles,
+                    onClearRoles = onClearRoles,
+                    modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
+                )
+                PeopleError(
+                    message = content.message,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             is PeopleState.Loaded -> PeopleLoaded(
                 loaded = content,
                 controls = state.controls,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onOpenPerson = onOpenPerson,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
                 onClearRoles = onClearRoles,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -148,9 +168,7 @@ private fun PeopleLoading(modifier: Modifier = Modifier) {
 @Composable
 private fun PeopleError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
+        modifier = modifier.padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -170,6 +188,10 @@ private fun PeopleLoaded(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPerson: (String, String) -> Unit,
+    onSortChange: (PeopleSortOption) -> Unit,
+    onDirectionChange: (PeopleSortDirection) -> Unit,
+    onRoleInputChange: (String) -> Unit,
+    onApplyRoles: () -> Unit,
     onClearRoles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -178,12 +200,20 @@ private fun PeopleLoaded(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
                 .padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(
                 space = MarinerSpacing.md,
                 alignment = Alignment.CenterVertically
             )
         ) {
+            PeopleFilterControls(
+                controls = controls,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
+                onClearRoles = onClearRoles,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (controls.isFiltered) {
                 MarinerMessage(
                     title = stringResource(R.string.people_noMatchesTitle),
@@ -206,7 +236,18 @@ private fun PeopleLoaded(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        item {
+        item(key = "people-controls") {
+            PeopleFilterControls(
+                controls = controls,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
+                onClearRoles = onClearRoles,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item(key = "people-refresh") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">Weitere Einträge konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="browse_loading">Bibliothek wird geladen</string>
     <string name="browse_loadingAccessibility">Bibliothek wird geladen</string>
+    <string name="browse_lookupFailed">Filteroptionen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="browse_noMatchesMessage">Keine Titel entsprechen diesen Filtern. Lösche oder passe sie an, um mehr zu sehen.</string>
     <string name="browse_noMatchesTitle">Keine Treffer</string>
     <string name="browse_openDescription">%1$s öffnen</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">%1$s hat zu viele Werte.</string>
     <string name="browse_validationProviderScore">Wähle Anbieter, Kennzahl und Schwellenwert zwischen 0 und 100.</string>
     <string name="browse_validationUnsupportedOperator">Der gewählte Operator wird für %1$s nicht unterstützt.</string>
+    <string name="browse_validationUnsupportedRule">Dieser Filter enthält eine nicht unterstützte Regel. Entferne sie und versuche es erneut.</string>
     <string name="collections_busy">Sammlung wird aktualisiert</string>
     <string name="collections_couldNotLoad">Sammlungen konnten nicht geladen werden</string>
     <string name="collections_create">Neue Sammlung</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">Wiedergabe starten</string>
     <string name="party_startedByFormat">Gestartet von %1$s</string>
     <string name="party_startingParty">Party wird gestartet…</string>
+    <string name="party_startingPartyFor">Watch-Party für %1$s wird gestartet</string>
     <string name="party_streamFailed">Der Stream ist fehlgeschlagen und die Party wurde beendet</string>
     <string name="party_synced">Synchron</string>
     <string name="party_title">Watch-Partys</string>

@@ -24,6 +24,7 @@ class HomeTogetherTest {
         id = "continue-1",
         title = "Continue Episode",
         subtitle = "Show",
+        progress = 0.5f,
         destination = HomeCardDestination.Item,
         canStartParty = true
     )
@@ -67,6 +68,41 @@ class HomeTogetherTest {
         )
         assertNull(HomeTogetherSelection.invite(content, availableParty))
         assertNull(HomeTogetherSelection.invite(HomeContent(), availableParty))
+    }
+
+    @Test
+    fun `continue watching requires progress before offering an invite`() {
+        val noProgress = eligibleContinue.copy(progress = null)
+        val onlyNoProgress = HomeContent(continueWatching = listOf(noProgress))
+        assertNull(HomeTogetherSelection.invite(onlyNoProgress, availableParty))
+
+        val fallback = HomeContent(
+            continueWatching = listOf(noProgress),
+            upNext = listOf(eligibleUpNext)
+        )
+        val invite = HomeTogetherSelection.invite(fallback, availableParty)
+        assertEquals("next-1", invite?.itemId)
+        assertEquals(HomeTogetherSource.UpNext, invite?.source)
+    }
+
+    @Test
+    fun `featured uses the primary card and hides an ineligible spotlight`() {
+        val showPrimary = HomeCard(
+            id = "show-1",
+            title = "Featured Show",
+            destination = HomeCardDestination.Show,
+            canStartParty = false
+        )
+        val content = HomeContent(featured = listOf(showPrimary, eligibleFeatured))
+        assertNull(HomeTogetherSelection.invite(content, availableParty))
+
+        val musicPrimary = eligibleFeatured.copy(id = "music-1", canStartParty = false)
+        assertNull(
+            HomeTogetherSelection.invite(
+                HomeContent(featured = listOf(musicPrimary, eligibleFeatured)),
+                availableParty
+            )
+        )
     }
 
     @Test

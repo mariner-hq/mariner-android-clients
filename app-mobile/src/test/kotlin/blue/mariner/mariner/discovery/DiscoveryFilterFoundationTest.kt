@@ -528,6 +528,68 @@ class DiscoveryFilterFoundationTest {
         assertEquals("tmdb", providerScore(draft, id).provider)
     }
 
+    @Test
+    fun `discovery filter trims padded text language and provider values when compiling`() {
+        var draft = DiscoveryFilterDraft.empty()
+        val rootId = draft.root.id
+        draft = draft.addClause(rootId)
+        var id = firstClauseId(draft.root)
+        draft = draft.updateField(id, SmartPlaylistRuleField.Title)
+            .onText(id, "  Arrival  ")
+        draft = draft.addClause(rootId)
+        id = lastClauseId(draft.root)
+        draft = draft.updateField(id, SmartPlaylistRuleField.OriginalLanguage)
+            .onText(id, "  en  ")
+        draft = draft.addClause(rootId)
+        id = lastClauseId(draft.root)
+        draft = draft.updateField(id, SmartPlaylistRuleField.ProviderScore)
+            .withProvider(id, " tmdb ")
+            .onMetric(id, " user_rating ")
+            .onThresholdChange(id, " 75 ")
+        assertTrue(draft.validationIssues().isEmpty())
+        assertTrue(draft.canApply())
+        val expected = Json.parseToJsonElement(
+            """{"kind":"group","conjunction":"and","children":[
+                {"kind":"clause","field":"title","operator":"contains",
+                 "value":{"type":"text","value":"Arrival"}},
+                {"kind":"clause","field":"original_language","operator":"eq",
+                 "value":{"type":"text","value":"en"}},
+                {"kind":"clause","field":"provider_score","operator":"gte",
+                 "value":{"type":"provider_score","value":{
+                 "provider":"tmdb","metric":"user_rating","threshold":75.0}}}]}"""
+        )
+        assertEquals(expected, draft.compiledFilter)
+
+        val storedRaw = Json.parseToJsonElement(
+            """{"kind":"clause","field":"title","operator":"contains",
+            "value":{"type":"text","value":"  Arrival  "}}"""
+        )
+        val smartPlaylist = blue.mariner.mariner.smartplaylists.SmartPlaylistDraft(
+            rules = storedRaw,
+            sorts = null
+        )
+        assertEquals(storedRaw, smartPlaylist.requestRules())
+    }
+
+    @Test
+    fun `unknown opaque filter node blocks applying discovery filter`() {
+        val draft = DiscoveryFilterDraft.fromJson(
+            Json.parseToJsonElement(
+                """{"kind":"group","conjunction":"and","children":[
+                {"kind":"clause","field":"title","operator":"contains",
+                 "value":{"type":"text","value":"Arrival"}},
+                {"kind":"future_rule","payload":{"a":1}}]}"""
+            )
+        )
+        assertTrue(
+            draft.validationIssues().any {
+                it == DiscoveryFilterValidationIssue.UnsupportedRule
+            }
+        )
+        assertFalse(draft.canApply())
+        assertEquals(2, draft.appliedCount)
+    }
+
     private fun DiscoveryFilterDraft.canAddGroupForTest(groupId: String): Boolean =
         tree.canAddGroup(groupId)
 
@@ -541,6 +603,9 @@ class DiscoveryFilterFoundationTest {
 
     private fun DiscoveryFilterDraft.onThresholdChange(nodeId: String, value: String) =
         withProviderThreshold(nodeId, value)
+
+    private fun DiscoveryFilterDraft.onMetric(nodeId: String, value: String) =
+        withMetric(nodeId, value)
 
     private fun firstClauseId(node: SmartPlaylistRuleNode): String = when (val kind = node.kind) {
         is SmartPlaylistRuleNode.Kind.Clause -> node.id

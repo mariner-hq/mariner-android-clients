@@ -37,7 +37,7 @@ object DiscoveryFilterChips {
                     kind.group.children.forEach(::walk)
             }
         }
-        walk(filter.root)
+        walk(filter.normalized().root)
         return chips
     }
 }

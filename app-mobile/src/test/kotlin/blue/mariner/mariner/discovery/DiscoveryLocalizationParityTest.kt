@@ -105,6 +105,8 @@ class DiscoveryLocalizationParityTest {
                 "validationListTooLong",
                 "validationGroupTooDeep",
                 "validationGroupTooWide",
+                "validationUnsupportedRule",
+                "lookupFailed",
                 "openDescription"
             ),
             "favorites" to listOf("noMatchesTitle", "noMatchesMessage"),
@@ -127,7 +129,7 @@ class DiscoveryLocalizationParityTest {
                 "detailNoMatchesTitle",
                 "detailNoMatchesMessage"
             ),
-            "party" to listOf("startingParty")
+            "party" to listOf("startingParty", "startingPartyFor")
         )
     }
 }

@@ -31,6 +31,7 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryFilterSheet
 import blue.mariner.mariner.discovery.DiscoveryFilterSheetActions
 import blue.mariner.mariner.discovery.DiscoveryLayout
+import blue.mariner.mariner.discovery.DiscoveryQueryRecovery
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.DiscoverySortSheet
 import blue.mariner.mariner.discovery.rememberSmartPlaylistUiMapper
@@ -67,6 +68,8 @@ fun PersonDetailRoute(
         onClearFilterSheet = viewModel::clearFilterSheet,
         onApplyFilter = viewModel::applyFilter,
         onClearFilters = viewModel::clearFilters,
+        onResetQuery = viewModel::resetQuery,
+        onRetryFilterLookups = viewModel::retryFilterLookups,
         onRemoveFilterChip = viewModel::removeFilterChip,
         onAddFilterClause = viewModel::addFilterClause,
         onAddFilterGroup = viewModel::addFilterGroup,
@@ -104,6 +107,8 @@ fun PersonDetailScreen(
     onClearFilterSheet: () -> Unit = {},
     onApplyFilter: () -> Unit = {},
     onClearFilters: () -> Unit = {},
+    onResetQuery: () -> Unit = onClearFilters,
+    onRetryFilterLookups: () -> Unit = {},
     onRemoveFilterChip: (String) -> Unit = {},
     onAddFilterClause: (String) -> Unit = {},
     onAddFilterGroup: (String) -> Unit = {},
@@ -149,7 +154,19 @@ fun PersonDetailScreen(
                 onRetry = onRetryAll,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f),
+                header = {
+                    DiscoveryQueryRecovery(
+                        query = state.query,
+                        mapper = mapper,
+                        onOpenFilters = onOpenFilters,
+                        onOpenSort = { showSort = true },
+                        onLayoutChange = onLayoutChange,
+                        onRemoveFilterChip = onRemoveFilterChip,
+                        onClearFilters = onClearFilters,
+                        onResetQuery = onResetQuery
+                    )
+                }
             )
             PersonDetailPresentation.Content -> PersonDetailContent(
                 state = state,
@@ -165,6 +182,7 @@ fun PersonDetailScreen(
                 onLayoutChange = onLayoutChange,
                 onRemoveFilterChip = onRemoveFilterChip,
                 onClearFilters = onClearFilters,
+                onResetQuery = onResetQuery,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -194,7 +212,8 @@ fun PersonDetailScreen(
                 onProviderChange = onUpdateFilterProvider,
                 onMetricChange = onUpdateFilterMetric,
                 onThresholdChange = onFilterThresholdChange,
-                onPersonQueryChange = onPersonQueryChange
+                onPersonQueryChange = onPersonQueryChange,
+                onRetryLookups = onRetryFilterLookups
             )
         )
     }
@@ -234,14 +253,23 @@ private fun PersonDetailLoading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PersonDetailError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun PersonDetailError(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null
+) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(
+            space = MarinerSpacing.lg,
+            alignment = Alignment.CenterVertically
+        )
     ) {
+        header?.invoke()
         MarinerMessage(
             title = stringResource(R.string.people_detailCouldNotLoad),
             message = message,

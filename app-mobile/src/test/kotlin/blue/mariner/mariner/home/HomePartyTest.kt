@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -186,9 +190,22 @@ class HomePartyTest {
         ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
             .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.party_startPartyFor, "Arrival")
-        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+            .performClick()
         assertEquals(1, starts)
     }
 
@@ -222,8 +239,20 @@ class HomePartyTest {
             }
         }
         composeRule.onNodeWithContentDescription(
-            context.getString(R.string.party_startPartyFor, "Arrival")
+            context.getString(R.string.party_startingPartyFor, "Arrival")
         ).assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.party_startingParty)
+                )
+            )
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
         composeRule.onNodeWithText(context.getString(R.string.party_startingParty))
             .assertIsDisplayed()
         showRoom = true
@@ -233,6 +262,44 @@ class HomePartyTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.party_startPartyFor, "Arrival")
         ).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.8f)
+    fun `arabic rtl large font keeps the home invite card reachable and announced`() {
+        var starts = 0
+        val invite = HomeTogetherInvite(
+            itemId = "movie-1",
+            title = "Arrival",
+            subtitle = "2016",
+            source = HomeTogetherSource.ContinueWatching
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
+                        partyInvite = invite,
+                        partyInviteError = context.getString(R.string.errors_requestFailed)
+                    ),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onStartParty = { starts += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startPartyFor, "Arrival")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, starts)
+        composeRule.onNodeWithText("Start party").assertDoesNotExist()
     }
 
     @Test

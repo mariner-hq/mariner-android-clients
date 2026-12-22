@@ -1,6 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.smartplaylists.SmartPlaylistChoiceUi
 import blue.mariner.mariner.smartplaylists.SmartPlaylistEditorLookups
 import blue.mariner.mariner.smartplaylists.SmartPlaylistLookupNames
@@ -20,16 +21,18 @@ import kotlinx.serialization.json.JsonElement
 
 /**
  * Session-fenced genre, library and person lookups for the shared discovery
- * filter sheet. Genre/library lookups load once per session on demand; person
- * search is debounced, fenced by generation and account, and never storms.
+ * filter sheet. Genre/library lookups load once per session account on demand
+ * and surface failures with retry; person search is debounced, fenced by
+ * generation and captured account, and never storms.
  */
 internal class DiscoveryFilterLookupStore(
     private val breadthGateway: DiscoveryBreadthGateway,
     private val discoveryGateway: DiscoveryGateway,
     private val mapper: SmartPlaylistUiMapper,
     private val failureMessage: String,
+    private val lookupFailureMessage: String,
     private val scope: CoroutineScope,
-    private val isCurrentSession: () -> Boolean,
+    private val currentAccount: () -> AccountIdentity?,
     private val onUnauthorized: () -> Unit
 ) {
     private val mutableState = MutableStateFlow(DiscoveryFilterLookupUi())
@@ -59,31 +62,72 @@ internal class DiscoveryFilterLookupStore(
 
     fun loadLookups() {
         if (loadedLookups || loadJob?.isActive == true) return
-        loadedLookups = true
         val operation = ++generation
+        val account = currentAccount()
         mutableState.update { state ->
             state.copy(
-                lookups = state.lookups.copy(genresLoading = true, librariesLoading = true)
+                lookups = state.lookups.copy(genresLoading = true, librariesLoading = true),
+                lookupsError = null
             )
         }
         loadJob = scope.launch {
             val result = loadSmartPlaylistEditorLookups(
                 breadthGateway = breadthGateway,
                 mapper = mapper,
-                isCurrent = { operation == generation && isCurrentSession() }
+                isCurrent = { operation == generation && isCurrentAccount(account) }
             ) ?: return@launch
-            if (result.unauthorized) onUnauthorized()
-            if (operation != generation || !isCurrentSession()) return@launch
-            mutableState.update { state ->
-                val lookups = state.lookups.copy(
-                    genres = result.genreChoices ?: state.lookups.genres,
-                    libraries = result.libraryChoices ?: state.lookups.libraries,
-                    genresLoading = false,
-                    librariesLoading = false
-                )
-                state.copy(lookups = lookups, lookupNames = lookupNames(lookups))
+            if (operation != generation || !isCurrentAccount(account)) return@launch
+            if (result.unauthorized) {
+                mutableState.update { state ->
+                    state.copy(
+                        lookups = state.lookups.copy(
+                            genresLoading = false,
+                            librariesLoading = false
+                        )
+                    )
+                }
+                onUnauthorized()
+                return@launch
+            }
+            val failed = result.genreChoices == null || result.libraryChoices == null
+            if (failed) {
+                loadedLookups = false
+                mutableState.update { state ->
+                    val lookups = state.lookups.copy(
+                        genres = result.genreChoices ?: state.lookups.genres,
+                        libraries = result.libraryChoices ?: state.lookups.libraries,
+                        genresLoading = false,
+                        librariesLoading = false
+                    )
+                    state.copy(
+                        lookups = lookups,
+                        lookupNames = lookupNames(lookups),
+                        lookupsError = lookupFailureMessage
+                    )
+                }
+            } else {
+                loadedLookups = true
+                mutableState.update { state ->
+                    val lookups = state.lookups.copy(
+                        genres = result.genreChoices.orEmpty(),
+                        libraries = result.libraryChoices.orEmpty(),
+                        genresLoading = false,
+                        librariesLoading = false
+                    )
+                    state.copy(
+                        lookups = lookups,
+                        lookupNames = lookupNames(lookups),
+                        lookupsError = null
+                    )
+                }
             }
         }
+    }
+
+    fun retryLookups() {
+        if (loadJob?.isActive == true) return
+        loadedLookups = false
+        loadLookups()
     }
 
     fun onPersonQueryChange(query: String) {
@@ -105,20 +149,20 @@ internal class DiscoveryFilterLookupStore(
             searchJob = null
             return
         }
+        val account = currentAccount()
         mutableState.update { state ->
             state.copy(lookups = state.lookups.copy(searchLoading = true, searchError = null))
         }
         searchJob = scope.launch {
-            val accountValid = isCurrentSession()
             val result = searchSmartPlaylistPeople(
                 discoveryGateway = discoveryGateway,
                 mapper = mapper,
                 query = trimmed,
                 debounceMillis = SEARCH_DEBOUNCE_MS,
                 failureMessage = failureMessage,
-                isCurrent = { accountValid && operation == searchGeneration && isCurrentSession() }
+                isCurrent = { operation == searchGeneration && isCurrentAccount(account) }
             ) ?: return@launch
-            if (operation != searchGeneration || !isCurrentSession()) return@launch
+            if (operation != searchGeneration || !isCurrentAccount(account)) return@launch
             when {
                 result.unauthorized -> {
                     onUnauthorized()
@@ -156,14 +200,17 @@ internal class DiscoveryFilterLookupStore(
         val known = mutableState.value.lookups.personNames
         val missing = ids.filterNot { known.containsKey(it) }
         if (missing.isEmpty()) return
+        val account = currentAccount() ?: return
         namesJob?.cancel()
         val operation = ++namesGeneration
         namesJob = scope.launch {
             for (id in missing) {
-                if (operation != namesGeneration || !isCurrentSession()) return@launch
+                if (operation != namesGeneration || !isCurrentAccount(account)) return@launch
                 try {
                     val person = breadthGateway.person(id)
-                    if (operation != namesGeneration || !isCurrentSession()) return@launch
+                    if (operation != namesGeneration || !isCurrentAccount(account)) {
+                        return@launch
+                    }
                     val label = mapper.personChoice(person).label
                     mutableState.update { state ->
                         val lookups = state.lookups.copy(
@@ -174,7 +221,9 @@ internal class DiscoveryFilterLookupStore(
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: MarinerError) {
-                    if (operation != namesGeneration || !isCurrentSession()) return@launch
+                    if (operation != namesGeneration || !isCurrentAccount(account)) {
+                        return@launch
+                    }
                     if (error is MarinerError.Unauthorized) {
                         onUnauthorized()
                         return@launch
@@ -183,6 +232,9 @@ internal class DiscoveryFilterLookupStore(
             }
         }
     }
+
+    private fun isCurrentAccount(account: AccountIdentity?): Boolean =
+        account != null && currentAccount() == account
 
     private fun clearSearchResults(error: String?, clearQuery: Boolean = false) {
         mutableState.update { state ->

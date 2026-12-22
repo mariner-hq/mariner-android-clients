@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">Não foi possível carregar mais itens. Verifique a conexão e tente novamente.</string>
     <string name="browse_loading">Carregando biblioteca</string>
     <string name="browse_loadingAccessibility">Carregando biblioteca</string>
+    <string name="browse_lookupFailed">Não foi possível carregar as opções de filtro. Verifique a conexão e tente novamente.</string>
     <string name="browse_noMatchesMessage">Nenhum título corresponde a estes filtros. Limpe-os ou ajuste-os para ver mais.</string>
     <string name="browse_noMatchesTitle">Nenhuma correspondência</string>
     <string name="browse_openDescription">Abrir %1$s</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">%1$s tem valores demais.</string>
     <string name="browse_validationProviderScore">Escolha um provedor, uma métrica e um limite entre 0 e 100.</string>
     <string name="browse_validationUnsupportedOperator">O operador escolhido não é suportado para %1$s.</string>
+    <string name="browse_validationUnsupportedRule">Este filtro contém uma regra não suportada. Remova-a e tente novamente.</string>
     <string name="collections_busy">Atualizando coleção</string>
     <string name="collections_couldNotLoad">Não foi possível carregar as coleções</string>
     <string name="collections_create">Nova coleção</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">Começar a assistir</string>
     <string name="party_startedByFormat">Iniciada por %1$s</string>
     <string name="party_startingParty">Iniciando sessão…</string>
+    <string name="party_startingPartyFor">Iniciando uma festa para assistir %1$s</string>
     <string name="party_streamFailed">A transmissão falhou e a sessão terminou</string>
     <string name="party_synced">Sincronizado</string>
     <string name="party_title">Sessões de cinema</string>

@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">تعذر تحميل المزيد من العناصر. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="browse_loading">جارٍ تحميل المكتبة</string>
     <string name="browse_loadingAccessibility">جارٍ تحميل المكتبة</string>
+    <string name="browse_lookupFailed">تعذر تحميل خيارات عوامل التصفية. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="browse_noMatchesMessage">لا توجد عناوين تطابق عوامل التصفية هذه. امسحها أو عدّلها لرؤية المزيد.</string>
     <string name="browse_noMatchesTitle">لا توجد نتائج مطابقة</string>
     <string name="browse_openDescription">فتح %1$s</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">يحتوي %1$s على قيم كثيرة جدًا.</string>
     <string name="browse_validationProviderScore">اختر مزودًا ومقياسًا وحدًا أدنى بين 0 و100.</string>
     <string name="browse_validationUnsupportedOperator">العامل المختار غير مدعوم لـ %1$s.</string>
+    <string name="browse_validationUnsupportedRule">يحتوي عامل التصفية هذا على قاعدة غير مدعومة. أزلها وحاول مرة أخرى.</string>
     <string name="collections_busy">جارٍ تحديث المجموعة</string>
     <string name="collections_couldNotLoad">تعذر تحميل المجموعات</string>
     <string name="collections_create">مجموعة جديدة</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">بدء المشاهدة</string>
     <string name="party_startedByFormat">بدأها %1$s</string>
     <string name="party_startingParty">جارٍ بدء الجلسة…</string>
+    <string name="party_startingPartyFor">جارٍ بدء حفلة مشاهدة لـ %1$s</string>
     <string name="party_streamFailed">فشل البث وانتهت الجلسة</string>
     <string name="party_synced">متزامن</string>
     <string name="party_title">جلسات المشاهدة</string>

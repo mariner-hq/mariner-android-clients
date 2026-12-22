@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">Impossible de charger plus d\'éléments. Vérifiez la connexion et réessayez.</string>
     <string name="browse_loading">Chargement de la bibliothèque</string>
     <string name="browse_loadingAccessibility">Chargement de la bibliothèque</string>
+    <string name="browse_lookupFailed">Impossible de charger les options de filtre. Vérifiez la connexion et réessayez.</string>
     <string name="browse_noMatchesMessage">Aucun titre ne correspond à ces filtres. Effacez-les ou modifiez-les pour en voir plus.</string>
     <string name="browse_noMatchesTitle">Aucune correspondance</string>
     <string name="browse_openDescription">Ouvrir %1$s</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">%1$s contient trop de valeurs.</string>
     <string name="browse_validationProviderScore">Choisissez un fournisseur, une mesure et un seuil entre 0 et 100.</string>
     <string name="browse_validationUnsupportedOperator">L\'opérateur choisi n\'est pas pris en charge pour %1$s.</string>
+    <string name="browse_validationUnsupportedRule">Ce filtre contient une règle non prise en charge. Supprimez-la et réessayez.</string>
     <string name="collections_busy">Mise à jour de la collection</string>
     <string name="collections_couldNotLoad">Impossible de charger les collections</string>
     <string name="collections_create">Nouvelle collection</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">Commencer la lecture</string>
     <string name="party_startedByFormat">Lancée par %1$s</string>
     <string name="party_startingParty">Lancement de la soirée…</string>
+    <string name="party_startingPartyFor">Démarrage d\'une soirée pour %1$s</string>
     <string name="party_streamFailed">Le flux a échoué et la séance est terminée</string>
     <string name="party_synced">Synchronisé</string>
     <string name="party_title">Soirées cinéma</string>

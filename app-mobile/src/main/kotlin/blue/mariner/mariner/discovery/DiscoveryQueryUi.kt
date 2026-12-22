@@ -13,7 +13,8 @@ enum class DiscoveryLayout {
 data class DiscoveryFilterLookupUi(
     val lookups: SmartPlaylistEditorLookups = SmartPlaylistEditorLookups(),
     val lookupNames: SmartPlaylistLookupNames = SmartPlaylistLookupNames(),
-    val personQuery: String = ""
+    val personQuery: String = "",
+    val lookupsError: String? = null
 )
 
 /** Applied filter, draft sheet and lookup state shared by discovery screens. */
@@ -37,4 +38,13 @@ data class DiscoveryQueryUi(
 ) {
     val hasActiveFilters: Boolean
         get() = filter.appliedCount > 0
+
+    val hasDefaultSort: Boolean
+        get() = sort.tokens == DiscoverySortDraft.fromTokens(emptyList(), sort.defaultToken).tokens
+
+    val hasNonDefaultSort: Boolean
+        get() = !hasDefaultSort
+
+    val needsQueryRecovery: Boolean
+        get() = hasActiveFilters || hasNonDefaultSort
 }

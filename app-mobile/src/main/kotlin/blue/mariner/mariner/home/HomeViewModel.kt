@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
+import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -58,15 +59,12 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             partyDiscovery.state.collect { discovery ->
-                mutableState.update { state ->
-                    val content = (state.state as? HomeState.Loaded)?.content
-                    state.copy(
-                        partySpotlight = discovery.activeRoom,
-                        partyInvite = content?.let {
-                            HomeTogetherSelection.invite(it, discovery)
-                        }
-                    )
-                }
+                val content = (mutableState.value.state as? HomeState.Loaded)?.content
+                applyPartyState(
+                    spotlight = discovery.activeRoom,
+                    invite = content?.let { HomeTogetherSelection.invite(it, discovery) },
+                    clearError = false
+                )
             }
         }
         viewModelScope.launch {
@@ -124,7 +122,6 @@ class HomeViewModel @Inject constructor(
                 if (operation != partyStartGeneration || currentAccount() != account) {
                     return@launch
                 }
-                partyDiscovery.apply(created)
                 mutableState.update {
                     it.copy(
                         partyInviteBusy = false,
@@ -132,6 +129,7 @@ class HomeViewModel @Inject constructor(
                         openPartyId = created.id
                     )
                 }
+                partyDiscovery.apply(created)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
@@ -162,6 +160,27 @@ class HomeViewModel @Inject constructor(
         partyJob?.cancel()
         partyJob = null
         unauthorizedHandled = false
+    }
+
+    private fun applyPartyState(
+        spotlight: PartySummary?,
+        invite: HomeTogetherInvite?,
+        clearError: Boolean
+    ) {
+        val currentInvite = mutableState.value.partyInvite
+        val inviteChanged = currentInvite?.itemId != invite?.itemId
+        if (inviteChanged || invite == null) {
+            partyStartGeneration += 1
+        }
+        mutableState.update { state ->
+            val changed = state.partyInvite?.itemId != invite?.itemId
+            state.copy(
+                partySpotlight = spotlight,
+                partyInvite = invite,
+                partyInviteError = if (clearError || changed) null else state.partyInviteError,
+                partyInviteBusy = if (invite == null || changed) false else state.partyInviteBusy
+            )
+        }
     }
 
     private fun onSessionChanged(session: Session?) {
@@ -222,13 +241,12 @@ class HomeViewModel @Inject constructor(
             if (operation != requestGeneration) return
             val content = contentMapper.map(response)
             val discovery = partyDiscovery.state.value
-            mutableState.update {
-                it.copy(
-                    state = HomeState.Loaded(content),
-                    partySpotlight = discovery.activeRoom,
-                    partyInvite = HomeTogetherSelection.invite(content, discovery)
-                )
-            }
+            mutableState.update { it.copy(state = HomeState.Loaded(content)) }
+            applyPartyState(
+                spotlight = discovery.activeRoom,
+                invite = HomeTogetherSelection.invite(content, discovery),
+                clearError = true
+            )
             drainPendingInvalidation()
         } catch (cancellation: CancellationException) {
             throw cancellation

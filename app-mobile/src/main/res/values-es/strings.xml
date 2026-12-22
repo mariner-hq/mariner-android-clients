@@ -141,6 +141,7 @@
     <string name="browse_loadMoreFailed">No se pudieron cargar más elementos. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="browse_loading">Cargando biblioteca</string>
     <string name="browse_loadingAccessibility">Cargando biblioteca</string>
+    <string name="browse_lookupFailed">No se pudieron cargar las opciones de filtro. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="browse_noMatchesMessage">Ningún título coincide con estos filtros. Bórralos o ajústalos para ver más.</string>
     <string name="browse_noMatchesTitle">Sin coincidencias</string>
     <string name="browse_openDescription">Abrir %1$s</string>
@@ -167,6 +168,7 @@
     <string name="browse_validationListTooLong">%1$s tiene demasiados valores.</string>
     <string name="browse_validationProviderScore">Elige un proveedor, una métrica y un umbral entre 0 y 100.</string>
     <string name="browse_validationUnsupportedOperator">El operador elegido no es compatible con %1$s.</string>
+    <string name="browse_validationUnsupportedRule">Este filtro contiene una regla no compatible. Elimínala e inténtalo de nuevo.</string>
     <string name="collections_busy">Actualizando colección</string>
     <string name="collections_couldNotLoad">No se pudieron cargar las colecciones</string>
     <string name="collections_create">Nueva colección</string>
@@ -590,6 +592,7 @@
     <string name="party_startWatching">Empezar a ver</string>
     <string name="party_startedByFormat">Iniciada por %1$s</string>
     <string name="party_startingParty">Iniciando fiesta…</string>
+    <string name="party_startingPartyFor">Iniciando una fiesta para ver %1$s</string>
     <string name="party_streamFailed">La transmisión falló y la sesión terminó</string>
     <string name="party_synced">Sincronizado</string>
     <string name="party_title">Fiestas de visionado</string>

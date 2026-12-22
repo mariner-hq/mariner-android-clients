@@ -71,7 +71,8 @@ class PersonDetailViewModel @Inject constructor(
         breadthGateway = breadthGateway,
         discoveryGateway = discoveryGateway,
         failureMessage = context.getString(R.string.smartPlaylists_rulePersonSearchFailed),
-        isCurrentSession = { sessionGateway.session.value != null },
+        lookupFailureMessage = context.getString(R.string.browse_lookupFailed),
+        currentAccount = ::currentAccount,
         onUnauthorized = ::handleUnauthorizedOnce
     )
 
@@ -154,6 +155,23 @@ class PersonDetailViewModel @Inject constructor(
     fun clearFilters() {
         if (filterController.clearApplied()) restartCredits()
     }
+
+    fun resetQuery() {
+        val clearedFilter = filterController.clearApplied()
+        val defaultSort = DiscoverySortDraft.fromTokens(
+            tokens = emptyList(),
+            defaultToken = DiscoverySortDraft.TITLE_ASC
+        )
+        val resetSort = mutableState.value.query.sort.tokens != defaultSort.tokens
+        if (resetSort) {
+            mutableState.update { state ->
+                state.copy(query = state.query.copy(sort = defaultSort))
+            }
+        }
+        if (clearedFilter || resetSort) restartCredits()
+    }
+
+    fun retryFilterLookups() = filterController.retryLookups()
 
     fun removeFilterChip(nodeId: String) {
         if (filterController.removeChip(nodeId)) restartCredits()

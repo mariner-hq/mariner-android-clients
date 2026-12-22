@@ -46,6 +46,10 @@ sealed interface DiscoveryFilterValidationIssue {
     data object GroupTooWide : DiscoveryFilterValidationIssue {
         override val field: SmartPlaylistRuleField? = null
     }
+
+    data object UnsupportedRule : DiscoveryFilterValidationIssue {
+        override val field: SmartPlaylistRuleField? = null
+    }
 }
 
 /**
@@ -60,9 +64,9 @@ data class DiscoveryFilterDraft(val tree: SmartPlaylistDraft) {
     val root: SmartPlaylistRuleNode
         get() = tree.root
 
-    /** Server-shaped filter payload; null omits the filter entirely. */
+    /** Server-shaped filter payload with discovery text values trimmed. */
     val compiledFilter: JsonElement?
-        get() = tree.compiledRules
+        get() = normalizedTree().compiledRules
 
     val isEmpty: Boolean
         get() = compiledFilter == null
@@ -76,11 +80,16 @@ data class DiscoveryFilterDraft(val tree: SmartPlaylistDraft) {
     val appliedCount: Int
         get() = countClauses(root)
 
+    /** Returns a copy whose text and provider values are trimmed for the server. */
+    fun normalized(): DiscoveryFilterDraft = copy(tree = tree.copy(root = normalizeNode(root)))
+
     fun validationIssues(): List<DiscoveryFilterValidationIssue> {
         val issues = ArrayList<DiscoveryFilterValidationIssue>()
-        collectIssues(root, 0, issues)
+        collectIssues(normalizeNode(root), 0, issues)
         return issues
     }
+
+    private fun normalizedTree(): SmartPlaylistDraft = tree.copy(root = normalizeNode(root))
 
     fun canApply(): Boolean = validationIssues().isEmpty()
 
@@ -161,7 +170,11 @@ private fun collectIssues(
         return
     }
     when (val kind = node.kind) {
-        is SmartPlaylistRuleNode.Kind.Opaque -> Unit
+        is SmartPlaylistRuleNode.Kind.Opaque -> {
+            if (issues.none { it == DiscoveryFilterValidationIssue.UnsupportedRule }) {
+                issues += DiscoveryFilterValidationIssue.UnsupportedRule
+            }
+        }
         is SmartPlaylistRuleNode.Kind.Clause -> clauseIssues(kind.clause, issues)
         is SmartPlaylistRuleNode.Kind.Group -> {
             if (kind.group.children.size > MAXIMUM_GROUP_CHILDREN) {
@@ -173,6 +186,35 @@ private fun collectIssues(
         }
     }
 }
+
+private fun normalizeNode(node: SmartPlaylistRuleNode): SmartPlaylistRuleNode =
+    when (val kind = node.kind) {
+        is SmartPlaylistRuleNode.Kind.Opaque -> node
+        is SmartPlaylistRuleNode.Kind.Clause -> node.copy(
+            kind = SmartPlaylistRuleNode.Kind.Clause(normalizeClause(kind.clause))
+        )
+        is SmartPlaylistRuleNode.Kind.Group -> node.copy(
+            kind = SmartPlaylistRuleNode.Kind.Group(
+                kind.group.copy(children = kind.group.children.map(::normalizeNode))
+            )
+        )
+    }
+
+private fun normalizeClause(clause: SmartPlaylistRuleClause): SmartPlaylistRuleClause =
+    when (val value = clause.value) {
+        is SmartPlaylistRuleValue.Text -> clause.copy(
+            value = SmartPlaylistRuleValue.Text(value.value.trim())
+        )
+        is SmartPlaylistRuleValue.ProviderScore -> clause.copy(
+            value = SmartPlaylistRuleValue.ProviderScore(
+                value.score.copy(
+                    provider = value.score.provider.trim(),
+                    metric = value.score.metric.trim()
+                )
+            )
+        )
+        else -> clause
+    }
 
 private fun clauseIssues(
     clause: SmartPlaylistRuleClause,
