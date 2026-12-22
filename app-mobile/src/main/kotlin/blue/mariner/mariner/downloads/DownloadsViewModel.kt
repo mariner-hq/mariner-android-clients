@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
+import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -16,6 +16,8 @@ import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineSyncOutcome
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
+import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +39,7 @@ class DownloadsViewModel @Inject constructor(
     private val contentMapper: DownloadsContentMapper,
     private val errorMessages: MarinerErrorMessages,
     private val refreshTicker: DownloadsRefreshTicker,
+    private val invalidations: ViewerInvalidationBus,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(DownloadsUiState())
@@ -53,15 +56,28 @@ class DownloadsViewModel @Inject constructor(
     private var initialSyncDone = false
     private var foreground = true
     private var pendingPurge = false
+    private val viewerRefresh = ViewerTrailingRefresh(
+        scope = viewModelScope,
+        isBusy = { loadJob?.isActive == true }
+    )
 
     init {
         viewModelScope.launch {
             sessionGateway.session.collect(::onSessionChanged)
         }
+        invalidations.observe(
+            target = ViewerInvalidationTarget.Downloads,
+            scope = viewModelScope,
+            refresher = viewerRefresh,
+            enabled = { foreground && currentSession != null }
+        ) {
+            startViewerRefresh()
+        }
     }
 
     fun onForeground() {
         foreground = true
+        viewerRefresh.onIdle()
         val session = currentSession ?: return
         loadRemote(session, accountGeneration, isRefresh = true)
         updatePolling(accountGeneration)
@@ -69,7 +85,13 @@ class DownloadsViewModel @Inject constructor(
 
     fun onBackground() {
         foreground = false
+        viewerRefresh.clearPending()
         stopPolling()
+    }
+
+    private fun startViewerRefresh() {
+        val session = currentSession ?: return
+        loadRemote(session, accountGeneration, isRefresh = true)
     }
 
     fun refresh() {
@@ -226,6 +248,7 @@ class DownloadsViewModel @Inject constructor(
         accountGeneration += 1
         observeJob?.cancel()
         observeJob = null
+        viewerRefresh.clearPending()
         loadJob?.cancel()
         loadJob = null
         stopPolling()
@@ -263,7 +286,7 @@ class DownloadsViewModel @Inject constructor(
                 state.copy(isRefreshing = true, refreshError = null, actionError = null)
             }
         }
-        loadJob = viewModelScope.launch {
+        val job = viewModelScope.launch {
             var failure: OfflineDownloadFailure? = null
             var pending = pendingPurge
             var pendingKnown = false
@@ -332,6 +355,8 @@ class DownloadsViewModel @Inject constructor(
             }
             updatePolling(operation)
         }
+        loadJob = job
+        job.invokeOnCompletion { viewerRefresh.onIdle() }
     }
 
     private fun publishRows(operation: Long) {
@@ -383,8 +408,8 @@ class DownloadsViewModel @Inject constructor(
     }
 
     private fun isActivePreparation(entity: OfflineDownloadEntity): Boolean {
-        if (entity.serverStatus !in ACTIVE_SERVER_STATUSES) return false
-        return contentMapper.statusOf(entity) in ACTIVE_PREPARATION_STATUSES
+        if (entity.serverStatus !in DownloadsActiveStatuses.serverStatuses) return false
+        return contentMapper.statusOf(entity) in DownloadsActiveStatuses.preparationStatuses
     }
 
     private fun stopPolling() {
@@ -466,18 +491,5 @@ class DownloadsViewModel @Inject constructor(
         data object Success : ActionOutcome
 
         data class Failure(val failure: OfflineDownloadFailure) : ActionOutcome
-    }
-
-    private companion object {
-        val ACTIVE_SERVER_STATUSES = setOf(
-            DownloadServerStatus.QUEUED,
-            DownloadServerStatus.WAITING,
-            DownloadServerStatus.PREPARING
-        )
-        val ACTIVE_PREPARATION_STATUSES = setOf(
-            DownloadStatus.Queued,
-            DownloadStatus.Waiting,
-            DownloadStatus.Preparing
-        )
     }
 }

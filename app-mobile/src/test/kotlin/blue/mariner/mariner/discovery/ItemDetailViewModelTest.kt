@@ -173,6 +173,8 @@ class ItemDetailViewModelTest {
         discoveryGateway = discovery,
         sessionGateway = session,
         contentMapper = DiscoveryContentMapper(context),
-        errorMessages = MarinerErrorMessages(context)
+        errorMessages = MarinerErrorMessages(context),
+        partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
+        partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery()
     )
 }

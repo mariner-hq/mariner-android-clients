@@ -321,119 +321,101 @@ sealed interface MarinerEndpoint {
         override fun concretePath(vararg parameters: String): String =
             MarinerApiPaths.nextUp(singleParameter(parameters, "NextUp"))
     }
+
+    data object ListParties : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/parties"
+        override val path: String = MarinerApiPaths.PARTIES
+    }
+
+    data object CreateParty : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties"
+        override val path: String = MarinerApiPaths.PARTIES
+    }
+
+    data object Party : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/parties/{id}"
+        override val path: String = MarinerApiPaths.PARTY
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.party(singleParameter(parameters, "Party"))
+    }
+
+    data object JoinParty : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/join"
+        override val path: String = MarinerApiPaths.PARTY_JOIN
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyJoin(singleParameter(parameters, "JoinParty"))
+    }
+
+    data object LeaveParty : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/leave"
+        override val path: String = MarinerApiPaths.PARTY_LEAVE
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyLeave(singleParameter(parameters, "LeaveParty"))
+    }
+
+    data object SetPartyReady : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/ready"
+        override val path: String = MarinerApiPaths.PARTY_READY
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyReady(singleParameter(parameters, "SetPartyReady"))
+    }
+
+    data object StartParty : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/start"
+        override val path: String = MarinerApiPaths.PARTY_START
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyStart(singleParameter(parameters, "StartParty"))
+    }
+
+    data object SendPartyChat : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/chat"
+        override val path: String = MarinerApiPaths.PARTY_CHAT
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyChat(singleParameter(parameters, "SendPartyChat"))
+    }
+
+    data object ControlParty : MarinerEndpoint {
+        override val method: String = "POST"
+        override val pathTemplate: String = "/api/v1/parties/{id}/control"
+        override val path: String = MarinerApiPaths.PARTY_CONTROL
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyControl(singleParameter(parameters, "ControlParty"))
+    }
+
+    data object PartyEvents : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/parties/{id}/events"
+        override val path: String = MarinerApiPaths.PARTY_EVENTS
+
+        override fun concretePath(vararg parameters: String): String =
+            MarinerApiPaths.partyEvents(singleParameter(parameters, "PartyEvents"))
+    }
+
+    data object Events : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/events"
+        override val path: String = MarinerApiPaths.EVENTS
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
     require(parameters.size == 1) { "$endpoint expects exactly one path parameter" }
     return parameters[0]
-}
-
-internal object MarinerApiPaths {
-    const val LOGIN = "api/v1/auth/login"
-    const val ME = "api/v1/auth/me"
-    const val HOME = "api/v1/home"
-    const val LOGOUT = "api/v1/auth/logout"
-    const val BROWSE = "api/v1/browse"
-    const val ITEM = "api/v1/items/{id}"
-    const val SHOW = "api/v1/shows/{id}"
-    const val SEASON = "api/v1/seasons/{id}"
-    const val SEASON_ITEMS = "api/v1/seasons/{id}/items"
-    const val SEARCH = "api/v1/search"
-    const val TECHNICAL_INFO = "api/v1/items/{id}/technical-info"
-    const val PLAYBACK_STATE = "api/v1/items/{id}/playback-state"
-    const val STREAM = "api/v1/items/{id}/stream"
-    const val HLS = "api/v1/items/{id}/hls"
-    const val HLS_SESSION = "api/v1/hls/{session_id}"
-    const val HLS_FILE = "api/v1/hls/{session_id}/{path}"
-    const val DOWNLOADS = "api/v1/downloads"
-    const val DOWNLOAD_OPTIONS = "api/v1/items/{id}/download/options"
-    const val DOWNLOAD_ORIGINAL = "api/v1/items/{id}/download/original"
-    const val DOWNLOAD_REQUEST = "api/v1/items/{id}/download"
-    const val DOWNLOAD_CANCEL = "api/v1/downloads/{id}/cancel"
-    const val DOWNLOAD_RETRY = "api/v1/downloads/{id}/retry"
-    const val DOWNLOAD = "api/v1/downloads/{id}"
-    const val DOWNLOAD_FILE = "api/v1/downloads/{id}/file"
-    const val SUBTITLES = "api/v1/items/{id}/subtitles"
-    const val SUBTITLE_SEARCH = "api/v1/items/{id}/subtitles/search"
-    const val SUBTITLE_PREVIEW = "api/v1/items/{id}/subtitles/preview"
-    const val SUBTITLE_DOWNLOAD = "api/v1/items/{id}/subtitles/download"
-    const val SUBTITLE = "api/v1/items/{id}/subtitles/{track_id}"
-    const val MARKERS = "api/v1/items/{item_id}/markers"
-    const val TRICKPLAY = "api/v1/items/{item_id}/trickplay"
-    const val TRICKPLAY_SPRITE = "api/v1/items/{item_id}/trickplay/sprite.jpg"
-    const val NEXT_UP = "api/v1/items/{id}/next-up"
-
-    fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
-
-    fun show(id: String): String = "api/v1/shows/${MarinerPathSegment.encode(id)}"
-
-    fun season(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}"
-
-    fun seasonItems(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}/items"
-
-    fun technicalInfo(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/technical-info"
-
-    fun playbackState(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/playback-state"
-
-    fun stream(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/stream"
-
-    fun hls(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/hls"
-
-    fun hlsSession(sessionId: String): String = "api/v1/hls/${MarinerPathSegment.encode(sessionId)}"
-
-    fun hlsFile(sessionId: String, filePath: String): String {
-        val encodedPath = filePath.split('/').joinToString("/") { segment ->
-            MarinerPathSegment.encode(segment)
-        }
-        return "api/v1/hls/${MarinerPathSegment.encode(sessionId)}/$encodedPath"
-    }
-
-    fun downloadOptions(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/download/options"
-
-    fun downloadOriginal(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/download/original"
-
-    fun requestDownload(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/download"
-
-    fun cancelDownload(id: String): String =
-        "api/v1/downloads/${MarinerPathSegment.encode(id)}/cancel"
-
-    fun retryDownload(id: String): String =
-        "api/v1/downloads/${MarinerPathSegment.encode(id)}/retry"
-
-    fun deleteDownload(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}"
-
-    fun downloadFile(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}/file"
-
-    fun subtitles(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles"
-
-    fun subtitleSearch(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/search"
-
-    fun subtitlePreview(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/preview"
-
-    fun subtitleDownload(id: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/download"
-
-    fun subtitle(id: String, trackId: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/" +
-            MarinerPathSegment.encode(trackId)
-
-    fun markers(itemId: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(itemId)}/markers"
-
-    fun trickplay(itemId: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay"
-
-    fun trickplaySprite(itemId: String): String =
-        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay/sprite.jpg"
-
-    fun nextUp(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/next-up"
 }
 
 /** Single catalog of endpoints implemented by the Android client. */
@@ -473,6 +455,17 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.Markers,
         MarinerEndpoint.Trickplay,
         MarinerEndpoint.TrickplaySprite,
-        MarinerEndpoint.NextUp
+        MarinerEndpoint.NextUp,
+        MarinerEndpoint.ListParties,
+        MarinerEndpoint.CreateParty,
+        MarinerEndpoint.Party,
+        MarinerEndpoint.JoinParty,
+        MarinerEndpoint.LeaveParty,
+        MarinerEndpoint.SetPartyReady,
+        MarinerEndpoint.StartParty,
+        MarinerEndpoint.SendPartyChat,
+        MarinerEndpoint.ControlParty,
+        MarinerEndpoint.PartyEvents,
+        MarinerEndpoint.Events
     )
 }

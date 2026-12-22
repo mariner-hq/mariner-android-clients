@@ -1,0 +1,135 @@
+package blue.mariner.mariner.core.api
+
+internal object MarinerApiPaths {
+    const val LOGIN = "api/v1/auth/login"
+    const val ME = "api/v1/auth/me"
+    const val HOME = "api/v1/home"
+    const val LOGOUT = "api/v1/auth/logout"
+    const val BROWSE = "api/v1/browse"
+    const val ITEM = "api/v1/items/{id}"
+    const val SHOW = "api/v1/shows/{id}"
+    const val SEASON = "api/v1/seasons/{id}"
+    const val SEASON_ITEMS = "api/v1/seasons/{id}/items"
+    const val SEARCH = "api/v1/search"
+    const val TECHNICAL_INFO = "api/v1/items/{id}/technical-info"
+    const val PLAYBACK_STATE = "api/v1/items/{id}/playback-state"
+    const val STREAM = "api/v1/items/{id}/stream"
+    const val HLS = "api/v1/items/{id}/hls"
+    const val HLS_SESSION = "api/v1/hls/{session_id}"
+    const val HLS_FILE = "api/v1/hls/{session_id}/{path}"
+    const val DOWNLOADS = "api/v1/downloads"
+    const val DOWNLOAD_OPTIONS = "api/v1/items/{id}/download/options"
+    const val DOWNLOAD_ORIGINAL = "api/v1/items/{id}/download/original"
+    const val DOWNLOAD_REQUEST = "api/v1/items/{id}/download"
+    const val DOWNLOAD_CANCEL = "api/v1/downloads/{id}/cancel"
+    const val DOWNLOAD_RETRY = "api/v1/downloads/{id}/retry"
+    const val DOWNLOAD = "api/v1/downloads/{id}"
+    const val DOWNLOAD_FILE = "api/v1/downloads/{id}/file"
+    const val SUBTITLES = "api/v1/items/{id}/subtitles"
+    const val SUBTITLE_SEARCH = "api/v1/items/{id}/subtitles/search"
+    const val SUBTITLE_PREVIEW = "api/v1/items/{id}/subtitles/preview"
+    const val SUBTITLE_DOWNLOAD = "api/v1/items/{id}/subtitles/download"
+    const val SUBTITLE = "api/v1/items/{id}/subtitles/{track_id}"
+    const val MARKERS = "api/v1/items/{item_id}/markers"
+    const val TRICKPLAY = "api/v1/items/{item_id}/trickplay"
+    const val TRICKPLAY_SPRITE = "api/v1/items/{item_id}/trickplay/sprite.jpg"
+    const val NEXT_UP = "api/v1/items/{id}/next-up"
+    const val PARTIES = "api/v1/parties"
+    const val PARTY = "api/v1/parties/{id}"
+    const val PARTY_JOIN = "api/v1/parties/{id}/join"
+    const val PARTY_LEAVE = "api/v1/parties/{id}/leave"
+    const val PARTY_READY = "api/v1/parties/{id}/ready"
+    const val PARTY_START = "api/v1/parties/{id}/start"
+    const val PARTY_CHAT = "api/v1/parties/{id}/chat"
+    const val PARTY_CONTROL = "api/v1/parties/{id}/control"
+    const val PARTY_EVENTS = "api/v1/parties/{id}/events"
+    const val EVENTS = "api/v1/events"
+
+    fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
+
+    fun show(id: String): String = "api/v1/shows/${MarinerPathSegment.encode(id)}"
+
+    fun season(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}"
+
+    fun seasonItems(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}/items"
+
+    fun technicalInfo(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/technical-info"
+
+    fun playbackState(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/playback-state"
+
+    fun stream(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/stream"
+
+    fun hls(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/hls"
+
+    fun hlsSession(sessionId: String): String = "api/v1/hls/${MarinerPathSegment.encode(sessionId)}"
+
+    fun hlsFile(sessionId: String, filePath: String): String {
+        val encodedPath = filePath.split('/').joinToString("/") { segment ->
+            MarinerPathSegment.encode(segment)
+        }
+        return "api/v1/hls/${MarinerPathSegment.encode(sessionId)}/$encodedPath"
+    }
+
+    fun downloadOptions(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download/options"
+
+    fun downloadOriginal(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download/original"
+
+    fun requestDownload(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/download"
+
+    fun cancelDownload(id: String): String =
+        "api/v1/downloads/${MarinerPathSegment.encode(id)}/cancel"
+
+    fun retryDownload(id: String): String =
+        "api/v1/downloads/${MarinerPathSegment.encode(id)}/retry"
+
+    fun deleteDownload(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}"
+
+    fun downloadFile(id: String): String = "api/v1/downloads/${MarinerPathSegment.encode(id)}/file"
+
+    fun subtitles(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles"
+
+    fun subtitleSearch(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/search"
+
+    fun subtitlePreview(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/preview"
+
+    fun subtitleDownload(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/download"
+
+    fun subtitle(id: String, trackId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/subtitles/" +
+            MarinerPathSegment.encode(trackId)
+
+    fun markers(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/markers"
+
+    fun trickplay(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay"
+
+    fun trickplaySprite(itemId: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(itemId)}/trickplay/sprite.jpg"
+
+    fun nextUp(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}/next-up"
+
+    fun party(id: String): String = "api/v1/parties/${MarinerPathSegment.encode(id)}"
+
+    fun partyJoin(id: String): String = "${party(id)}/join"
+
+    fun partyLeave(id: String): String = "${party(id)}/leave"
+
+    fun partyReady(id: String): String = "${party(id)}/ready"
+
+    fun partyStart(id: String): String = "${party(id)}/start"
+
+    fun partyChat(id: String): String = "${party(id)}/chat"
+
+    fun partyControl(id: String): String = "${party(id)}/control"
+
+    fun partyEvents(id: String): String = "${party(id)}/events"
+}

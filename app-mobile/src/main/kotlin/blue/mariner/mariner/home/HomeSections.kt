@@ -42,6 +42,10 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
+import blue.mariner.mariner.core.playback.party.PartySummary
+import blue.mariner.mariner.party.PartyArtworkPlaceholder
+import blue.mariner.mariner.party.PartyAvatar
+import blue.mariner.mariner.party.PartyBadge
 import kotlin.math.roundToInt
 
 @Composable
@@ -51,9 +55,11 @@ internal fun HomeLoaded(
     onOpenLibrary: (HomeLibraryUi) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    partySpotlight: PartySummary? = null,
+    onOpenParty: (String) -> Unit = {}
 ) {
-    if (state.content.isEmpty && state.content.libraries.isEmpty()) {
+    if (state.content.isEmpty && state.content.libraries.isEmpty() && partySpotlight == null) {
         EmptyHome(
             hasLibraries = state.content.hasLibraries,
             isRefreshing = state.isRefreshing,
@@ -98,6 +104,11 @@ internal fun HomeLoaded(
                     retryText = stringResource(R.string.common_tryAgain),
                     onRetry = onRefresh
                 )
+            }
+        }
+        partySpotlight?.let { room ->
+            item {
+                PartySpotlightCard(room = room, onOpen = { onOpenParty(room.id) })
             }
         }
         if (state.content.libraries.isNotEmpty()) {
@@ -209,6 +220,78 @@ private fun HomeRefreshButton(
         modifier = modifier.semantics { contentDescription = description },
         enabled = !isRefreshing
     )
+}
+
+@Composable
+private fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
+    val creator = room.createdByName.trim().ifEmpty {
+        stringResource(R.string.party_unknownCreator)
+    }
+    val watching = stringResource(R.string.party_watchingFormat, room.seatCount)
+    val startedBy = stringResource(R.string.party_startedByFormat, creator)
+    val shape = RoundedCornerShape(MarinerRadius.large)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = MarinerSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        Text(
+            text = stringResource(R.string.party_activeRoom),
+            style = MaterialTheme.typography.labelLarge,
+            color = MarinerPalette.Accent,
+            modifier = Modifier.semantics { heading() }
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PartyArtworkPlaceholder(
+                modifier = Modifier.size(
+                    width = MarinerSpacing.minTouchTarget * 1.5f,
+                    height = MarinerSpacing.minTouchTarget * 2f
+                )
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            ) {
+                Text(
+                    text = room.itemTitle.trim().ifEmpty {
+                        stringResource(R.string.detail_untitled)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.TextFoam
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PartyAvatar(name = creator)
+                    Text(
+                        text = startedBy,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MarinerPalette.TextMuted
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PartyBadge(live = room.isLive)
+                    Text(
+                        text = watching,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MarinerPalette.TextMuted
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

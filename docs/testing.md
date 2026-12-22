@@ -62,6 +62,21 @@
   search/preview/download/delete states, scoped VTT/sprite fetch bounds and
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
+- M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and pinned
+  0.4.3 manifest (46 endpoints / 66 DTOs), single authoritative SSE parser
+  bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
+  Last-Event-ID header across reconnects, 45-second timeout versus keepalive
+  and real cancelled streams, Retry-After floor end-to-end through the
+  production single-attempt gateway/coordinator, pure party room/lobby/chat/
+  control/timebase sync rules and viewer-event routing/reconnect policies,
+  typed mapping errors, party gateway session fencing, coalesced trailing
+  invalidations for Home/Downloads/party discovery, revision-fenced lobby
+  snapshots, join-live confirm/ready gate/leave dispatcher, live shared-HLS
+  attach/404 re-mint recovery/natural end/controls/seek hold/no server session
+  deletion, shared burn-in discovery/timeout, chat pacing/retry/draft restore/
+  reactions/reduced-motion observation, terminal UI guards, background versus
+  leave lifecycle, six-locale parity and accessibility/RTL/large-font screen
+  tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

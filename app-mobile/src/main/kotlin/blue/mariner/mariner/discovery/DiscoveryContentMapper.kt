@@ -96,7 +96,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         cast = detail.cast.map(::castCredit),
         crew = detail.crew.map(::crewCredit),
         companies = detail.companies.mapNotNull(::companyName),
-        trailers = detail.trailers.mapNotNull(::trailer)
+        trailers = detail.trailers.mapNotNull(::trailer),
+        canStartParty = detail.missingSince == null && detail.albumId == null
     )
 
     fun showDetail(detail: ShowDetail): ShowDetailUi {

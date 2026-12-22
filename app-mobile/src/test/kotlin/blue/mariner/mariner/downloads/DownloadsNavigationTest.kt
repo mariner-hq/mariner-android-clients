@@ -107,6 +107,7 @@ class DownloadsNavigationTest {
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context),
             refreshTicker = DownloadsRefreshTicker { emptyFlow() },
+            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
             context = context
         )
         composeRule.setContent {
@@ -142,7 +143,9 @@ class DownloadsNavigationTest {
             discoveryGateway = discovery,
             sessionGateway = session,
             contentMapper = DiscoveryContentMapper(context),
-            errorMessages = MarinerErrorMessages(context)
+            errorMessages = MarinerErrorMessages(context),
+            partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
+            partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery()
         )
         val gateway = FakeOfflineDownloadsGateway()
         gateway.rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
@@ -159,6 +162,7 @@ class DownloadsNavigationTest {
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context),
             refreshTicker = DownloadsRefreshTicker { emptyFlow() },
+            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
             context = context
         )
         composeRule.setContent {

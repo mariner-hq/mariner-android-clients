@@ -176,6 +176,69 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `party and stream payloads decode with additive defaults`() {
+        val summary = MarinerJson.decodeFromString<PartySummaryResponse>(
+            """{"id":"party-1","item_id":"item-1","item_title":"Sample Movie",""" +
+                """"poster_url":"/api/v1/items/item-1/images/poster","state":"lobby",""" +
+                """"seat_count":1,"created_by_name":"Alex"}"""
+        )
+        assertNull(summary.createdByAvatarKey)
+
+        val detail = MarinerJson.decodeFromString<PartyDetailResponse>(
+            """{"id":"party-1","item_id":"item-1","item_title":"Sample Movie",""" +
+                """"poster_url":"/api/v1/items/item-1/images/poster","state":"lobby",""" +
+                """"created_by":{"user_id":"user-1","display_name":"Alex"},"seats":[],""" +
+                """"duration_seconds":0.0,"recent_chat":[]}"""
+        )
+        assertNull(detail.transport)
+        assertNull(detail.createdBy.avatarKey)
+
+        val seat = MarinerJson.decodeFromString<PartySeatDto>(
+            """{"user_id":"user-1","display_name":"Alex","ready":false,"connected":false}"""
+        )
+        assertNull(seat.avatarKey)
+
+        val chat = MarinerJson.decodeFromString<PartyChatMessageDto>(
+            """{"id":0,"kind":"reaction","user_id":"user-1","display_name":"Alex",""" +
+                """"body":"fire"}"""
+        )
+        assertEquals(0L, chat.id)
+        assertNull(chat.avatarKey)
+
+        val session = MarinerJson.decodeFromString<PartySessionDto>(
+            """{"session_id":"session-1","session_start_seconds":0.0,"tier_names":[]}"""
+        )
+        assertNull(session.subtitleTrackId)
+
+        val transport = MarinerJson.decodeFromString<PartyTransportDto>(
+            """{"playing":false,"position_seconds":0.0}"""
+        )
+        assertNull(transport.pausedBy)
+        assertNull(transport.session)
+
+        val updated = MarinerJson.decodeFromString<PartyUpdatedEvent>(
+            """{"event":"party.updated","state":"lobby","seats":[]}"""
+        )
+        assertNull(updated.transport)
+
+        val transportEvent = MarinerJson.decodeFromString<PartyTransportEvent>(
+            """{"event":"party.transport"}"""
+        )
+        assertNull(transportEvent.transport)
+
+        val live = MarinerJson.decodeFromString<PartyLiveEvent>(
+            """{"event":"party.live"}"""
+        )
+        assertNull(live.transport)
+
+        val control = MarinerJson.decodeFromString<ControlAction>("""{"action":"play"}""")
+        assertNull(control.position)
+        assertNull(control.trackId)
+        assertEquals("seek", ControlAction.seek(12.0).action)
+        assertNull(ControlAction.setSubtitle(null).trackId)
+    }
+
+    @Test
     fun `item detail decodes missing_since null non-null and absent`() {
         val available = MarinerJson.decodeFromString<ItemDetail>(
             """{"id":"item-1","library_id":"library-1","missing_since":null}"""
@@ -749,6 +812,134 @@ class ContractDtoDecodingTest {
                 assertEquals(7200.0, decoded.durationSeconds, 0.0)
                 assertEquals(120.5, decoded.startSeconds, 0.0)
                 assertEquals("sdr_tone_mapped", decoded.deliveredMode)
+            }
+            "ChatRequest" -> {
+                val decoded = MarinerJson.decodeFromString<ChatRequest>(payload)
+                assertEquals("text", decoded.kind)
+                assertEquals("Hello there", decoded.body)
+            }
+            "ControlAction" -> {
+                val decoded = MarinerJson.decodeFromString<ControlAction>(payload)
+                assertEquals("seek", decoded.action)
+                assertEquals(42.5, decoded.position ?: 0.0, 0.0)
+                assertNull(decoded.trackId)
+            }
+            "CreatePartyRequest" -> {
+                val decoded = MarinerJson.decodeFromString<CreatePartyRequest>(payload)
+                assertEquals("item-1", decoded.itemId)
+            }
+            "PartyChatEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyChatEvent>(payload)
+                assertEquals("party.chat", decoded.event)
+                assertEquals(7L, decoded.message.id)
+                assertEquals("text", decoded.message.kind)
+                assertEquals("Hello there", decoded.message.body)
+            }
+            "PartyChatMessageDto" -> {
+                val decoded = MarinerJson.decodeFromString<PartyChatMessageDto>(payload)
+                assertEquals(7L, decoded.id)
+                assertEquals("text", decoded.kind)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("Alex", decoded.displayName)
+                assertEquals("1", decoded.avatarKey)
+                assertEquals("Hello there", decoded.body)
+            }
+            "PartyDetailResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PartyDetailResponse>(payload)
+                assertEquals("party-1", decoded.id)
+                assertEquals("item-1", decoded.itemId)
+                assertEquals("Sample Movie", decoded.itemTitle)
+                assertEquals("/api/v1/items/item-1/images/poster", decoded.posterUrl)
+                assertEquals("live", decoded.state)
+                assertEquals("user-1", decoded.createdBy.userId)
+                assertEquals(1, decoded.seats.size)
+                assertEquals("user-1", decoded.seats.single().userId)
+                assertTrue(decoded.seats.single().ready)
+                assertTrue(decoded.seats.single().connected)
+                assertEquals(7200.0, decoded.durationSeconds, 0.0)
+                assertEquals(1, decoded.recentChat.size)
+                assertEquals(7L, decoded.recentChat.single().id)
+                val transport = decoded.transport
+                assertNotNull(transport)
+                assertTrue(transport?.playing == true)
+                assertEquals(120.5, transport?.positionSeconds ?: 0.0, 0.0)
+                assertEquals("user-2", transport?.pausedBy?.userId)
+                assertEquals("party-session-1", transport?.session?.sessionId)
+            }
+            "PartyEndedEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyEndedEvent>(payload)
+                assertEquals("party.ended", decoded.event)
+                assertEquals("stream_failed", decoded.reason)
+            }
+            "PartyLiveEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyLiveEvent>(payload)
+                assertEquals("party.live", decoded.event)
+                assertTrue(decoded.transport?.playing == true)
+            }
+            "PartyMemberDto" -> {
+                val decoded = MarinerJson.decodeFromString<PartyMemberDto>(payload)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("Alex", decoded.displayName)
+                assertEquals("1", decoded.avatarKey)
+            }
+            "PartyPresenceEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyPresenceEvent>(payload)
+                assertEquals("party.created", decoded.event)
+                assertEquals("party-1", decoded.partyId)
+                assertEquals("lobby", decoded.state)
+            }
+            "PartySeatDto" -> {
+                val decoded = MarinerJson.decodeFromString<PartySeatDto>(payload)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("Alex", decoded.displayName)
+                assertEquals("1", decoded.avatarKey)
+                assertTrue(decoded.ready)
+                assertTrue(decoded.connected)
+            }
+            "PartySessionDto" -> {
+                val decoded = MarinerJson.decodeFromString<PartySessionDto>(payload)
+                assertEquals("party-session-1", decoded.sessionId)
+                assertEquals(12.5, decoded.sessionStartSeconds, 0.0)
+                assertEquals(listOf("720p", "1080p"), decoded.tierNames)
+                assertEquals("subtitle-1", decoded.subtitleTrackId)
+            }
+            "PartySummaryResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PartySummaryResponse>(payload)
+                assertEquals("party-1", decoded.id)
+                assertEquals("item-1", decoded.itemId)
+                assertEquals("Sample Movie", decoded.itemTitle)
+                assertEquals("/api/v1/items/item-1/images/poster", decoded.posterUrl)
+                assertEquals("lobby", decoded.state)
+                assertEquals(2, decoded.seatCount)
+                assertEquals("Alex", decoded.createdByName)
+                assertEquals("1", decoded.createdByAvatarKey)
+            }
+            "PartyTransportDto" -> {
+                val decoded = MarinerJson.decodeFromString<PartyTransportDto>(payload)
+                assertTrue(decoded.playing)
+                assertEquals(120.5, decoded.positionSeconds, 0.0)
+                assertEquals("user-2", decoded.pausedBy?.userId)
+                assertEquals("Sam", decoded.pausedBy?.displayName)
+                assertNull(decoded.pausedBy?.avatarKey)
+                assertEquals("party-session-1", decoded.session?.sessionId)
+                assertEquals("subtitle-1", decoded.session?.subtitleTrackId)
+            }
+            "PartyTransportEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyTransportEvent>(payload)
+                assertEquals("party.transport", decoded.event)
+                assertTrue(decoded.transport?.playing == true)
+            }
+            "PartyUpdatedEvent" -> {
+                val decoded = MarinerJson.decodeFromString<PartyUpdatedEvent>(payload)
+                assertEquals("party.updated", decoded.event)
+                assertEquals("live", decoded.state)
+                assertEquals(1, decoded.seats.size)
+                assertEquals("user-1", decoded.seats.single().userId)
+                assertTrue(decoded.transport?.playing == true)
+            }
+            "ReadyRequest" -> {
+                val decoded = MarinerJson.decodeFromString<ReadyRequest>(payload)
+                assertTrue(decoded.ready)
             }
             else -> fail("missing decoder for manifest DTO $name")
         }

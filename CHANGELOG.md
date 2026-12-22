@@ -63,6 +63,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ownership, trickplay manifest/sprite self-heal and dimension/byte bounds,
   next-up missing_since/timeout/retry/context, bounded preview/error bodies,
   tolerant trickplay frames, marker polling lifecycle and six-locale strings.
+- Milestone 6 watch parties and live events: verified party list/create/detail/
+  join/leave/ready/start/chat/control/room-SSE and viewer-events contract
+  (46 endpoints / 66 DTOs), pure party session/presence/chat/control/timebase
+  sync and viewer-event policies, mobile party discovery store, Home Watch
+  together entry/spotlight, ItemDetail Start/Join party actions, lobby seats/
+  ready gate/join-live confirmation, shared-HLS live playback sync, paced chat
+  and reactions, shared burn-in subtitle selection, viewer-event invalidation
+  bus and six-locale strings.
+- M6 review hardening: 45s SSE keepalive timeout, single authoritative bounded
+  strict-UTF-8 SSE parser with atomic malformed-frame discard, Last-Event-ID
+  reconnect header and typed Retry-After floor, removal of dead duplicate SSE
+  parser/watchdog code, typed party mapping errors, revision-fenced lobby
+  snapshots against SSE races, coalesced trailing viewer invalidations,
+  background pause/resync and reliable application-scoped leave, shared-HLS
+  404 re-mint recovery, natural end handling, non-404 Retry, terminal sheet/
+  control guards, chat draft restore on background cancel, runtime reduced-
+  motion observation, generic 409 conflict mapping and updated architecture/
+  testing/release docs.
 
 ## [0.1.0] - 2026-12-21
 

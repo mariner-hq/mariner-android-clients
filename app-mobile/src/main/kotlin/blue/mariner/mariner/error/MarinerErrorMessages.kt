@@ -70,6 +70,28 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         }
     }
 
+    fun partyMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> partyServerMessage(error)
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.errors_requestFailed)
+    }
+
+    private fun partyServerMessage(error: MarinerError.Server): String {
+        val code = error.code?.trim()?.lowercase()
+        return when {
+            error.statusCode == 401 -> context.getString(R.string.login_sessionExpired)
+            code == "conflict" || error.statusCode == 409 ->
+                context.getString(R.string.party_conflict)
+            error.statusCode == 404 || error.statusCode == 410 ->
+                context.getString(R.string.party_unavailable)
+            error.statusCode == 422 -> context.getString(R.string.errors_requestFailed)
+            error.statusCode == 429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.errors_requestFailed)
+        }
+    }
+
     fun extrasMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)

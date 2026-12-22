@@ -1936,6 +1936,646 @@
         "200",
         "204"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/parties",
+      "operation_id": "list_parties",
+      "used_by": [
+        "listParties"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/PartySummaryResponse"
+                },
+                "type": "array"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties",
+      "operation_id": "create_party",
+      "used_by": [
+        "createParty"
+      ],
+      "parameters": [],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreatePartyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyDetailResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/parties/{id}",
+      "operation_id": "get_party",
+      "used_by": [
+        "party"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyDetailResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/join",
+      "operation_id": "join_party",
+      "used_by": [
+        "joinParty"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyDetailResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/leave",
+      "operation_id": "leave_party",
+      "used_by": [
+        "leaveParty"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "204": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "204"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/ready",
+      "operation_id": "set_ready",
+      "used_by": [
+        "setPartyReady"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ReadyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyDetailResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/start",
+      "operation_id": "start_party",
+      "used_by": [
+        "startParty"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyDetailResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/chat",
+      "operation_id": "chat_party",
+      "used_by": [
+        "sendPartyChat"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "204": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "429": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "204"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/parties/{id}/control",
+      "operation_id": "control_party",
+      "used_by": [
+        "controlParty"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ControlAction"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "204": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "204"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/parties/{id}/events",
+      "operation_id": "party_events",
+      "used_by": [
+        "partyEvents"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "text/event-stream": {}
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/events",
+      "operation_id": "events",
+      "used_by": [
+        "events"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "text/event-stream": {}
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {
@@ -2021,6 +2661,18 @@
         "headshot_url"
       ]
     },
+    "ChatRequest": {
+      "schema": "ChatRequest",
+      "fields": [
+        "body",
+        "kind"
+      ],
+      "server_required": [
+        "body",
+        "kind"
+      ],
+      "optional_fields": []
+    },
     "Company": {
       "schema": "CompanySummary",
       "fields": [
@@ -2035,6 +2687,31 @@
       "optional_fields": [
         "slug"
       ]
+    },
+    "ControlAction": {
+      "schema": "ControlAction",
+      "fields": [
+        "action",
+        "position",
+        "track_id"
+      ],
+      "server_required": [
+        "action"
+      ],
+      "optional_fields": [
+        "position",
+        "track_id"
+      ]
+    },
+    "CreatePartyRequest": {
+      "schema": "CreatePartyRequest",
+      "fields": [
+        "item_id"
+      ],
+      "server_required": [
+        "item_id"
+      ],
+      "optional_fields": []
     },
     "CrewMember": {
       "schema": "CrewSummary",
@@ -2560,6 +3237,218 @@
         "total"
       ]
     },
+    "PartyChatEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs chat_payload (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "message"
+      ],
+      "server_required": [],
+      "optional_fields": []
+    },
+    "PartyChatMessageDto": {
+      "schema": "PartyChatMessageDto",
+      "fields": [
+        "avatar_key",
+        "body",
+        "display_name",
+        "id",
+        "kind",
+        "user_id"
+      ],
+      "server_required": [
+        "body",
+        "display_name",
+        "id",
+        "kind",
+        "user_id"
+      ],
+      "optional_fields": [
+        "avatar_key"
+      ]
+    },
+    "PartyDetailResponse": {
+      "schema": "PartyDetailResponse",
+      "fields": [
+        "created_by",
+        "duration_seconds",
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "recent_chat",
+        "seats",
+        "state",
+        "transport"
+      ],
+      "server_required": [
+        "created_by",
+        "duration_seconds",
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "recent_chat",
+        "seats",
+        "state"
+      ],
+      "optional_fields": [
+        "transport"
+      ]
+    },
+    "PartyEndedEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs ended_payload (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "reason"
+      ],
+      "server_required": [],
+      "optional_fields": []
+    },
+    "PartyLiveEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs start (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "transport"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "transport"
+      ]
+    },
+    "PartyMemberDto": {
+      "schema": "PartyMemberDto",
+      "fields": [
+        "avatar_key",
+        "display_name",
+        "user_id"
+      ],
+      "server_required": [
+        "display_name",
+        "user_id"
+      ],
+      "optional_fields": [
+        "avatar_key"
+      ]
+    },
+    "PartyPresenceEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs presence_payload (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "party_id",
+        "state"
+      ],
+      "server_required": [],
+      "optional_fields": []
+    },
+    "PartySeatDto": {
+      "schema": "PartySeatDto",
+      "fields": [
+        "avatar_key",
+        "connected",
+        "display_name",
+        "ready",
+        "user_id"
+      ],
+      "server_required": [
+        "connected",
+        "display_name",
+        "ready",
+        "user_id"
+      ],
+      "optional_fields": [
+        "avatar_key"
+      ]
+    },
+    "PartySessionDto": {
+      "schema": "PartySessionDto",
+      "fields": [
+        "session_id",
+        "session_start_seconds",
+        "subtitle_track_id",
+        "tier_names"
+      ],
+      "server_required": [
+        "session_id",
+        "session_start_seconds",
+        "tier_names"
+      ],
+      "optional_fields": [
+        "subtitle_track_id"
+      ]
+    },
+    "PartySummaryResponse": {
+      "schema": "PartySummaryResponse",
+      "fields": [
+        "created_by_avatar_key",
+        "created_by_name",
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "seat_count",
+        "state"
+      ],
+      "server_required": [
+        "created_by_name",
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "seat_count",
+        "state"
+      ],
+      "optional_fields": [
+        "created_by_avatar_key"
+      ]
+    },
+    "PartyTransportDto": {
+      "schema": "PartyTransportDto",
+      "fields": [
+        "paused_by",
+        "playing",
+        "position_seconds",
+        "session"
+      ],
+      "server_required": [
+        "playing",
+        "position_seconds"
+      ],
+      "optional_fields": [
+        "paused_by",
+        "session"
+      ]
+    },
+    "PartyTransportEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs transport_payload (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "transport"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "transport"
+      ]
+    },
+    "PartyUpdatedEvent": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/social/party/service.rs updated_payload (SSE payloads are untyped in the OpenAPI document)",
+      "fields": [
+        "event",
+        "seats",
+        "state",
+        "transport"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "transport"
+      ]
+    },
     "Person": {
       "schema": "PersonResponse",
       "fields": [
@@ -2605,6 +3494,16 @@
       "server_required": [
         "duration_seconds",
         "position_seconds"
+      ],
+      "optional_fields": []
+    },
+    "ReadyRequest": {
+      "schema": "ReadyRequest",
+      "fields": [
+        "ready"
+      ],
+      "server_required": [
+        "ready"
       ],
       "optional_fields": []
     },
@@ -3244,6 +4143,28 @@
       ],
       "type": "object"
     },
+    "ChatKindDto": {
+      "enum": [
+        "text",
+        "reaction"
+      ],
+      "type": "string"
+    },
+    "ChatRequest": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/components/schemas/ChatKindDto"
+        }
+      },
+      "required": [
+        "kind",
+        "body"
+      ],
+      "type": "object"
+    },
     "CompanySummary": {
       "properties": {
         "id": {
@@ -3262,6 +4183,88 @@
       "required": [
         "id",
         "name"
+      ],
+      "type": "object"
+    },
+    "ControlAction": {
+      "oneOf": [
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "play"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "pause"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "seek"
+              ],
+              "type": "string"
+            },
+            "position": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "position",
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "set_subtitle"
+              ],
+              "type": "string"
+            },
+            "track_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CreatePartyRequest": {
+      "properties": {
+        "item_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id"
       ],
       "type": "object"
     },
@@ -4580,6 +5583,258 @@
       ],
       "type": "object"
     },
+    "PartyChatMessageDto": {
+      "properties": {
+        "avatar_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "body": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "id": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "user_id",
+        "display_name",
+        "body"
+      ],
+      "type": "object"
+    },
+    "PartyDetailResponse": {
+      "properties": {
+        "created_by": {
+          "$ref": "#/components/schemas/PartyMemberDto"
+        },
+        "duration_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "item_title": {
+          "type": "string"
+        },
+        "poster_url": {
+          "type": "string"
+        },
+        "recent_chat": {
+          "items": {
+            "$ref": "#/components/schemas/PartyChatMessageDto"
+          },
+          "type": "array"
+        },
+        "seats": {
+          "items": {
+            "$ref": "#/components/schemas/PartySeatDto"
+          },
+          "type": "array"
+        },
+        "state": {
+          "type": "string"
+        },
+        "transport": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/PartyTransportDto"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "state",
+        "created_by",
+        "seats",
+        "duration_seconds",
+        "recent_chat"
+      ],
+      "type": "object"
+    },
+    "PartyMemberDto": {
+      "properties": {
+        "avatar_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "display_name"
+      ],
+      "type": "object"
+    },
+    "PartySeatDto": {
+      "properties": {
+        "avatar_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "user_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "display_name",
+        "ready",
+        "connected"
+      ],
+      "type": "object"
+    },
+    "PartySessionDto": {
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "session_start_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "subtitle_track_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tier_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "session_id",
+        "session_start_seconds",
+        "tier_names"
+      ],
+      "type": "object"
+    },
+    "PartySummaryResponse": {
+      "properties": {
+        "created_by_avatar_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_by_name": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "item_title": {
+          "type": "string"
+        },
+        "poster_url": {
+          "type": "string"
+        },
+        "seat_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "item_id",
+        "item_title",
+        "poster_url",
+        "state",
+        "seat_count",
+        "created_by_name"
+      ],
+      "type": "object"
+    },
+    "PartyTransportDto": {
+      "properties": {
+        "paused_by": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/PartyMemberDto"
+            }
+          ]
+        },
+        "playing": {
+          "type": "boolean"
+        },
+        "position_seconds": {
+          "format": "double",
+          "type": "number"
+        },
+        "session": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/PartySessionDto"
+            }
+          ]
+        }
+      },
+      "required": [
+        "playing",
+        "position_seconds"
+      ],
+      "type": "object"
+    },
     "PersonResponse": {
       "properties": {
         "created_at": {
@@ -4721,6 +5976,17 @@
         "kind",
         "created_at",
         "updated_at"
+      ],
+      "type": "object"
+    },
+    "ReadyRequest": {
+      "properties": {
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ready"
       ],
       "type": "object"
     },

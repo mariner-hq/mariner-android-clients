@@ -7,16 +7,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -29,17 +34,26 @@ fun ItemDetailRoute(
     onPlay: (String, String) -> Unit = { _, _ -> },
     onDownload: (String, String) -> Unit = { _, _ -> },
     onSubtitles: ((String, String) -> Unit)? = null,
+    onOpenParty: (String) -> Unit = {},
     viewModel: ItemDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(itemId) { viewModel.load(itemId) }
+    LaunchedEffect(state.party.openPartyId) {
+        state.party.openPartyId?.let { partyId ->
+            viewModel.consumeOpenParty()
+            onOpenParty(partyId)
+        }
+    }
     ItemDetailScreen(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
         onPlay = onPlay,
         onDownload = onDownload,
-        onSubtitles = onSubtitles
+        onSubtitles = onSubtitles,
+        onStartParty = { _, _ -> viewModel.startParty() },
+        onJoinParty = { _, _ -> viewModel.openExistingParty() }
     )
 }
 
@@ -51,7 +65,9 @@ fun ItemDetailScreen(
     modifier: Modifier = Modifier,
     onPlay: ((String, String) -> Unit)? = null,
     onDownload: ((String, String) -> Unit)? = null,
-    onSubtitles: ((String, String) -> Unit)? = null
+    onSubtitles: ((String, String) -> Unit)? = null,
+    onStartParty: ((String, String) -> Unit)? = null,
+    onJoinParty: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -82,9 +98,12 @@ fun ItemDetailScreen(
             )
             is ItemDetailState.Loaded -> ItemDetailLoaded(
                 detail = contentState.detail,
+                party = state.party,
                 onPlay = onPlay,
                 onDownload = onDownload,
                 onSubtitles = onSubtitles,
+                onStartParty = onStartParty,
+                onJoinParty = onJoinParty,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -96,9 +115,12 @@ fun ItemDetailScreen(
 @Composable
 private fun ItemDetailLoaded(
     detail: ItemDetailUi,
+    party: ItemDetailPartyUi,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
     onSubtitles: ((String, String) -> Unit)?,
+    onStartParty: ((String, String) -> Unit)?,
+    onJoinParty: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -113,7 +135,13 @@ private fun ItemDetailLoaded(
             DetailSectionTitle(title = detail.title)
         }
         if (
-            (onPlay != null || onDownload != null || onSubtitles != null) &&
+            (
+                onPlay != null ||
+                    onDownload != null ||
+                    onSubtitles != null ||
+                    onStartParty != null ||
+                    onJoinParty != null
+                ) &&
             detail.id.isNotBlank()
         ) {
             item {
@@ -161,6 +189,43 @@ private fun ItemDetailLoaded(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = subtitlesDescription }
+                        )
+                    }
+                    if (party.existingPartyId != null && onJoinParty != null) {
+                        val joinDescription = stringResource(
+                            R.string.party_joinPartyFor,
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.party_joinParty),
+                            onClick = { onJoinParty(detail.id, detail.title) },
+                            enabled = !party.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = joinDescription }
+                        )
+                    } else if (detail.canStartParty && onStartParty != null) {
+                        val startDescription = stringResource(
+                            R.string.party_startPartyFor,
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.party_startParty),
+                            onClick = { onStartParty(detail.id, detail.title) },
+                            enabled = !party.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = startDescription }
+                        )
+                    }
+                    party.errorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MarinerPalette.Error,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            }
                         )
                     }
                 }

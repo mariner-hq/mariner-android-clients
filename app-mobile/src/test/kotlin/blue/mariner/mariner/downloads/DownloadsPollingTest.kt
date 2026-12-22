@@ -160,6 +160,7 @@ class DownloadsPollingTest {
         contentMapper = DownloadsContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
         refreshTicker = ticker,
+        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
         context = context
     )
 

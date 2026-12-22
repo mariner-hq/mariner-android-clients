@@ -95,20 +95,21 @@ The server owns the API and data contract. The client uses:
   (204 -> null), `startHlsSession`, `endHlsSession`, `hlsPlaylistStatus` and
   the HLS file-serving endpoint, plus `MediaRequestResolver` for scoped
   stream/HLS media URLs and `mediaHttpClient()` for Media3 transfer. The
-  pinned manifest covers 17 endpoints and 35 DTOs, including browse
-  scope/request, detail credits/genres/seasons and playback technical/HLS
-  DTOs. Path parameters are escaped as single segments by
-  `MarinerPathSegment`, including HLS serving path segments.
-  `MarinerEndpointCatalog` and the checked-in manifest at
+  pinned manifest covers 46 endpoints and 66 DTOs, including browse
+  scope/request, detail credits/genres/seasons, playback technical/HLS,
+  M5 subtitle/marker/trickplay/next-up and M6 party rooms,
+  chat/control/events, room SSE and viewer SSE. Path parameters are escaped as
+  single segments by `MarinerPathSegment`, including HLS serving path
+  segments. `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
   the server OpenAPI document, and the hand-written boundary owns headers,
   retries, cancellation, streaming, downloads and error mapping. Playback DTOs
   use additive defaults for older-server missing HDR/HLS fields, `hdr` is
-  omitted from HLS start queries unless HDR is requested, and M5 pins
-  subtitles, markers, trickplay and next-up (35 endpoints / 49 DTOs) with
-  additive `missing_since`, bounded preview fetching, tolerant trickplay frame
-  decoding and scoped subtitle/sprite media requests.
+  omitted from HLS start queries unless HDR is requested, and M5/M6 pin
+  subtitles, markers, trickplay, next-up and party/live-event shapes with
+  additive defaults, bounded preview fetching, tolerant trickplay frame
+  decoding, and scoped subtitle/sprite/SSE transport.
 
 ## Design system and localization
 
@@ -232,6 +233,39 @@ M5 review hardening also bounds preview/error-body reads, decodes trickplay
 frames tolerantly, removes the 1.5s subtitle discovery cancellation, validates
 preview/sprite content types and maps subtitle/next-up/trickplay errors
 locally.
+
+M6 Watch Parties and Live Events adds `core/api` party list/create/detail/join/
+leave/ready/start/chat/control endpoints, room events and viewer invalidation
+SSE transports, `core/playback` pure party/session/chat/control/timebase sync
+and viewer-event routing/reconnect policies, and an app-mobile `party` feature
+package plus signed-in `realtime` shell coordinator. `core/api` owns the single
+authoritative SSE frame parser and HTTP attempt: strict UTF-8, bounded line/
+frame/retry guards, atomic discard of malformed/oversized frames, persisted
+Last-Event-ID sent on reconnect, 45-second read timeout above the server's
+15-second keepalive, and typed Retry-After propagation as a reconnect floor.
+Production uses one attempt per flow with app-owned reconnect loops (viewer
+supervisor and party room policy) so no double loop runs; viewer events route
+through a coalesced trailing invalidation bus to Home, Downloads and party
+discovery while visible, refresh on reconnect, and stop on background/sign-out/
+account switch. Party discovery has a session-fenced shared store with visible
+5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
+Start/Join party actions for eligible items only. The lobby renders seat/presence
+and ready gate rules (two present seats, all ready), confirms Live joins, fences
+stale REST snapshots against newer SSE revisions and handles ended/gone/access
+loss. The live player attaches to the server-owned shared HLS session through
+the scoped Media3 boundary without ever deleting it, remaps transport through
+PartyTimebase, recovers from a 404 session re-mint by resyncing/re-attaching,
+handles natural item end, applies authoritative play/pause/seek controls and
+seek holds, discovers verified shared burn-in subtitles with a pending/expiry
+tracker, and runs paced chat/reaction outboxes with bounded history, toasts,
+reduced-motion flyovers and terminal-state guards. Backgrounding pauses local
+playback, stops room SSE/chat/subtitle work and keeps membership; foreground
+re-fetches/resyncs. Closing/leaving executes POST /leave through an
+application-scoped dispatcher so navigation/store clearing cannot cancel it.
+Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
+a generic localized party conflict message, and all strings are in six locales.
+Remote artwork/avatar transport, Home start invitations, Activity/Devices shells
+and TV party surfaces remain deferred.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the

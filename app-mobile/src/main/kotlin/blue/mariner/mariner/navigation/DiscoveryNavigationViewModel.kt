@@ -145,6 +145,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
             encodeField(destination.itemId),
             encodeField(destination.title)
         ).joinToString(FIELD_SEPARATOR)
+        DiscoveryDestination.Parties -> "parties"
+        is DiscoveryDestination.PartyLobby ->
+            "party$FIELD_SEPARATOR${encodeField(destination.partyId)}"
+        is DiscoveryDestination.PartyLive ->
+            "party-live$FIELD_SEPARATOR${encodeField(destination.partyId)}"
     }
 
     private fun decode(value: String): DiscoveryDestination? {
@@ -194,6 +199,13 @@ class DiscoveryNavigationViewModel @Inject constructor(
                 )
             } else {
                 null
+            }
+            "parties" -> DiscoveryDestination.Parties
+            "party" -> parts.getOrNull(1)?.let {
+                DiscoveryDestination.PartyLobby(decodeField(it))
+            }
+            "party-live" -> parts.getOrNull(1)?.let {
+                DiscoveryDestination.PartyLive(decodeField(it))
             }
             else -> null
         }
