@@ -23,26 +23,46 @@ import javax.crypto.spec.SecretKeySpec
  * Test-only in-memory replacement for the device AndroidKeyStore provider.
  *
  * Robolectric does not ship an AndroidKeyStore implementation. Installing this
- * JCA provider lets the production [SessionStorageFactory] and
- * [blue.mariner.mariner.core.session.AndroidKeystoreSessionCipher] code path
- * run unchanged by storing generated AES keys in memory for the test process.
- * Keys are scoped to the test run and cleared by [reset]; no production code
- * depends on this module.
+ * JCA provider lets the production encrypted session path run unchanged by
+ * storing generated AES keys in memory for the test process. The provider is
+ * appended so unrelated default AES lookups keep the platform providers, and
+ * [install] fails clearly when another provider already owns the
+ * AndroidKeyStore name. Keys are cleared by [clearKeys] and [uninstall]; no
+ * production code depends on this module.
  */
 object TestAndroidKeyStore {
     internal const val PROVIDER_NAME = "AndroidKeyStore"
     private val keys = ConcurrentHashMap<String, SecretKey>()
 
-    /** Registers the in-memory provider under the AndroidKeyStore name. */
+    /**
+     * Registers the in-memory provider under the AndroidKeyStore name.
+     *
+     * @throws IllegalStateException when another JCA provider already owns the
+     * AndroidKeyStore provider name.
+     */
     @Synchronized
     fun install() {
-        if (Security.getProvider(PROVIDER_NAME) !is TestAndroidKeyStoreProvider) {
-            Security.removeProvider(PROVIDER_NAME)
-            Security.insertProviderAt(TestAndroidKeyStoreProvider(), 1)
+        val existing = Security.getProvider(PROVIDER_NAME)
+        if (existing is TestAndroidKeyStoreProvider) {
+            keys.clear()
+            return
+        }
+        if (existing != null) {
+            throw IllegalStateException(
+                "JCA provider '$PROVIDER_NAME' is already registered by " +
+                    existing.javaClass.name
+            )
+        }
+        keys.clear()
+        val added = Security.addProvider(TestAndroidKeyStoreProvider())
+        if (added == -1) {
+            throw IllegalStateException(
+                "Could not register JCA provider '$PROVIDER_NAME'"
+            )
         }
     }
 
-    /** Clears generated keys and removes the test provider. */
+    /** Clears generated keys and removes only this test provider when installed. */
     @Synchronized
     fun uninstall() {
         keys.clear()

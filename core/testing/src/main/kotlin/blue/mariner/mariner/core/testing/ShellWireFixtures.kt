@@ -6,13 +6,14 @@ package blue.mariner.mariner.core.testing
  * Shapes follow the local mariner-server OpenAPI 0.4.3 required fields for
  * auth/login, auth/me, home, items/{id}, me/preferences, locale/boot.js and
  * theme/boot.js. Values are intentionally small so the composed Home feed has
- * a single clickable Featured item and no background artwork fetches.
+ * one movie Featured item for detail navigation and no artwork fetches; the
+ * password contains a space to cover preserved login payload whitespace.
  */
 object ShellWireFixtures {
     const val SESSION_TOKEN = "session-token"
     const val DEVICE_TOKEN = "device-token"
     const val USERNAME = "alex"
-    const val PASSWORD = "secret"
+    const val PASSWORD = "correct horse"
     const val ITEM_ID = "item-1"
     const val ITEM_TITLE = "Arrival"
 
