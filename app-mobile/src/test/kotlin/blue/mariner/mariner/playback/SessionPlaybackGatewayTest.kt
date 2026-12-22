@@ -7,8 +7,10 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway
 import blue.mariner.mariner.downloads.sampleLocalCopy
+import blue.mariner.mariner.session.SessionGateway
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -146,49 +148,73 @@ class SessionPlaybackGatewayTest {
     }
 
     @Test
-    fun `fenced hls cleanup refuses a switched account and sends only for the matching account`() =
-        runTest {
-            MockWebServer().use { server ->
-                server.enqueue(MockResponse.Builder().code(204).build())
-                server.start()
-                val client = MarinerApiClient(
-                    baseUrl = server.url("/").toString().trimEnd('/'),
+    fun `owned hls cleanup uses the start client across a session switch`() = runTest {
+        MockWebServer().use { oldServer ->
+            MockWebServer().use { newServer ->
+                oldServer.enqueue(jsonResponse(200, hlsSessionJson()))
+                oldServer.enqueue(MockResponse.Builder().code(204).build())
+                newServer.enqueue(MockResponse.Builder().code(204).build())
+                oldServer.start()
+                newServer.start()
+                val oldClient = MarinerApiClient(
+                    baseUrl = oldServer.url("/").toString().trimEnd('/'),
                     credentials = AuthCredentialsProvider {
-                        AuthCredentials("session-token", "device-token")
+                        AuthCredentials("old-session-token", "old-device-token")
+                    }
+                )
+                val newClient = MarinerApiClient(
+                    baseUrl = newServer.url("/").toString().trimEnd('/'),
+                    credentials = AuthCredentialsProvider {
+                        AuthCredentials("new-session-token", "new-device-token")
                     }
                 )
                 val session = FakeSessionGateway().apply {
-                    this.client = client
+                    this.client = oldClient
                 }
-                val gateway = SessionPlaybackGateway(session, FakeOfflineDownloadsGateway())
+                var acquisitions = 0
+                val switching = object : SessionGateway by session {
+                    override fun authenticatedClient(): MarinerApiClient? {
+                        acquisitions += 1
+                        val client = session.authenticatedClient()
+                        if (acquisitions == 1) {
+                            session.sessionState.value = testSession(
+                                userId = "user-2",
+                                username = "other"
+                            )
+                            session.client = newClient
+                        }
+                        return client
+                    }
+                }
+                val gateway = SessionPlaybackGateway(switching, FakeOfflineDownloadsGateway())
 
-                gateway.endHlsSessionForAccount(
-                    sessionId = "session/1",
+                val started = gateway.startHlsSessionOwned(
+                    itemId = "item/1",
+                    startSeconds = 12.5,
                     clientSessionId = "tab-1",
-                    fence = PlaybackHlsCleanupFence(
-                        serverUrl = "https://media.example.com",
-                        userId = "user-2"
-                    )
+                    hdr = true
                 )
-                assertEquals(0, server.requestCount)
+                started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
 
-                gateway.endHlsSessionForAccount(
-                    sessionId = "session/1",
-                    clientSessionId = "tab-1",
-                    fence = PlaybackHlsCleanupFence(
-                        serverUrl = "https://media.example.com",
-                        userId = "user-1"
-                    )
-                )
-                val request = server.takeRequest()
-                assertEquals("DELETE", request.method)
+                assertEquals(1, acquisitions)
+                val startRequest = oldServer.takeRequest()
+                assertEquals("GET", startRequest.method)
                 assertEquals(
-                    "/api/v1/hls/session%2F1?client_session_id=tab-1",
-                    request.target
+                    "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1&hdr=true",
+                    startRequest.target
                 )
-                assertEquals("Bearer session-token", request.headers["Authorization"])
+                assertEquals("Bearer old-session-token", startRequest.headers["Authorization"])
+                val endRequest = oldServer.takeRequest()
+                assertEquals("DELETE", endRequest.method)
+                assertEquals(
+                    "/api/v1/hls/session-1?client_session_id=tab-1",
+                    endRequest.target
+                )
+                assertEquals("Bearer old-session-token", endRequest.headers["Authorization"])
+                assertEquals(0, newServer.requestCount)
             }
         }
+    }
 
     @Test
     fun `media request builders keep scoped headers out of out of scope urls and redact text`() {

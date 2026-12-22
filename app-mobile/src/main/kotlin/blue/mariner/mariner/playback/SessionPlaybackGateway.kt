@@ -64,17 +64,30 @@ class SessionPlaybackGateway(
         hdr = hdr
     )
 
-    override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-        authenticatedClient().endHlsSession(sessionId, clientSessionId)
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val client = authenticatedClient()
+        val response = client.startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
+                client.endHlsSession(sessionId, cleanupClientSessionId)
+            }
+        )
     }
 
-    override suspend fun endHlsSessionForAccount(
-        sessionId: String,
-        clientSessionId: String?,
-        fence: PlaybackHlsCleanupFence
-    ) {
-        val active = currentAccount() ?: return
-        if (active.serverUrl != fence.serverUrl || active.userId != fence.userId) return
+    override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
         authenticatedClient().endHlsSession(sessionId, clientSessionId)
     }
 

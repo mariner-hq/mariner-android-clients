@@ -498,7 +498,7 @@ class PlaybackBackgroundRecoveryTest {
     }
 
     @Test
-    fun `account switch during in-flight hls start skips old cleanup`() = runTest {
+    fun `account switch during in-flight hls start keeps the start client owner`() = runTest {
         val gateway = hlsGateway()
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
@@ -515,6 +515,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val session = FakeSessionGateway()
+        gateway.hlsOwnerProvider = { session.sessionState.value?.userId }
         val engine = FakePlaybackEngine()
         val viewModel = createPlaybackViewModel(
             context = context,
@@ -528,9 +529,12 @@ class PlaybackBackgroundRecoveryTest {
         session.sessionState.value = testSession(userId = "user-2", username = "other")
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
         releaseStart.complete(Unit)
+        awaitCondition { gateway.endHlsRequests.size == 1 }
         withContext(Dispatchers.Default) { delay(30L) }
 
-        assertTrue(gateway.endHlsRequests.isEmpty())
+        assertEquals("late-account-session", gateway.endHlsRequests.single().sessionId)
+        assertEquals("user-1", gateway.endHlsRequests.single().owner)
+        assertEquals(listOf("user-1"), gateway.hlsOwnerAcquisitions)
         assertTrue(engine.prepares.isEmpty())
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
         viewModel.close()

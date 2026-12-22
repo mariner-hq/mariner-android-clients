@@ -337,6 +337,76 @@ class PlaybackHlsCleanupTest {
     }
 
     @Test
+    fun `absent hls owner fails start without an unfenced cleanup`() = runTest {
+        val gateway = hlsGateway()
+        gateway.hlsOwnerProvider = { null }
+        val session = FakeSessionGateway()
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { session.unauthorizedCalls == 1 && gateway.endHlsRequests.isEmpty() }
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
+
+        assertTrue(gateway.startHlsRequests.isEmpty())
+        assertTrue(gateway.endHlsRequests.isEmpty())
+        assertTrue(gateway.hlsOwnerAcquisitions.isEmpty())
+        assertTrue(engine.prepares.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
+    fun `hls cleanup keeps the owner captured at start`() = runTest {
+        val gateway = hlsGateway()
+        var acquisitions = 0
+        gateway.hlsOwnerProvider = {
+            acquisitions += 1
+            if (acquisitions == 1) "owner-A" else "owner-B"
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+
+        viewModel.close()
+        awaitCondition { gateway.endHlsRequests.size == 1 }
+
+        assertEquals("owner-A", gateway.endHlsRequests.single().owner)
+        assertEquals(listOf("owner-A"), gateway.hlsOwnerAcquisitions)
+        assertEquals(1, acquisitions)
+    }
+
+    @Test
+    fun `immediate successful start is kept with a tiny timeout`() = runTest {
+        val gateway = hlsGateway()
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 1L)
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            timing = timing
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+
+        assertEquals(1, gateway.startHlsRequests.size)
+        assertEquals(PlaybackUiPhase.Loading, viewModel.uiState.value.phase)
+        assertTrue(gateway.endHlsRequests.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
     fun `hls start timeout bounds noncancellable wait and fails safely`() = runTest {
         val gateway = hlsGateway()
         val never = CompletableDeferred<Unit>()

@@ -20,8 +20,20 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Public account identity fence for local playback progress writes. */
 data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
 
-/** Server and account identity that must still be active to end an old HLS reader. */
-data class PlaybackHlsCleanupFence(val serverUrl: String, val userId: String)
+/**
+ * Ends an HLS reader with the exact client that owns it. The bound client is
+ * generation-fenced by the session boundary, so cleanup can never borrow a
+ * switched account's client.
+ */
+fun interface PlaybackHlsCleanup {
+    suspend fun endHlsSession(sessionId: String, clientSessionId: String?)
+}
+
+/** HLS start response paired with the cleanup bound to the client that started it. */
+class PlaybackHlsSessionStart internal constructor(
+    val response: HlsSessionResponse,
+    val cleanup: PlaybackHlsCleanup
+)
 
 /**
  * One server-scoped media URL resolved through `core:api`. Credentials stay in
@@ -107,20 +119,19 @@ interface PlaybackGateway {
         hdr: Boolean? = null
     ): HlsSessionResponse
 
-    suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
-
     /**
-     * Ends an old HLS reader only while the active account still matches
-     * [fence]. The default keeps simpler fakes working; the production
-     * gateway refuses to send stale cleanup with a switched user client.
+     * Starts an HLS session and returns cleanup bound to the exact
+     * generation-fenced client used for that start.
      */
-    suspend fun endHlsSessionForAccount(
-        sessionId: String,
-        clientSessionId: String?,
-        fence: PlaybackHlsCleanupFence
-    ) {
-        endHlsSession(sessionId, clientSessionId)
-    }
+    suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double? = null,
+        clientSessionId: String? = null,
+        subtitleTrackId: String? = null,
+        hdr: Boolean? = null
+    ): PlaybackHlsSessionStart
+
+    suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
 
     /** Polls a server-scoped HLS master playlist URL and returns its HTTP status. */
     suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int

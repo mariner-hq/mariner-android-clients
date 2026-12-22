@@ -1,10 +1,8 @@
 package blue.mariner.mariner.playback
 
-import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
-import kotlinx.coroutines.CancellationException
 
 /**
  * Prepares Direct and HLS engines for one fenced attempt: resolves media
@@ -65,7 +63,7 @@ internal class PlaybackMediaPreparer(
         publish: () -> Unit
     ) {
         val lease = resources.beginHlsAttempt()
-        val session = try {
+        val started = try {
             hlsLauncher.startSession(
                 itemId = itemId,
                 startSeconds = startPositionMs / 1000.0,
@@ -73,22 +71,23 @@ internal class PlaybackMediaPreparer(
                 hlsPlan = hlsPlan,
                 subtitleTrackId = subtitleTrackId,
                 isCurrent = isCurrent,
-                onSessionStarted = { started ->
-                    if (!lease.registerStarted(started.sessionId)) {
-                        lease.discardLate(started.sessionId)
+                onSessionStarted = { startedSession ->
+                    if (!lease.registerStarted(
+                            startedSession.response.sessionId,
+                            startedSession.cleanup
+                        )
+                    ) {
+                        lease.discardLate(
+                            startedSession.response.sessionId,
+                            startedSession.cleanup
+                        )
                     }
                 },
                 onSessionDiscarded = { discarded ->
-                    lease.discardLate(discarded.sessionId)
+                    lease.discardLate(discarded.response.sessionId, discarded.cleanup)
                 }
             )
-        } catch (cancellation: CancellationException) {
-            lease.end()
-            throw cancellation
-        } catch (failure: PlaybackAttemptException) {
-            lease.end()
-            throw failure
-        } catch (error: MarinerError) {
+        } catch (error: Exception) {
             lease.end()
             throw error
         }
@@ -97,14 +96,8 @@ internal class PlaybackMediaPreparer(
             return
         }
         try {
-            hlsLauncher.awaitPlaylistReady(session.masterPlaylistUrl, isCurrent)
-        } catch (cancellation: CancellationException) {
-            lease.end()
-            throw cancellation
-        } catch (failure: PlaybackAttemptException) {
-            lease.end()
-            throw failure
-        } catch (error: MarinerError) {
+            hlsLauncher.awaitPlaylistReady(started.response.masterPlaylistUrl, isCurrent)
+        } catch (error: Exception) {
             lease.end()
             throw error
         }
@@ -112,6 +105,7 @@ internal class PlaybackMediaPreparer(
             lease.end()
             return
         }
+        val session = started.response
         timeline.hlsBaseOffsetMs = (session.startSeconds * 1000.0).toLong().coerceAtLeast(0L)
         timeline.hlsSessionDurationMs =
             (session.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)

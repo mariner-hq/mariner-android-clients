@@ -61,10 +61,8 @@ internal class PlaybackSessionController(
     internal var chosenStartPositionMs: Long? = null
     internal var finishHandled = false
     internal val resources = PlaybackSessionResources(
-        gateway = playbackGateway,
         engine = engine,
         clientSessionIdProvider = clientSessionIdProvider,
-        currentAccount = { sessionGateway.session.value?.let(AccountIdentity::from) },
         cleanupScope = cleanupScope,
         timing = timing
     )
@@ -364,11 +362,11 @@ internal class PlaybackSessionController(
         }
     }
 
-    internal fun cancelAttemptCore(allowSwitchedAccountCleanup: Boolean = false) {
+    internal fun cancelAttemptCore() {
         loadJob?.cancel()
         loadJob = null
         collectors.cancel()
-        resources.endActiveHlsBestEffort(allowSwitchedAccountCleanup)
+        resources.endActiveHlsBestEffort()
         resources.releasePlayer()
     }
 

@@ -152,7 +152,7 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     finishHandled = false
     chosenStartPositionMs = null
     generation += 1
-    cancelAttemptCore(allowSwitchedAccountCleanup = true)
+    cancelAttemptCore()
     buffering = false
     lifecycle.reset()
     preparer.clearSessionState()

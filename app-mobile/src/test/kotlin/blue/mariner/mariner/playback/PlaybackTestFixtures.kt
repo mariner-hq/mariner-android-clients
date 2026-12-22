@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
@@ -43,7 +44,11 @@ internal data class HlsStartRequest(
     val hdr: Boolean?
 )
 
-internal data class HlsEndRequest(val sessionId: String, val clientSessionId: String?)
+internal data class HlsEndRequest(
+    val sessionId: String,
+    val clientSessionId: String?,
+    val owner: String? = null
+)
 
 private fun defaultUpdateResponse(
     itemId: String,
@@ -62,6 +67,8 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
     val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
+    val hlsOwnerAcquisitions = CopyOnWriteArrayList<String?>()
+    var hlsOwnerProvider: () -> String? = { "fake-owner" }
     val directRequests = CopyOnWriteArrayList<String>()
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val directSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
@@ -202,8 +209,36 @@ internal class FakePlaybackGateway : PlaybackGateway {
         return startHlsHandler(request)
     }
 
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val owner = hlsOwnerProvider() ?: throw MarinerError.Unauthorized()
+        hlsOwnerAcquisitions += owner
+        val response = startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
+                recordEndHls(sessionId, cleanupClientSessionId, owner)
+            }
+        )
+    }
+
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-        endHlsRequests += HlsEndRequest(sessionId, clientSessionId)
+        recordEndHls(sessionId, clientSessionId, owner = null)
+    }
+
+    private suspend fun recordEndHls(sessionId: String, clientSessionId: String?, owner: String?) {
+        endHlsRequests += HlsEndRequest(sessionId, clientSessionId, owner)
         endHlsHandler(sessionId, clientSessionId)
     }
 

@@ -2,8 +2,6 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
-import blue.mariner.mariner.session.AccountIdentity
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -12,36 +10,29 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Owns the active player and attempt-scoped HLS reader leases so every
- * reader cleanup targets only the attempt that started it, happens once, and
- * never runs with a different account's client.
+ * reader cleanup targets only the attempt that started it and the client
+ * bound to that start.
  */
 internal class PlaybackSessionResources(
-    private val gateway: PlaybackGateway,
     private val engine: PlaybackEngine,
     private val clientSessionIdProvider: PlaybackClientSessionIdProvider,
-    private val currentAccount: () -> AccountIdentity?,
     private val cleanupScope: CoroutineScope,
     private val timing: PlaybackTiming
 ) {
     private data class CleanupRequest(
         val sessionId: String,
         val clientSessionId: String,
-        val expectedAccount: AccountIdentity?,
-        val allowSwitchedAccount: Boolean
+        val cleanup: PlaybackHlsCleanup
     )
 
     private val lock = Any()
     private var activeHlsLease: HlsSessionLease? = null
     private var playerActive = false
-    private var nextLeaseId = 0L
 
     /** One HLS attempt's reader handle; cleanup is scoped to this lease only. */
-    inner class HlsSessionLease internal constructor(
-        val id: Long,
-        val clientSessionId: String,
-        private val expectedAccount: AccountIdentity?
-    ) {
+    inner class HlsSessionLease internal constructor(val clientSessionId: String) {
         private var sessionId: String? = null
+        private var owner: PlaybackHlsCleanup? = null
         private var closed = false
         private var cleanupRequested = false
 
@@ -50,70 +41,58 @@ internal class PlaybackSessionResources(
                 !closed && !cleanupRequested && activeHlsLease === this
             }
 
-        fun registerStarted(boundSessionId: String): Boolean = synchronized(lock) {
-            if (closed || cleanupRequested) return false
-            if (activeHlsLease != null && activeHlsLease !== this) return false
-            sessionId = boundSessionId
-            activeHlsLease = this
-            true
-        }
+        fun registerStarted(boundSessionId: String, cleanup: PlaybackHlsCleanup): Boolean =
+            synchronized(lock) {
+                if (closed || cleanupRequested) return false
+                if (activeHlsLease != null && activeHlsLease !== this) return false
+                sessionId = boundSessionId
+                owner = cleanup
+                activeHlsLease = this
+                true
+            }
 
-        fun discardLate(boundSessionId: String) {
+        fun discardLate(boundSessionId: String, cleanup: PlaybackHlsCleanup) {
             val request = synchronized(lock) {
                 if (cleanupRequested) return
                 sessionId = boundSessionId
+                owner = cleanup
                 cleanupRequested = true
                 closed = true
                 if (activeHlsLease === this) activeHlsLease = null
-                CleanupRequest(
-                    sessionId = boundSessionId,
-                    clientSessionId = clientSessionId,
-                    expectedAccount = expectedAccount,
-                    allowSwitchedAccount = false
-                )
+                CleanupRequest(boundSessionId, clientSessionId, cleanup)
             }
             startCleanup(request)
         }
 
-        fun end(allowSwitchedAccount: Boolean = false) {
+        fun end() {
             val request = synchronized(lock) {
                 if (cleanupRequested) return
                 val bound = sessionId
-                if (bound == null) {
+                val boundOwner = owner
+                if (bound == null || boundOwner == null) {
+                    // Never synthesize an unbound DELETE when no owner was bound.
                     closed = true
                     return
                 }
                 cleanupRequested = true
                 closed = true
                 if (activeHlsLease === this) activeHlsLease = null
-                CleanupRequest(
-                    sessionId = bound,
-                    clientSessionId = clientSessionId,
-                    expectedAccount = expectedAccount,
-                    allowSwitchedAccount = allowSwitchedAccount
-                )
+                CleanupRequest(bound, clientSessionId, boundOwner)
             }
             startCleanup(request)
         }
     }
 
-    fun beginHlsAttempt(): HlsSessionLease {
-        val account = currentAccount()
-        val id = synchronized(lock) { ++nextLeaseId }
-        return HlsSessionLease(
-            id = id,
-            clientSessionId = clientSessionIdProvider.newId(),
-            expectedAccount = account
-        )
-    }
+    fun beginHlsAttempt(): HlsSessionLease =
+        HlsSessionLease(clientSessionId = clientSessionIdProvider.newId())
 
-    fun endActiveHlsBestEffort(allowSwitchedAccount: Boolean = false) {
+    fun endActiveHlsBestEffort() {
         val lease = synchronized(lock) {
             val current = activeHlsLease
             activeHlsLease = null
             current
         }
-        lease?.end(allowSwitchedAccount)
+        lease?.end()
     }
 
     fun isPlayerActive(): Boolean = playerActive
@@ -141,25 +120,13 @@ internal class PlaybackSessionResources(
     }
 
     private fun startCleanup(request: CleanupRequest) {
-        if (!request.allowSwitchedAccount && currentAccount() != request.expectedAccount) {
-            return
-        }
-        val fence = request.expectedAccount?.let { account ->
-            PlaybackHlsCleanupFence(serverUrl = account.serverUrl, userId = account.userId)
-        }
-        // Start undispatched so the account check and request launch happen in the
-        // same main-thread turn as the teardown decision; the network call suspends.
         cleanupScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-            try {
-                withTimeoutOrNull(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L)) {
-                    endHlsSessionIgnoringTypedFailure(
-                        sessionId = request.sessionId,
-                        clientSessionId = request.clientSessionId,
-                        fence = fence
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
+            withTimeoutOrNull(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L)) {
+                endHlsSessionIgnoringTypedFailure(
+                    sessionId = request.sessionId,
+                    clientSessionId = request.clientSessionId,
+                    cleanup = request.cleanup
+                )
             }
         }
     }
@@ -167,19 +134,11 @@ internal class PlaybackSessionResources(
     private suspend fun endHlsSessionIgnoringTypedFailure(
         sessionId: String,
         clientSessionId: String,
-        fence: PlaybackHlsCleanupFence?
+        cleanup: PlaybackHlsCleanup
     ) {
         try {
-            if (fence != null) {
-                gateway.endHlsSessionForAccount(sessionId, clientSessionId, fence)
-            } else {
-                gateway.endHlsSession(sessionId, clientSessionId)
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
+            cleanup.endHlsSession(sessionId, clientSessionId)
         } catch (_: MarinerError) {
-            // Best-effort session cleanup; the server idle timeout backstops it.
-        } catch (_: RuntimeException) {
             // Best-effort session cleanup; the server idle timeout backstops it.
         }
     }
