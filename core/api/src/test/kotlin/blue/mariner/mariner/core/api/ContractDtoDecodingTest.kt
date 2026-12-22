@@ -407,12 +407,53 @@ class ContractDtoDecodingTest {
         val auth = AuthResponse(token = "session-token", user = user)
         val loginRequest = LoginRequest(username = "alex", password = "super-secret")
         val loginResult = LoginResult(auth = auth, deviceToken = "device-token")
+        val changePassword = ChangePasswordRequest("current-secret", "new-secret")
 
         assertFalse(loginRequest.toString().contains("super-secret"))
         assertFalse(auth.toString().contains("session-token"))
         assertFalse(loginResult.toString().contains("session-token"))
         assertFalse(loginResult.toString().contains("device-token"))
         assertTrue(loginRequest.toString().contains("alex"))
+        assertFalse(changePassword.toString().contains("current-secret"))
+        assertFalse(changePassword.toString().contains("new-secret"))
+    }
+
+    @Test
+    fun `pre M8 user and profile payloads decode with additive timestamp defaults`() {
+        val profile = MarinerJson.decodeFromString<UserProfile>(
+            """{"id":"profile-1","display_name":"Alex","kind":"standard"}"""
+        )
+        assertEquals(0L, profile.createdAt)
+        assertEquals(0L, profile.updatedAt)
+
+        val user = MarinerJson.decodeFromString<User>(
+            """{"id":"user-1","username":"alex","is_admin":false,""" +
+                """"profile":{"id":"profile-1","display_name":"Alex","kind":"standard"}}"""
+        )
+        assertEquals(0L, user.createdAt)
+        assertEquals(0L, user.updatedAt)
+        assertEquals("profile-1", user.profile.id)
+    }
+
+    @Test
+    fun `preference min max options and value decode as optional or untyped json`() {
+        val preference = MarinerJson.decodeFromString<PreferenceValueResponse>(
+            """{"key":"interface.theme","value":"dark","source":"profile",""" +
+                """"kind":"oneof","section":"interface","hidden":false}"""
+        )
+        assertEquals("dark", preference.value.jsonPrimitive.content)
+        assertTrue(preference.options.isEmpty())
+        assertNull(preference.min)
+        assertNull(preference.max)
+
+        val numeric = MarinerJson.decodeFromString<PreferenceValueResponse>(
+            """{"key":"playback.default_volume","value":33,"source":"profile",""" +
+                """"kind":"int","section":"playback","options":[],"min":0,"max":100,""" +
+                """"hidden":false}"""
+        )
+        assertEquals("33", numeric.value.toString())
+        assertEquals(0L, numeric.min)
+        assertEquals(100L, numeric.max)
     }
 
     private fun decodeFixture(name: String, fixture: JsonObject) {
@@ -508,6 +549,10 @@ class ContractDtoDecodingTest {
                 assertEquals("Alex", decoded.displayName)
                 assertTrue(decoded.isAdmin)
                 assertEquals("standard", decoded.profile.kind)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_300L, decoded.updatedAt)
+                assertEquals(1_704_067_200L, decoded.profile.createdAt)
+                assertEquals(1_704_067_300L, decoded.profile.updatedAt)
             }
             "UserProfile" -> {
                 val decoded = MarinerJson.decodeFromString<UserProfile>(payload)
@@ -517,6 +562,105 @@ class ContractDtoDecodingTest {
                 assertEquals("1", decoded.avatarKey)
                 assertEquals("PG-13", decoded.maxContentRating)
                 assertEquals("mariner-dark", decoded.themeId)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_300L, decoded.updatedAt)
+            }
+            "ChangePasswordRequest" -> {
+                val decoded = MarinerJson.decodeFromString<ChangePasswordRequest>(payload)
+                assertEquals("correct horse battery staple", decoded.currentPassword)
+                assertEquals("new correct horse battery staple", decoded.newPassword)
+            }
+            "ChangePasswordResponse" -> {
+                val decoded = MarinerJson.decodeFromString<ChangePasswordResponse>(payload)
+                assertEquals("password_changed", decoded.status)
+            }
+            "DeviceResponse" -> {
+                val decoded = MarinerJson.decodeFromString<DeviceResponse>(payload)
+                assertEquals("device-1", decoded.id)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("web", decoded.kind)
+                assertEquals("Living Room TV", decoded.name)
+                assertEquals("Chrome on macOS", decoded.label)
+                assertEquals(1_704_067_200L, decoded.firstSeenAt)
+                assertEquals(1_704_067_500L, decoded.lastSeenAt)
+                assertEquals(2L, decoded.sessionCount)
+                assertEquals(1L, decoded.activeSessionCount)
+                assertNull(decoded.username)
+                assertNull(decoded.displayName)
+            }
+            "MergeDeviceRequest" -> {
+                val decoded = MarinerJson.decodeFromString<MergeDeviceRequest>(payload)
+                assertEquals("device-2", decoded.targetId)
+            }
+            "MonthlyStatResponse" -> {
+                val decoded = MarinerJson.decodeFromString<MonthlyStatResponse>(payload)
+                assertEquals("2026-12", decoded.month)
+                assertEquals(7200L, decoded.watchedSeconds)
+            }
+            "PreferenceAppliedResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PreferenceAppliedResponse>(payload)
+                assertEquals("playback.default_volume", decoded.key)
+                assertEquals("70", decoded.value.toString())
+                assertEquals("profile", decoded.source)
+                assertTrue(decoded.applied)
+            }
+            "PreferencesResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PreferencesResponse>(payload)
+                assertEquals(1, decoded.preferences.size)
+                val preference = decoded.preferences.single()
+                assertEquals("playback.default_volume", preference.key)
+                assertEquals("70", preference.value.toString())
+                assertEquals("int", preference.kind)
+                assertEquals("playback", preference.section)
+                assertEquals(0L, preference.min)
+                assertEquals(100L, preference.max)
+                assertFalse(preference.hidden)
+            }
+            "PreferenceValueResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PreferenceValueResponse>(payload)
+                assertEquals("playback.default_volume", decoded.key)
+                assertEquals("70", decoded.value.toString())
+                assertEquals("default", decoded.source)
+                assertEquals("int", decoded.kind)
+                assertEquals("playback", decoded.section)
+                assertTrue(decoded.options.isEmpty())
+                assertEquals(0L, decoded.min)
+                assertEquals(100L, decoded.max)
+                assertFalse(decoded.hidden)
+            }
+            "RenameDeviceRequest" -> {
+                val decoded = MarinerJson.decodeFromString<RenameDeviceRequest>(payload)
+                assertEquals("Living Room TV", decoded.name)
+            }
+            "SessionResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SessionResponse>(payload)
+                assertEquals("session-1", decoded.id)
+                assertEquals("user-1", decoded.userId)
+                assertEquals("alex", decoded.username)
+                assertEquals("device-1", decoded.deviceId)
+                assertEquals("Living Room TV", decoded.deviceName)
+                assertEquals("Chrome on macOS", decoded.deviceLabel)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_500L, decoded.lastSeenAt)
+                assertEquals(1_704_326_400L, decoded.expiresAt)
+                assertTrue(decoded.isCurrent)
+            }
+            "UpdatePreferenceRequest" -> {
+                val decoded = MarinerJson.decodeFromString<UpdatePreferenceRequest>(payload)
+                assertEquals("70", decoded.value.toString())
+            }
+            "UpdateProfileRequest" -> {
+                val decoded = MarinerJson.decodeFromString<UpdateProfileRequest>(payload)
+                assertEquals("Alex", decoded.displayName)
+                assertEquals("4", decoded.avatarKey)
+            }
+            "UserStatsResponse" -> {
+                val decoded = MarinerJson.decodeFromString<UserStatsResponse>(payload)
+                assertEquals(7200L, decoded.totalWatchedSeconds)
+                assertEquals(3L, decoded.totalCompletedItems)
+                assertEquals(4L, decoded.totalPlays)
+                assertEquals("2026-12", decoded.monthly.single().month)
+                assertEquals(7200L, decoded.monthly.single().watchedSeconds)
             }
             "BrowseRequest" -> {
                 val decoded = MarinerJson.decodeFromString<BrowseRequest>(payload)

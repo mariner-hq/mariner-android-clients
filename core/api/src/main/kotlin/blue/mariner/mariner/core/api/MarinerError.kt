@@ -9,7 +9,16 @@ import retrofit2.Response
 /** The endpoint context that decides how an HTTP 401 is interpreted. */
 enum class UnauthorizedContext {
     Credentials,
-    Session
+    Session,
+
+    /**
+     * `PUT /api/v1/me/password` is authenticated by the session but also
+     * returns 401 for a wrong current password. The server distinguishes the
+     * two with the error body: an invalid session returns `authentication
+     * required`, while a wrong current password returns `invalid username or
+     * password`. Both share the `unauthorized` code.
+     */
+    PasswordChange
 }
 
 /** Typed failures thrown by the networking boundary. */
@@ -31,6 +40,9 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
     data class Decoding(override val cause: Throwable) : MarinerError(cause.message, cause)
 
     companion object {
+        private const val UNAUTHORIZED_CODE = "unauthorized"
+        private const val INVALID_CREDENTIALS_MESSAGE = "invalid username or password"
+
         /** Maps transport, HTTP and decoding failures to typed boundary errors. */
         fun from(
             cause: Throwable,
@@ -39,26 +51,52 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
             is CancellationException -> throw cause
             is HttpException -> {
                 val statusCode = cause.code()
-                if (statusCode == 401 && unauthorizedContext == UnauthorizedContext.Session) {
-                    cause.response()?.errorBody()?.close()
-                    Unauthorized()
-                } else {
-                    val body = errorBody(cause.response())
-                    Server(
-                        statusCode = statusCode,
-                        message = body?.message?.trim()?.takeIf(String::isNotEmpty),
-                        code = body?.code?.trim()?.takeIf(String::isNotEmpty),
-                        retryAfterSeconds = if (statusCode == 429 || statusCode == 503) {
-                            parseRetryAfterSeconds(cause.response()?.headers()?.get("Retry-After"))
-                        } else {
-                            null
+                val response = cause.response()
+                if (statusCode == 401) {
+                    when (unauthorizedContext) {
+                        UnauthorizedContext.Session -> {
+                            response?.errorBody()?.close()
+                            Unauthorized()
                         }
-                    )
+                        UnauthorizedContext.Credentials -> serverError(statusCode, response)
+                        UnauthorizedContext.PasswordChange -> {
+                            val body = errorBody(response)
+                            val code = body?.code?.trim()?.takeIf(String::isNotEmpty)
+                            val message = body?.message?.trim()?.takeIf(String::isNotEmpty)
+                            if (code == UNAUTHORIZED_CODE &&
+                                message == INVALID_CREDENTIALS_MESSAGE
+                            ) {
+                                Server(401, message, code)
+                            } else {
+                                // A missing, malformed or non-credential body is treated
+                                // as session expiry so the caller signs in again.
+                                Unauthorized()
+                            }
+                        }
+                    }
+                } else {
+                    serverError(statusCode, response)
                 }
             }
             is SerializationException -> Decoding(cause)
             is IOException -> Network(cause)
             else -> Network(cause)
+        }
+
+        private fun serverError(statusCode: Int, response: Response<*>?): MarinerError {
+            val body = errorBody(response)
+            val message = body?.message?.trim()?.takeIf(String::isNotEmpty)
+            val code = body?.code?.trim()?.takeIf(String::isNotEmpty)
+            return Server(
+                statusCode = statusCode,
+                message = message,
+                code = code,
+                retryAfterSeconds = if (statusCode == 429 || statusCode == 503) {
+                    parseRetryAfterSeconds(response?.headers()?.get("Retry-After"))
+                } else {
+                    null
+                }
+            )
         }
 
         private fun errorBody(response: Response<*>?): ErrorBody? {

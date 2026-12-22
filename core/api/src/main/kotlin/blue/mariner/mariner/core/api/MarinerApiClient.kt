@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.api
 
 import java.util.Locale
+import kotlinx.serialization.json.JsonElement
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -45,8 +46,8 @@ class AuthInterceptor(
 
 /**
  * The single Retrofit boundary for Mariner server calls: scoped transport,
- * M1-M6 endpoint surface inherited from [MarinerApiClientBase] and the
- * Milestone 7 discovery-breadth calls.
+ * M1-M6 endpoint surface inherited from [MarinerApiClientBase], the
+ * Milestone 7 discovery-breadth calls and the Milestone 8 account calls.
  */
 class MarinerApiClient(
     baseUrl: String,
@@ -301,6 +302,106 @@ class MarinerApiClient(
             }
         )
     }
+
+    /** `PUT /api/v1/me/profile` -- updates the caller's name and avatar (200). */
+    suspend fun updateProfile(request: UpdateProfileRequest): UserProfile = requireBody(
+        execute(UnauthorizedContext.Session) { service.updateProfile(request) }
+    )
+
+    /** Convenience overload for [updateProfile]; null avatar clears it. */
+    suspend fun updateProfile(displayName: String, avatarKey: String? = null): UserProfile =
+        updateProfile(UpdateProfileRequest(displayName = displayName, avatarKey = avatarKey))
+
+    /**
+     * `PUT /api/v1/me/password` -- changes the password and revokes other
+     * sessions while keeping the current session signed in (200).
+     */
+    suspend fun changePassword(request: ChangePasswordRequest): ChangePasswordResponse =
+        requireBody(
+            execute(UnauthorizedContext.PasswordChange) { service.changePassword(request) }
+        )
+
+    /** Convenience overload for [changePassword]. */
+    suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String
+    ): ChangePasswordResponse = changePassword(
+        ChangePasswordRequest(currentPassword = currentPassword, newPassword = newPassword)
+    )
+
+    /** `GET /api/v1/me/preferences` -- every registered preference (200). */
+    suspend fun preferences(): PreferencesResponse = requireBody(
+        execute(UnauthorizedContext.Session) { service.preferences() }
+    )
+
+    /** `PUT /api/v1/me/preferences/{key}` -- persists one preference (200). */
+    suspend fun setPreference(key: String, value: JsonElement): PreferenceAppliedResponse {
+        val encoded = MarinerPathSegment.encode(key)
+        return requireBody(
+            execute(UnauthorizedContext.Session) {
+                service.setPreference(encoded, UpdatePreferenceRequest(value = value))
+            }
+        )
+    }
+
+    /** `DELETE /api/v1/me/preferences/{key}` -- resets to registry default (200). */
+    suspend fun resetPreference(key: String): PreferenceAppliedResponse {
+        val encoded = MarinerPathSegment.encode(key)
+        return requireBody(
+            execute(UnauthorizedContext.Session) { service.resetPreference(encoded) }
+        )
+    }
+
+    /** `GET /api/v1/me/devices` -- caller's devices, newest-seen first (200). */
+    suspend fun ownDevices(): List<DeviceResponse> = requireBody(
+        execute(UnauthorizedContext.Session) { service.ownDevices() }
+    )
+
+    /** `PATCH /api/v1/me/devices/{id}` -- renames or clears the name (204). */
+    suspend fun renameOwnDevice(id: String, name: String? = null) {
+        val encoded = MarinerPathSegment.encode(id)
+        closeResponse(
+            execute(UnauthorizedContext.Session) {
+                service.renameOwnDevice(encoded, RenameDeviceRequest(name = name))
+            }
+        )
+    }
+
+    /** `POST /api/v1/me/devices/{id}/merge` -- merges into another own device (204). */
+    suspend fun mergeOwnDevice(id: String, targetId: String) {
+        val encoded = MarinerPathSegment.encode(id)
+        closeResponse(
+            execute(UnauthorizedContext.Session) {
+                service.mergeOwnDevice(encoded, MergeDeviceRequest(targetId = targetId))
+            }
+        )
+    }
+
+    /** `POST /api/v1/me/devices/{id}/revoke` -- revokes the device's sessions (204). */
+    suspend fun revokeOwnDevice(id: String) {
+        val encoded = MarinerPathSegment.encode(id)
+        closeResponse(
+            execute(UnauthorizedContext.Session) { service.revokeOwnDevice(encoded) }
+        )
+    }
+
+    /** `GET /api/v1/me/sessions` -- caller's sessions, newest first (200). */
+    suspend fun ownSessions(): List<SessionResponse> = requireBody(
+        execute(UnauthorizedContext.Session) { service.ownSessions() }
+    )
+
+    /** `DELETE /api/v1/me/sessions/{id}` -- revokes one own session (204). */
+    suspend fun revokeOwnSession(id: String) {
+        val encoded = MarinerPathSegment.encode(id)
+        closeResponse(
+            execute(UnauthorizedContext.Session) { service.revokeOwnSession(encoded) }
+        )
+    }
+
+    /** `GET /api/v1/me/stats` -- aggregate watch stats for the caller (200). */
+    suspend fun ownStats(): UserStatsResponse = requireBody(
+        execute(UnauthorizedContext.Session) { service.ownStats() }
+    )
 
     companion object {
         /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */
