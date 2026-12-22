@@ -1,0 +1,190 @@
+package blue.mariner.mariner.tv
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.AuthCredentials
+import blue.mariner.mariner.core.api.AuthCredentialsProvider
+import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.session.DataStoreServerAddressPreferences
+import blue.mariner.mariner.core.session.EncryptedSessionPersistence
+import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
+import blue.mariner.mariner.core.session.InMemorySessionPersistence
+import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.tv.di.TvModule
+import blue.mariner.mariner.tv.gateway.SessionTvGateway
+import blue.mariner.mariner.tv.playback.Media3TvPlaybackEngine
+import blue.mariner.mariner.tv.playback.TvPlaybackTicker
+import blue.mariner.mariner.tv.session.SessionStoreGateway
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class TvModuleTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `module wiring provides encrypted persistence preferences and playback seams`() = runTest {
+        val persistence = TvModule.provideSessionPersistence(context)
+        val addresses = TvModule.provideServerAddressPreferences(context)
+        assertTrue(persistence is EncryptedSessionPersistence)
+        assertTrue(addresses is DataStoreServerAddressPreferences)
+        persistence.clear()
+        addresses.clear()
+        assertNull(addresses.restore())
+
+        val store = SessionStore(
+            InMemorySessionPersistence(),
+            InMemoryServerAddressPreferences()
+        )
+        val sessionGateway = TvModule.provideSessionGateway(store)
+        assertTrue(sessionGateway is SessionStoreGateway)
+        val gateway = TvModule.provideTvGateway(sessionGateway)
+        assertTrue(gateway is SessionTvGateway)
+        assertNotNull(TvModule.provideTvErrorMessages(context))
+        val capabilities = TvModule.providePlaybackCapabilities()
+        assertTrue(capabilities.hdrVideoCodecs.isEmpty())
+        assertTrue(capabilities.highBitDepthVideoCodecs.isEmpty())
+        assertTrue(TvModule.provideTvPlaybackEngine(context) is Media3TvPlaybackEngine)
+        assertTrue(TvModule.provideTvPlaybackTicker() is TvPlaybackTicker)
+        val ids = TvModule.provideTvPlaybackClientSessionIdProvider()
+        assertNotEquals(ids.newId(), ids.newId())
+    }
+
+    @Test
+    fun `session module store restores empty and signs out without error`() = runTest {
+        val store = TvModule.provideSessionStore(
+            TvModule.provideSessionPersistence(context),
+            InMemoryServerAddressPreferences("https://media.example.com")
+        )
+        store.restore()
+        assertNull(store.session.value)
+        val gateway = TvModule.provideSessionGateway(store)
+        gateway.signOut()
+        assertNull(gateway.notice.value)
+        assertFalse(store.session.value != null)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class SessionTvGatewayTest {
+    private val credentials = AuthCredentialsProvider {
+        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
+    }
+
+    @Test
+    fun `gateway sends scoped auth headers and builds scoped direct and hls media requests`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse.Builder().code(200).body("{}").build())
+                server.enqueue(MockResponse.Builder().code(200).body("{}").build())
+                server.enqueue(MockResponse.Builder().code(200).body("#EXTM3U").build())
+                server.start()
+                val baseUrl = server.url("/mariner").toString().trimEnd('/')
+                val sessionGateway = FakeTvSessionGateway(
+                    initialSession = testTvSession(serverUrl = baseUrl)
+                )
+                sessionGateway.client = MarinerApiClient(baseUrl, credentials)
+                val gateway = SessionTvGateway(sessionGateway)
+
+                val home = gateway.home()
+                val request = server.takeRequest()
+                assertTrue(home.libraries.isEmpty())
+                assertEquals("/mariner/api/v1/home", request.target)
+                assertEquals("Bearer session-token", request.headers["Authorization"])
+                assertEquals("device-token", request.headers["X-Mariner-Device"])
+
+                val direct = gateway.directMediaRequest("item-1", startSeconds = 12.5)
+                assertEquals(PlaybackMode.Direct, direct.source.mode)
+                assertEquals(
+                    "$baseUrl/api/v1/items/item-1/stream?start_seconds=12.5",
+                    direct.source.url
+                )
+                assertNotNull(direct.httpClient)
+                assertNotNull(gateway.mediaRequests())
+                assertEquals(
+                    direct.source.url,
+                    gateway.streamRequest("item-1", startSeconds = 12.5).source.url
+                )
+                assertFalse(direct.toString().contains("session-token"))
+                assertFalse(direct.toString().contains("device-token"))
+
+                val hls = gateway.hlsMediaRequest("/api/v1/hls/session-1/master.m3u8")
+                assertEquals(PlaybackMode.Hls, hls.source.mode)
+                assertEquals(
+                    "$baseUrl/api/v1/hls/session-1/master.m3u8",
+                    hls.source.url
+                )
+                assertNotNull(hls.httpClient)
+                assertEquals(
+                    hls.source.url,
+                    gateway.hlsPlaylistRequest("/api/v1/hls/session-1/master.m3u8").source.url
+                )
+
+                assertEquals(200, gateway.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8"))
+                val statusRequest = server.takeRequest()
+                assertEquals("/mariner/api/v1/hls/session-1/master.m3u8", statusRequest.target)
+                assertEquals("Bearer session-token", statusRequest.headers["Authorization"])
+            }
+        }
+
+    @Test
+    fun `gateway rejects calls without active session or client`() = runTest {
+        val gateway = SessionTvGateway(FakeTvSessionGateway(initialSession = null))
+        var failure: Throwable? = null
+        try {
+            gateway.home()
+        } catch (error: Throwable) {
+            failure = error
+        }
+        assertTrue(failure is MarinerError.Unauthorized)
+
+        val noClient = SessionTvGateway(FakeTvSessionGateway())
+        failure = null
+        try {
+            noClient.home()
+        } catch (error: Throwable) {
+            failure = error
+        }
+        assertTrue(failure is MarinerError.Unauthorized)
+    }
+
+    @Test
+    fun `gateway fences a response after account switch during request`() = runTest {
+        MockWebServer().use { server ->
+            val sessionGateway = FakeTvSessionGateway()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    sessionGateway.sessionState.value = null
+                    return MockResponse.Builder().code(200).body("{}").build()
+                }
+            }
+            server.start()
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            sessionGateway.sessionState.value = testTvSession(serverUrl = baseUrl)
+            sessionGateway.client = MarinerApiClient(baseUrl, credentials)
+            val gateway = SessionTvGateway(sessionGateway)
+
+            var failure: Throwable? = null
+            try {
+                gateway.home()
+            } catch (error: Throwable) {
+                failure = error
+            }
+            assertTrue(failure is MarinerError.Unauthorized)
+        }
+    }
+}

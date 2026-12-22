@@ -1,0 +1,150 @@
+package blue.mariner.mariner.tv.gateway
+
+import blue.mariner.mariner.core.api.BrowseRequest
+import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.HomeResponse
+import blue.mariner.mariner.core.api.ItemDetail
+import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.MediaRequest
+import blue.mariner.mariner.core.api.MediaRequestResolver
+import blue.mariner.mariner.core.api.PaginatedLibraryEntries
+import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.api.SearchResponse
+import blue.mariner.mariner.core.api.SeasonDetail
+import blue.mariner.mariner.core.api.ShowDetail
+import blue.mariner.mariner.core.api.TechnicalInfoResponse
+import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackSource
+import blue.mariner.mariner.tv.session.SessionGateway
+import blue.mariner.mariner.tv.session.TvAccountIdentity
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Production TV gateway wrapping the live authenticated client. Every call
+ * captures the active account and rejects a late result after sign-out or an
+ * account switch so stale responses cannot be applied to a new session.
+ */
+class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
+    override suspend fun home(): HomeResponse = fenced { it.home() }
+
+    override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries =
+        fenced { it.browse(request) }
+
+    override suspend fun item(id: String): ItemDetail = fenced { it.item(id) }
+
+    override suspend fun show(id: String): ShowDetail = fenced { it.show(id) }
+
+    override suspend fun season(id: String): SeasonDetail = fenced { it.season(id) }
+
+    override suspend fun seasonItems(id: String, offset: Int?, limit: Int?): PaginatedMediaItems =
+        fenced { it.seasonItems(id, offset, limit) }
+
+    override suspend fun search(
+        query: String,
+        type: String?,
+        offset: Int?,
+        limit: Int?
+    ): SearchResponse = fenced { it.search(query, type, offset, limit) }
+
+    override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
+        fenced { it.technicalInfo(itemId) }
+
+    override suspend fun playbackState(itemId: String): PlaybackStateResponse? =
+        fenced { it.playbackState(itemId) }
+
+    override suspend fun updatePlaybackState(
+        itemId: String,
+        request: PlaybackUpdateRequest
+    ): PlaybackStateResponse? = fenced { it.updatePlaybackState(itemId, request) }
+
+    override suspend fun startHlsSession(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): HlsSessionResponse = fenced {
+        it.startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+    }
+
+    override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
+        fenced { it.endHlsSession(sessionId, clientSessionId) }
+    }
+
+    override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
+        fenced { it.hlsPlaylistStatus(masterPlaylistUrl) }
+
+    override fun mediaRequests(): MediaRequestResolver {
+        val context = requestContext()
+        ensureCurrentAccount(context.account)
+        return context.client.mediaRequests
+    }
+
+    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+        val context = requestContext()
+        ensureCurrentAccount(context.account)
+        val request = context.client.mediaRequests.streamRequest(
+            itemId = itemId,
+            startSeconds = startSeconds
+        )
+        return request.toPlaybackMediaRequest(
+            mode = PlaybackMode.Direct,
+            client = context.client
+        )
+    }
+
+    override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
+        val context = requestContext()
+        ensureCurrentAccount(context.account)
+        val request = context.client.mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
+        return request.toPlaybackMediaRequest(
+            mode = PlaybackMode.Hls,
+            client = context.client
+        )
+    }
+
+    private suspend fun <T> fenced(block: suspend (MarinerApiClient) -> T): T {
+        val context = requestContext()
+        val result = try {
+            block(context.client)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: MarinerError) {
+            throw error
+        }
+        ensureCurrentAccount(context.account)
+        return result
+    }
+
+    private fun requestContext(): RequestContext {
+        val session = sessionGateway.session.value ?: throw MarinerError.Unauthorized()
+        val client = sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
+        return RequestContext(TvAccountIdentity.from(session), client)
+    }
+
+    private fun ensureCurrentAccount(expected: TvAccountIdentity) {
+        val current = sessionGateway.session.value?.let(TvAccountIdentity::from)
+        if (current != expected) throw MarinerError.Unauthorized()
+    }
+
+    private fun MediaRequest.toPlaybackMediaRequest(
+        mode: PlaybackMode,
+        client: MarinerApiClient
+    ): PlaybackMediaRequest = PlaybackMediaRequest(
+        source = PlaybackSource(url = urlString, mode = mode),
+        headers = emptyMap(),
+        httpClient = client.mediaRequests.mediaHttpClient()
+    )
+
+    private data class RequestContext(val account: TvAccountIdentity, val client: MarinerApiClient)
+}

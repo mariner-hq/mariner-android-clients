@@ -1,0 +1,281 @@
+package blue.mariner.mariner.tv.discovery
+
+import android.content.Context
+import blue.mariner.mariner.core.api.CastMember
+import blue.mariner.mariner.core.api.CrewMember
+import blue.mariner.mariner.core.api.ItemDetail
+import blue.mariner.mariner.core.api.LibraryEntry
+import blue.mariner.mariner.core.api.MediaItem
+import blue.mariner.mariner.core.api.Person
+import blue.mariner.mariner.core.api.Season
+import blue.mariner.mariner.core.api.SeasonDetail
+import blue.mariner.mariner.core.api.Show
+import blue.mariner.mariner.core.api.ShowDetail
+import blue.mariner.mariner.core.api.ShowMetadata
+import blue.mariner.mariner.tv.R
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.text.NumberFormat
+import java.util.Locale
+import javax.inject.Inject
+
+/** Maps discovered server entries and metadata into localized immutable TV UI models. */
+class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val context: Context) {
+    private val genreLabels = TvGenreLabels(context)
+
+    fun libraryTitle(name: String?): String =
+        name.cleaned() ?: context.getString(R.string.tvCommon_unknownLibrary)
+
+    fun libraryTypeLabel(type: String): String = when (type.trim().lowercase(Locale.ROOT)) {
+        "movie" -> context.getString(R.string.tvHome_libraryTypeMovie)
+        "tv", "show", "series" -> context.getString(R.string.tvHome_libraryTypeTv)
+        "music", "audio" -> context.getString(R.string.tvHome_libraryTypeMusic)
+        else -> context.getString(R.string.tvHome_libraryTypeOther)
+    }
+
+    fun genreLabel(genre: blue.mariner.mariner.core.api.Genre): String = genreLabels.label(genre)
+
+    fun libraryEntry(entry: LibraryEntry): TvEntryUi? {
+        val kind = entry.kind.trim().lowercase(Locale.ROOT)
+        val isShow = kind == "tv" || kind == "show" || kind == "series"
+        return if (isShow) {
+            entry.show?.let { showEntry(it, entry.episodeCount) }
+                ?: entry.item?.let(::itemEntry)
+        } else {
+            entry.item?.let(::itemEntry)
+                ?: entry.show?.let { showEntry(it, entry.episodeCount) }
+        }
+    }
+
+    fun mediaItemEntry(item: MediaItem): TvEntryUi = itemEntry(item)
+
+    fun person(person: Person): TvPersonUi = TvPersonUi(
+        id = person.id,
+        name = person.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
+        subtitle = person.creditCount.takeIf { it > 0 }?.let {
+            context.getString(R.string.tvSearch_creditCount, it)
+        }
+    )
+
+    fun itemDetail(detail: ItemDetail): TvItemDetailUi = TvItemDetailUi(
+        id = detail.id,
+        title = detail.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+        overview = detail.overview.cleaned(),
+        hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
+        metadata = buildList {
+            detail.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+            detail.runtime?.let {
+                add(
+                    metadata(
+                        R.string.tvDetail_runtime,
+                        context.getString(R.string.tvDetail_runtimeMinutes, it)
+                    )
+                )
+            }
+            detail.contentRating.cleaned()?.let {
+                add(metadata(R.string.tvDetail_contentRating, it))
+            }
+            detail.releaseDate.cleaned()?.let {
+                add(metadata(R.string.tvDetail_releaseDate, it))
+            }
+            detail.voteAverage?.let(::formatScore)?.let {
+                add(metadata(R.string.tvDetail_voteAverage, it))
+            }
+            detail.marinerScore?.let(::formatScore)?.let {
+                add(metadata(R.string.tvDetail_marinerScore, it))
+            }
+            detail.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
+            detail.originalLanguage.cleaned()?.let {
+                add(metadata(R.string.tvDetail_language, languageName(it)))
+            }
+            detail.originalCountry.cleaned()?.let {
+                add(metadata(R.string.tvDetail_country, countryName(it)))
+            }
+        },
+        genres = detail.genres.map(::genreLabel).distinct(),
+        cast = detail.cast.map(::castCredit),
+        crew = detail.crew.map(::crewCredit),
+        missing = detail.missingSince != null
+    )
+
+    fun showDetail(detail: ShowDetail): TvShowDetailUi = TvShowDetailUi(
+        id = detail.show.id,
+        title = detail.show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+        overview = detail.show.overview.cleaned(),
+        hasArtwork = hasArtwork(detail.show.posterUrl, detail.show.backdropUrl),
+        metadata = showMetadata(detail.show),
+        genres = detail.genres.map(::genreLabel).distinct(),
+        cast = detail.cast.map(::castCredit),
+        crew = detail.crew.map(::crewCredit),
+        seasons = detail.seasons.sortedBy { it.seasonNumber }.map(::season)
+    )
+
+    fun seasonDetail(detail: SeasonDetail): TvSeasonDetailUi = TvSeasonDetailUi(
+        id = detail.season.id,
+        title = seasonTitle(detail.season),
+        overview = detail.season.overview.cleaned(),
+        hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
+        metadata = buildList {
+            detail.show.title.cleaned()?.let { add(metadata(R.string.tvDetail_show, it)) }
+            add(metadata(R.string.tvDetail_season, detail.season.seasonNumber.toString()))
+            detail.season.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+        },
+        genres = detail.genres.map(::genreLabel).distinct(),
+        cast = detail.cast.map(::castCredit),
+        crew = detail.crew.map(::crewCredit)
+    )
+
+    fun episode(item: MediaItem): TvEpisodeUi {
+        val number = item.episodeNumber?.toLong()
+        val fallback = number?.let { context.getString(R.string.tvDetail_episodeNumber, it) }
+            ?: context.getString(R.string.tvCommon_untitled)
+        return TvEpisodeUi(
+            id = item.id,
+            title = item.title.cleaned() ?: item.showTitle.cleaned() ?: fallback,
+            subtitle = item.overview.cleaned(),
+            episodeNumber = number
+        )
+    }
+
+    private fun itemEntry(item: MediaItem): TvEntryUi {
+        val title = item.title.cleaned()
+            ?: item.showTitle.cleaned()
+            ?: context.getString(R.string.tvCommon_untitled)
+        val showTitle = item.showTitle.cleaned()
+        val subtitle = showTitle?.takeIf { it != title } ?: item.year?.toString()
+        val metadata = when {
+            item.seasonNumber != null && item.episodeNumber != null -> context.getString(
+                R.string.tvHome_seasonEpisode,
+                item.seasonNumber,
+                item.episodeNumber
+            )
+            item.episodeNumber != null -> context.getString(
+                R.string.tvHome_episode,
+                item.episodeNumber
+            )
+            item.seasonNumber != null -> context.getString(
+                R.string.tvHome_season,
+                item.seasonNumber
+            )
+            else -> null
+        }
+        return TvEntryUi(
+            id = item.id,
+            kind = TvEntryKind.Item,
+            title = title,
+            subtitle = subtitle,
+            metadata = metadata,
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl)
+        )
+    }
+
+    private fun showEntry(show: Show, episodeCount: Int?): TvEntryUi = TvEntryUi(
+        id = show.id,
+        kind = TvEntryKind.Show,
+        title = show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+        subtitle = show.year?.toString(),
+        metadata = episodeCount?.takeIf { it > 0 }?.let {
+            context.getString(R.string.tvHome_episodeCount, it)
+        },
+        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
+    )
+
+    private fun showMetadata(show: ShowMetadata): List<TvMetadataUi> = buildList {
+        show.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+        show.contentRating.cleaned()?.let { add(metadata(R.string.tvDetail_contentRating, it)) }
+        show.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
+        show.originalLanguage.cleaned()?.let {
+            add(metadata(R.string.tvDetail_language, languageName(it)))
+        }
+        show.originalCountry.cleaned()?.let {
+            add(metadata(R.string.tvDetail_country, countryName(it)))
+        }
+        show.originalNetwork.cleaned()?.let { add(metadata(R.string.tvDetail_network, it)) }
+        show.score?.let(::formatScore)?.let { add(metadata(R.string.tvDetail_score, it)) }
+        show.marinerScore?.let(::formatScore)?.let {
+            add(metadata(R.string.tvDetail_marinerScore, it))
+        }
+        show.averageRuntime?.let {
+            add(
+                metadata(
+                    R.string.tvDetail_averageRuntime,
+                    context.getString(R.string.tvDetail_runtimeMinutes, it)
+                )
+            )
+        }
+    }
+
+    private fun season(season: Season): TvSeasonUi {
+        val name = season.name.cleaned()
+        val title = name ?: context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+        val separator = context.getString(R.string.tvCommon_listSeparator)
+        val subtitleParts = buildList {
+            if (name != null) {
+                add(context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber))
+            }
+            season.year?.let { add(it.toString()) }
+        }
+        return TvSeasonUi(
+            id = season.id,
+            title = title,
+            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator)
+        )
+    }
+
+    private fun seasonTitle(season: Season): String = season.name.cleaned()
+        ?: context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+
+    private fun castCredit(member: CastMember): TvCreditUi = TvCreditUi(
+        id = member.id,
+        name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
+        role = member.characterName.cleaned()
+    )
+
+    private fun crewCredit(member: CrewMember): TvCreditUi = TvCreditUi(
+        id = member.id,
+        name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
+        role = member.job.cleaned()
+    )
+
+    private fun metadata(labelRes: Int, value: String): TvMetadataUi =
+        TvMetadataUi(label = context.getString(labelRes), value = value)
+
+    private fun formatScore(value: Double): String? {
+        if (!value.isFinite()) return null
+        val format = NumberFormat.getNumberInstance(uiLocale()).apply {
+            maximumFractionDigits = 1
+            minimumFractionDigits = 0
+        }
+        return format.format(value)
+    }
+
+    private fun languageName(code: String): String {
+        val tag = code.trim().replace('_', '-')
+        val display = Locale.forLanguageTag(tag).getDisplayLanguage(uiLocale()).cleaned()
+        return display?.takeIf { !it.equals(tag, ignoreCase = true) } ?: code
+    }
+
+    private fun countryName(code: String): String {
+        val region = code.trim().uppercase(Locale.ROOT)
+        if (!REGION_PATTERN.matches(region)) return code
+        val display = Locale.Builder()
+            .setRegion(region)
+            .build()
+            .getDisplayCountry(uiLocale())
+            .cleaned()
+        return display?.takeIf { !it.equals(region, ignoreCase = true) } ?: code
+    }
+
+    private fun uiLocale(): Locale {
+        val locales = context.resources.configuration.locales
+        return if (locales.size() > 0) locales[0] else Locale.getDefault()
+    }
+
+    private fun hasArtwork(posterUrl: String?, backdropUrl: String?): Boolean =
+        !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
+
+    private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private companion object {
+        val REGION_PATTERN = Regex("^[A-Z]{2}$|^[0-9]{3}$")
+    }
+}

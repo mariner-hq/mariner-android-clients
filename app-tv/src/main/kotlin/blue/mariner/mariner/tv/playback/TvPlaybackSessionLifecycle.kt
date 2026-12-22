@@ -1,0 +1,270 @@
+package blue.mariner.mariner.tv.playback
+
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPhase
+import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
+import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
+import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.session.TvAccountIdentity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal fun TvPlaybackSessionController.failPlayback(message: String) {
+    if (machine.phase == PlaybackPhase.Ready && mode != null) {
+        chosenStartPositionMs = absolutePositionMs()
+    }
+    requestProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+    generation += 1
+    cancelAttemptJobs()
+    machine.apply(PlaybackPhaseEvent.Fail(message))
+    buffering = false
+    playIntent = false
+    publishState()
+    endActiveHlsBestEffort()
+    releaseEngine()
+}
+
+internal fun TvPlaybackSessionController.handleUnauthorizedFailure() {
+    if (unauthorizedRouted) return
+    val account = observedAccount
+    if (account != null && !isCurrentAccount(account)) return
+    unauthorizedRouted = true
+    generation += 1
+    cancelAttemptJobs()
+    buffering = false
+    playIntent = false
+    mode = null
+    machine.apply(
+        PlaybackPhaseEvent.Unauthorized(context.getString(R.string.tvLogin_sessionExpired))
+    )
+    publishState()
+    val sessionId = takeActiveHlsSession()
+    releaseEngine()
+    cleanupScope.launch {
+        try {
+            sessionGateway.handleUnauthorized()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: SessionStorageException) {
+            // The session gateway has already exposed the expiry notice.
+        }
+    }
+    if (sessionId != null) endHlsSessionBestEffort(sessionId)
+}
+
+internal fun TvPlaybackSessionController.resetForSessionChange() {
+    generation += 1
+    cancelAttemptJobs()
+    buffering = false
+    backgrounded = false
+    parkedForBackground = false
+    playIntent = false
+    mode = null
+    hlsBaseOffsetMs = 0L
+    hlsSessionDurationMs = 0L
+    knownDurationMs = 0L
+    plan = null
+    probe = null
+    hasFallenBack = false
+    currentItemId = null
+    currentTitle = ""
+    started = false
+    unauthorizedRouted = false
+    chosenStartPositionMs = null
+    progressSync.reset()
+    machine.apply(PlaybackPhaseEvent.Reset)
+    mutableState.value = TvPlaybackUiState()
+}
+
+internal fun TvPlaybackSessionController.requestProgressSave(
+    scope: CoroutineScope,
+    trigger: PlaybackProgressTrigger,
+    positionOverrideMs: Long? = null
+) {
+    val itemId = currentItemId ?: return
+    val duration = durationMs()
+    if (duration <= 0L) return
+    val position = positionOverrideMs ?: absolutePositionMs()
+    val operation = generation
+    progressSync.save(
+        scope = scope,
+        itemId = itemId,
+        positionMs = position,
+        durationMs = duration,
+        trigger = trigger,
+        isOperationCurrent = {
+            operation == generation && currentItemId == itemId && !closed
+        },
+        account = observedAccount
+    )
+}
+
+internal fun TvPlaybackSessionController.publishState() {
+    val itemId = currentItemId.orEmpty()
+    val position = absolutePositionMs()
+    val duration = durationMs()
+    mutableState.value = tvPlaybackUiState(
+        itemId = currentItemId,
+        title = currentTitle,
+        phase = machine.phase,
+        buffering = buffering,
+        positionMs = position,
+        durationMs = duration,
+        isPlaying = playIntent && machine.phase == PlaybackPhase.Ready,
+        mode = mode,
+        reason = plan?.reason
+    )
+}
+
+internal fun TvPlaybackSessionController.absolutePositionMs(): Long {
+    val raw = if (playerActive) engine.currentPositionMs().coerceAtLeast(0L) else 0L
+    return if (mode == PlaybackMode.Hls) hlsBaseOffsetMs + raw else raw
+}
+
+internal fun TvPlaybackSessionController.durationMs(): Long = when (mode) {
+    PlaybackMode.Hls -> when {
+        hlsSessionDurationMs > 0L -> hlsSessionDurationMs
+        knownDurationMs > 0L -> knownDurationMs
+        else -> 0L
+    }
+    PlaybackMode.Direct -> {
+        val engineDuration = if (playerActive) engine.durationMs() else 0L
+        if (engineDuration > 0L) engineDuration else knownDurationMs
+    }
+    null -> knownDurationMs
+}
+
+internal fun TvPlaybackSessionController.isBeyondSeekWindow(engineTargetMs: Long): Boolean {
+    val seekableEnd = engine.seekableEndMs() ?: engine.durationMs().takeIf { it > 0L }
+    return seekableEnd != null && engineTargetMs > seekableEnd
+}
+
+internal fun TvPlaybackSessionController.isCurrent(operation: Long): Boolean =
+    operation == generation && !closed
+
+internal fun TvPlaybackSessionController.isCurrentAccount(account: TvAccountIdentity?): Boolean =
+    account != null && sessionGateway.session.value?.let(TvAccountIdentity::from) == account
+
+internal fun TvPlaybackSessionController.cancelJobs() {
+    loadJob?.cancel()
+    loadJob = null
+    engineJob?.cancel()
+    engineJob = null
+    tickerJob?.cancel()
+    tickerJob = null
+}
+
+internal fun TvPlaybackSessionController.cancelAttemptJobs() {
+    cancelJobs()
+    endActiveHlsBestEffort()
+    releaseEngine()
+}
+
+internal fun TvPlaybackSessionController.releaseEngine() {
+    if (!playerActive) return
+    playerActive = false
+    engine.release()
+}
+
+internal fun TvPlaybackSessionController.takeActiveHlsSession(): String? {
+    val sessionId = activeHlsSessionId
+    activeHlsSessionId = null
+    return sessionId
+}
+
+internal fun TvPlaybackSessionController.endActiveHlsBestEffort() {
+    takeActiveHlsSession()?.let(::endHlsSessionBestEffort)
+}
+
+internal fun TvPlaybackSessionController.endHlsSessionBestEffort(sessionId: String) {
+    cleanupScope.launch {
+        withTimeoutOrNull(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L)) {
+            try {
+                gateway.endHlsSession(sessionId, clientSessionId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: MarinerError) {
+                // Best-effort session cleanup; the server idle timeout backstops it.
+            } catch (_: RuntimeException) {
+                // Best-effort session cleanup; the server idle timeout backstops it.
+            }
+        }
+    }
+}
+
+internal fun TvPlaybackSessionController.handleEngineEvent(
+    event: TvPlaybackEngineEvent,
+    operation: Long
+) {
+    when (event) {
+        TvPlaybackEngineEvent.Ready -> {
+            machine.apply(PlaybackPhaseEvent.ItemReady)
+            buffering = false
+            if (mode == PlaybackMode.Direct) {
+                val engineDuration = engine.durationMs()
+                if (engineDuration > 0L) knownDurationMs = engineDuration
+            }
+            publishState()
+        }
+        TvPlaybackEngineEvent.Buffering -> {
+            buffering = true
+            publishState()
+        }
+        TvPlaybackEngineEvent.Playing -> {
+            playIntent = true
+            publishState()
+        }
+        TvPlaybackEngineEvent.Paused -> {
+            playIntent = false
+            buffering = false
+            publishState()
+        }
+        TvPlaybackEngineEvent.Ended -> {
+            machine.apply(PlaybackPhaseEvent.End)
+            buffering = false
+            playIntent = false
+            val endPosition = durationMs().takeIf { it > 0L } ?: absolutePositionMs()
+            requestProgressSave(cleanupScope, PlaybackProgressTrigger.Final, endPosition)
+            endActiveHlsBestEffort()
+            publishState()
+        }
+        is TvPlaybackEngineEvent.Failed -> handleEngineFailure(event, operation)
+    }
+}
+
+internal fun TvPlaybackSessionController.handleEngineFailure(
+    event: TvPlaybackEngineEvent.Failed,
+    operation: Long
+) {
+    if (event.unauthorized) {
+        if (observedAccount == null || isCurrentAccount(observedAccount)) {
+            handleUnauthorizedFailure()
+        } else {
+            failPlayback(context.getString(R.string.tvPlayback_errorMessage))
+        }
+        return
+    }
+    if (mode == PlaybackMode.Direct && !hasFallenBack) {
+        val position = absolutePositionMs()
+        val shouldPlay = playIntent && !backgrounded
+        if (!isCurrent(operation)) return
+        startAttempt(
+            fallback = true,
+            fallbackPositionMs = position,
+            playWhenReady = shouldPlay,
+            startAtZero = false,
+            fixedStartMs = null
+        )
+        return
+    }
+    val message = when (event.statusCode) {
+        404, 416 -> context.getString(R.string.tvPlayback_errorUnavailable)
+        422 -> context.getString(R.string.tvPlayback_errorNotPlayable)
+        else -> context.getString(R.string.tvPlayback_errorMessage)
+    }
+    failPlayback(message)
+}
