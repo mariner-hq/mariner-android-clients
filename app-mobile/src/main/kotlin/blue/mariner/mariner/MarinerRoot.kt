@@ -35,6 +35,7 @@ import blue.mariner.mariner.navigation.DiscoveryRoot
 import blue.mariner.mariner.onboarding.OnboardingShellViewModel
 import blue.mariner.mariner.onboarding.WelcomeTourHost
 import blue.mariner.mariner.preferences.PreferencesShellViewModel
+import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 
 @Composable
@@ -53,25 +54,39 @@ fun MarinerRoot(
         ).appLocaleController()
     }
     val localeState by localeController.state.collectAsStateWithLifecycle()
+    val themeStore = remember(context) {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            ThemeRuntimeEntryPoint::class.java
+        ).themeStore()
+    }
     var restoreNotified by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         if (!restoreNotified && state !is AppUiState.Restoring) {
             restoreNotified = true
             localeController.onRestoreCompleted(state is AppUiState.SignedIn)
+            themeStore.onRestoreCompleted(state is AppUiState.SignedIn)
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, onboardingViewModel, preferencesShellViewModel) {
+    DisposableEffect(
+        lifecycleOwner,
+        onboardingViewModel,
+        preferencesShellViewModel,
+        themeStore
+    ) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     viewModel.onForeground()
                     onboardingViewModel.onForeground()
                     preferencesShellViewModel.onForeground()
+                    themeStore.onForeground()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     onboardingViewModel.onBackground()
                     preferencesShellViewModel.onBackground()
+                    themeStore.onBackground()
                 }
                 else -> Unit
             }
@@ -83,6 +98,7 @@ fun MarinerRoot(
             lifecycleOwner.lifecycle.removeObserver(observer)
             onboardingViewModel.onBackground()
             preferencesShellViewModel.onBackground()
+            themeStore.onBackground()
         }
     }
     val direction = if (localeState.locale.isRightToLeft) {

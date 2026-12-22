@@ -28,8 +28,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.artwork.ArtworkMediaCard
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerMediaCard
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
@@ -192,6 +192,7 @@ private fun FavoritesListContent(
                 title = displayTitle,
                 subtitle = subtitle,
                 hasArtwork = entry.hasArtwork,
+                artworkPath = entry.artworkPath,
                 openDescription = stringResource(
                     R.string.favorites_openDescription,
                     displayTitle
@@ -281,10 +282,11 @@ private fun FavoritesGridContent(
                 displayTitle
             )
             Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
-                MarinerMediaCard(
+                ArtworkMediaCard(
                     title = displayTitle,
                     subtitle = subtitle,
                     artworkContentDescription = artworkDescription,
+                    artworkPath = entry.artworkPath,
                     onClick = { onOpenItem(entry.id) }
                 )
                 MarinerSecondaryButton(

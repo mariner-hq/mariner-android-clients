@@ -7,12 +7,15 @@ import blue.mariner.mariner.core.api.MonthlyStatResponse
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
 import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.api.SessionResponse
+import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.theme.ThemeState
+import blue.mariner.mariner.theme.ThemeStore
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -198,6 +201,12 @@ internal class FakeAccountGateway : AccountGateway {
     var sessionsCalls = 0
     var statsCalls = 0
 
+    var themesCalls = 0
+    val setThemeCalls = CopyOnWriteArrayList<String?>()
+    var themesHandler: suspend () -> List<ThemeSummaryResponse> = { emptyList() }
+    var setThemeHandler: suspend (String?) -> UserProfile = { themeId ->
+        sampleProfile(themeId = themeId)
+    }
     var profileHandler: suspend (String, String?) -> UserProfile = { name, avatar ->
         sampleProfile(displayName = name, avatarKey = avatar)
     }
@@ -233,6 +242,16 @@ internal class FakeAccountGateway : AccountGateway {
     override suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile {
         profileCalls += displayName to avatarKey
         return profileHandler(displayName, avatarKey)
+    }
+
+    override suspend fun themes(): List<ThemeSummaryResponse> {
+        themesCalls += 1
+        return themesHandler()
+    }
+
+    override suspend fun setTheme(themeId: String?): UserProfile {
+        setThemeCalls += themeId
+        return setThemeHandler(themeId)
     }
 
     override suspend fun changePassword(
@@ -317,5 +336,56 @@ class AccountTestFixturesTest {
         assertFalse(form.toString().contains("current-secret"))
         assertFalse(form.toString().contains("new-secret"))
         assertEquals("profile-1", accountSession().profileId)
+    }
+}
+
+internal class FakeThemeStore(initial: ThemeState = ThemeState()) : ThemeStore {
+    val stateFlow = MutableStateFlow(initial)
+    override val state: StateFlow<ThemeState> = stateFlow
+    var startCalls = 0
+    var foregroundCalls = 0
+    var backgroundCalls = 0
+    var restoreCalls = CopyOnWriteArrayList<Boolean>()
+    var loadCatalogCalls = 0
+    var retryCatalogCalls = 0
+    val selectedThemes = CopyOnWriteArrayList<String?>()
+    var resetCalls = 0
+
+    override fun start() {
+        startCalls += 1
+    }
+
+    override suspend fun awaitReady() = Unit
+
+    override fun onForeground() {
+        foregroundCalls += 1
+    }
+
+    override fun onBackground() {
+        backgroundCalls += 1
+    }
+
+    override fun onRestoreCompleted(signedIn: Boolean) {
+        restoreCalls += signedIn
+    }
+
+    override fun loadCatalog() {
+        loadCatalogCalls += 1
+    }
+
+    override fun retryCatalog() {
+        retryCatalogCalls += 1
+    }
+
+    override fun selectTheme(themeId: String?) {
+        selectedThemes += themeId
+    }
+
+    override fun reset() {
+        resetCalls += 1
+    }
+
+    fun publish(state: ThemeState) {
+        stateFlow.value = state
     }
 }

@@ -333,7 +333,10 @@ private fun PersonListRow(person: PeopleItemUi, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PersonInitialsAvatar(initials = person.initials)
+            PersonInitialsAvatar(
+                initials = person.initials,
+                headshotPath = person.headshotPath
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)

@@ -65,7 +65,8 @@ internal fun LobbyContent(
                 modifier = Modifier.size(
                     width = MarinerSpacing.minTouchTarget * 1.75f,
                     height = MarinerSpacing.minTouchTarget * 2.5f
-                )
+                ),
+                posterUrl = detail.posterUrl
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -86,7 +87,8 @@ internal fun LobbyContent(
                     PartyAvatar(
                         name = detail.createdBy.displayName.trim().ifEmpty {
                             stringResource(R.string.party_unknownCreator)
-                        }
+                        },
+                        avatarKey = detail.createdBy.avatarKey
                     )
                     Text(
                         text = stringResource(
@@ -256,7 +258,7 @@ private fun PartySeatRow(seat: PartySeat, isMe: Boolean, viewerId: String, showR
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PartyAvatar(name = seat.displayName)
+            PartyAvatar(name = seat.displayName, avatarKey = seat.avatarKey)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)

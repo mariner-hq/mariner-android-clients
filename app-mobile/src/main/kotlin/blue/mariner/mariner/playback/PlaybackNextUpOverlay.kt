@@ -1,7 +1,6 @@
 package blue.mariner.mariner.playback
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,12 +25,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,15 +78,12 @@ internal fun PlaybackNextUpCard(
                     shape = RoundedCornerShape(MarinerRadius.small),
                     color = MarinerPalette.MaritimeInner
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PortLightMark(
-                            modifier = Modifier.width(MarinerSpacing.minTouchTarget),
-                            contentDescription = artworkDescription
-                        )
-                    }
+                    MarinerRemoteImage(
+                        path = nextUp.artworkPath,
+                        contentDescription = artworkDescription,
+                        rendition = MarinerImageRendition.Backdrop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
             Text(

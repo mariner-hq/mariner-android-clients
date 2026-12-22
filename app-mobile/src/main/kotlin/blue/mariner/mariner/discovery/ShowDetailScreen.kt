@@ -101,7 +101,11 @@ private fun ShowDetailLoaded(
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
     ) {
         item {
-            DetailArtworkHero(hasArtwork = detail.hasArtwork)
+            DetailArtworkHero(
+                hasArtwork = detail.hasArtwork,
+                posterPath = detail.posterPath,
+                backdropPath = detail.backdropPath
+            )
         }
         item {
             DetailSectionTitle(title = detail.title)

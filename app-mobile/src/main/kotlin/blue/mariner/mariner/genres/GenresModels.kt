@@ -8,7 +8,8 @@ data class GenreUi(
     val label: String,
     val itemCount: Long,
     val itemCountLabel: String,
-    val hasArtwork: Boolean = false
+    val hasArtwork: Boolean = false,
+    val imagePath: String? = null
 )
 
 /** Genres listing state. */

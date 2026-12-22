@@ -11,7 +11,8 @@ data class PeopleItemUi(
     val name: String,
     val initials: String,
     val creditCount: Long,
-    val creditCountLabel: String
+    val creditCountLabel: String,
+    val headshotPath: String? = null
 )
 
 /** People listing state. */

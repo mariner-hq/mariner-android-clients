@@ -2,13 +2,11 @@ package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,15 +20,17 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
 @Composable
 internal fun DetailLoadingState(
@@ -90,10 +90,17 @@ internal fun DetailSectionTitle(title: String) {
     MarinerSectionHeader(title = title)
 }
 
-/** Port Light hero placeholder for detail screens; image transport is deferred. */
+/** Remote backdrop/poster hero with Port Light placeholder fallback. */
 @Composable
-internal fun DetailArtworkHero(hasArtwork: Boolean, modifier: Modifier = Modifier) {
+internal fun DetailArtworkHero(
+    hasArtwork: Boolean,
+    modifier: Modifier = Modifier,
+    posterPath: String? = null,
+    backdropPath: String? = null
+) {
     val noArtworkDescription = stringResource(R.string.home_noPosterDescription)
+    val path = backdropPath?.trim()?.takeIf(String::isNotEmpty)
+        ?: posterPath?.trim()?.takeIf(String::isNotEmpty)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -105,15 +112,12 @@ internal fun DetailArtworkHero(hasArtwork: Boolean, modifier: Modifier = Modifie
             color = MarinerPalette.OutlineVariant
         )
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            PortLightMark(
-                modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
-                contentDescription = if (hasArtwork) null else noArtworkDescription
-            )
-        }
+        MarinerRemoteImage(
+            path = path,
+            contentDescription = if (hasArtwork) null else noArtworkDescription,
+            rendition = MarinerImageRendition.Backdrop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
@@ -134,13 +138,15 @@ internal fun DetailOverviewSection(title: String, overview: String) {
 
 @Composable
 internal fun DetailMetadataSection(title: String, rows: List<DetailMetadataUi>) {
-    if (rows.isEmpty()) return
+    val showRatingText = LocalMarinerThemeSnapshot.current.capabilities.showRatingText
+    val visibleRows = rows.filter { !it.isRating || showRatingText }
+    if (visibleRows.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         DetailSectionTitle(title)
-        rows.forEach { row ->
+        visibleRows.forEach { row ->
             MarinerMetadataRow(label = row.label, value = row.value)
         }
     }

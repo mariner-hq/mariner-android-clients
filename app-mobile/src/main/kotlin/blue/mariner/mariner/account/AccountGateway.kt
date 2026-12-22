@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.api.DeviceResponse
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
 import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.api.SessionResponse
+import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
@@ -13,6 +14,12 @@ import kotlinx.serialization.json.JsonElement
 /** App-facing account operations over the authenticated API boundary. */
 interface AccountGateway {
     suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile
+
+    /** Fetches the authenticated server theme catalog. */
+    suspend fun themes(): List<ThemeSummaryResponse>
+
+    /** Saves or clears the profile theme override and applies the updated profile. */
+    suspend fun setTheme(themeId: String?): UserProfile
 
     suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResponse
 

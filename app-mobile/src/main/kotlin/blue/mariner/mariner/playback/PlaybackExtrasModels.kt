@@ -111,7 +111,8 @@ data class PlaybackNextUpUi(
     val title: String? = null,
     val hasArtwork: Boolean = false,
     val runtimeMinutes: Long? = null,
-    val episodeNumber: Long? = null
+    val episodeNumber: Long? = null,
+    val artworkPath: String? = null
 )
 
 /** Immutable player extras snapshot rendered by the playback screen. */

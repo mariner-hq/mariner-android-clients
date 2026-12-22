@@ -70,7 +70,12 @@ fun AccountRoute(
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
         onReplayTour = onReplayTour,
-        onOpenPreferences = onOpenPreferences
+        onOpenPreferences = onOpenPreferences,
+        onSelectTheme = viewModel::selectTheme,
+        onRetryThemeCatalog = viewModel::retryThemeCatalog,
+        onOpenAvatarPicker = viewModel::openAvatarPicker,
+        onDismissAvatarPicker = viewModel::dismissAvatarPicker,
+        onSelectAvatar = viewModel::selectAvatar
     )
 }
 
@@ -95,7 +100,12 @@ fun AccountScreen(
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
     onReplayTour: () -> Unit = {},
-    onOpenPreferences: () -> Unit = {}
+    onOpenPreferences: () -> Unit = {},
+    onSelectTheme: (String?) -> Unit = {},
+    onRetryThemeCatalog: () -> Unit = {},
+    onOpenAvatarPicker: () -> Unit = {},
+    onDismissAvatarPicker: () -> Unit = {},
+    onSelectAvatar: (String?) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -118,7 +128,10 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
         ) {
             state.profile?.let { profile ->
-                AccountProfileCard(profile = profile)
+                AccountProfileCard(
+                    profile = profile,
+                    onChangeAvatar = onOpenAvatarPicker
+                )
             }
             AccountSectionCard(title = stringResource(R.string.account_preferences)) {
                 val preferencesDescription = stringResource(
@@ -130,6 +143,13 @@ fun AccountScreen(
                     modifier = Modifier.semantics {
                         contentDescription = preferencesDescription
                     }
+                )
+            }
+            if (state.theme.visible) {
+                AccountAppearanceCard(
+                    theme = state.theme,
+                    onSelectTheme = onSelectTheme,
+                    onRetryCatalog = onRetryThemeCatalog
                 )
             }
             AccountStatsCard(
@@ -179,5 +199,14 @@ fun AccountScreen(
                 )
             }
         }
+    }
+    if (state.isAvatarPickerOpen) {
+        AccountAvatarPickerDialog(
+            profile = state.profile,
+            busy = state.isSavingAvatar,
+            error = state.avatarError,
+            onSelect = onSelectAvatar,
+            onDismiss = onDismissAvatarPicker
+        )
     }
 }

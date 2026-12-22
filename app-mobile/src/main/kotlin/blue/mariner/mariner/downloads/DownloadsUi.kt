@@ -40,7 +40,8 @@ data class DownloadItemUi(
     val cancelAction: DownloadCancelAction? = null,
     val retryAction: DownloadRetryAction? = null,
     val canDelete: Boolean = false,
-    val canPlayLocal: Boolean = false
+    val canPlayLocal: Boolean = false,
+    val posterPath: String? = null
 ) {
     val canCancel: Boolean get() = cancelAction != null
     val canRetry: Boolean get() = retryAction != null

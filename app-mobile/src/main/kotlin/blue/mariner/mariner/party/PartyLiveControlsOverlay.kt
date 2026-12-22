@@ -317,7 +317,7 @@ private fun PartyParticipantCluster(state: PartyLiveUiState) {
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         state.connectedSeats.take(4).forEach { seat ->
-            PartyAvatar(name = seat.displayName, compact = true)
+            PartyAvatar(name = seat.displayName, compact = true, avatarKey = seat.avatarKey)
         }
         Text(
             text = state.watchingCount.toString(),
@@ -352,7 +352,7 @@ private fun PartyPausedCard(state: PartyLiveUiState, onTogglePlayPause: () -> Un
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
                 if (pausedBy != null) {
-                    PartyAvatar(name = pausedBy.displayName)
+                    PartyAvatar(name = pausedBy.displayName, avatarKey = pausedBy.avatarKey)
                 }
                 Text(
                     text = title,

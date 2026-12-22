@@ -244,6 +244,35 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.preferences_saveError)
     }
 
+    fun themeCatalogMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_themeLoadError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_themeLoadError)
+    }
+
+    fun themeSelectionMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            422 -> context.getString(R.string.account_themeSaveError)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.account_themeSaveError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.account_themeSaveError)
+    }
+
+    fun themeCatalogFallbackMessage(): String = context.getString(R.string.account_themeLoadError)
+
+    fun themeSelectionFallbackMessage(): String = context.getString(R.string.account_themeSaveError)
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)

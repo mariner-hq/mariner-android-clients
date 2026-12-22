@@ -19,7 +19,9 @@ data class HomeCard(
     val episodeCount: Int? = null,
     val hasArtwork: Boolean = false,
     val destination: HomeCardDestination? = null,
-    val canStartParty: Boolean = false
+    val canStartParty: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** One library available from the home feed with localized type and count labels. */
@@ -83,7 +85,8 @@ data class HomeTogetherInvite(
     val itemId: String,
     val title: String,
     val subtitle: String? = null,
-    val source: HomeTogetherSource
+    val source: HomeTogetherSource,
+    val posterPath: String? = null
 )
 
 /** Immutable state for the Home screen, party spotlight, invitation and start flow. */

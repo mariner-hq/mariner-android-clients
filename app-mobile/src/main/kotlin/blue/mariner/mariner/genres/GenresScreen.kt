@@ -214,6 +214,7 @@ private fun GenresLoaded(
                     title = genre.label,
                     metadata = genre.itemCountLabel,
                     hasArtwork = genre.hasArtwork,
+                    artworkPath = genre.imagePath,
                     rowDescription = stringResource(
                         R.string.genres_rowDescription,
                         genre.label,

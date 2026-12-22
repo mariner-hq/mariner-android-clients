@@ -2,7 +2,17 @@
 <resources>
     <string name="account_adminBadge">ADMIN</string>
     <string name="account_administrator">Administrateur</string>
+    <string name="account_appearance">Apparence</string>
+    <string name="account_avatarChange">Changer l\'avatar</string>
+    <string name="account_avatarChangeDescription">Changer l\'avatar de %1$s</string>
     <string name="account_avatarDescription">Avatar de %1$s</string>
+    <string name="account_avatarHint">Choisissez une image ou utilisez vos initiales.</string>
+    <string name="account_avatarOptionFormat">Avatar %1$d</string>
+    <string name="account_avatarPortraitNour">NourAlhadi</string>
+    <string name="account_avatarPortraitZaina">Zaina</string>
+    <string name="account_avatarSelected">Sélectionné</string>
+    <string name="account_avatarTitle">Avatar</string>
+    <string name="account_avatarUseInitials">Utiliser mes initiales</string>
     <string name="account_changePassword">Changer le mot de passe</string>
     <string name="account_contentLimit">Limite de contenu</string>
     <string name="account_currentPassword">Mot de passe actuel</string>
@@ -76,6 +86,8 @@
     <string name="account_role">Rôle</string>
     <string name="account_secondsFormat">%1$s s</string>
     <string name="account_server">Serveur</string>
+    <string name="account_serverDefaultTheme">Thème du serveur</string>
+    <string name="account_serverDefaultThemeDescription">Suivre votre persona de profil et le thème du serveur.</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">Mise à jour de la session</string>
     <string name="account_sessionCreated">Créée : %1$s</string>
@@ -98,6 +110,11 @@
     <string name="account_statsWatchTime">Temps de visionnage</string>
     <string name="account_storageNotSaved">Vos dernières modifications de compte n\'ont pas pu être enregistrées en toute sécurité sur cet appareil. Elles risquent d\'être perdues après un redémarrage.</string>
     <string name="account_storageRefreshFailed">Votre session enregistrée n\'a pas pu être actualisée en toute sécurité sur cet appareil. Les modifications risquent d\'être perdues après un redémarrage.</string>
+    <string name="account_themeApplying">Application du thème</string>
+    <string name="account_themeLoadError">Impossible de charger les thèmes.</string>
+    <string name="account_themeLoading">Chargement des thèmes…</string>
+    <string name="account_themeSaveError">Impossible d\'enregistrer votre thème.</string>
+    <string name="account_themeSelected">Sélectionné</string>
     <string name="account_title">Compte</string>
     <string name="account_unknownDevice">Appareil inconnu</string>
     <string name="account_unknownTime">Inconnu</string>

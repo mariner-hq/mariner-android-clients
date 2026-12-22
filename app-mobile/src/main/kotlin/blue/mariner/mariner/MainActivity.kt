@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.LocaleRuntimeEntryPoint
+import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
@@ -24,9 +25,15 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             LocaleRuntimeEntryPoint::class.java
         ).appLocaleController()
+        val themeStore = EntryPointAccessors.fromApplication(
+            applicationContext,
+            ThemeRuntimeEntryPoint::class.java
+        ).themeStore()
         localeController.start()
+        themeStore.start()
         lifecycleScope.launch {
             localeController.awaitReady()
+            themeStore.awaitReady()
             if (localeController.activityNeedsRecreate(this@MainActivity)) {
                 recreate()
                 return@launch

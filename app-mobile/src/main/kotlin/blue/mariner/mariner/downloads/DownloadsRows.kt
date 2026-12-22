@@ -3,15 +3,18 @@ package blue.mariner.mariner.downloads
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,6 +27,7 @@ import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.discovery.BreadthArtworkPlaceholder
 
 @Composable
 internal fun DownloadItemCard(
@@ -48,39 +52,62 @@ internal fun DownloadItemCard(
             modifier = Modifier.padding(MarinerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
-            )
-            Text(
-                text = item.statusLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = statusColor(item.status)
-            )
-            DownloadProgressBar(item)
-            item.metadata.forEach { line ->
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+                verticalAlignment = Alignment.Top
+            ) {
+                BreadthArtworkPlaceholder(
+                    hasArtwork = !item.posterPath.isNullOrBlank(),
+                    artworkPath = item.posterPath,
+                    modifier = Modifier.size(
+                        width = MarinerSpacing.minTouchTarget,
+                        height = MarinerSpacing.minTouchTarget * 1.5f
+                    )
                 )
-            }
-            item.errorLabel?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.Error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-            if (busy) {
-                Text(
-                    text = stringResource(R.string.downloads_busy),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.PortLight,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MarinerPalette.OnSurface
+                    )
+                    Text(
+                        text = item.statusLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = statusColor(item.status)
+                    )
+                    DownloadProgressBar(item)
+                    item.metadata.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MarinerPalette.OnSurfaceVariant
+                        )
+                    }
+                    item.errorLabel?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.Error,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                        )
+                    }
+                    if (busy) {
+                        Text(
+                            text = stringResource(R.string.downloads_busy),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MarinerPalette.PortLight,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                        )
+                    }
+                }
             }
             DownloadActions(
                 item = item,

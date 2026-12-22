@@ -24,6 +24,11 @@ object SessionStorageFactory {
         val applicationContext = context.applicationContext
         return DataStoreAppLanguagePreferences(applicationContext.appLanguageDataStore)
     }
+
+    fun createThemeCachePreferences(context: Context): ThemeCachePreferences {
+        val applicationContext = context.applicationContext
+        return DataStoreThemeCachePreferences(applicationContext.themeCacheDataStore)
+    }
 }
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -36,4 +41,8 @@ private val Context.serverAddressDataStore: DataStore<Preferences> by preference
 
 private val Context.appLanguageDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "mariner_app_language"
+)
+
+private val Context.themeCacheDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "mariner_theme_cache"
 )

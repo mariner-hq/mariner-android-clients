@@ -1,7 +1,12 @@
 package blue.mariner.mariner.discovery
 
 /** Read-only person search result. */
-data class PersonUi(val id: String, val name: String, val subtitle: String? = null)
+data class PersonUi(
+    val id: String,
+    val name: String,
+    val subtitle: String? = null,
+    val headshotPath: String? = null
+)
 
 /** Result phase of a search submission, carrying the submitted query. */
 sealed interface SearchResultState {

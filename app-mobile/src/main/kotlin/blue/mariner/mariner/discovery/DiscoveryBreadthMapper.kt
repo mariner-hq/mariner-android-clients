@@ -37,7 +37,8 @@ class DiscoveryBreadthMapper @Inject constructor(
             label = label,
             itemCount = itemCount,
             itemCountLabel = context.getString(R.string.genres_itemCount, itemCount),
-            hasArtwork = !response.imageUrl.isNullOrBlank()
+            hasArtwork = !response.imageUrl.isNullOrBlank(),
+            imagePath = response.imageUrl.cleaned()
         )
     }
 
@@ -49,7 +50,8 @@ class DiscoveryBreadthMapper @Inject constructor(
             name = name,
             initials = initialsFor(name),
             creditCount = credits,
-            creditCountLabel = context.getString(R.string.people_creditCount, credits)
+            creditCountLabel = context.getString(R.string.people_creditCount, credits),
+            headshotPath = person.headshotUrl.cleaned()
         )
     }
 

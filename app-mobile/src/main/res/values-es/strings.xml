@@ -2,7 +2,17 @@
 <resources>
     <string name="account_adminBadge">ADMIN</string>
     <string name="account_administrator">Administrador</string>
+    <string name="account_appearance">Apariencia</string>
+    <string name="account_avatarChange">Cambiar avatar</string>
+    <string name="account_avatarChangeDescription">Cambiar el avatar de %1$s</string>
     <string name="account_avatarDescription">Avatar de %1$s</string>
+    <string name="account_avatarHint">Elige un aspecto o usa tus iniciales.</string>
+    <string name="account_avatarOptionFormat">Avatar %1$d</string>
+    <string name="account_avatarPortraitNour">NourAlhadi</string>
+    <string name="account_avatarPortraitZaina">Zaina</string>
+    <string name="account_avatarSelected">Seleccionado</string>
+    <string name="account_avatarTitle">Avatar</string>
+    <string name="account_avatarUseInitials">Usar iniciales</string>
     <string name="account_changePassword">Cambiar contraseña</string>
     <string name="account_contentLimit">Límite de contenido</string>
     <string name="account_currentPassword">Contraseña actual</string>
@@ -76,6 +86,8 @@
     <string name="account_role">Rol</string>
     <string name="account_secondsFormat">%1$s s</string>
     <string name="account_server">Servidor</string>
+    <string name="account_serverDefaultTheme">Predeterminado del servidor</string>
+    <string name="account_serverDefaultThemeDescription">Seguir la persona de tu perfil y el tema del servidor.</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">Actualizando sesión</string>
     <string name="account_sessionCreated">Creada: %1$s</string>
@@ -98,6 +110,11 @@
     <string name="account_statsWatchTime">Tiempo de visionado</string>
     <string name="account_storageNotSaved">Los últimos cambios de tu cuenta no se pudieron guardar de forma segura en este dispositivo. Podrían perderse tras reiniciar.</string>
     <string name="account_storageRefreshFailed">Tu sesión guardada no se pudo actualizar de forma segura en este dispositivo. Los cambios podrían perderse tras reiniciar.</string>
+    <string name="account_themeApplying">Aplicando tema</string>
+    <string name="account_themeLoadError">No se pudieron cargar los temas.</string>
+    <string name="account_themeLoading">Cargando temas…</string>
+    <string name="account_themeSaveError">No se pudo guardar tu tema.</string>
+    <string name="account_themeSelected">Seleccionado</string>
     <string name="account_title">Cuenta</string>
     <string name="account_unknownDevice">Dispositivo desconocido</string>
     <string name="account_unknownTime">Desconocido</string>

@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
 import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.api.SessionResponse
+import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
@@ -33,6 +34,18 @@ class SessionAccountGateway(private val sessionGateway: SessionGateway) : Accoun
     override suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile {
         val context = requestContext()
         val profile = call(context) { it.client.updateProfile(displayName, avatarKey) }
+        ensureCurrentAccount(context)
+        if (!sessionGateway.applyProfile(profile, context.fence)) {
+            throw MarinerError.Unauthorized()
+        }
+        return profile
+    }
+
+    override suspend fun themes(): List<ThemeSummaryResponse> = fenced { it.themes() }
+
+    override suspend fun setTheme(themeId: String?): UserProfile {
+        val context = requestContext()
+        val profile = call(context) { it.client.setTheme(themeId) }
         ensureCurrentAccount(context)
         if (!sessionGateway.applyProfile(profile, context.fence)) {
             throw MarinerError.Unauthorized()

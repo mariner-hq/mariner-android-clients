@@ -8,6 +8,7 @@ import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.LocaleRuntimeEntryPoint
 import blue.mariner.mariner.language.MarinerLocaleResources
 import blue.mariner.mariner.offline.OfflineRuntimeEntryPoint
+import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import java.util.Locale
@@ -26,6 +27,11 @@ class MarinerApplication :
         EntryPointAccessors.fromApplication(this, LocaleRuntimeEntryPoint::class.java)
             .appLocaleController()
             .start()
+        EntryPointAccessors.fromApplication(this, ThemeRuntimeEntryPoint::class.java)
+            .let { entry ->
+                entry.artworkLoader().start()
+                entry.themeStore().start()
+            }
     }
 
     override fun getResources(): Resources =

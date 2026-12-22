@@ -15,7 +15,9 @@ data class ShowDetailUi(
     val crew: List<CreditUi> = emptyList(),
     val companies: List<String> = emptyList(),
     val trailers: List<TrailerUi> = emptyList(),
-    val seasons: List<SeasonUi> = emptyList()
+    val seasons: List<SeasonUi> = emptyList(),
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Loading, loaded or error state for show detail. */

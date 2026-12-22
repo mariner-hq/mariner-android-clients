@@ -2,7 +2,17 @@
 <resources>
     <string name="account_adminBadge">مسؤول</string>
     <string name="account_administrator">مسؤول</string>
+    <string name="account_appearance">المظهر</string>
+    <string name="account_avatarChange">تغيير الصورة الرمزية</string>
+    <string name="account_avatarChangeDescription">تغيير الصورة الرمزية لـ %1$s</string>
     <string name="account_avatarDescription">الصورة الرمزية لـ %1$s</string>
+    <string name="account_avatarHint">اختر مظهرًا أو استخدم أحرفك الأولى.</string>
+    <string name="account_avatarOptionFormat">الصورة الرمزية %1$d</string>
+    <string name="account_avatarPortraitNour">NourAlhadi</string>
+    <string name="account_avatarPortraitZaina">Zaina</string>
+    <string name="account_avatarSelected">محدد</string>
+    <string name="account_avatarTitle">الصورة الرمزية</string>
+    <string name="account_avatarUseInitials">استخدام الأحرف الأولى</string>
     <string name="account_changePassword">تغيير كلمة المرور</string>
     <string name="account_contentLimit">حد المحتوى</string>
     <string name="account_currentPassword">كلمة المرور الحالية</string>
@@ -76,6 +86,8 @@
     <string name="account_role">الدور</string>
     <string name="account_secondsFormat">%1$s ث</string>
     <string name="account_server">الخادم</string>
+    <string name="account_serverDefaultTheme">افتراضي الخادم</string>
+    <string name="account_serverDefaultThemeDescription">اتّباع شخصية ملفك الشخصي وإعداد الخادم.</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">جارٍ تحديث الجلسة</string>
     <string name="account_sessionCreated">أُنشئت: %1$s</string>
@@ -98,6 +110,11 @@
     <string name="account_statsWatchTime">وقت المشاهدة</string>
     <string name="account_storageNotSaved">تعذر تخزين أحدث تغييرات حسابك بأمان على هذا الجهاز. قد تُفقد بعد إعادة التشغيل.</string>
     <string name="account_storageRefreshFailed">تعذر تحديث جلستك المحفوظة بأمان على هذا الجهاز. قد تُفقد التغييرات بعد إعادة التشغيل.</string>
+    <string name="account_themeApplying">جارٍ تطبيق السمة</string>
+    <string name="account_themeLoadError">تعذّر تحميل السمات.</string>
+    <string name="account_themeLoading">جارٍ تحميل السمات…</string>
+    <string name="account_themeSaveError">تعذّر حفظ سمتك.</string>
+    <string name="account_themeSelected">محدد</string>
     <string name="account_title">الحساب</string>
     <string name="account_unknownDevice">جهاز غير معروف</string>
     <string name="account_unknownTime">غير معروف</string>
