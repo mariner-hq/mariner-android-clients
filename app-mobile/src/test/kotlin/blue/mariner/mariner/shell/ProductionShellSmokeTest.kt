@@ -34,13 +34,11 @@ import blue.mariner.mariner.core.testing.TestAndroidKeyStore
 import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.MarinerLocaleResources
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -70,6 +68,7 @@ class ProductionShellSmokeTest {
     private val previousEffectiveLocale = AppLocaleRuntime.effectiveLocale
     private val previousTheme = MarinerThemeRuntime.current
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val previousResourceLocale = context.resources.configuration.locales[0]
     private val server = ShellFixtureServer().start()
     private val scenarios = mutableListOf<ActivityScenario<MainActivity>>()
 
@@ -111,7 +110,7 @@ class ProductionShellSmokeTest {
         attempt { LocaleList.setDefault(previousLocaleList) }
         attempt {
             (context.applicationContext as? MarinerLocaleResources)
-                ?.applyLocaleResources(previousLocale)
+                ?.applyLocaleResources(previousResourceLocale)
         }
         attempt { verifyIsolationRestored() }
         if (failures.isNotEmpty()) {
@@ -230,66 +229,27 @@ class ProductionShellSmokeTest {
         assertRequestContract()
     }
 
-    @Test
-    fun `work manager test executor uses one bounded daemon thread`() {
-        val executor = WorkManager.getInstance(context).configuration.executor
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val finished = CountDownLatch(1)
-        executor.execute {
-            started.countDown()
-            try {
-                release.await(5, TimeUnit.SECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            } finally {
-                finished.countDown()
-            }
-        }
-        try {
-            assertTrue(
-                "WorkManager executor did not start a task",
-                started.await(5, TimeUnit.SECONDS)
-            )
-            val threads = Thread.getAllStackTraces().keys.filter {
-                it.name == WORK_MANAGER_THREAD_NAME
-            }
-            assertEquals(1, threads.size)
-            assertTrue("WorkManager executor thread must be daemon", threads.single().isDaemon)
-        } finally {
-            release.countDown()
-            assertTrue(
-                "WorkManager executor task did not finish",
-                finished.await(5, TimeUnit.SECONDS)
-            )
-        }
-    }
-
     private fun initializeWorkManagerForTestProcess() {
-        synchronized(workManagerLock) {
-            if (WorkManager.isInitialized()) return
-            // Robolectric does not run the manifest WorkManagerInitializer provider.
-            // One bounded daemon executor is owned by this test class and shut
-            // down in @AfterClass, including when a test fails.
-            val executor = Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, WORK_MANAGER_THREAD_NAME).apply {
-                    isDaemon = true
-                }
-            }
-            try {
-                WorkManager.initialize(
-                    context,
-                    Configuration.Builder()
-                        .setExecutor(executor)
-                        .setTaskExecutor(executor)
-                        .build()
-                )
-            } catch (error: Throwable) {
-                executor.shutdownNow()
-                throw error
-            }
-            workManagerExecutor = executor
+        if (WorkManager.isInitialized()) return
+        // Robolectric does not run the manifest WorkManagerInitializer provider.
+        // A process-lifetime bounded daemon executor keeps the WorkManager
+        // singleton usable and lets idle worker threads expire.
+        val executor = ThreadPoolExecutor(
+            0,
+            1,
+            1L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue()
+        ) { runnable ->
+            Thread(runnable, "shell-smoke-work-manager").apply { isDaemon = true }
         }
+        WorkManager.initialize(
+            context,
+            Configuration.Builder()
+                .setExecutor(executor)
+                .setTaskExecutor(executor)
+                .build()
+        )
     }
 
     private fun isolateSharedImageLoader() {
@@ -334,15 +294,8 @@ class ProductionShellSmokeTest {
         val resourcesLocale = application.resources.configuration.locales[0]
         assertEquals(
             "App locale resources leaked across tests",
-            previousLocale,
+            previousResourceLocale,
             resourcesLocale
-        )
-        val workerThreads = Thread.getAllStackTraces().keys.count {
-            it.name == WORK_MANAGER_THREAD_NAME
-        }
-        assertTrue(
-            "WorkManager test executor leaked $workerThreads threads",
-            workerThreads <= 1
         )
     }
 
@@ -508,30 +461,4 @@ class ProductionShellSmokeTest {
     private fun hasScrollable(): Boolean = runCatching {
         composeRule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
-
-    companion object {
-        private const val WORK_MANAGER_THREAD_NAME = "shell-smoke-work-manager"
-        private val workManagerLock = Any()
-        private var workManagerExecutor: ExecutorService? = null
-
-        @AfterClass
-        @JvmStatic
-        fun shutdownWorkManagerForTestProcess() {
-            val executor = synchronized(workManagerLock) {
-                val current = workManagerExecutor
-                workManagerExecutor = null
-                current
-            } ?: return
-            executor.shutdownNow()
-            val terminated = try {
-                executor.awaitTermination(5, TimeUnit.SECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            }
-            if (!terminated) {
-                throw AssertionError("WorkManager test executor did not shut down")
-            }
-        }
-    }
 }

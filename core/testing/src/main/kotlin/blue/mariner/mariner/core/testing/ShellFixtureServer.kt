@@ -46,7 +46,6 @@ class ShellFixtureServer : Closeable {
     private val streamClosed = streamLock.newCondition()
     private val openEventStreams = mutableSetOf<Socket>()
     private var openedEventStreamCount = 0
-    private var activeEventStreamCount = 0
     private var closing = false
 
     val requests: List<RequestRecord>
@@ -112,12 +111,10 @@ class ShellFixtureServer : Closeable {
             streamOpened.signalAll()
             openEventStreams.toList()
         }
-        openSockets.forEach { socket ->
-            runCatching { socket.cancel() }
-        }
+        openSockets.forEach(::cancelEventStream)
         streamLock.withLock {
             var remaining = TimeUnit.SECONDS.toNanos(STREAM_CLOSE_TIMEOUT_SECONDS)
-            while (activeEventStreamCount > 0 && remaining > 0L) {
+            while (openEventStreams.isNotEmpty() && remaining > 0L) {
                 remaining = try {
                     streamClosed.awaitNanos(remaining)
                 } catch (_: InterruptedException) {
@@ -175,8 +172,9 @@ class ShellFixtureServer : Closeable {
         } catch (_: JSONException) {
             null
         }
-        val valid = payload?.opt("username") == ShellWireFixtures.USERNAME &&
-            payload?.opt("password") == ShellWireFixtures.PASSWORD
+        val valid = payload != null &&
+            payload.opt("username") == ShellWireFixtures.USERNAME &&
+            payload.opt("password") == ShellWireFixtures.PASSWORD
         if (!valid) {
             return json(
                 401,
@@ -250,13 +248,12 @@ class ShellFixtureServer : Closeable {
             if (closing) {
                 false
             } else {
-                activeEventStreamCount += 1
                 openEventStreams += socket
                 true
             }
         }
         if (!accepted) {
-            runCatching { socket.cancel() }
+            cancelEventStream(socket)
             return
         }
         try {
@@ -279,10 +276,17 @@ class ShellFixtureServer : Closeable {
         } finally {
             streamLock.withLock {
                 openEventStreams.remove(socket)
-                activeEventStreamCount -= 1
                 if (closing) streamClosed.signalAll()
             }
-            runCatching { socket.cancel() }
+            cancelEventStream(socket)
+        }
+    }
+
+    private fun cancelEventStream(socket: Socket) {
+        try {
+            socket.cancel()
+        } catch (_: IOException) {
+            // Client disconnects and fixture teardown can race cancellation.
         }
     }
 
