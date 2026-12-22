@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
@@ -27,6 +31,8 @@ internal fun AccountEditProfileCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val displayNameFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     AccountSectionCard(
         title = stringResource(R.string.account_editProfile),
         modifier = modifier
@@ -37,7 +43,15 @@ internal fun AccountEditProfileCard(
             label = stringResource(R.string.account_displayName),
             enabled = !isSaving,
             isError = error != null,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            imeAction = ImeAction.Done,
+            focusRequester = displayNameFocusRequester,
+            onImeAction = {
+                if (!isSaving && displayName.trim().isNotEmpty()) {
+                    focusManager.clearFocus()
+                    onSave()
+                }
+            }
         )
         error?.let { AccountStatusText(text = it, isError = true) }
         notice?.let { AccountStatusText(text = it, isError = false) }
@@ -73,6 +87,9 @@ internal fun AccountChangePasswordCard(
     onChangePassword: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val currentPasswordFocusRequester = remember { FocusRequester() }
+    val newPasswordFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     AccountSectionCard(
         title = stringResource(R.string.account_changePassword),
         modifier = modifier
@@ -85,7 +102,10 @@ internal fun AccountChangePasswordCard(
                 enabled = !isChanging,
                 isPassword = true,
                 isError = error != null,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                imeAction = ImeAction.Next,
+                focusRequester = currentPasswordFocusRequester,
+                onImeAction = { newPasswordFocusRequester.requestFocus() }
             )
             MarinerTextField(
                 value = password.next,
@@ -94,7 +114,15 @@ internal fun AccountChangePasswordCard(
                 enabled = !isChanging,
                 isPassword = true,
                 isError = error != null,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                imeAction = ImeAction.Done,
+                focusRequester = newPasswordFocusRequester,
+                onImeAction = {
+                    if (!isChanging && password.hasInput) {
+                        focusManager.clearFocus()
+                        onChangePassword()
+                    }
+                }
             )
         }
         error?.let { AccountStatusText(text = it, isError = true) }

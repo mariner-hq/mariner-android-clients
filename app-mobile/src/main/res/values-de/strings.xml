@@ -33,6 +33,8 @@
     <string name="account_mergeConfirmTitle">Gerät zusammenführen?</string>
     <string name="account_mergeDevice">Zusammenführen</string>
     <string name="account_mergeDeviceDescription">Gerät %1$s zusammenführen</string>
+    <string name="account_minutesFormat">%1$s Min.</string>
+    <string name="account_minutesSecondsFormat">%1$s Min. %2$s Sek.</string>
     <string name="account_monthlyAccessibility">%1$s: %2$s</string>
     <string name="account_newPassword">Neues Passwort</string>
     <string name="account_noLimit">Keine Grenze</string>
@@ -54,6 +56,7 @@
     <string name="account_profileFailed">Dein Profil konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="account_profileInvalid">Prüfe deinen Anzeigenamen und versuche es erneut.</string>
     <string name="account_profileNameRequired">Gib einen Anzeigenamen ein.</string>
+    <string name="account_profileNotStored">Profil aktualisiert, aber es konnte nicht sicher auf diesem Gerät gespeichert werden. Es geht möglicherweise beim Neustart verloren.</string>
     <string name="account_profileSaved">Profil aktualisiert.</string>
     <string name="account_refresh">Aktualisieren</string>
     <string name="account_renameDevice">Umbenennen</string>
@@ -69,6 +72,7 @@
     <string name="account_revokeSessionMessage">Die Sitzung für \"%1$s\" widerrufen? Dieses Gerät muss sich erneut anmelden.</string>
     <string name="account_revokeSessionTitle">Sitzung widerrufen?</string>
     <string name="account_role">Rolle</string>
+    <string name="account_secondsFormat">%1$s Sek.</string>
     <string name="account_server">Server</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">Sitzung wird aktualisiert</string>
@@ -90,6 +94,8 @@
     <string name="account_statsPlays">Wiedergaben gesamt</string>
     <string name="account_statsTitle">Sehstatistik</string>
     <string name="account_statsWatchTime">Sehzeit</string>
+    <string name="account_storageNotSaved">Deine neuesten Kontobearbeitungen konnten nicht sicher auf diesem Gerät gespeichert werden. Sie gehen möglicherweise beim Neustart verloren.</string>
+    <string name="account_storageRefreshFailed">Deine gespeicherte Sitzung konnte nicht sicher auf diesem Gerät aktualisiert werden. Änderungen gehen möglicherweise beim Neustart verloren.</string>
     <string name="account_title">Konto</string>
     <string name="account_unknownDevice">Unbekanntes Gerät</string>
     <string name="account_unknownTime">Unbekannt</string>

@@ -141,6 +141,7 @@ internal class AccountFakeSessionGateway(
     var signOutCalls = 0
     var unauthorizedCalls = 0
     var applyProfileResult: Boolean? = null
+    var noticeAfterApply: SessionNotice? = null
     val applyProfileCalls = CopyOnWriteArrayList<Pair<UserProfile, String>>()
 
     override fun authenticatedClient(): MarinerApiClient? = client
@@ -169,13 +170,16 @@ internal class AccountFakeSessionGateway(
         if (active.profileId != expectedProfileId) return false
         if (active.profileId.isNotEmpty() && active.profileId != profile.id) return false
         sessionState.value = active.copy(
-            displayName = profile.displayName.trim().takeIf(String::isNotEmpty) ?: active.username,
+            displayName = profile.displayName.trim().takeIf(String::isNotEmpty)
+                ?: active.displayName?.trim()?.takeIf(String::isNotEmpty)
+                ?: active.username,
             profileKind = profile.kind,
             profileId = profile.id,
             avatarKey = profile.avatarKey,
             maxContentRating = profile.maxContentRating,
             themeId = profile.themeId
         )
+        noticeState.value = noticeAfterApply
         return true
     }
 }

@@ -33,6 +33,8 @@
     <string name="account_mergeConfirmTitle">Mesclar dispositivo?</string>
     <string name="account_mergeDevice">Mesclar</string>
     <string name="account_mergeDeviceDescription">Mesclar dispositivo %1$s</string>
+    <string name="account_minutesFormat">%1$s min</string>
+    <string name="account_minutesSecondsFormat">%1$s min %2$s s</string>
     <string name="account_monthlyAccessibility">%1$s: %2$s</string>
     <string name="account_newPassword">Nova senha</string>
     <string name="account_noLimit">Sem limite</string>
@@ -54,6 +56,7 @@
     <string name="account_profileFailed">Não foi possível salvar seu perfil. Tente novamente.</string>
     <string name="account_profileInvalid">Verifique seu nome exibido e tente novamente.</string>
     <string name="account_profileNameRequired">Informe um nome exibido.</string>
+    <string name="account_profileNotStored">Perfil atualizado, mas não foi possível guardá-lo com segurança neste dispositivo. Pode perder-se após reiniciar.</string>
     <string name="account_profileSaved">Perfil atualizado.</string>
     <string name="account_refresh">Atualizar</string>
     <string name="account_renameDevice">Renomear</string>
@@ -69,6 +72,7 @@
     <string name="account_revokeSessionMessage">Revogar a sessão de \"%1$s\"? Esse dispositivo precisará entrar novamente.</string>
     <string name="account_revokeSessionTitle">Revogar sessão?</string>
     <string name="account_role">Função</string>
+    <string name="account_secondsFormat">%1$s s</string>
     <string name="account_server">Servidor</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">Atualizando sessão</string>
@@ -90,6 +94,8 @@
     <string name="account_statsPlays">Total de reproduções</string>
     <string name="account_statsTitle">Estatísticas de exibição</string>
     <string name="account_statsWatchTime">Tempo assistido</string>
+    <string name="account_storageNotSaved">As alterações mais recentes da sua conta não puderam ser guardadas com segurança neste dispositivo. Podem perder-se após reiniciar.</string>
+    <string name="account_storageRefreshFailed">A sua sessão guardada não pôde ser atualizada com segurança neste dispositivo. As alterações podem perder-se após reiniciar.</string>
     <string name="account_title">Conta</string>
     <string name="account_unknownDevice">Dispositivo desconhecido</string>
     <string name="account_unknownTime">Desconhecido</string>

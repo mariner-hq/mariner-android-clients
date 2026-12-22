@@ -128,6 +128,32 @@ class SessionTest {
         assertEquals("device-9", updated.deviceToken)
     }
 
+    @Test
+    fun `profile display name takes precedence over account display name on login and refresh`() {
+        val profile =
+            UserProfile(id = "profile-1", displayName = " Profile Name ", kind = "standard")
+        val user = User(
+            id = "user-1",
+            username = "alex",
+            displayName = "Account Name",
+            isAdmin = false,
+            profile = profile
+        )
+        val created = Session.fromLogin(
+            "https://media.example.com",
+            LoginResult(AuthResponse("token", user), null)
+        )
+        assertEquals("Profile Name", created.displayName)
+        assertEquals("Profile Name", created.effectiveDisplayName)
+
+        val refreshed = created.copy(displayName = "Old").updatedWith(user)
+        assertEquals("Profile Name", refreshed.displayName)
+
+        val blankProfile = created.updatedWith(
+            user.copy(profile = profile.copy(displayName = "   "))
+        )
+        assertEquals("Account Name", blankProfile.displayName)
+    }
     private fun session(displayName: String?) = Session(
         serverUrl = "https://media.example.com/mariner",
         sessionToken = "session-token",

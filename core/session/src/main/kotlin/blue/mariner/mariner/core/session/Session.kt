@@ -66,7 +66,9 @@ internal fun Session.updatedWith(user: User): Session = copy(
 )
 
 internal fun Session.updatedWith(profile: UserProfile): Session = copy(
-    displayName = profile.displayName.trim().takeIf(String::isNotEmpty) ?: username,
+    displayName = profile.displayName.trim().takeIf(String::isNotEmpty)
+        ?: displayName?.trim()?.takeIf(String::isNotEmpty)
+        ?: username,
     profileKind = profile.kind,
     profileId = profile.id,
     avatarKey = profile.avatarKey,
@@ -75,6 +77,7 @@ internal fun Session.updatedWith(profile: UserProfile): Session = copy(
 )
 
 private fun User.resolvedDisplayName(): String? {
+    val profileDisplayName = profile.displayName.trim().takeIf(String::isNotEmpty)
     val userDisplayName = displayName?.trim()?.takeIf(String::isNotEmpty)
-    return userDisplayName ?: profile.displayName.trim().takeIf(String::isNotEmpty)
+    return profileDisplayName ?: userDisplayName
 }

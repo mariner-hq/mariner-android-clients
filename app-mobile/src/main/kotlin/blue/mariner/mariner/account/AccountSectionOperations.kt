@@ -51,10 +51,12 @@ internal fun AccountViewModel.loadDevices(account: AccountIdentity) {
     }
     devicesJob = viewModelScope.launch {
         try {
-            val mapped = mapper.mapDevices(accountGateway.ownDevices())
+            val responses = accountGateway.ownDevices()
             if (!isCurrentAccount(account, generation) || operation != devicesOperation) {
                 return@launch
             }
+            deviceSnapshot = responses
+            val mapped = mapper.mapDevices(responses, nowMillis = nowMillis())
             mutableState.update {
                 it.copy(
                     devices = mapped,
@@ -63,6 +65,7 @@ internal fun AccountViewModel.loadDevices(account: AccountIdentity) {
                     devicesError = null
                 )
             }
+            syncDeviceActivityClock()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
@@ -135,7 +138,6 @@ internal fun AccountViewModel.mutateDevice(
     val account = observedAccount ?: return
     if (pending.any { it in mutableState.value.busyDeviceIds }) return
     val generation = accountGeneration
-    val operation = ++deviceActionOperation
     devicesOperation += 1L
     devicesJob?.cancel()
     devicesJob = null
@@ -149,42 +151,46 @@ internal fun AccountViewModel.mutateDevice(
     viewModelScope.launch {
         try {
             action()
-            if (!isCurrentAccount(account, generation) || operation != deviceActionOperation) {
+            if (!isCurrentAccount(account, generation)) return@launch
+            val refreshOperation = ++devicesOperation
+            devicesJob?.cancel()
+            devicesJob = null
+            val responses = accountGateway.ownDevices()
+            if (!isCurrentAccount(account, generation) || refreshOperation != devicesOperation) {
                 return@launch
             }
-            val mapped = mapper.mapDevices(accountGateway.ownDevices())
-            if (!isCurrentAccount(account, generation) || operation != deviceActionOperation) {
-                return@launch
-            }
+            deviceSnapshot = responses
+            val mapped = mapper.mapDevices(responses, nowMillis = nowMillis())
             mutableState.update {
                 it.copy(
                     devices = mapped,
                     devicesLoaded = true,
                     devicesLoading = false,
-                    devicesError = null,
-                    devicesActionError = null,
-                    busyDeviceIds = it.busyDeviceIds - pending
+                    devicesError = null
                 )
             }
+            syncDeviceActivityClock()
             if (refreshSessions && mutableState.value.sessionsLoaded) {
                 loadSessions(account)
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            if (!isCurrentAccount(account, generation) || operation != deviceActionOperation) {
-                return@launch
-            }
+            if (!isCurrentAccount(account, generation)) return@launch
             if (error is MarinerError.Unauthorized) {
-                mutableState.update { it.copy(busyDeviceIds = it.busyDeviceIds - pending) }
+                mutableState.update { it.copy(devicesLoading = false) }
                 routeUnauthorized(account, generation)
             } else {
                 mutableState.update {
                     it.copy(
-                        busyDeviceIds = it.busyDeviceIds - pending,
+                        devicesLoading = false,
                         devicesActionError = errorMessages.accountDeviceActionMessage(error)
                     )
                 }
+            }
+        } finally {
+            if (isCurrentAccount(account, generation)) {
+                mutableState.update { it.copy(busyDeviceIds = it.busyDeviceIds - pending) }
             }
         }
     }
@@ -197,7 +203,6 @@ internal fun AccountViewModel.revokeSessionWithFence(id: String) {
     val account = observedAccount ?: return
     if (id in mutableState.value.busySessionIds) return
     val generation = accountGeneration
-    val operation = ++sessionActionOperation
     sessionsOperation += 1L
     sessionsJob?.cancel()
     sessionsJob = null
@@ -211,11 +216,12 @@ internal fun AccountViewModel.revokeSessionWithFence(id: String) {
     viewModelScope.launch {
         try {
             accountGateway.revokeOwnSession(id)
-            if (!isCurrentAccount(account, generation) || operation != sessionActionOperation) {
-                return@launch
-            }
+            if (!isCurrentAccount(account, generation)) return@launch
+            val refreshOperation = ++sessionsOperation
+            sessionsJob?.cancel()
+            sessionsJob = null
             val refreshed = accountGateway.ownSessions()
-            if (!isCurrentAccount(account, generation) || operation != sessionActionOperation) {
+            if (!isCurrentAccount(account, generation) || refreshOperation != sessionsOperation) {
                 return@launch
             }
             val mapped = mapper.mapSessions(refreshed)
@@ -224,27 +230,27 @@ internal fun AccountViewModel.revokeSessionWithFence(id: String) {
                     sessions = mapped,
                     sessionsLoaded = true,
                     sessionsLoading = false,
-                    sessionsError = null,
-                    sessionsActionError = null,
-                    busySessionIds = it.busySessionIds - id
+                    sessionsError = null
                 )
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            if (!isCurrentAccount(account, generation) || operation != sessionActionOperation) {
-                return@launch
-            }
+            if (!isCurrentAccount(account, generation)) return@launch
             if (error is MarinerError.Unauthorized) {
-                mutableState.update { it.copy(busySessionIds = it.busySessionIds - id) }
+                mutableState.update { it.copy(sessionsLoading = false) }
                 routeUnauthorized(account, generation)
             } else {
                 mutableState.update {
                     it.copy(
-                        busySessionIds = it.busySessionIds - id,
+                        sessionsLoading = false,
                         sessionsActionError = errorMessages.accountSessionActionMessage(error)
                     )
                 }
+            }
+        } finally {
+            if (isCurrentAccount(account, generation)) {
+                mutableState.update { it.copy(busySessionIds = it.busySessionIds - id) }
             }
         }
     }

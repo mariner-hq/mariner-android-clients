@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.api
 
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,6 +106,13 @@ class AccountApiClientTest {
                     """{"code":"unauthorized","message":"invalid username or password"}"""
                 )
             )
+            server.enqueue(jsonResponse(200, fixture("User")))
+            server.enqueue(
+                jsonResponse(
+                    401,
+                    """{"code":"unauthorized","message":"authentication required"}"""
+                )
+            )
             server.enqueue(
                 jsonResponse(
                     401,
@@ -159,6 +168,80 @@ class AccountApiClientTest {
                 ),
                 throttled
             )
+            val wrongRequest = server.takeRequest()
+            assertEquals("/api/v1/me/password", wrongRequest.target)
+            val wrongProbe = server.takeRequest()
+            assertEquals("GET", wrongProbe.method)
+            assertEquals("/api/v1/auth/me", wrongProbe.target)
+            assertEquals("Bearer session-token", wrongProbe.headers["Authorization"])
+            assertEquals("device-token", wrongProbe.headers["X-Mariner-Device"])
+            assertEquals("/api/v1/me/password", server.takeRequest().target)
+            assertEquals("/api/v1/auth/me", server.takeRequest().target)
+            assertEquals("/api/v1/me/password", server.takeRequest().target)
+            assertEquals("/api/v1/me/password", server.takeRequest().target)
+        }
+    }
+
+    @Test
+    fun `change password probes auth me for unexpected 401 wording with a valid session`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    jsonResponse(
+                        401,
+                        """{"code":"unauthorized","message":"mot de passe actuel incorrect"}"""
+                    )
+                )
+                server.enqueue(jsonResponse(200, fixture("User")))
+                server.start()
+                val client = client(server)
+
+                val error = runCatching {
+                    client.changePassword("wrong", "newpass12")
+                }.exceptionOrNull()
+
+                assertEquals(
+                    MarinerError.Server(
+                        401,
+                        "mot de passe actuel incorrect",
+                        "unauthorized"
+                    ),
+                    error
+                )
+                assertFalse(error is MarinerError.Unauthorized)
+                assertEquals("/api/v1/me/password", server.takeRequest().target)
+                assertEquals("/api/v1/auth/me", server.takeRequest().target)
+            }
+        }
+
+    @Test
+    fun `change password probe network failure stays a typed network error`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    401,
+                    """{"code":"unauthorized","message":"invalid username or password"}"""
+                )
+            )
+            server.start()
+            val failingProbe = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    if (chain.request().url.encodedPath == "/api/v1/auth/me") {
+                        throw IOException("probe offline")
+                    }
+                    chain.proceed(chain.request())
+                }
+                .build()
+            val client = client(server, failingProbe)
+
+            val error = runCatching {
+                client.changePassword("wrong", "newpass12")
+            }.exceptionOrNull()
+
+            assertTrue("unexpected error: $error", error is MarinerError.Network)
+            assertFalse(error is MarinerError.Unauthorized)
+            assertFalse(error is MarinerError.Server)
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -470,7 +553,7 @@ class AccountApiClientTest {
     @Test
     fun `all account endpoints map session 401 responses to Unauthorized`() = runTest {
         MockWebServer().use { server ->
-            repeat(13) {
+            repeat(14) {
                 server.enqueue(
                     jsonResponse(
                         401,
@@ -494,7 +577,7 @@ class AccountApiClientTest {
             assertUnauthorized { client.revokeOwnSession("session-1") }
             assertUnauthorized { client.ownStats() }
             assertUnauthorized { client.updateProfile(UpdateProfileRequest("Alex")) }
-            assertEquals(13, server.requestCount)
+            assertEquals(14, server.requestCount)
         }
     }
 
@@ -529,11 +612,15 @@ class AccountApiClientTest {
         )
     }
 
-    private fun client(server: MockWebServer): MarinerApiClient = MarinerApiClient(
+    private fun client(
+        server: MockWebServer,
+        okHttpClient: OkHttpClient = OkHttpClient()
+    ): MarinerApiClient = MarinerApiClient(
         server.url("/").toString(),
         credentials = AuthCredentialsProvider {
             AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
         },
+        okHttpClient = okHttpClient,
         languageProvider = { "fr-CA" }
     )
 

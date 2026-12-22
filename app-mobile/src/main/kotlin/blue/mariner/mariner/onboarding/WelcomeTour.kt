@@ -1,5 +1,6 @@
 package blue.mariner.mariner.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,9 +48,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -57,7 +62,54 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
 
-/** Full-screen five-step welcome tour with calm transitions and accessible controls. */
+/** Modal full-screen host that hides and blocks the underlying screen while the tour is open. */
+@Composable
+internal fun WelcomeTourHost(
+    showTour: Boolean,
+    isSaving: Boolean,
+    saveFailed: Boolean,
+    onFinish: () -> Unit,
+    onRetrySave: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (showTour) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            content()
+        }
+        if (showTour) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(showTour) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+            )
+            WelcomeTour(
+                isSaving = isSaving,
+                saveFailed = saveFailed,
+                onFinish = onFinish,
+                onRetrySave = onRetrySave
+            )
+        }
+    }
+}
+
+/** Full-screen modal five-step welcome tour with calm transitions and accessible controls. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WelcomeTour(
@@ -106,6 +158,15 @@ fun WelcomeTour(
         progress = next
     }
 
+    fun handleBackOrFinish() {
+        if (isSaving) return
+        if (progress.stepIndex > 0) {
+            back()
+        } else {
+            onFinish()
+        }
+    }
+
     fun advance() {
         if (isSaving) return
         val next = progress.snapshot()
@@ -128,156 +189,177 @@ fun WelcomeTour(
         focusRequester.requestFocus()
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MarinerPalette.MaritimeOuter
+    val tourTitle = stringResource(R.string.onboarding_title)
+    Dialog(
+        onDismissRequest = { handleBackOrFinish() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
     ) {
-        Column(
-            modifier = Modifier
+        BackHandler { handleBackOrFinish() }
+        Surface(
+            modifier = modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val key = when (event.key) {
-                        Key.DirectionLeft -> WelcomeTourProgress.Key.LeftArrow
-                        Key.DirectionRight -> WelcomeTourProgress.Key.RightArrow
-                        Key.Escape -> WelcomeTourProgress.Key.Escape
-                        else -> return@onPreviewKeyEvent false
-                    }
-                    if (isSaving) return@onPreviewKeyEvent false
-                    handleCommand(
-                        progress.command(
-                            key,
-                            layoutDirection == LayoutDirection.Rtl
-                        )
-                    )
-                    true
-                }
-                .verticalScroll(rememberScrollState())
-                .padding(MarinerSpacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+                .semantics { paneTitle = tourTitle },
+            color = MarinerPalette.MaritimeOuter
         ) {
-            PortLightMark(
-                modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
-                contentDescription = stringResource(R.string.app_name)
-            )
-            Text(
-                text = stringResource(R.string.onboarding_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MarinerPalette.TextFoam,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() }
-            )
-            Surface(
-                shape = CircleShape,
-                color = MarinerPalette.SurfaceContainerHigh
-            ) {
-                Box(
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = progress.stepNumber.toString(),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MarinerPalette.PortLight
-                    )
-                }
-            }
-            Text(
-                text = current.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MarinerPalette.TextFoam,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text(
-                text = current.body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = stepDescription,
-                style = MaterialTheme.typography.labelLarge,
-                color = MarinerPalette.TextMuted,
-                modifier = Modifier.semantics { contentDescription = stepDescription }
-            )
-            Row(
-                modifier = Modifier.clearAndSetSemantics {},
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(progress.stepCount) { index ->
-                    val active = index == progress.stepIndex
-                    Box(
-                        modifier = Modifier
-                            .height(MarinerSpacing.sm)
-                            .width(if (active) MarinerSpacing.lg else MarinerSpacing.sm)
-                            .clip(RoundedCornerShape(MarinerRadius.xs))
-                            .background(
-                                if (active) MarinerPalette.Accent else MarinerPalette.OutlineVariant
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val key = when (event.key) {
+                            Key.DirectionLeft -> WelcomeTourProgress.Key.LeftArrow
+                            Key.DirectionRight -> WelcomeTourProgress.Key.RightArrow
+                            Key.Escape -> WelcomeTourProgress.Key.Escape
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        if (isSaving) return@onPreviewKeyEvent false
+                        handleCommand(
+                            progress.command(
+                                key,
+                                layoutDirection == LayoutDirection.Rtl
                             )
-                    )
-                }
-            }
-            if (saveFailed) {
+                        )
+                        true
+                    }
+                    .verticalScroll(rememberScrollState())
+                    .padding(MarinerSpacing.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+            ) {
+                PortLightMark(
+                    modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
+                    contentDescription = stringResource(R.string.app_name)
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MarinerPalette.TextFoam,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
+                )
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    shape = RoundedCornerShape(MarinerRadius.medium),
-                    color = MarinerPalette.SurfaceContainerLow,
-                    border = BorderStroke(
-                        width = MarinerSpacing.xs / 2,
-                        color = MarinerPalette.Error
-                    )
+                    shape = CircleShape,
+                    color = MarinerPalette.SurfaceContainerHigh
                 ) {
-                    Column(
-                        modifier = Modifier.padding(MarinerSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                    Box(
+                        modifier = Modifier.size(MarinerSpacing.minTouchTarget),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = stringResource(R.string.onboarding_saveError),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = progress.stepNumber.toString(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MarinerPalette.PortLight
+                        )
+                    }
+                }
+                Text(
+                    text = current.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MarinerPalette.TextFoam,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = current.body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = stepDescription,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.TextMuted,
+                    modifier = Modifier.semantics { contentDescription = stepDescription }
+                )
+                Row(
+                    modifier = Modifier.clearAndSetSemantics {},
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(progress.stepCount) { index ->
+                        val active = index == progress.stepIndex
+                        Box(
+                            modifier = Modifier
+                                .height(MarinerSpacing.sm)
+                                .width(if (active) MarinerSpacing.lg else MarinerSpacing.sm)
+                                .clip(RoundedCornerShape(MarinerRadius.xs))
+                                .background(
+                                    if (active) {
+                                        MarinerPalette.Accent
+                                    } else {
+                                        MarinerPalette.OutlineVariant
+                                    }
+                                )
+                        )
+                    }
+                }
+                if (saveFailed) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        shape = RoundedCornerShape(MarinerRadius.medium),
+                        color = MarinerPalette.SurfaceContainerLow,
+                        border = BorderStroke(
+                            width = MarinerSpacing.xs / 2,
                             color = MarinerPalette.Error
                         )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(MarinerSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_saveError),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MarinerPalette.Error
+                            )
+                            MarinerSecondaryButton(
+                                text = stringResource(R.string.common_tryAgain),
+                                onClick = onRetrySave,
+                                enabled = !isSaving
+                            )
+                        }
+                    }
+                }
+                MarinerPrimaryButton(
+                    text = stringResource(
+                        if (progress.isLastStep) {
+                            R.string.onboarding_done
+                        } else {
+                            R.string.onboarding_next
+                        }
+                    ),
+                    onClick = ::advance,
+                    enabled = !isSaving,
+                    loading = isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                ) {
+                    if (progress.stepIndex > 0) {
                         MarinerSecondaryButton(
-                            text = stringResource(R.string.common_tryAgain),
-                            onClick = onRetrySave,
+                            text = stringResource(R.string.onboarding_back),
+                            onClick = ::back,
                             enabled = !isSaving
                         )
                     }
-                }
-            }
-            MarinerPrimaryButton(
-                text = stringResource(
-                    if (progress.isLastStep) R.string.onboarding_done else R.string.onboarding_next
-                ),
-                onClick = ::advance,
-                enabled = !isSaving,
-                loading = isSaving,
-                modifier = Modifier.fillMaxWidth()
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                if (progress.stepIndex > 0) {
                     MarinerSecondaryButton(
-                        text = stringResource(R.string.onboarding_back),
-                        onClick = ::back,
+                        text = stringResource(R.string.onboarding_skip),
+                        onClick = onFinish,
                         enabled = !isSaving
                     )
                 }
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.onboarding_skip),
-                    onClick = onFinish,
-                    enabled = !isSaving
-                )
             }
         }
     }

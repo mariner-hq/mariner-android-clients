@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -190,6 +192,64 @@ class AccountScreenTest {
             hasText(context.getString(R.string.account_changePassword)) and
                 hasClickAction()
         ).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `profile storage warning replaces success notice`() {
+        composeRule.setContent {
+            MarinerTheme {
+                AccountScreen(
+                    state = loadedAccountState(context).copy(
+                        profileError = context.getString(R.string.account_profileNotStored),
+                        profileNotice = null
+                    ),
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.account_profileNotStored))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.account_profileSaved))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `display name and password fields support ime done and next focus actions`() {
+        var saves = 0
+        var changes = 0
+        var state by mutableStateOf(loadedAccountState(context))
+        composeRule.setContent {
+            MarinerTheme {
+                AccountScreen(
+                    state = state,
+                    onBack = {},
+                    onDisplayNameChange = { state = state.copy(editDisplayName = it) },
+                    onSaveProfile = { saves += 1 },
+                    onCurrentPasswordChange = {
+                        state = state.copy(password = state.password.copy(current = it))
+                    },
+                    onNewPasswordChange = {
+                        state = state.copy(password = state.password.copy(next = it))
+                    },
+                    onChangePassword = { changes += 1 }
+                )
+            }
+        }
+        val displayField = hasSetTextAction() and
+            hasText(context.getString(R.string.account_displayName))
+        composeRule.onNode(displayField).performImeAction()
+        assertEquals(1, saves)
+
+        val currentField = hasSetTextAction() and
+            hasText(context.getString(R.string.account_currentPassword))
+        val newField = hasSetTextAction() and
+            hasText(context.getString(R.string.account_newPassword))
+        composeRule.onNode(currentField).performTextInput("current")
+        composeRule.onNode(currentField).performImeAction()
+        composeRule.onNode(newField).assertIsFocused()
+        composeRule.onNode(newField).performTextInput("newpass12")
+        composeRule.onNode(newField).performImeAction()
+        assertEquals(1, changes)
     }
 
     @Test

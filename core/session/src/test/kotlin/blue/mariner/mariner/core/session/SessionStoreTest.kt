@@ -185,6 +185,7 @@ class SessionStoreTest {
                     userJson(
                         id = "user-9",
                         displayName = "Alex Updated",
+                        profileDisplayName = "Alex Updated",
                         profileKind = "admin"
                     )
                 )
@@ -213,6 +214,37 @@ class SessionStoreTest {
             assertNull(store.notice.value)
         }
     }
+
+    @Test
+    fun `restore prefers profile display name over account display name and persists it`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    jsonResponse(
+                        200,
+                        userJson(
+                            id = "user-1",
+                            displayName = "Account Name",
+                            profileDisplayName = "Profile Name"
+                        )
+                    )
+                )
+                server.start()
+                val cached = session(
+                    serverUrl = serverAddress(server),
+                    displayName = "Old Name"
+                )
+                val persistence = InMemorySessionPersistence(cached)
+                val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+
+                store.restore()
+
+                val restored = store.session.value
+                assertEquals("Profile Name", restored?.displayName)
+                assertEquals("Profile Name", restored?.effectiveDisplayName)
+                assertEquals(restored, persistence.read())
+            }
+        }
 
     @Test
     fun `restore clears cached session and exposes expiry notice on 401`() = runTest {
@@ -827,6 +859,112 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `applyProfile success clears a stale notice after storage recovers`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, loginJson()))
+            server.start()
+            val persistence = ToggleWritePersistence()
+            val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+            store.signIn(serverAddress(server), "alex", "secret")
+            persistence.failWrites = true
+            val updated = UserProfile(
+                id = "profile-1",
+                displayName = "First Rename",
+                kind = "standard"
+            )
+            assertTrue(store.applyProfile(updated, expectedProfileId = "profile-1"))
+            assertEquals(SessionNotice.SessionNotSaved, store.notice.value)
+
+            persistence.failWrites = false
+            assertTrue(
+                store.applyProfile(updated.copy(displayName = "Second Rename"), "profile-1")
+            )
+
+            assertNull(store.notice.value)
+            assertEquals("Second Rename", persistence.read()?.displayName)
+        }
+    }
+
+    @Test
+    fun `sign out clears a stale signed in notice so login does not show it`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, loginJson()))
+            server.enqueue(jsonResponse(200, """{"status":"logged_out"}"""))
+            server.start()
+            val persistence = ToggleWritePersistence()
+            val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+            store.signIn(serverAddress(server), "alex", "secret")
+            persistence.failWrites = true
+            assertTrue(
+                store.applyProfile(
+                    UserProfile("profile-1", "Offline Rename", "standard"),
+                    expectedProfileId = "profile-1"
+                )
+            )
+            assertEquals(SessionNotice.SessionNotSaved, store.notice.value)
+
+            store.signOut()
+
+            assertNull(store.session.value)
+            assertNull(store.notice.value)
+        }
+    }
+
+    @Test
+    fun `applyProfile fence rejects a matching profile id from another server or account`() =
+        runTest {
+            MockWebServer().use { serverA ->
+                MockWebServer().use { serverB ->
+                    serverA.enqueue(
+                        jsonResponse(
+                            200,
+                            loginJson(user = userJson(id = "user-1", username = "alex"))
+                        )
+                    )
+                    serverB.enqueue(
+                        jsonResponse(
+                            200,
+                            loginJson(
+                                token = "second-token",
+                                user = userJson(id = "user-1", username = "alex")
+                            )
+                        )
+                    )
+                    serverA.start()
+                    serverB.start()
+                    val persistence = InMemorySessionPersistence()
+                    val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+                    val addressA = serverAddress(serverA)
+                    val addressB = serverAddress(serverB)
+
+                    store.signIn(addressA, "alex", "secret")
+                    val activeA = checkNotNull(store.session.value)
+                    val fenceA = SessionProfileFence.from(activeA)
+                    assertEquals("profile-1", fenceA.profileId)
+                    val updated = UserProfile(
+                        id = "profile-1",
+                        displayName = "Cross Server",
+                        kind = "standard"
+                    )
+                    assertTrue(!store.applyProfile(updated, fenceA.copy(userId = "user-2")))
+                    assertTrue(!store.applyProfile(updated, fenceA.copy(profileId = "profile-2")))
+                    assertTrue(
+                        !store.applyProfile(updated, fenceA.copy(serverUrl = addressB.trimEnd('/')))
+                    )
+
+                    store.signIn(addressB, "alex", "secret")
+                    val activeB = checkNotNull(store.session.value)
+                    assertTrue(activeB.serverUrl != activeA.serverUrl)
+                    assertTrue(activeA.profileId == activeB.profileId)
+                    val before = persistence.read()
+                    assertTrue(!store.applyProfile(updated, fenceA))
+                    assertEquals(activeB, store.session.value)
+                    assertEquals(before, persistence.read())
+                }
+            }
+        }
+
+    @Test
     fun `applyProfile rejects a stale profile after an account switch`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(200, loginJson()))
@@ -881,7 +1019,7 @@ class SessionStoreTest {
         id: String = "user-1",
         username: String = "alex",
         displayName: String? = "Alex",
-        profileDisplayName: String = "Alex Profile",
+        profileDisplayName: String? = null,
         isAdmin: Boolean = true,
         profileKind: String = "standard",
         profileId: String = "profile-1",
@@ -895,9 +1033,10 @@ class SessionStoreTest {
             """"max_content_rating":"$it","""
         } ?: ""
         val themeField = themeId?.let { """"theme_id":"$it",""" } ?: ""
+        val profileName = profileDisplayName ?: displayName ?: "Alex"
         return """{"id":"$id","username":"$username",$displayNameField""" +
             """"is_admin":$isAdmin,"profile":{"id":"$profileId",""" +
-            """"display_name":"$profileDisplayName","kind":"$profileKind",""" +
+            """"display_name":"$profileName","kind":"$profileKind",""" +
             """$avatarField$ratingField$themeField"created_at":1704067200,""" +
             """"updated_at":1704067300}}"""
     }

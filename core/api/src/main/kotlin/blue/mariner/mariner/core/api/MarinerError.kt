@@ -13,10 +13,9 @@ enum class UnauthorizedContext {
 
     /**
      * `PUT /api/v1/me/password` is authenticated by the session but also
-     * returns 401 for a wrong current password. The server distinguishes the
-     * two with the error body: an invalid session returns `authentication
-     * required`, while a wrong current password returns `invalid username or
-     * password`. Both share the `unauthorized` code.
+     * returns 401 for a wrong current password. Both cases share the
+     * `unauthorized` code, so the boundary keeps the 401 as a [MarinerError.Server]
+     * and lets the client resolve it by probing `GET /api/v1/auth/me`.
      */
     PasswordChange
 }
@@ -40,8 +39,6 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
     data class Decoding(override val cause: Throwable) : MarinerError(cause.message, cause)
 
     companion object {
-        private const val UNAUTHORIZED_CODE = "unauthorized"
-        private const val INVALID_CREDENTIALS_MESSAGE = "invalid username or password"
 
         /** Maps transport, HTTP and decoding failures to typed boundary errors. */
         fun from(
@@ -59,20 +56,8 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
                             Unauthorized()
                         }
                         UnauthorizedContext.Credentials -> serverError(statusCode, response)
-                        UnauthorizedContext.PasswordChange -> {
-                            val body = errorBody(response)
-                            val code = body?.code?.trim()?.takeIf(String::isNotEmpty)
-                            val message = body?.message?.trim()?.takeIf(String::isNotEmpty)
-                            if (code == UNAUTHORIZED_CODE &&
-                                message == INVALID_CREDENTIALS_MESSAGE
-                            ) {
-                                Server(401, message, code)
-                            } else {
-                                // A missing, malformed or non-credential body is treated
-                                // as session expiry so the caller signs in again.
-                                Unauthorized()
-                            }
-                        }
+                        UnauthorizedContext.PasswordChange ->
+                            serverError(statusCode, response)
                     }
                 } else {
                     serverError(statusCode, response)

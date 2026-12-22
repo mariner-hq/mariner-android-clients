@@ -40,6 +40,7 @@ data class AccountDeviceUi(
     val name: String?,
     val displayName: String,
     val platformBrowserLabel: String?,
+    val lastSeenAt: Long,
     val lastActiveLabel: String,
     val isActiveNow: Boolean,
     val activeSessionsLabel: String

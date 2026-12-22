@@ -109,9 +109,9 @@ class AccountUiMapperTest {
         )
         val first = stats.monthly.first()
         assertEquals("Jul", first.monthLabel)
-        assertEquals("0.2 h", first.durationLabel)
+        assertEquals("10 min", first.durationLabel)
         assertTrue(first.accessibilityLabel.contains("July 2026"))
-        assertTrue(first.accessibilityLabel.contains("0.2 h"))
+        assertTrue(first.accessibilityLabel.contains("10 min"))
         assertEquals(1f / 12f, stats.monthly[0].fraction, 0.001f)
         assertEquals(0f, stats.monthly[2].fraction, 0.001f)
         assertEquals(0.25f, stats.monthly[5].fraction, 0.001f)
@@ -138,6 +138,21 @@ class AccountUiMapperTest {
 
         val longWatch = mapper.mapStats(sampleStats(watchedSeconds = 36000L, completed = 1L))
         assertEquals("10 h", longWatch.watchedTime)
+
+        val shortCases = listOf(
+            1L to "1 s",
+            50L to "50 s",
+            59L to "59 s",
+            60L to "1 min",
+            90L to "1 min 30 s",
+            120L to "2 min",
+            179L to "2 min 59 s"
+        )
+        shortCases.forEach { (seconds, expected) ->
+            val mapped = mapper.mapStats(sampleStats(watchedSeconds = seconds, completed = 1L))
+            assertEquals("unexpected duration for $seconds", expected, mapped.watchedTime)
+            assertTrue(mapped.watchedTime != "0 h")
+        }
     }
 
     @Test
@@ -194,13 +209,10 @@ class AccountUiMapperTest {
 
         val label = devices[1]
         assertEquals("Fire TV", label.displayName)
+        assertEquals(nowSeconds - 90L, label.lastSeenAt)
         assertFalse(label.isActiveNow)
-        val expectedDate = DateFormat.getDateTimeInstance(
-            DateFormat.MEDIUM,
-            DateFormat.SHORT
-        ).format(Date((nowSeconds - 90L) * 1000L))
         assertEquals(
-            context.getString(R.string.account_deviceLastActive, expectedDate),
+            context.getString(R.string.account_deviceLastActive, "1 minute ago"),
             label.lastActiveLabel
         )
 
@@ -218,6 +230,52 @@ class AccountUiMapperTest {
         assertEquals("Web", devices[3].displayName)
         assertNull(devices[3].platformBrowserLabel)
         assertFalse(devices[3].isActiveNow)
+    }
+
+    @Test
+    fun `device active label transitions after the ninety second window`() {
+        val seenSeconds = 1_800_000_000L
+        val device = sampleDevice(id = "device-1", name = "Phone", lastSeenAt = seenSeconds)
+        val active = mapper.mapDevices(listOf(device), nowMillis = (seenSeconds + 89L) * 1000L)
+        assertTrue(active.single().isActiveNow)
+        assertEquals(
+            context.getString(R.string.account_deviceActiveNow),
+            active.single().lastActiveLabel
+        )
+
+        val stale = mapper.mapDevices(listOf(device), nowMillis = (seenSeconds + 91L) * 1000L)
+        assertFalse(stale.single().isActiveNow)
+        assertEquals(
+            context.getString(R.string.account_deviceLastActive, "1 minute ago"),
+            stale.single().lastActiveLabel
+        )
+    }
+
+    @Test
+    fun `formatting follows configuration locale changes for a retained mapper`() {
+        val resources = context.resources
+        val original = android.content.res.Configuration(resources.configuration)
+        try {
+            val englishStats = mapper.mapStats(
+                sampleStats(monthly = listOf(MonthlyStatResponse("2026-07", 3600L)))
+            )
+            val englishMonth = englishStats.monthly.single().monthLabel
+
+            val french = android.content.res.Configuration(resources.configuration)
+            french.setLocale(java.util.Locale.FRENCH)
+            resources.updateConfiguration(french, resources.displayMetrics)
+            val frenchStats = mapper.mapStats(
+                sampleStats(monthly = listOf(MonthlyStatResponse("2026-07", 3600L)))
+            )
+            val frenchMonth = frenchStats.monthly.single().monthLabel
+            val expectedFrench = java.text.DateFormatSymbols(java.util.Locale.FRENCH)
+                .getShortMonths()[6]
+                .trim()
+            assertEquals(expectedFrench, frenchMonth)
+            assertTrue(englishMonth != frenchMonth)
+        } finally {
+            resources.updateConfiguration(original, resources.displayMetrics)
+        }
     }
 
     @Test

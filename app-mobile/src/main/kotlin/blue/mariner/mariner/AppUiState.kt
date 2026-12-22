@@ -7,5 +7,9 @@ sealed interface AppUiState {
     data class SignedOut(val noticeMessage: String? = null, val maintenanceNotice: String? = null) :
         AppUiState
 
-    data class SignedIn(val displayName: String, val maintenanceNotice: String? = null) : AppUiState
+    data class SignedIn(
+        val displayName: String,
+        val maintenanceNotice: String? = null,
+        val noticeMessage: String? = null
+    ) : AppUiState
 }

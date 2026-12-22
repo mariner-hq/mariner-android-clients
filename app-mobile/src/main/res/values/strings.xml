@@ -33,6 +33,8 @@
     <string name="account_mergeConfirmTitle">Merge device?</string>
     <string name="account_mergeDevice">Merge</string>
     <string name="account_mergeDeviceDescription">Merge device %1$s</string>
+    <string name="account_minutesFormat">%1$s min</string>
+    <string name="account_minutesSecondsFormat">%1$s min %2$s s</string>
     <string name="account_monthlyAccessibility">%1$s: %2$s</string>
     <string name="account_newPassword">New password</string>
     <string name="account_noLimit">No limit</string>
@@ -54,6 +56,7 @@
     <string name="account_profileFailed">Could not save your profile. Try again.</string>
     <string name="account_profileInvalid">Check your display name and try again.</string>
     <string name="account_profileNameRequired">Enter a display name.</string>
+    <string name="account_profileNotStored">Profile updated, but it could not be stored securely on this device. It may be lost after restart.</string>
     <string name="account_profileSaved">Profile updated.</string>
     <string name="account_refresh">Refresh</string>
     <string name="account_renameDevice">Rename</string>
@@ -69,6 +72,7 @@
     <string name="account_revokeSessionMessage">Revoke the session for \"%1$s\"? That device will need to sign in again.</string>
     <string name="account_revokeSessionTitle">Revoke session?</string>
     <string name="account_role">Role</string>
+    <string name="account_secondsFormat">%1$s s</string>
     <string name="account_server">Server</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">Updating session</string>
@@ -90,6 +94,8 @@
     <string name="account_statsPlays">Total plays</string>
     <string name="account_statsTitle">Watch stats</string>
     <string name="account_statsWatchTime">Watch time</string>
+    <string name="account_storageNotSaved">Your latest account changes could not be stored securely on this device. They may be lost after restart.</string>
+    <string name="account_storageRefreshFailed">Your saved session could not be refreshed securely on this device. Changes may be lost after restart.</string>
     <string name="account_title">Account</string>
     <string name="account_unknownDevice">Unknown device</string>
     <string name="account_unknownTime">Unknown</string>

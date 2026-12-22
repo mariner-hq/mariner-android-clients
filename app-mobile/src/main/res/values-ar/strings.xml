@@ -33,6 +33,8 @@
     <string name="account_mergeConfirmTitle">دمج الجهاز؟</string>
     <string name="account_mergeDevice">دمج</string>
     <string name="account_mergeDeviceDescription">دمج الجهاز %1$s</string>
+    <string name="account_minutesFormat">%1$s د</string>
+    <string name="account_minutesSecondsFormat">%1$s د %2$s ث</string>
     <string name="account_monthlyAccessibility">%1$s: %2$s</string>
     <string name="account_newPassword">كلمة المرور الجديدة</string>
     <string name="account_noLimit">بلا حد</string>
@@ -54,6 +56,7 @@
     <string name="account_profileFailed">تعذّر حفظ ملفك الشخصي. حاول مرة أخرى.</string>
     <string name="account_profileInvalid">تحقق من الاسم المعروض وحاول مرة أخرى.</string>
     <string name="account_profileNameRequired">أدخل اسمًا معروضًا.</string>
+    <string name="account_profileNotStored">تم تحديث الملف الشخصي، لكن تعذر تخزينه بأمان على هذا الجهاز. قد يُفقد بعد إعادة التشغيل.</string>
     <string name="account_profileSaved">تم تحديث الملف الشخصي.</string>
     <string name="account_refresh">تحديث</string>
     <string name="account_renameDevice">إعادة تسمية</string>
@@ -69,6 +72,7 @@
     <string name="account_revokeSessionMessage">إلغاء جلسة \"%1$s\"؟ سيحتاج ذلك الجهاز إلى تسجيل الدخول مرة أخرى.</string>
     <string name="account_revokeSessionTitle">إلغاء الجلسة؟</string>
     <string name="account_role">الدور</string>
+    <string name="account_secondsFormat">%1$s ث</string>
     <string name="account_server">الخادم</string>
     <string name="account_sessionAccountFormat">%1$s (@%2$s)</string>
     <string name="account_sessionBusy">جارٍ تحديث الجلسة</string>
@@ -90,6 +94,8 @@
     <string name="account_statsPlays">إجمالي مرات التشغيل</string>
     <string name="account_statsTitle">إحصائيات المشاهدة</string>
     <string name="account_statsWatchTime">وقت المشاهدة</string>
+    <string name="account_storageNotSaved">تعذر تخزين أحدث تغييرات حسابك بأمان على هذا الجهاز. قد تُفقد بعد إعادة التشغيل.</string>
+    <string name="account_storageRefreshFailed">تعذر تحديث جلستك المحفوظة بأمان على هذا الجهاز. قد تُفقد التغييرات بعد إعادة التشغيل.</string>
     <string name="account_title">الحساب</string>
     <string name="account_unknownDevice">جهاز غير معروف</string>
     <string name="account_unknownTime">غير معروف</string>

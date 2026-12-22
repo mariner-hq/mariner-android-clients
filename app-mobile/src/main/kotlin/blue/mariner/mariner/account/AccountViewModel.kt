@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.DeviceResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
@@ -18,10 +20,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Owns Account profile, stats, devices, sessions and independent mutations. */
@@ -48,11 +52,12 @@ class AccountViewModel @Inject constructor(
     internal var sessionsOperation: Long = 0L
     private var profileOperation: Long = 0L
     private var passwordOperation: Long = 0L
-    internal var deviceActionOperation: Long = 0L
-    internal var sessionActionOperation: Long = 0L
     internal var statsJob: Job? = null
     internal var devicesJob: Job? = null
     internal var sessionsJob: Job? = null
+    internal var deviceSnapshot: List<DeviceResponse> = emptyList()
+    internal var nowMillis: () -> Long = System::currentTimeMillis
+    private var deviceActivityJob: Job? = null
     internal val invalidationRefresh = ViewerTrailingRefresh(viewModelScope)
 
     init {
@@ -78,15 +83,18 @@ class AccountViewModel @Inject constructor(
 
     fun onVisible() {
         visible = true
+        syncDeviceActivityClock()
     }
 
     fun onHidden() {
         visible = false
+        syncDeviceActivityClock()
     }
 
     fun onForeground() {
         val wasForeground = foreground
         foreground = true
+        syncDeviceActivityClock()
         if (wasForeground) return
         val state = mutableState.value
         if (state.stats == null &&
@@ -104,6 +112,7 @@ class AccountViewModel @Inject constructor(
 
     fun onBackground() {
         foreground = false
+        syncDeviceActivityClock()
     }
 
     fun refresh() {
@@ -166,6 +175,8 @@ class AccountViewModel @Inject constructor(
                     return@launch
                 }
                 val mapped = mutableState.value.profile?.let { mapper.applyProfile(it, updated) }
+                val notStored = sessionGateway.notice.value == SessionNotice.SessionNotSaved ||
+                    sessionGateway.notice.value == SessionNotice.SessionRestoreFailed
                 mutableState.update { state ->
                     state.copy(
                         profile = mapped ?: state.profile,
@@ -173,8 +184,16 @@ class AccountViewModel @Inject constructor(
                             .takeIf(String::isNotEmpty)
                             ?: state.editDisplayName,
                         isSavingProfile = false,
-                        profileError = null,
-                        profileNotice = context.getString(R.string.account_profileSaved)
+                        profileError = if (notStored) {
+                            context.getString(R.string.account_profileNotStored)
+                        } else {
+                            null
+                        },
+                        profileNotice = if (notStored) {
+                            null
+                        } else {
+                            context.getString(R.string.account_profileSaved)
+                        }
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -231,6 +250,15 @@ class AccountViewModel @Inject constructor(
             }
             return
         }
+        if (current.password.next.length < MIN_PASSWORD_LENGTH) {
+            mutableState.update {
+                it.copy(
+                    passwordError = context.getString(R.string.account_passwordTooShort),
+                    passwordNotice = null
+                )
+            }
+            return
+        }
         val form = current.password
         val generation = accountGeneration
         val operation = ++passwordOperation
@@ -251,6 +279,8 @@ class AccountViewModel @Inject constructor(
                         passwordNotice = context.getString(R.string.account_passwordChanged)
                     )
                 }
+                if (mutableState.value.devicesLoaded) loadDevices(account)
+                if (mutableState.value.sessionsLoaded) loadSessions(account)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
@@ -275,14 +305,14 @@ class AccountViewModel @Inject constructor(
     fun renameDevice(id: String, name: String?) {
         if (id.isBlank()) return
         val trimmed = name?.trim()?.takeIf(String::isNotEmpty)
-        mutateDevice(setOf(id), refreshSessions = false) {
+        mutateDevice(setOf(id), refreshSessions = true) {
             accountGateway.renameOwnDevice(id, trimmed)
         }
     }
 
     fun mergeDevice(sourceId: String, targetId: String) {
         if (sourceId.isBlank() || targetId.isBlank() || sourceId == targetId) return
-        mutateDevice(setOf(sourceId, targetId), refreshSessions = false) {
+        mutateDevice(setOf(sourceId, targetId), refreshSessions = true) {
             accountGateway.mergeOwnDevice(sourceId, targetId)
         }
     }
@@ -337,16 +367,17 @@ class AccountViewModel @Inject constructor(
         statsJob?.cancel()
         devicesJob?.cancel()
         sessionsJob?.cancel()
+        deviceActivityJob?.cancel()
         statsJob = null
         devicesJob = null
         sessionsJob = null
+        deviceActivityJob = null
+        deviceSnapshot = emptyList()
         statsOperation += 1L
         devicesOperation += 1L
         sessionsOperation += 1L
         profileOperation += 1L
         passwordOperation += 1L
-        deviceActionOperation += 1L
-        sessionActionOperation += 1L
         invalidationRefresh.clearPending()
     }
 
@@ -386,5 +417,36 @@ class AccountViewModel @Inject constructor(
     internal fun isCurrentAccount(account: AccountIdentity, generation: Long): Boolean {
         if (observedAccount != account || accountGeneration != generation) return false
         return sessionGateway.session.value?.let(AccountIdentity::from) == account
+    }
+
+    internal fun syncDeviceActivityClock() {
+        val shouldRun = visible &&
+            foreground &&
+            observedAccount != null &&
+            deviceSnapshot.isNotEmpty()
+        if (!shouldRun) {
+            deviceActivityJob?.cancel()
+            deviceActivityJob = null
+            return
+        }
+        if (deviceActivityJob?.isActive == true) return
+        deviceActivityJob = viewModelScope.launch {
+            while (isActive) {
+                delay(DEVICE_ACTIVITY_TICK_MILLIS)
+                refreshDeviceActivity()
+            }
+        }
+    }
+
+    private fun refreshDeviceActivity() {
+        val snapshot = deviceSnapshot
+        if (snapshot.isEmpty()) return
+        val mapped = mapper.mapDevices(snapshot, nowMillis = nowMillis())
+        mutableState.update { it.copy(devices = mapped) }
+    }
+
+    private companion object {
+        const val MIN_PASSWORD_LENGTH = 8
+        const val DEVICE_ACTIVITY_TICK_MILLIS = 30_000L
     }
 }

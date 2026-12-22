@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.InMemorySessionPersistence
 import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.session.SessionStoreGateway
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -234,6 +236,13 @@ class SessionAccountGatewayTest {
                         """{"code":"unauthorized","message":"invalid username or password"}"""
                     )
                 )
+                server.enqueue(jsonResponse(200, userJson("Alex")))
+                server.enqueue(
+                    jsonResponse(
+                        401,
+                        """{"code":"unauthorized","message":"authentication required"}"""
+                    )
+                )
                 server.enqueue(
                     jsonResponse(
                         401,
@@ -260,8 +269,139 @@ class SessionAccountGatewayTest {
                 assertTrue(expired is MarinerError.Unauthorized)
                 assertNotNull(sessionGateway.session.value)
                 assertEquals(0, sessionGateway.unauthorizedCalls)
+                assertEquals("/api/v1/me/password", server.takeRequest().target)
+                assertEquals("/api/v1/auth/me", server.takeRequest().target)
+                assertEquals("/api/v1/me/password", server.takeRequest().target)
+                assertEquals("/api/v1/auth/me", server.takeRequest().target)
             }
         }
+
+    @Test
+    fun `unexpected 401 wording with valid session stays a password form error`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    401,
+                    """{"code":"unauthorized","message":"mot de passe incorrect"}"""
+                )
+            )
+            server.enqueue(jsonResponse(200, userJson("Alex")))
+            server.start()
+            val sessionGateway = AccountFakeSessionGateway(client = client(server))
+            val gateway = SessionAccountGateway(sessionGateway)
+
+            val error = runCatching {
+                gateway.changePassword("wrong", "newpass12")
+            }.exceptionOrNull()
+
+            assertTrue(error is MarinerError.Server)
+            assertEquals(401, (error as MarinerError.Server).statusCode)
+            assertEquals("mot de passe incorrect", error.message)
+            assertFalse(error is MarinerError.Unauthorized)
+            assertNotNull(sessionGateway.session.value)
+            assertEquals(0, sessionGateway.unauthorizedCalls)
+        }
+    }
+
+    @Test
+    fun `password probe network failure stays typed without sign out`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    401,
+                    """{"code":"unauthorized","message":"invalid username or password"}"""
+                )
+            )
+            server.start()
+            val failingProbe = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    if (chain.request().url.encodedPath == "/api/v1/auth/me") {
+                        throw IOException("probe offline")
+                    }
+                    chain.proceed(chain.request())
+                }
+                .build()
+            val sessionGateway = AccountFakeSessionGateway(client = client(server, failingProbe))
+            val gateway = SessionAccountGateway(sessionGateway)
+
+            val error = runCatching {
+                gateway.changePassword("wrong", "newpass12")
+            }.exceptionOrNull()
+
+            assertTrue("unexpected error: $error", error is MarinerError.Network)
+            assertFalse(error is MarinerError.Unauthorized)
+            assertNotNull(sessionGateway.session.value)
+            assertEquals(0, sessionGateway.unauthorizedCalls)
+        }
+    }
+
+    @Test
+    fun `profile display name precedence survives edit restore and login`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    """{"token":"session-token","user":""" +
+                        userJson("Account Name", "Profile Name") + "}"
+                )
+            )
+            server.enqueue(jsonResponse(200, profileJson("Renamed")))
+            server.enqueue(jsonResponse(200, userJson("Account Name", "Renamed")))
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    """{"token":"session-token","user":""" +
+                        userJson("Account Name", "Renamed") + "}"
+                )
+            )
+            server.start()
+            val persistence = InMemorySessionPersistence()
+            val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+            val gateway = SessionAccountGateway(SessionStoreGateway(store))
+            val address = server.url("/").toString().trimEnd('/')
+
+            store.signIn(address, "alex", "secret")
+            assertEquals("Profile Name", store.session.value?.displayName)
+            assertFalse(store.session.value?.displayName == "Account Name")
+
+            val updated = gateway.updateProfile("Renamed", "12-1")
+            assertEquals("Renamed", updated.displayName)
+            assertEquals("Renamed", store.session.value?.displayName)
+            assertEquals("Renamed", persistence.read()?.displayName)
+
+            val restarted = SessionStore(persistence, InMemoryServerAddressPreferences())
+            restarted.restore()
+            assertEquals("Renamed", restarted.session.value?.displayName)
+            assertEquals("Renamed", restarted.session.value?.effectiveDisplayName)
+            assertEquals("Renamed", persistence.read()?.displayName)
+
+            val loggedInAgain = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            loggedInAgain.signIn(address, "alex", "secret")
+            assertEquals("Renamed", loggedInAgain.session.value?.displayName)
+        }
+    }
+
+    @Test
+    fun `me applies profile display name over a different account display name`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, userJson("Account Name", "Profile Name")))
+            server.start()
+            val flowGateway = AccountFakeSessionGateway(
+                accountSession(displayName = "Old", profileId = "profile-1"),
+                client = client(server)
+            )
+            val gateway = SessionAccountGateway(flowGateway)
+
+            val user = gateway.me()
+
+            assertEquals("Profile Name", user.profile.displayName)
+            assertEquals("Profile Name", flowGateway.session.value?.displayName)
+            assertEquals("profile-1", flowGateway.applyProfileCalls.single().second)
+        }
+    }
 
     @Test
     fun `maps session 401 server statuses and decoding failures to typed errors`() = runTest {
@@ -372,11 +512,15 @@ class SessionAccountGatewayTest {
         }
     }
 
-    private fun client(server: MockWebServer): MarinerApiClient = MarinerApiClient(
+    private fun client(
+        server: MockWebServer,
+        okHttpClient: OkHttpClient = OkHttpClient()
+    ): MarinerApiClient = MarinerApiClient(
         baseUrl = server.url("/").toString().trimEnd('/'),
         credentials = AuthCredentialsProvider {
             AuthCredentials("session-token", "device-token")
-        }
+        },
+        okHttpClient = okHttpClient
     )
 
     private fun profileJson(displayName: String): String =
@@ -384,9 +528,10 @@ class SessionAccountGatewayTest {
             """"avatar_key":"12-1","max_content_rating":null,"theme_id":null,""" +
             """"created_at":1704067200,"updated_at":1704067300}"""
 
-    private fun userJson(displayName: String): String =
-        """{"id":"user-1","username":"alex","display_name":"$displayName","is_admin":false,""" +
-            """"profile":{"id":"profile-1","display_name":"$displayName","kind":"standard",""" +
+    private fun userJson(displayName: String, profileDisplayName: String = displayName): String =
+        """{"id":"user-1","username":"alex","display_name":"$displayName",""" +
+            """"is_admin":false,"profile":{"id":"profile-1",""" +
+            """"display_name":"$profileDisplayName","kind":"standard",""" +
             """"avatar_key":"12-1","max_content_rating":null,"theme_id":null,""" +
             """"created_at":1704067200,"updated_at":1704067300}}"""
 

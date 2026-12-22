@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.api
 
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -315,11 +316,31 @@ class MarinerApiClient(
     /**
      * `PUT /api/v1/me/password` -- changes the password and revokes other
      * sessions while keeping the current session signed in (200).
+     *
+     * A 401 is resolved by probing `GET /api/v1/auth/me`: a valid session
+     * means the current password was wrong and stays a [MarinerError.Server]
+     * form error, while an invalid session becomes [MarinerError.Unauthorized].
+     * A failed probe propagates its typed error without a false sign-out.
      */
-    suspend fun changePassword(request: ChangePasswordRequest): ChangePasswordResponse =
+    suspend fun changePassword(request: ChangePasswordRequest): ChangePasswordResponse = try {
         requireBody(
             execute(UnauthorizedContext.PasswordChange) { service.changePassword(request) }
         )
+    } catch (error: MarinerError.Server) {
+        if (error.statusCode == 401) throw resolvePasswordChangeUnauthorized(error)
+        throw error
+    }
+
+    private suspend fun resolvePasswordChangeUnauthorized(
+        rejection: MarinerError.Server
+    ): MarinerError = try {
+        me()
+        rejection
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (probeError: MarinerError) {
+        probeError
+    }
 
     /** Convenience overload for [changePassword]. */
     suspend fun changePassword(

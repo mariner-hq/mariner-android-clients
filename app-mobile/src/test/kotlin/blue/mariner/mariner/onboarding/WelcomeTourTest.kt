@@ -1,19 +1,28 @@
 package blue.mariner.mariner.onboarding
 
 import android.content.Context
+import androidx.activity.ComponentDialog
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
@@ -23,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -147,6 +157,105 @@ class WelcomeTourTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `system back steps back finishes on first step and ignores saving`() {
+        var finishes = 0
+        var saving by mutableStateOf(false)
+        composeRule.setContent {
+            MarinerTheme {
+                WelcomeTour(
+                    isSaving = saving,
+                    saveFailed = false,
+                    onFinish = { finishes += 1 },
+                    onRetrySave = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
+        fun pressBack() {
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+        }
+
+        composeRule.runOnIdle { saving = true }
+        composeRule.waitForIdle()
+        pressBack()
+        assertEquals(0, finishes)
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step1Title))
+            .assertIsDisplayed()
+
+        composeRule.runOnIdle { saving = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_next)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
+            .assertIsDisplayed()
+        composeRule.runOnIdle { saving = true }
+        composeRule.waitForIdle()
+        pressBack()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
+            .assertIsDisplayed()
+
+        composeRule.runOnIdle { saving = false }
+        composeRule.waitForIdle()
+        pressBack()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step1Title))
+            .assertIsDisplayed()
+        pressBack()
+        assertEquals(1, finishes)
+    }
+
+    @Test
+    fun `welcome tour host hides underlying content and blocks its actions`() {
+        var clicks = 0
+        var show by mutableStateOf(true)
+        composeRule.setContent {
+            MarinerTheme {
+                WelcomeTourHost(
+                    showTour = show,
+                    isSaving = false,
+                    saveFailed = false,
+                    onFinish = {},
+                    onRetrySave = {}
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MarinerSecondaryButton(
+                            text = "Underlying home action",
+                            onClick = { clicks += 1 }
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onAllNodesWithText("Underlying home action").assertCountEquals(0)
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_title))
+            .assertIsDisplayed()
+
+        composeRule.runOnIdle { show = false }
+        composeRule.onNodeWithText("Underlying home action").performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun `welcome tour dialog exposes modal semantics and owns focus`() {
+        composeRule.setContent {
+            MarinerTheme {
+                WelcomeTour(
+                    isSaving = false,
+                    saveFailed = false,
+                    onFinish = {},
+                    onRetrySave = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val focused = SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)
+        composeRule.onNode(focused).assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog))
+            .assertExists()
     }
 
     @Test

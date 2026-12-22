@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.api.SessionResponse
 import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
+import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
@@ -23,17 +24,17 @@ import kotlinx.serialization.json.JsonElement
  * only after the server confirms and only when the captured profile still
  * belongs to the active account.
  *
- * `changePassword` deliberately preserves `MarinerError.Server(401)` for a
- * wrong current password (the core API distinguishes it from session expiry
- * by the contract error body), so the screen can keep it as a form error
- * without signing the viewer out.
+ * `changePassword` resolves a 401 by probing `GET /api/v1/auth/me`: a valid
+ * session yields `MarinerError.Server(401)` (wrong current password) and an
+ * invalid session yields `MarinerError.Unauthorized`, so the screen can keep
+ * a wrong password as a form error without signing the viewer out.
  */
 class SessionAccountGateway(private val sessionGateway: SessionGateway) : AccountGateway {
     override suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile {
         val context = requestContext()
         val profile = call(context) { it.client.updateProfile(displayName, avatarKey) }
         ensureCurrentAccount(context)
-        if (!sessionGateway.applyProfile(profile, context.expectedProfileId)) {
+        if (!sessionGateway.applyProfile(profile, context.fence)) {
             throw MarinerError.Unauthorized()
         }
         return profile
@@ -76,7 +77,7 @@ class SessionAccountGateway(private val sessionGateway: SessionGateway) : Accoun
         val context = requestContext()
         val user = call(context) { it.client.me() }
         ensureCurrentAccount(context)
-        if (!sessionGateway.applyProfile(user.profile, context.expectedProfileId)) {
+        if (!sessionGateway.applyProfile(user.profile, context.fence)) {
             throw MarinerError.Unauthorized()
         }
         return user
@@ -107,7 +108,7 @@ class SessionAccountGateway(private val sessionGateway: SessionGateway) : Accoun
         val client = sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
         return RequestContext(
             account = AccountIdentity.from(session),
-            expectedProfileId = session.profileId,
+            fence = SessionProfileFence.from(session),
             client = client
         )
     }
@@ -119,7 +120,7 @@ class SessionAccountGateway(private val sessionGateway: SessionGateway) : Accoun
 
     private data class RequestContext(
         val account: AccountIdentity,
-        val expectedProfileId: String,
+        val fence: SessionProfileFence,
         val client: MarinerApiClient
     )
 }

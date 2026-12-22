@@ -40,6 +40,7 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
 
     fun applyProfile(existing: AccountProfileUi, profile: UserProfile): AccountProfileUi {
         val displayName = profile.displayName.trim().takeIf(String::isNotEmpty)
+            ?: existing.displayName.trim().takeIf(String::isNotEmpty)
             ?: existing.username
         return existing.copy(
             profileId = profile.id,
@@ -64,7 +65,7 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
             val month = formatting.month(entry.month)
             val monthLabel = month?.short ?: entry.month
             val fullMonth = month?.full ?: entry.month
-            val duration = formatting.hours(seconds)
+            val duration = formatting.duration(seconds)
             AccountMonthlyStatUi(
                 monthKey = entry.month,
                 monthLabel = monthLabel,
@@ -83,7 +84,7 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
         return AccountStatsUi(
             completedItems = formatting.integer(completed),
             plays = formatting.integer(plays),
-            watchedTime = formatting.hours(watchedSeconds),
+            watchedTime = formatting.duration(watchedSeconds),
             isEmpty = completed == 0L && watchedSeconds == 0L,
             monthly = monthly
         )
@@ -95,7 +96,7 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
     ): List<AccountDeviceUi> = devices.map { device ->
         val platform = device.platform.cleaned()
         val browser = device.browser.cleaned()
-        val kind = device.kind.cleaned()?.let(::titleCase) ?: unknownDevice()
+        val kind = device.kind.cleaned()?.let(formatting::titleCase) ?: unknownDevice()
         val displayName = device.name.cleaned()
             ?: device.label.cleaned()
             ?: platform
@@ -113,7 +114,8 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
         } else {
             context.getString(
                 R.string.account_deviceLastActive,
-                formatting.dateTimeOrUnknown(device.lastSeenAt)
+                formatting.relativeTime(device.lastSeenAt, nowMillis)
+                    ?: context.getString(R.string.account_unknownTime)
             )
         }
         AccountDeviceUi(
@@ -121,6 +123,7 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
             name = device.name.cleaned(),
             displayName = displayName,
             platformBrowserLabel = metadata,
+            lastSeenAt = device.lastSeenAt,
             lastActiveLabel = lastActiveLabel,
             isActiveNow = activeNow,
             activeSessionsLabel = context.getString(
@@ -281,10 +284,6 @@ class AccountUiMapper @Inject constructor(@ApplicationContext private val contex
         context.getString(R.string.account_administrator)
     } else {
         context.getString(R.string.account_viewer)
-    }
-
-    private fun titleCase(value: String): String = value.replaceFirstChar { char ->
-        if (char.isLowerCase()) char.titlecase(java.util.Locale.getDefault()) else char.toString()
     }
 
     private fun unknownDevice(): String = context.getString(R.string.account_unknownDevice)

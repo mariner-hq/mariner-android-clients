@@ -58,11 +58,11 @@ internal fun accountStatsUi(context: Context, empty: Boolean = false): AccountSt
                 monthKey = "2026-12",
                 monthLabel = "Dec",
                 watchedSeconds = 1800L,
-                durationLabel = context.getString(R.string.account_hoursFormat, "0.5"),
+                durationLabel = context.getString(R.string.account_minutesFormat, "30"),
                 accessibilityLabel = context.getString(
                     R.string.account_monthlyAccessibility,
                     "December 2026",
-                    context.getString(R.string.account_hoursFormat, "0.5")
+                    context.getString(R.string.account_minutesFormat, "30")
                 ),
                 fraction = 0.5f
             )
@@ -75,16 +75,18 @@ internal fun accountDeviceUi(
     id: String = "device-1",
     name: String? = "Living Room",
     displayName: String = name ?: "Chrome on macOS",
-    activeNow: Boolean = true
+    activeNow: Boolean = true,
+    lastSeenAt: Long = 1_704_067_200L
 ): AccountDeviceUi = AccountDeviceUi(
     id = id,
     name = name,
     displayName = displayName,
     platformBrowserLabel = "macOS, Chrome",
+    lastSeenAt = lastSeenAt,
     lastActiveLabel = if (activeNow) {
         context.getString(R.string.account_deviceActiveNow)
     } else {
-        context.getString(R.string.account_deviceLastActive, "Dec 20, 2026, 10:30 AM")
+        context.getString(R.string.account_deviceLastActive, "2 minutes ago")
     },
     isActiveNow = activeNow,
     activeSessionsLabel = context.getString(R.string.account_deviceActiveSessions, "2")

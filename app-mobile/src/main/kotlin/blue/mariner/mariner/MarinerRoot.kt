@@ -1,9 +1,9 @@
 package blue.mariner.mariner
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
@@ -24,7 +24,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.login.LoginRoute
 import blue.mariner.mariner.navigation.DiscoveryRoot
 import blue.mariner.mariner.onboarding.OnboardingShellViewModel
-import blue.mariner.mariner.onboarding.WelcomeTour
+import blue.mariner.mariner.onboarding.WelcomeTourHost
 
 @Composable
 fun MarinerRoot(
@@ -65,19 +65,28 @@ fun MarinerRoot(
                 onDismissMaintenanceNotice = viewModel::clearMaintenanceNotice,
                 onRetryMaintenanceNotice = viewModel::retryMaintenance
             )
-            is AppUiState.SignedIn -> Box(modifier = Modifier.fillMaxSize()) {
-                DiscoveryRoot(
-                    onSignOut = viewModel::signOut,
-                    maintenanceNotice = current.maintenanceNotice,
-                    onDismissMaintenanceNotice = viewModel::clearMaintenanceNotice,
-                    onReplayTour = onboardingViewModel::replayTour
-                )
-                if (onboardingState.showTour) {
-                    WelcomeTour(
-                        isSaving = onboardingState.isSaving,
-                        saveFailed = onboardingState.saveFailed,
-                        onFinish = onboardingViewModel::completeTour,
-                        onRetrySave = onboardingViewModel::retrySave
+            is AppUiState.SignedIn -> Column(modifier = Modifier.fillMaxSize()) {
+                current.noticeMessage?.let { message ->
+                    SignedInNoticeBanner(
+                        message = message,
+                        onDismiss = viewModel::clearNotice
+                    )
+                }
+                WelcomeTourHost(
+                    showTour = onboardingState.showTour,
+                    isSaving = onboardingState.isSaving,
+                    saveFailed = onboardingState.saveFailed,
+                    onFinish = onboardingViewModel::completeTour,
+                    onRetrySave = onboardingViewModel::retrySave,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    DiscoveryRoot(
+                        onSignOut = viewModel::signOut,
+                        maintenanceNotice = current.maintenanceNotice,
+                        onDismissMaintenanceNotice = viewModel::clearMaintenanceNotice,
+                        onReplayTour = onboardingViewModel::replayTour
                     )
                 }
             }

@@ -146,7 +146,7 @@ class AccountStatsAndDevicesScreenTest {
         ).assertIsDisplayed()
         composeRule.onAllNodesWithText("Chrome on macOS")[0].assertIsDisplayed()
         composeRule.onNodeWithText(
-            context.getString(R.string.account_deviceLastActive, "Dec 20, 2026, 10:30 AM") +
+            context.getString(R.string.account_deviceLastActive, "2 minutes ago") +
                 context.getString(R.string.common_listSeparator) +
                 context.getString(R.string.account_deviceActiveSessions, "2")
         ).assertIsDisplayed()
