@@ -11,14 +11,20 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +78,17 @@ fun TvBrowseScreen(
     modifier: Modifier = Modifier
 ) {
     val selected = state.selectedLibrary
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(selected, state.libraries, state.entries) {
+        val needsBackFocus = if (selected == null) {
+            state.libraries == TvLibrariesState.Loading
+        } else {
+            state.entries == TvEntriesState.Loading || state.entries == TvEntriesState.None
+        }
+        if (needsBackFocus) {
+            backFocus.requestFocus()
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -80,7 +97,8 @@ fun TvBrowseScreen(
         TvTopBar(
             title = selected?.name ?: stringResource(R.string.tvShell_libraries),
             backText = stringResource(R.string.tvCommon_back),
-            onBack = onBack
+            onBack = onBack,
+            backFocusRequester = backFocus
         )
         if (selected == null) {
             LibrariesContent(
@@ -94,7 +112,6 @@ fun TvBrowseScreen(
             )
         } else {
             EntriesContent(
-                library = selected,
                 state = state.entries,
                 onRetry = onRetryEntries,
                 onRefresh = onRefreshEntries,
@@ -151,9 +168,17 @@ private fun LibrariesContent(
                 }
                 return
             }
-            val firstFocus = remember { FocusRequester() }
-            LaunchedEffect(state.libraries) {
-                firstFocus.requestFocus()
+            val gridState = rememberLazyGridState()
+            val requesters = remember { mutableMapOf<String, FocusRequester>() }
+            var focusedLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
+            val libraryIds = state.libraries.map { it.id }
+            val hasSavedFocus = focusedLibraryId?.let { it in libraryIds } == true
+            LaunchedEffect(libraryIds.firstOrNull(), hasSavedFocus, libraryIds.size) {
+                val targetId = focusedLibraryId?.takeIf { it in libraryIds }
+                    ?: libraryIds.firstOrNull()
+                if (targetId != null) {
+                    requesters[targetId]?.requestFocus()
+                }
             }
             Column(modifier = modifier) {
                 LibraryHeader(
@@ -174,6 +199,7 @@ private fun LibrariesContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
+                    state = gridState,
                     contentPadding = PaddingValues(MarinerSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
@@ -181,17 +207,16 @@ private fun LibrariesContent(
                     itemsIndexed(
                         items = state.libraries,
                         key = { index, library -> "${library.id}-$index" }
-                    ) { index, library ->
-                        val modifier = if (index ==
-                            0
-                        ) {
-                            Modifier.focusRequester(firstFocus)
-                        } else {
-                            Modifier
-                        }
+                    ) { _, library ->
+                        val requester = remember(library.id) { FocusRequester() }
+                        SideEffect { requesters[library.id] = requester }
                         LibraryCard(
                             library = library,
-                            modifier = modifier,
+                            modifier = Modifier
+                                .focusRequester(requester)
+                                .onFocusChanged {
+                                    if (it.isFocused) focusedLibraryId = library.id
+                                },
                             onClick = { onOpenLibrary(library) }
                         )
                     }

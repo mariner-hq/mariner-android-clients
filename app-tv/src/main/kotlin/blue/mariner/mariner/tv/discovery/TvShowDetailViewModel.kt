@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -70,10 +71,18 @@ class TvShowDetailViewModel @Inject constructor(
         val operation = ++generation
         loadJob?.cancel()
         mutableState.value = TvShowDetailState.Loading
+        if (!TvServerIds.isValid(showId)) {
+            mutableState.value = TvShowDetailState.Error(errorMessages.unexpectedMessage())
+            return
+        }
         loadJob = viewModelScope.launch {
             try {
                 val detail = gateway.show(showId)
                 if (operation != generation) return@launch
+                if (!TvServerIds.isValid(detail.show.id) || detail.show.id != showId) {
+                    mutableState.value = TvShowDetailState.Error(errorMessages.unexpectedMessage())
+                    return@launch
+                }
                 mutableState.value = TvShowDetailState.Loaded(mapper.showDetail(detail))
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -86,6 +95,10 @@ class TvShowDetailViewModel @Inject constructor(
                     mutableState.value = TvShowDetailState.Error(
                         errorMessages.sessionMessage(error)
                     )
+                }
+            } catch (_: RuntimeException) {
+                if (operation == generation) {
+                    mutableState.value = TvShowDetailState.Error(errorMessages.unexpectedMessage())
                 }
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,11 +24,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -150,7 +157,6 @@ internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, on
 
 @Composable
 internal fun EntriesContent(
-    library: TvLibraryUi,
     state: TvEntriesState,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
@@ -194,9 +200,17 @@ internal fun EntriesContent(
                 }
                 return
             }
-            val firstFocus = remember { FocusRequester() }
-            LaunchedEffect(state.entries.first().id) {
-                firstFocus.requestFocus()
+            val gridState = rememberLazyGridState()
+            val requesters = remember { mutableMapOf<String, FocusRequester>() }
+            var focusedEntryKey by rememberSaveable { mutableStateOf<String?>(null) }
+            val entryKeys = state.entries.map { entry -> "${entry.kind.name}-${entry.id}" }
+            val hasSavedFocus = focusedEntryKey?.let { it in entryKeys } == true
+            LaunchedEffect(entryKeys.firstOrNull(), hasSavedFocus, entryKeys.size) {
+                val targetKey = focusedEntryKey?.takeIf { it in entryKeys }
+                    ?: entryKeys.firstOrNull()
+                if (targetKey != null) {
+                    requesters[targetKey]?.requestFocus()
+                }
             }
             Column(modifier = modifier) {
                 LibraryHeader(
@@ -217,6 +231,7 @@ internal fun EntriesContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
+                    state = gridState,
                     contentPadding = PaddingValues(MarinerSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
@@ -224,17 +239,17 @@ internal fun EntriesContent(
                     itemsIndexed(
                         items = state.entries,
                         key = { index, entry -> "${entry.kind.name}-${entry.id}-$index" }
-                    ) { index, entry ->
-                        val modifier = if (index ==
-                            0
-                        ) {
-                            Modifier.focusRequester(firstFocus)
-                        } else {
-                            Modifier
-                        }
+                    ) { _, entry ->
+                        val entryKey = "${entry.kind.name}-${entry.id}"
+                        val requester = remember(entryKey) { FocusRequester() }
+                        SideEffect { requesters[entryKey] = requester }
                         EntryCard(
                             entry = entry,
-                            modifier = modifier,
+                            modifier = Modifier
+                                .focusRequester(requester)
+                                .onFocusChanged {
+                                    if (it.isFocused) focusedEntryKey = entryKey
+                                },
                             onClick = {
                                 when (entry.kind) {
                                     TvEntryKind.Show -> onOpenShow(entry.id)
@@ -304,13 +319,9 @@ internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick:
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            val separator = stringResource(R.string.tvCommon_listSeparator)
-            val metadata = listOfNotNull(entry.metadata)
-                .joinToString(separator)
-                .takeIf { it.isNotEmpty() }
-            metadata?.let {
+            entry.metadata?.takeIf(String::isNotBlank)?.let { metadata ->
                 Text(
-                    text = it,
+                    text = metadata,
                     style = MaterialTheme.typography.labelMedium,
                     color = MarinerPalette.TextMuted
                 )

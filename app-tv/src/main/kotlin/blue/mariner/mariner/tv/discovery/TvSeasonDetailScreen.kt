@@ -12,11 +12,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +63,12 @@ fun TvSeasonDetailScreen(
     onOpenEpisode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(state) {
+        if (state is TvSeasonDetailState.Loading) {
+            backFocus.requestFocus()
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -66,7 +77,8 @@ fun TvSeasonDetailScreen(
         TvTopBar(
             title = stringResource(R.string.tvDetail_seasonTitle),
             backText = stringResource(R.string.tvCommon_back),
-            onBack = onBack
+            onBack = onBack,
+            backFocusRequester = backFocus
         )
         when (state) {
             TvSeasonDetailState.Loading -> TvLoadingState(
@@ -88,6 +100,7 @@ fun TvSeasonDetailScreen(
                 onRetryEpisodes = onRetryEpisodes,
                 onLoadMore = onLoadMore,
                 onOpenEpisode = onOpenEpisode,
+                fallbackFocus = backFocus,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -102,13 +115,34 @@ private fun SeasonDetailLoaded(
     onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEpisode: (String) -> Unit,
+    fallbackFocus: FocusRequester,
     modifier: Modifier = Modifier
 ) {
-    val firstEpisodeFocus = remember { FocusRequester() }
-    val firstEpisodeId = state.episodes.firstOrNull()?.id
-    LaunchedEffect(firstEpisodeId) {
-        if (firstEpisodeId != null) {
-            firstEpisodeFocus.requestFocus()
+    val episodeRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val episodesRetryFocus = remember { FocusRequester() }
+    var focusedEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val episodeIds = state.episodes.map { it.id }
+    val firstEpisodeId = episodeIds.firstOrNull()
+    val hasSavedFocus = focusedEpisodeId?.let { it in episodeIds } == true
+    LaunchedEffect(
+        firstEpisodeId,
+        state.isLoadingEpisodes,
+        state.episodesError,
+        episodeIds.isEmpty(),
+        hasSavedFocus
+    ) {
+        when {
+            state.isLoadingEpisodes -> fallbackFocus.requestFocus()
+            state.episodesError != null -> episodesRetryFocus.requestFocus()
+            episodeIds.isEmpty() -> fallbackFocus.requestFocus()
+            else -> {
+                val targetId = focusedEpisodeId?.takeIf { it in episodeIds } ?: firstEpisodeId
+                if (targetId != null) {
+                    episodeRequesters[targetId]?.requestFocus()
+                } else {
+                    fallbackFocus.requestFocus()
+                }
+            }
         }
     }
     Column(
@@ -155,6 +189,7 @@ private fun SeasonDetailLoaded(
                     TvActionButton(
                         text = stringResource(R.string.tvCommon_retry),
                         onClick = onRetryEpisodes,
+                        modifier = Modifier.focusRequester(episodesRetryFocus),
                         primary = false
                     )
                 }
@@ -164,7 +199,9 @@ private fun SeasonDetailLoaded(
                     color = MarinerPalette.OnSurfaceVariant
                 )
                 else -> {
-                    state.episodes.forEachIndexed { index, episode ->
+                    state.episodes.forEach { episode ->
+                        val requester = remember(episode.id) { FocusRequester() }
+                        SideEffect { episodeRequesters[episode.id] = requester }
                         TvDetailDestinationRow(
                             title = episode.title,
                             subtitle = episode.subtitle,
@@ -173,11 +210,11 @@ private fun SeasonDetailLoaded(
                                 episode.title
                             ),
                             onClick = { onOpenEpisode(episode.id) },
-                            modifier = if (index == 0) {
-                                Modifier.focusRequester(firstEpisodeFocus)
-                            } else {
-                                Modifier
-                            }
+                            modifier = Modifier
+                                .focusRequester(requester)
+                                .onFocusChanged {
+                                    if (it.isFocused) focusedEpisodeId = episode.id
+                                }
                         )
                     }
                     state.loadMoreError?.let { message ->

@@ -1,12 +1,19 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedMediaItems
@@ -257,12 +264,32 @@ class TvDetailScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_missingBadge))
             .assertIsDisplayed()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_unavailableItem))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
+            .assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsDisplayed()
             .performClick()
         assertEquals(0, plays)
+    }
+
+    @Test
+    fun `item detail loading focuses back`() {
+        composeRule.setContent {
+            MarinerTheme {
+                TvItemDetailScreen(
+                    state = TvItemDetailState.Loading,
+                    onBack = {},
+                    onRetry = {},
+                    onPlay = { _, _ -> }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
+            .assertIsFocused()
     }
 
     @Test
@@ -292,6 +319,61 @@ class TvDetailScreenTest {
         assertEquals(listOf("season-1"), opened)
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
         assertEquals(1, backs)
+    }
+
+    @Test
+    fun `show detail with no seasons focuses back`() {
+        val mapper = TvDiscoveryMapper(context)
+        val detail = mapper.showDetail(sampleTvShowDetail()).copy(seasons = emptyList())
+        composeRule.setContent {
+            MarinerTheme {
+                TvShowDetailScreen(
+                    state = TvShowDetailState.Loaded(detail),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
+            .assertIsFocused()
+    }
+
+    @Test
+    fun `show detail restores last focused season on re-entry`() {
+        val mapper = TvDiscoveryMapper(context)
+        val detail = mapper.showDetail(sampleTvShowDetail())
+        var showing by mutableStateOf(true)
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("show") {
+                        TvShowDetailScreen(
+                            state = TvShowDetailState.Loaded(detail),
+                            onBack = {},
+                            onRetry = {},
+                            onOpenSeason = {}
+                        )
+                    }
+                } else {
+                    Text("Elsewhere")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Season 1").performScrollTo().assertIsFocused()
+        composeRule.onNodeWithText("Second Season")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Second Season").assertIsFocused()
+        composeRule.runOnIdle { showing = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { showing = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Second Season").performScrollTo().assertIsFocused()
     }
 
     @Test
@@ -355,9 +437,82 @@ class TvDetailScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_episodesCouldNotLoad))
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
             .performScrollTo()
+            .assertIsFocused()
             .performClick()
         assertEquals(1, retryEpisodes)
+    }
+
+    @Test
+    fun `season detail empty episodes focuses back`() {
+        val mapper = TvDiscoveryMapper(context)
+        val state = TvSeasonDetailState.Loaded(
+            detail = mapper.seasonDetail(sampleTvSeasonDetail()),
+            episodes = emptyList()
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvSeasonDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
+            .assertIsFocused()
+    }
+
+    @Test
+    fun `season detail restores last focused episode on re-entry`() {
+        val mapper = TvDiscoveryMapper(context)
+        val state = TvSeasonDetailState.Loaded(
+            detail = mapper.seasonDetail(sampleTvSeasonDetail()),
+            episodes = listOf(
+                mapper.episode(sampleTvEpisode(id = "ep-1", title = "Pilot", episodeNumber = 1)),
+                mapper.episode(
+                    sampleTvEpisode(id = "ep-2", title = "Second", episodeNumber = 2)
+                )
+            ),
+            total = 2
+        )
+        var showing by mutableStateOf(true)
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("season") {
+                        TvSeasonDetailScreen(
+                            state = state,
+                            onBack = {},
+                            onRetry = {},
+                            onRetryEpisodes = {},
+                            onLoadMore = {},
+                            onOpenEpisode = {}
+                        )
+                    }
+                } else {
+                    Text("Elsewhere")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Pilot").performScrollTo().assertIsFocused()
+        composeRule.onNodeWithText("Second")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Second").assertIsFocused()
+        composeRule.runOnIdle { showing = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { showing = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Second").performScrollTo().assertIsFocused()
     }
 }

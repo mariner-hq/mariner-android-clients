@@ -2,17 +2,38 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.tv.account.TvAccountScreen
+import blue.mariner.mariner.tv.browse.TvBrowseScreen
+import blue.mariner.mariner.tv.browse.TvBrowseUiState
+import blue.mariner.mariner.tv.browse.TvLibrariesState
+import blue.mariner.mariner.tv.browse.TvLibraryUi
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvSearchResultState
+import blue.mariner.mariner.tv.discovery.TvSearchScreen
+import blue.mariner.mariner.tv.discovery.TvSearchUiState
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailScreen
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailState
+import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
+import blue.mariner.mariner.tv.discovery.TvShowDetailState
 import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
@@ -67,6 +88,20 @@ class TvLocalizationResourcesTest {
         assertFalse(
             english.getValue("tvPlayback_play") == strings("de").getValue("tvPlayback_play")
         )
+        for (locale in listOf("en", "ar", "de", "es", "fr", "pt")) {
+            val values = strings(locale)
+            assertFalse(
+                "$locale empty message is not distinct",
+                values.getValue("tvHome_emptyNoItems") ==
+                    values.getValue("tvHome_emptyMessage")
+            )
+        }
+        val german = strings("de")
+        assertTrue(german.getValue("tvAccount_signOutMessage").contains("Deine"))
+        val formalAddress = Regex("\\b(Ihre|Ihren|Ihrem|Ihrer|Ihres|Ihnen)\\b")
+        for ((key, value) in german) {
+            assertFalse("$key uses formal address: $value", formalAddress.containsMatchIn(value))
+        }
     }
 
     @Test
@@ -128,7 +163,8 @@ class TvAccessibilityScreenTest {
     }
 
     @Test
-    fun `playback controls expose semantic descriptions and focusable targets`() {
+    fun `playback controls expose semantic descriptions focus and progress`() {
+        var toggles = 0
         composeRule.setContent {
             MarinerTheme {
                 blue.mariner.mariner.tv.playback.TvPlaybackScreen(
@@ -143,16 +179,217 @@ class TvAccessibilityScreenTest {
                     onClose = {},
                     onRetry = {},
                     onReplay = {},
-                    onTogglePlayPause = {},
+                    onTogglePlayPause = { toggles += 1 },
                     onSeek = {}
                 )
             }
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("0:20 / 1:40").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
             .assertIsDisplayed()
+            .assertIsFocused()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
             .assertIsDisplayed()
+        val seekDescription = context.getString(
+            R.string.tvPlayback_seekBarDescription,
+            "0:20",
+            "1:40"
+        )
+        composeRule.onNodeWithContentDescription(seekDescription)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+    }
+
+    @Test
+    fun `browse renders rtl large font and activates with remote center`() {
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            RtlLargeFont {
+                TvBrowseScreen(
+                    state = TvBrowseUiState(
+                        libraries = TvLibrariesState.Loaded(
+                            listOf(TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4"))
+                        )
+                    ),
+                    onBack = {},
+                    onRetryLibraries = {},
+                    onRefreshLibraries = {},
+                    onOpenLibrary = { opened += it.id },
+                    onRetryEntries = {},
+                    onRefreshEntries = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Movies")
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("lib-1"), opened)
+    }
+
+    @Test
+    fun `show detail renders rtl large font and activates season with remote center`() {
+        val mapper = TvDiscoveryMapper(context)
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            RtlLargeFont {
+                TvShowDetailScreen(
+                    state = TvShowDetailState.Loaded(mapper.showDetail(sampleTvShowDetail())),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = { opened += it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("The Show").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Season 1")
+            .performScrollTo()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("season-1"), opened)
+    }
+
+    @Test
+    fun `season detail renders rtl large font with focused episode`() {
+        val mapper = TvDiscoveryMapper(context)
+        composeRule.setContent {
+            RtlLargeFont {
+                TvSeasonDetailScreen(
+                    state = TvSeasonDetailState.Loaded(
+                        detail = mapper.seasonDetail(sampleTvSeasonDetail()),
+                        episodes = listOf(mapper.episode(sampleTvEpisode())),
+                        total = 1
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Pilot").performScrollTo().assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun `search renders rtl large font and activates suggestion with remote center`() {
+        val mapper = TvDiscoveryMapper(context)
+        val suggested = mutableListOf<String>()
+        val success = TvSearchResultState.Success(
+            query = "Arr",
+            items = listOf(mapper.libraryEntry(sampleTvMediaEntry())!!),
+            suggestion = "Arrival",
+            total = 1
+        )
+        composeRule.setContent {
+            RtlLargeFont {
+                TvSearchScreen(
+                    state = TvSearchUiState(query = "Arr", result = success),
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onRetry = {},
+                    onLoadMore = {},
+                    onSuggestionClick = { suggested += it },
+                    onBack = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvSearch_suggestion, "Arrival"))
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Arrival"), suggested)
+    }
+
+    @Test
+    fun `account renders rtl large font and remote center toggles confirmation`() {
+        composeRule.setContent {
+            RtlLargeFont {
+                TvAccountScreen(
+                    profile = TvSignedInProfile(
+                        displayName = "Alex",
+                        username = "alex",
+                        serverUrl = "https://media.example.com",
+                        isAdmin = false,
+                        personaKind = "standard",
+                        maxContentRating = null
+                    ),
+                    onSignOut = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_staySignedIn))
+            .assertIsFocused()
+    }
+
+    @Test
+    fun `playback renders rtl large font and remote center toggles playback`() {
+        var toggles = 0
+        composeRule.setContent {
+            RtlLargeFont {
+                blue.mariner.mariner.tv.playback.TvPlaybackScreen(
+                    state = blue.mariner.mariner.tv.playback.TvPlaybackUiState(
+                        title = "A long title in Arabic layout that still wraps",
+                        phase = blue.mariner.mariner.tv.playback.TvPlaybackUiPhase.Ready,
+                        durationMs = 100_000L,
+                        positionMs = 20_000L,
+                        isPlaying = true,
+                        mode = blue.mariner.mariner.core.playback.PlaybackMode.Direct
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onReplay = {},
+                    onTogglePlayPause = { toggles += 1 },
+                    onSeek = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, toggles)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekBarDescription, "0:20", "1:40")
+        ).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun RtlLargeFont(content: @androidx.compose.runtime.Composable () -> Unit) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalDensity provides Density(density = 1f, fontScale = 2f)
+        ) {
+            MarinerTheme { content() }
+        }
     }
 }
 

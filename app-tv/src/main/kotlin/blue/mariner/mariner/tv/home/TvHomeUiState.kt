@@ -22,7 +22,10 @@ data class TvHomeRowUi(
 )
 
 /** Loaded home feed rows in display order. */
-data class TvHomeContentUi(val rows: List<TvHomeRowUi> = emptyList()) {
+data class TvHomeContentUi(
+    val rows: List<TvHomeRowUi> = emptyList(),
+    val hasLibraries: Boolean = false
+) {
     val isEmpty: Boolean
         get() = rows.isEmpty()
 }

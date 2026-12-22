@@ -52,7 +52,8 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.ui)
-    implementation(libs.okhttp)
+    // Type-only bridge: core:api and core:playback own OkHttp at runtime.
+    compileOnly(libs.okhttp)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)

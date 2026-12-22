@@ -36,6 +36,8 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
         is MarinerError.Decoding -> context.getString(R.string.tvErrors_requestFailed)
     }
 
+    fun unexpectedMessage(): String = context.getString(R.string.tvErrors_requestFailed)
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)

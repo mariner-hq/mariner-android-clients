@@ -13,6 +13,7 @@ import blue.mariner.mariner.core.api.Show
 import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.ShowMetadata
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.text.NumberFormat
 import java.util.Locale
@@ -37,24 +38,28 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
     fun libraryEntry(entry: LibraryEntry): TvEntryUi? {
         val kind = entry.kind.trim().lowercase(Locale.ROOT)
         val isShow = kind == "tv" || kind == "show" || kind == "series"
-        return if (isShow) {
+        val candidate = if (isShow) {
             entry.show?.let { showEntry(it, entry.episodeCount) }
                 ?: entry.item?.let(::itemEntry)
         } else {
             entry.item?.let(::itemEntry)
                 ?: entry.show?.let { showEntry(it, entry.episodeCount) }
         }
+        return candidate?.takeIf { TvServerIds.isValid(it.id) }
     }
 
-    fun mediaItemEntry(item: MediaItem): TvEntryUi = itemEntry(item)
+    fun mediaItemEntry(item: MediaItem): TvEntryUi? = itemEntry(item)
 
-    fun person(person: Person): TvPersonUi = TvPersonUi(
-        id = person.id,
-        name = person.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
-        subtitle = person.creditCount.takeIf { it > 0 }?.let {
-            context.getString(R.string.tvSearch_creditCount, it)
-        }
-    )
+    fun person(person: Person): TvPersonUi? {
+        if (!TvServerIds.isValid(person.id)) return null
+        return TvPersonUi(
+            id = person.id,
+            name = person.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
+            subtitle = person.creditCount.takeIf { it > 0 }?.let {
+                context.getString(R.string.tvSearch_creditCount, it)
+            }
+        )
+    }
 
     fun itemDetail(detail: ItemDetail): TvItemDetailUi = TvItemDetailUi(
         id = detail.id,
@@ -92,8 +97,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             }
         },
         genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.map(::castCredit),
-        crew = detail.crew.map(::crewCredit),
+        cast = detail.cast.validCast().map(::castCredit),
+        crew = detail.crew.validCrew().map(::crewCredit),
         missing = detail.missingSince != null
     )
 
@@ -104,9 +109,12 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         hasArtwork = hasArtwork(detail.show.posterUrl, detail.show.backdropUrl),
         metadata = showMetadata(detail.show),
         genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.map(::castCredit),
-        crew = detail.crew.map(::crewCredit),
-        seasons = detail.seasons.sortedBy { it.seasonNumber }.map(::season)
+        cast = detail.cast.validCast().map(::castCredit),
+        crew = detail.crew.validCrew().map(::crewCredit),
+        seasons = detail.seasons
+            .filter { TvServerIds.isValid(it.id) && it.showId == detail.show.id }
+            .sortedBy { it.seasonNumber }
+            .map(::season)
     )
 
     fun seasonDetail(detail: SeasonDetail): TvSeasonDetailUi = TvSeasonDetailUi(
@@ -120,8 +128,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             detail.season.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
         },
         genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.map(::castCredit),
-        crew = detail.crew.map(::crewCredit)
+        cast = detail.cast.validCast().map(::castCredit),
+        crew = detail.crew.validCrew().map(::crewCredit)
     )
 
     fun episode(item: MediaItem): TvEpisodeUi {
@@ -136,7 +144,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         )
     }
 
-    private fun itemEntry(item: MediaItem): TvEntryUi {
+    private fun itemEntry(item: MediaItem): TvEntryUi? {
+        if (!TvServerIds.isValid(item.id)) return null
         val title = item.title.cleaned()
             ?: item.showTitle.cleaned()
             ?: context.getString(R.string.tvCommon_untitled)
@@ -168,16 +177,19 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         )
     }
 
-    private fun showEntry(show: Show, episodeCount: Int?): TvEntryUi = TvEntryUi(
-        id = show.id,
-        kind = TvEntryKind.Show,
-        title = show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
-        subtitle = show.year?.toString(),
-        metadata = episodeCount?.takeIf { it > 0 }?.let {
-            context.getString(R.string.tvHome_episodeCount, it)
-        },
-        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
-    )
+    private fun showEntry(show: Show, episodeCount: Int?): TvEntryUi? {
+        if (!TvServerIds.isValid(show.id)) return null
+        return TvEntryUi(
+            id = show.id,
+            kind = TvEntryKind.Show,
+            title = show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+            subtitle = show.year?.toString(),
+            metadata = episodeCount?.takeIf { it > 0 }?.let {
+                context.getString(R.string.tvHome_episodeCount, it)
+            },
+            hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
+        )
+    }
 
     private fun showMetadata(show: ShowMetadata): List<TvMetadataUi> = buildList {
         show.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
@@ -223,6 +235,12 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
 
     private fun seasonTitle(season: Season): String = season.name.cleaned()
         ?: context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+
+    private fun List<CastMember>.validCast(): List<CastMember> =
+        filter { TvServerIds.isValid(it.id) }
+
+    private fun List<CrewMember>.validCrew(): List<CrewMember> =
+        filter { TvServerIds.isValid(it.id) }
 
     private fun castCredit(member: CastMember): TvCreditUi = TvCreditUi(
         id = member.id,

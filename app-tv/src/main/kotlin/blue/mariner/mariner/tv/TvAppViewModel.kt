@@ -26,15 +26,13 @@ class TvAppViewModel @Inject constructor(
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
-    private val foreground = MutableStateFlow(true)
 
     val uiState: StateFlow<TvAppUiState> = combine(
         sessionGateway.session,
         sessionGateway.notice,
         restored,
-        noticeVisible,
-        foreground
-    ) { session, notice, restoreFinished, showNotice, _ ->
+        noticeVisible
+    ) { session, notice, restoreFinished, showNotice ->
         when {
             session != null -> TvAppUiState.SignedIn(
                 profile = session.toProfile(),
@@ -79,14 +77,6 @@ class TvAppViewModel @Inject constructor(
     fun clearNotice() {
         noticeVisible.value = false
         sessionGateway.clearNotice()
-    }
-
-    fun onForeground() {
-        foreground.value = true
-    }
-
-    fun onBackground() {
-        foreground.value = false
     }
 
     private fun Session.toProfile(): TvSignedInProfile = TvSignedInProfile(

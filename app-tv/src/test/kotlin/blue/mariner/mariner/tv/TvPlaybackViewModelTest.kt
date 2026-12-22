@@ -314,7 +314,6 @@ class TvPlaybackViewModelTest {
             awaitTvCondition { gateway.updateRequests.size == 1 }
             assertEquals(10.0, gateway.updateRequests.last().second.positionSeconds, 0.001)
             ticker.tick()
-            Thread.sleep(30)
             assertEquals(1, gateway.updateRequests.size)
 
             engine.positionMs = 18_000L
@@ -332,7 +331,6 @@ class TvPlaybackViewModelTest {
             assertEquals(96.0, gateway.updateRequests.last().second.positionSeconds, 0.001)
             viewModel.togglePlayPause()
             viewModel.togglePlayPause()
-            Thread.sleep(50)
             assertEquals(4, gateway.updateRequests.size)
         }
 
@@ -433,7 +431,6 @@ class TvPlaybackViewModelTest {
         awaitTvCondition { gateway.endHlsRequests.size == 1 }
         awaitTvCondition { gateway.updateRequests.isNotEmpty() }
         viewModel.close()
-        Thread.sleep(50)
         assertEquals(1, gateway.endHlsRequests.size)
         assertEquals(1, gateway.updateRequests.size)
         assertEquals("hls-session-1", gateway.endHlsRequests.single().first)

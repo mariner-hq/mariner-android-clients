@@ -137,6 +137,7 @@
     <string name="tvHome_continueWatching">Continuar assistindo</string>
     <string name="tvHome_couldNotLoad">Não foi possível carregar sua biblioteca</string>
     <string name="tvHome_emptyMessage">Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.</string>
+    <string name="tvHome_emptyNoItems">Esta biblioteca está vazia. Adicione mídias e volte em breve.</string>
     <string name="tvHome_emptyTitle">Nada para assistir ainda</string>
     <string name="tvHome_episode">Episódio %1$d</string>
     <string name="tvHome_episodeCount">Episódios: %1$d</string>

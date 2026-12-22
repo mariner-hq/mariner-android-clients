@@ -89,6 +89,12 @@ fun TvHomeScreen(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val browseFocus = remember { FocusRequester() }
+    LaunchedEffect(state.state) {
+        if (state.state == TvHomeState.Loading) {
+            browseFocus.requestFocus()
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -98,6 +104,7 @@ fun TvHomeScreen(
             TvActionButton(
                 text = stringResource(R.string.tvShell_libraries),
                 onClick = onOpenBrowse,
+                modifier = Modifier.focusRequester(browseFocus),
                 primary = false
             )
             TvActionButton(
@@ -173,7 +180,13 @@ private fun TvHomeLoaded(
             }
             TvEmptyState(
                 title = stringResource(R.string.tvHome_emptyTitle),
-                message = stringResource(R.string.tvHome_emptyMessage),
+                message = stringResource(
+                    if (state.content.hasLibraries) {
+                        R.string.tvHome_emptyNoItems
+                    } else {
+                        R.string.tvHome_emptyMessage
+                    }
+                ),
                 actionText = stringResource(R.string.tvCommon_refresh),
                 onAction = onRefresh
             )
@@ -182,13 +195,15 @@ private fun TvHomeLoaded(
     }
     val cardRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var lastFocusedCardKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val firstCardKey = state.content.rows.firstOrNull()?.let { row ->
-        row.cards.firstOrNull()?.let { card -> "${row.key}:${card.id}" }
+    val activeCardKeys = state.content.rows.flatMap { row ->
+        row.cards.map { card -> "${row.key}:${card.id}" }
     }
+    val firstCardKey = activeCardKeys.firstOrNull()
     LaunchedEffect(state.content) {
-        val target = lastFocusedCardKey?.let { cardRequesters[it] }
-            ?: firstCardKey?.let { cardRequesters[it] }
-        target?.requestFocus()
+        cardRequesters.keys.retainAll(activeCardKeys.toSet())
+        val preferred = lastFocusedCardKey?.takeIf { it in activeCardKeys }
+        val targetKey = preferred ?: firstCardKey
+        targetKey?.let(cardRequesters::get)?.requestFocus()
     }
     Column(
         modifier = modifier

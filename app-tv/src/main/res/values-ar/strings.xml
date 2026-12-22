@@ -137,6 +137,7 @@
     <string name="tvHome_continueWatching">متابعة المشاهدة</string>
     <string name="tvHome_couldNotLoad">تعذر تحميل مكتبتك</string>
     <string name="tvHome_emptyMessage">لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.</string>
+    <string name="tvHome_emptyNoItems">هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.</string>
     <string name="tvHome_emptyTitle">لا يوجد شيء للمشاهدة بعد</string>
     <string name="tvHome_episode">الحلقة %1$d</string>
     <string name="tvHome_episodeCount">الحلقات: %1$d</string>

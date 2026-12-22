@@ -31,7 +31,15 @@ data class TvPlaybackUiState(
     val reason: PlaybackReason? = null
 ) {
     val isFallback: Boolean
-        get() = reason == PlaybackReason.PlaybackError
+        get() = reason == PlaybackReason.PlaybackError &&
+            when (phase) {
+                TvPlaybackUiPhase.Loading,
+                TvPlaybackUiPhase.Ready,
+                TvPlaybackUiPhase.Buffering -> true
+                TvPlaybackUiPhase.Idle,
+                TvPlaybackUiPhase.Ended,
+                is TvPlaybackUiPhase.Failed -> false
+            }
 }
 
 internal fun tvPlaybackUiState(

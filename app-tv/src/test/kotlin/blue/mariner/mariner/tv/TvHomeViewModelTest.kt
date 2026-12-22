@@ -66,7 +66,23 @@ class TvHomeViewModelTest {
         gateway.homeHandler = { HomeResponse() }
         val viewModel = createViewModel(gateway)
         val state = viewModel.uiState.awaitTvState { it.state is TvHomeState.Loaded }
-        assertTrue((state.state as TvHomeState.Loaded).content.isEmpty)
+        val content = (state.state as TvHomeState.Loaded).content
+        assertTrue(content.isEmpty)
+        assertTrue(!content.hasLibraries)
+    }
+
+    @Test
+    fun `home with libraries but no presentable rows carries hasLibraries`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.homeHandler = {
+            HomeResponse(libraries = listOf(sampleTvLibrary(id = "lib-empty")))
+        }
+        val viewModel = createViewModel(gateway)
+        val state = viewModel.uiState.awaitTvState { it.state is TvHomeState.Loaded }
+        val content = (state.state as TvHomeState.Loaded).content
+        assertTrue(content.isEmpty)
+        assertTrue(content.hasLibraries)
+        assertTrue(content.rows.isEmpty())
     }
 
     @Test
@@ -129,7 +145,6 @@ class TvHomeViewModelTest {
             loaded?.content?.rows?.firstOrNull()?.cards?.firstOrNull()?.id == "new"
         }
         firstGate.complete(Unit)
-        Thread.sleep(50)
         val latest = viewModel.uiState.value.state as TvHomeState.Loaded
         assertEquals("new", latest.content.rows.first().cards.single().id)
         assertNotNull(fresh)

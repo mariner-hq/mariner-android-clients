@@ -1,7 +1,14 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,8 +19,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeMapper
+import blue.mariner.mariner.tv.home.TvHomeRowUi
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
@@ -73,6 +82,7 @@ class TvHomeScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("The Show").assertIsDisplayed().assertIsFocused()
         composeRule.onNodeWithText("Continue Movie").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         composeRule.onNodeWithText("30% watched").assertIsDisplayed()
 
         composeRule.onNodeWithText("The Show").performClick()
@@ -138,6 +148,8 @@ class TvHomeScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.tvHome_loading))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvShell_libraries))
+            .assertIsFocused()
         assertEquals(0, retries)
     }
 
@@ -199,7 +211,88 @@ class TvHomeScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
             .assertIsDisplayed()
+            .assertIsFocused()
             .performClick()
         assertEquals(1, refreshes)
+    }
+
+    @Test
+    fun `empty home with libraries shows a distinct no items message`() {
+        composeRule.setContent {
+            MarinerTheme {
+                TvHomeScreen(
+                    state = TvHomeUiState(
+                        displayName = "Alex",
+                        state = TvHomeState.Loaded(TvHomeContentUi(hasLibraries = true))
+                    ),
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenBrowse = {},
+                    onOpenSearch = {},
+                    onOpenAccount = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyNoItems))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyMessage))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+            .assertIsFocused()
+    }
+
+    @Test
+    fun `home falls back to first card when the focused card disappears`() {
+        fun row(key: String, id: String, title: String): TvHomeRowUi = TvHomeRowUi(
+            key = key,
+            title = key,
+            cards = listOf(
+                TvHomeCardUi(
+                    id = id,
+                    title = title,
+                    kind = blue.mariner.mariner.tv.discovery.TvEntryKind.Item
+                )
+            )
+        )
+        var state by mutableStateOf(
+            TvHomeUiState(
+                displayName = "Alex",
+                state = TvHomeState.Loaded(
+                    TvHomeContentUi(
+                        rows = listOf(
+                            row("featured", "first", "First"),
+                            row("continue", "second", "Second")
+                        )
+                    )
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvHomeScreen(
+                    state = state,
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenBrowse = {},
+                    onOpenSearch = {},
+                    onOpenAccount = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("First").assertIsFocused()
+        composeRule.runOnIdle {
+            state = state.copy(
+                state = TvHomeState.Loaded(
+                    TvHomeContentUi(rows = listOf(row("continue", "second", "Second")))
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Second").assertIsDisplayed().assertIsFocused()
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -115,7 +116,6 @@ class TvSearchViewModelTest {
         assertEquals("new", success.items.single().id)
 
         firstGate.complete(Unit)
-        Thread.sleep(50)
         val latest = viewModel.uiState.value.result as TvSearchResultState.Success
         assertEquals("second", latest.query)
         assertEquals("new", latest.items.single().id)
@@ -278,7 +278,7 @@ class TvSearchScreenTest {
         val success = TvSearchResultState.Success(
             query = "Arrival",
             items = response.items.mapNotNull(mapper::libraryEntry),
-            people = response.people.map(mapper::person),
+            people = response.people.mapNotNull(mapper::person),
             suggestion = "Arrival",
             total = 2,
             nextOffset = 2,
@@ -369,5 +369,153 @@ class TvSearchScreenTest {
         composeRule.onNodeWithText(
             context.getString(R.string.tvSearch_noResultsMessage, "zzz")
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `search focus moves to suggestion first result empty fallback and error retry`() {
+        val mapper = TvDiscoveryMapper(context)
+        val item = mapper.libraryEntry(sampleTvMediaEntry(id = "movie-1", title = "Arrival"))!!
+        var state by mutableStateOf(
+            TvSearchUiState(query = "Arr", result = TvSearchResultState.Idle)
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvSearchScreen(
+                    state = state,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onRetry = {},
+                    onLoadMore = {},
+                    onSuggestionClick = {},
+                    onBack = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(result = TvSearchResultState.Loading("Arr"))
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(
+                    query = "Arr",
+                    items = listOf(item),
+                    suggestion = "Arrival"
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvSearch_suggestion, "Arrival"))
+            .assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(query = "Arr", items = listOf(item))
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Arrival").assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                query = "zzz",
+                result = TvSearchResultState.Success(query = "zzz")
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Error(
+                    query = "zzz",
+                    message = context.getString(R.string.tvErrors_offline)
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
+            .assertIsFocused()
+    }
+
+    @Test
+    fun `search load more keeps focus accessible while busy and after completion`() {
+        val mapper = TvDiscoveryMapper(context)
+        val first = mapper.libraryEntry(sampleTvMediaEntry(id = "movie-1", title = "First"))!!
+        val second = mapper.libraryEntry(sampleTvMediaEntry(id = "movie-2", title = "Second"))!!
+        var state by mutableStateOf(
+            TvSearchUiState(
+                query = "movie",
+                result = TvSearchResultState.Success(
+                    query = "movie",
+                    items = listOf(first),
+                    total = 2,
+                    nextOffset = 1,
+                    hasMore = true
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvSearchScreen(
+                    state = state,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onRetry = {},
+                    onLoadMore = {
+                        state = state.copy(
+                            result = (state.result as TvSearchResultState.Success).copy(
+                                isLoadingMore = true
+                            )
+                        )
+                    },
+                    onSuggestionClick = {},
+                    onBack = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("First").assertIsFocused()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadingMore))
+            .assertIsNotEnabled()
+        composeRule.onNodeWithText("First").assertIsFocused()
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = (state.result as TvSearchResultState.Success).copy(
+                    items = listOf(first, second),
+                    isLoadingMore = false,
+                    nextOffset = 2
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+            .assertIsFocused()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = (state.result as TvSearchResultState.Success).copy(
+                    items = listOf(first, second),
+                    isLoadingMore = false,
+                    hasMore = false
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("First").assertIsFocused()
     }
 }

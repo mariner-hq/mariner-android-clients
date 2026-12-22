@@ -14,6 +14,7 @@ import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.appendDistinctEntries
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -87,7 +88,9 @@ class TvBrowseViewModel @Inject constructor(
             try {
                 val response = gateway.home()
                 if (operation != librariesGeneration) return@launch
-                val libraries = response.libraries.map(::mapLibrary)
+                val libraries = response.libraries
+                    .filter { TvServerIds.isValid(it.id) }
+                    .map(::mapLibrary)
                 mutableState.update {
                     it.copy(libraries = TvLibrariesState.Loaded(libraries))
                 }
@@ -115,11 +118,32 @@ class TvBrowseViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (_: RuntimeException) {
+                if (operation != librariesGeneration) return@launch
+                if (previous != null) {
+                    mutableState.update {
+                        it.copy(
+                            libraries = previous.copy(
+                                isRefreshing = false,
+                                refreshError = context.getString(R.string.tvBrowse_refreshFailed)
+                            )
+                        )
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(
+                            libraries = TvLibrariesState.Error(
+                                errorMessages.unexpectedMessage()
+                            )
+                        )
+                    }
+                }
             }
         }
     }
 
     fun openLibrary(library: TvLibraryUi) {
+        if (!TvServerIds.isValid(library.id)) return
         if (mutableState.value.selectedLibrary?.id == library.id &&
             mutableState.value.entries !is TvEntriesState.Error
         ) {
@@ -212,6 +236,17 @@ class TvBrowseViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (_: RuntimeException) {
+                if (operation != entriesGeneration) return@launch
+                val current = mutableState.value.entries as? TvEntriesState.Loaded ?: return@launch
+                mutableState.update {
+                    it.copy(
+                        entries = current.copy(
+                            isLoadingMore = false,
+                            loadMoreError = context.getString(R.string.tvBrowse_loadMoreFailed)
+                        )
+                    )
+                }
             }
         }
     }
@@ -288,6 +323,24 @@ class TvBrowseViewModel @Inject constructor(
                                 errorMessages.sessionMessage(error)
                             )
                         )
+                    }
+                }
+            } catch (_: RuntimeException) {
+                if (operation != entriesGeneration) return@launch
+                if (previous != null) {
+                    mutableState.update {
+                        it.copy(
+                            entries = previous.copy(
+                                isRefreshing = false,
+                                refreshError = context.getString(
+                                    R.string.tvBrowse_refreshLibraryFailed
+                                )
+                            )
+                        )
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(entries = TvEntriesState.Error(errorMessages.unexpectedMessage()))
                     }
                 }
             }

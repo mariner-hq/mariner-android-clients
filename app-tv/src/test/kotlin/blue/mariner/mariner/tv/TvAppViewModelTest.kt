@@ -114,13 +114,5 @@ class TvAppViewModelTest {
             context.getString(R.string.tvLogin_signOutClearFailed),
             state.noticeMessage
         )
-
-        viewModel.onBackground()
-        viewModel.onForeground()
-        assertNull(
-            (viewModel.uiState.value as TvAppUiState.SignedOut).noticeMessage?.takeIf {
-                false
-            }
-        )
     }
 }

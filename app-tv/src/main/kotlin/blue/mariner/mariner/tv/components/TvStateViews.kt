@@ -106,6 +106,12 @@ fun TvEmptyState(
     actionText: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val actionFocus = remember { FocusRequester() }
+    LaunchedEffect(title, message, actionText, onAction != null) {
+        if (actionText != null && onAction != null) {
+            actionFocus.requestFocus()
+        }
+    }
     Column(
         modifier = modifier.padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -131,7 +137,11 @@ fun TvEmptyState(
             textAlign = TextAlign.Center
         )
         if (actionText != null && onAction != null) {
-            TvActionButton(text = actionText, onClick = onAction)
+            TvActionButton(
+                text = actionText,
+                onClick = onAction,
+                modifier = Modifier.focusRequester(actionFocus)
+            )
         }
     }
 }

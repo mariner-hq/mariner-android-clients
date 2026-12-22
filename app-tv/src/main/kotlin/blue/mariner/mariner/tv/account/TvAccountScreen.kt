@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.account
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,23 +31,33 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.TvSignedInProfile
 import blue.mariner.mariner.tv.components.TvActionButton
-import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.components.TvTopBar
 
 @Composable
 fun TvAccountScreen(
     profile: TvSignedInProfile,
-    noticeMessage: String?,
-    onDismissNotice: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     val stayFocus = remember { FocusRequester() }
+    val signOutFocus = remember { FocusRequester() }
+    val handleBack: () -> Unit = {
+        if (confirmSignOut) {
+            confirmSignOut = false
+        } else {
+            onBack()
+        }
+    }
+    BackHandler(enabled = confirmSignOut) {
+        confirmSignOut = false
+    }
     LaunchedEffect(confirmSignOut) {
         if (confirmSignOut) {
             stayFocus.requestFocus()
+        } else {
+            signOutFocus.requestFocus()
         }
     }
     Column(
@@ -57,7 +68,7 @@ fun TvAccountScreen(
         TvTopBar(
             title = stringResource(R.string.tvAccount_title),
             backText = stringResource(R.string.tvCommon_back),
-            onBack = onBack
+            onBack = handleBack
         )
         Column(
             modifier = Modifier
@@ -67,19 +78,6 @@ fun TvAccountScreen(
                 .padding(MarinerSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
         ) {
-            noticeMessage?.let { message ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    TvNoticeBanner(message = message)
-                    TvActionButton(
-                        text = stringResource(R.string.tvCommon_dismiss),
-                        onClick = onDismissNotice,
-                        primary = false
-                    )
-                }
-            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
@@ -165,6 +163,7 @@ fun TvAccountScreen(
                 TvActionButton(
                     text = stringResource(R.string.tvCommon_signOut),
                     onClick = { confirmSignOut = true },
+                    modifier = Modifier.focusRequester(signOutFocus),
                     primary = false,
                     onClickLabel = stringResource(R.string.tvCommon_signOut)
                 )

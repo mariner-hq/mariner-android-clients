@@ -54,6 +54,12 @@ fun TvItemDetailScreen(
     onPlay: (itemId: String, title: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(state) {
+        if (state is TvItemDetailState.Loading) {
+            backFocus.requestFocus()
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -62,7 +68,8 @@ fun TvItemDetailScreen(
         TvTopBar(
             title = stringResource(R.string.tvDetail_itemTitle),
             backText = stringResource(R.string.tvCommon_back),
-            onBack = onBack
+            onBack = onBack,
+            backFocusRequester = backFocus
         )
         when (state) {
             TvItemDetailState.Loading -> TvLoadingState(
@@ -82,6 +89,7 @@ fun TvItemDetailScreen(
             is TvItemDetailState.Loaded -> ItemDetailLoaded(
                 detail = state.detail,
                 onPlay = onPlay,
+                fallbackFocus = backFocus,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -94,12 +102,15 @@ fun TvItemDetailScreen(
 private fun ItemDetailLoaded(
     detail: TvItemDetailUi,
     onPlay: (itemId: String, title: String) -> Unit,
+    fallbackFocus: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(detail.id, detail.missing) {
         if (!detail.missing) {
             playFocus.requestFocus()
+        } else {
+            fallbackFocus.requestFocus()
         }
     }
     Column(

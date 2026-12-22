@@ -136,7 +136,7 @@ class TvSearchViewModel @Inject constructor(
                 if (current.query != result.query) return@launch
                 val pageState = responseState(response, requestedOffset)
                 val newItems = response.items.mapNotNull(mapper::libraryEntry)
-                val newPeople = response.people.map(mapper::person)
+                val newPeople = response.people.mapNotNull(mapper::person)
                 mutableState.update { state ->
                     val latest = state.result as? TvSearchResultState.Success ?: return@update state
                     if (latest.query != result.query) return@update state
@@ -179,6 +179,19 @@ class TvSearchViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                mutableState.update { state ->
+                    val latest = state.result as? TvSearchResultState.Success
+                        ?: return@update state
+                    if (latest.query != result.query) return@update state
+                    state.copy(
+                        result = latest.copy(
+                            isLoadingMore = false,
+                            loadMoreError = context.getString(R.string.tvSearch_loadMoreFailed)
+                        )
+                    )
+                }
             }
         }
     }
@@ -207,7 +220,7 @@ class TvSearchViewModel @Inject constructor(
                     .appendDistinctEntries(emptyList())
                 val people = appendDistinctPeople(
                     emptyList(),
-                    response.people.map(mapper::person)
+                    response.people.mapNotNull(mapper::person)
                 )
                 mutableState.update { state ->
                     if (state.result !is TvSearchResultState.Loading) return@update state
@@ -240,6 +253,17 @@ class TvSearchViewModel @Inject constructor(
                             )
                         )
                     }
+                }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                mutableState.update { state ->
+                    if (state.result !is TvSearchResultState.Loading) return@update state
+                    state.copy(
+                        result = TvSearchResultState.Error(
+                            query = query,
+                            message = errorMessages.unexpectedMessage()
+                        )
+                    )
                 }
             }
         }

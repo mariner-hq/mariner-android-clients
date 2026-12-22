@@ -163,6 +163,101 @@ class SessionTvGatewayTest {
     }
 
     @Test
+    fun `gateway maps blank and unsafe path ids to decoding without sending requests`() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val sessionGateway = FakeTvSessionGateway(
+                initialSession = testTvSession(serverUrl = baseUrl)
+            )
+            sessionGateway.client = MarinerApiClient(baseUrl, credentials)
+            val gateway = SessionTvGateway(sessionGateway)
+            val unsafeIds = listOf("", " ", "../", "%2e%2e", "item\\evil")
+
+            suspend fun assertDecoding(block: suspend () -> Unit) {
+                val failure = try {
+                    block()
+                    null
+                } catch (error: Throwable) {
+                    error
+                }
+                assertTrue("expected Decoding but was $failure", failure is MarinerError.Decoding)
+            }
+
+            unsafeIds.forEach { id ->
+                assertDecoding { gateway.item(id) }
+                assertDecoding { gateway.show(id) }
+                assertDecoding { gateway.season(id) }
+                assertDecoding { gateway.seasonItems(id) }
+                assertDecoding { gateway.technicalInfo(id) }
+                assertDecoding { gateway.playbackState(id) }
+                assertDecoding {
+                    gateway.updatePlaybackState(
+                        id,
+                        blue.mariner.mariner.core.api.PlaybackUpdateRequest(1.0, 10.0)
+                    )
+                }
+                assertDecoding {
+                    gateway.startHlsSession(
+                        itemId = id,
+                        startSeconds = 0.0,
+                        clientSessionId = "client-1"
+                    )
+                }
+                assertDecoding { gateway.endHlsSession(id, "client-1") }
+                val directFailure = try {
+                    gateway.directMediaRequest(id, null)
+                    null
+                } catch (error: Throwable) {
+                    error
+                }
+                assertTrue(
+                    "expected Decoding for direct $id but was $directFailure",
+                    directFailure is MarinerError.Decoding
+                )
+            }
+            val badUrlFailure = try {
+                gateway.hlsMediaRequest("ftp://example.com/master.m3u8")
+                null
+            } catch (error: Throwable) {
+                error
+            }
+            assertTrue(badUrlFailure is MarinerError.Decoding)
+            assertDecoding { gateway.hlsPlaylistStatus("https://evil.example.com/master.m3u8") }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `gateway maps malformed response bodies to decoding`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().code(200).body("{not-json").build())
+            server.enqueue(MockResponse.Builder().code(200).body("{}").build())
+            server.start()
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val sessionGateway = FakeTvSessionGateway(
+                initialSession = testTvSession(serverUrl = baseUrl)
+            )
+            sessionGateway.client = MarinerApiClient(baseUrl, credentials)
+            val gateway = SessionTvGateway(sessionGateway)
+            val malformedHome = try {
+                gateway.home()
+                null
+            } catch (error: Throwable) {
+                error
+            }
+            assertTrue(malformedHome is MarinerError.Decoding)
+            val missingFields = try {
+                gateway.item("item-1")
+                null
+            } catch (error: Throwable) {
+                error
+            }
+            assertTrue(missingFields is MarinerError.Decoding)
+        }
+    }
+
+    @Test
     fun `gateway fences a response after account switch during request`() = runTest {
         MockWebServer().use { server ->
             val sessionGateway = FakeTvSessionGateway()

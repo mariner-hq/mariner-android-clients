@@ -29,15 +29,20 @@ import blue.mariner.mariner.core.api.ShowReference
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.api.UserProfile
+import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackEngine
 import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackTicker
+import blue.mariner.mariner.tv.playback.TvPlaybackTiming
+import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
 import blue.mariner.mariner.tv.session.SessionGateway
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
@@ -612,6 +617,35 @@ internal fun sampleTvPlaybackState(
     durationSeconds = durationSeconds,
     completed = completed,
     updatedAt = 1L
+)
+
+internal fun testTvPlaybackTiming(): TvPlaybackTiming = TvPlaybackTiming(
+    hlsPlaylistPollIntervalMs = 2L,
+    hlsPlaylistTimeoutMs = 300L,
+    hlsStartRetryDelaysMs = listOf(1L, 1L),
+    hlsDeleteTimeoutMs = 200L,
+    tickerIntervalMs = 1_000L
+)
+
+internal fun createTvPlaybackViewModel(
+    context: Context,
+    gateway: TvGateway = FakeTvGateway(),
+    sessionGateway: SessionGateway = FakeTvSessionGateway(),
+    engine: FakeTvPlaybackEngine = FakeTvPlaybackEngine(),
+    ticker: FakeTvPlaybackTicker = FakeTvPlaybackTicker(),
+    capabilities: PlaybackCapabilities = PlaybackCapabilities(),
+    timing: TvPlaybackTiming = testTvPlaybackTiming(),
+    clientSessionId: String = "client-session-1"
+): TvPlaybackViewModel = TvPlaybackViewModel(
+    gateway = gateway,
+    sessionGateway = sessionGateway,
+    engine = engine,
+    capabilities = capabilities,
+    errorMessages = TvErrorMessages(context),
+    ticker = ticker,
+    clientSessionIdProvider = TvPlaybackClientSessionIdProvider { clientSessionId },
+    timing = timing,
+    context = context
 )
 
 class TvTestFixturesTest {

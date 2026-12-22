@@ -1,7 +1,15 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -10,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -128,6 +137,7 @@ class TvPlaybackScreenTest {
         )
         composeRule.onNodeWithContentDescription(seekDescription)
             .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
                 setProgress(0.75f)
             }
@@ -202,7 +212,7 @@ class TvPlaybackScreenTest {
     }
 
     @Test
-    fun `error state renders localized message retry and close and fallback notice`() {
+    fun `error state renders localized message retry and close without fallback notice`() {
         var retries = 0
         var closes = 0
         val message = context.getString(R.string.tvErrors_timeout)
@@ -227,7 +237,7 @@ class TvPlaybackScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(message).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
             .assertIsFocused()
             .performClick()
@@ -235,6 +245,84 @@ class TvPlaybackScreenTest {
             .performClick()
         assertEquals(1, retries)
         assertEquals(1, closes)
+    }
+
+    @Test
+    fun `fallback notice appears while adaptive fallback is loading or ready`() {
+        var phase by mutableStateOf<TvPlaybackUiPhase>(
+            TvPlaybackUiPhase.Loading
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvPlaybackScreen(
+                    state = TvPlaybackUiState(
+                        itemId = "item-1",
+                        title = "Arrival",
+                        phase = phase,
+                        durationMs = 120_000L,
+                        mode = PlaybackMode.Hls,
+                        reason = PlaybackReason.PlaybackError
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onReplay = {},
+                    onTogglePlayPause = {},
+                    onSeek = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
+            .assertIsDisplayed()
+        composeRule.runOnIdle { phase = TvPlaybackUiPhase.Ready }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
+            .assertIsDisplayed()
+        composeRule.runOnIdle { phase = TvPlaybackUiPhase.Failed("failed") }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `large font wraps a long playback title and keeps controls usable`() {
+        val longTitle = "A very long film title that should wrap across lines on a large font " +
+            "television layout without hiding the close or play controls"
+        var toggles = 0
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 2f)
+            ) {
+                MarinerTheme {
+                    TvPlaybackScreen(
+                        state = TvPlaybackUiState(
+                            itemId = "item-1",
+                            title = longTitle,
+                            phase = TvPlaybackUiPhase.Ready,
+                            positionMs = 30_000L,
+                            durationMs = 120_000L,
+                            isPlaying = true,
+                            mode = PlaybackMode.Hls,
+                            reason = PlaybackReason.ProbePending
+                        ),
+                        onClose = {},
+                        onRetry = {},
+                        onReplay = {},
+                        onTogglePlayPause = { toggles += 1 },
+                        onSeek = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(longTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, toggles)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        ).assertIsDisplayed()
     }
 
     @Test

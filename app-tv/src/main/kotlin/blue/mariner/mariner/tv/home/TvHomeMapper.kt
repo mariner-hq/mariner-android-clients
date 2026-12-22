@@ -9,6 +9,7 @@ import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -28,23 +29,26 @@ class TvHomeMapper @Inject constructor(
             row(
                 key = "continue",
                 title = context.getString(R.string.tvHome_continueWatching),
-                cards = response.continueWatching.map(::mediaCard)
+                cards = response.continueWatching.mapNotNull(::mediaCard)
             )?.let(::add)
             row(
                 key = "up-next",
                 title = context.getString(R.string.tvHome_upNext),
-                cards = response.upNext.map(::mediaCard)
+                cards = response.upNext.mapNotNull(::mediaCard)
             )?.let(::add)
             row(
                 key = "favorites",
                 title = context.getString(R.string.tvHome_favorites),
-                cards = response.favorites.map(::mediaCard)
+                cards = response.favorites.mapNotNull(::mediaCard)
             )?.let(::add)
             response.recentlyAdded.forEachIndexed { index, libraryRow ->
                 recentlyAddedRow(libraryRow, index)?.let(::add)
             }
         }
-        return TvHomeContentUi(rows = rows)
+        return TvHomeContentUi(
+            rows = rows,
+            hasLibraries = response.libraries.isNotEmpty()
+        )
     }
 
     private fun row(key: String, title: String, cards: List<TvHomeCardUi>): TvHomeRowUi? {
@@ -78,7 +82,8 @@ class TvHomeMapper @Inject constructor(
         hasArtwork = hasArtwork
     )
 
-    private fun mediaCard(item: MediaItem): TvHomeCardUi {
+    private fun mediaCard(item: MediaItem): TvHomeCardUi? {
+        if (!TvServerIds.isValid(item.id)) return null
         val title = item.title.cleaned() ?: item.showTitle.cleaned()
             ?: context.getString(R.string.tvCommon_untitled)
         val showTitle = item.showTitle.cleaned()

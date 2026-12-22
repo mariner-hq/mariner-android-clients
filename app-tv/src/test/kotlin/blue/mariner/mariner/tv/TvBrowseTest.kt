@@ -1,11 +1,21 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
@@ -245,7 +255,10 @@ class TvBrowseScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Movies").assertIsDisplayed().assertIsFocused()
         composeRule.onNodeWithText("Items: 4").assertIsDisplayed()
-        composeRule.onNodeWithText("Movies").performClick()
+        composeRule.onNodeWithText("Movies").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
         assertEquals(listOf("lib-1"), opened)
     }
 
@@ -333,11 +346,138 @@ class TvBrowseScreenTest {
                 )
             }
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvBrowse_emptyTitle))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+            .assertIsFocused()
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
         assertEquals(1, refresh)
         assertEquals(1, backs)
+    }
+
+    @Test
+    fun `empty libraries state focuses refresh`() {
+        var refresh = 0
+        composeRule.setContent {
+            MarinerTheme {
+                TvBrowseScreen(
+                    state = TvBrowseUiState(
+                        libraries = TvLibrariesState.Loaded(emptyList())
+                    ),
+                    onBack = {},
+                    onRetryLibraries = {},
+                    onRefreshLibraries = { refresh += 1 },
+                    onOpenLibrary = {},
+                    onRetryEntries = {},
+                    onRefreshEntries = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvBrowse_emptyLibrariesTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+            .assertIsFocused()
+            .performClick()
+        assertEquals(1, refresh)
+    }
+
+    @Test
+    fun `browse restores last focused library on re-entry`() {
+        val first = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4")
+        val second = TvLibraryUi("lib-2", "Series", "tv", "TV shows", "Shows: 2")
+        var showing by mutableStateOf(true)
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("browse-libraries") {
+                        TvBrowseScreen(
+                            state = TvBrowseUiState(
+                                libraries = TvLibrariesState.Loaded(listOf(first, second))
+                            ),
+                            onBack = {},
+                            onRetryLibraries = {},
+                            onRefreshLibraries = {},
+                            onOpenLibrary = {},
+                            onRetryEntries = {},
+                            onRefreshEntries = {},
+                            onLoadMore = {},
+                            onOpenItem = {},
+                            onOpenShow = {}
+                        )
+                    }
+                } else {
+                    Text("Elsewhere")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Movies").assertIsFocused()
+        composeRule.onNodeWithText("Series")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Series").assertIsFocused()
+        composeRule.runOnIdle { showing = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { showing = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Series").assertIsFocused()
+    }
+
+    @Test
+    fun `browse restores last focused entry on re-entry`() {
+        val entryItem = TvEntryUi("item-1", TvEntryKind.Item, "Arrival")
+        val entryShow = TvEntryUi("show-1", TvEntryKind.Show, "The Show")
+        val state = TvBrowseUiState(
+            libraries = TvLibrariesState.Loaded(emptyList()),
+            selectedLibrary = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 2"),
+            entries = TvEntriesState.Loaded(
+                entries = listOf(entryItem, entryShow),
+                total = 2,
+                nextOffset = 2,
+                hasMore = false
+            )
+        )
+        var showing by mutableStateOf(true)
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("browse-entries") {
+                        TvBrowseScreen(
+                            state = state,
+                            onBack = {},
+                            onRetryLibraries = {},
+                            onRefreshLibraries = {},
+                            onOpenLibrary = {},
+                            onRetryEntries = {},
+                            onRefreshEntries = {},
+                            onLoadMore = {},
+                            onOpenItem = {},
+                            onOpenShow = {}
+                        )
+                    }
+                } else {
+                    Text("Elsewhere")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Arrival").assertIsFocused()
+        composeRule.onNodeWithText("The Show")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("The Show").assertIsFocused()
+        composeRule.runOnIdle { showing = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { showing = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("The Show").assertIsFocused()
     }
 }

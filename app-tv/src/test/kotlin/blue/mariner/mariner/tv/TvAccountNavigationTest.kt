@@ -1,12 +1,19 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.NavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -121,8 +128,6 @@ class TvAccountScreenTest {
                         personaKind = "kid",
                         maxContentRating = "PG"
                     ),
-                    noticeMessage = null,
-                    onDismissNotice = {},
                     onSignOut = { signOuts += 1 },
                     onBack = { backs += 1 }
                 )
@@ -138,28 +143,93 @@ class TvAccountScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_kindKid))
             .assertIsDisplayed()
         composeRule.onNodeWithText("PG").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .assertIsFocused()
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutMessage))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_staySignedIn))
+            .assertIsFocused()
             .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
             .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .assertIsFocused()
         assertEquals(0, signOuts)
 
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut)).performClick()
         assertEquals(1, signOuts)
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .assertDoesNotExist()
+        assertEquals(0, backs)
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
         assertEquals(1, backs)
     }
 
     @Test
-    fun `account shows localizable notice and dismisses it`() {
-        var dismissals = 0
-        val notice = context.getString(R.string.tvAccount_storageNotSaved)
+    fun `system back cancels sign out confirmation before popping account`() {
+        val owner = TestBackDispatcherOwner()
+        val backInput = TestBackInput()
+        owner.navigationEventDispatcher.addInput(backInput)
+        var backs = 0
+        val profile = TvSignedInProfile(
+            displayName = "Alex",
+            username = "alex",
+            serverUrl = "https://media.example.com",
+            isAdmin = false,
+            personaKind = "standard",
+            maxContentRating = null
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides owner
+            ) {
+                MarinerTheme {
+                    BackHandler { backs += 1 }
+                    TvAccountScreen(
+                        profile = profile,
+                        onSignOut = {},
+                        onBack = { backs += 1 }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_staySignedIn))
+            .assertIsFocused()
+        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .assertIsFocused()
+        assertEquals(0, backs)
+        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+    }
+
+    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
+        override val navigationEventDispatcher = NavigationEventDispatcher()
+    }
+
+    private class TestBackInput : NavigationEventInput() {
+        fun pressBack() {
+            dispatchOnBackCompleted()
+        }
+    }
+
+    @Test
+    fun `account shows viewer and no limit profile fields`() {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
@@ -171,19 +241,14 @@ class TvAccountScreenTest {
                         personaKind = "standard",
                         maxContentRating = null
                     ),
-                    noticeMessage = notice,
-                    onDismissNotice = { dismissals += 1 },
                     onSignOut = {},
                     onBack = {}
                 )
             }
         }
-        composeRule.onNodeWithText(notice).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_viewer))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_noLimit))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_dismiss)).performClick()
-        assertEquals(1, dismissals)
     }
 }

@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -24,6 +26,7 @@ fun TvTopBar(
     modifier: Modifier = Modifier,
     backText: String? = null,
     onBack: (() -> Unit)? = null,
+    backFocusRequester: FocusRequester? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Surface(
@@ -40,9 +43,15 @@ fun TvTopBar(
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             if (backText != null && onBack != null) {
+                val backModifier = if (backFocusRequester != null) {
+                    Modifier.focusRequester(backFocusRequester)
+                } else {
+                    Modifier
+                }
                 TvActionButton(
                     text = backText,
                     onClick = onBack,
+                    modifier = backModifier,
                     primary = false
                 )
             }

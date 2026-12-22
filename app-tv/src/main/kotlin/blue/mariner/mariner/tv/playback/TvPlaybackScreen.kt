@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -21,7 +22,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -39,11 +40,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -65,24 +62,6 @@ fun TvPlaybackRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, viewModel) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> viewModel.onForeground()
-                Lifecycle.Event.ON_STOP -> viewModel.onBackground()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.onBackground()
-        }
-    }
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.close() }
-    }
     val handleClose: () -> Unit = {
         viewModel.close()
         onBack()
@@ -117,11 +96,11 @@ fun TvPlaybackScreen(
     val replayFocus = remember { FocusRequester() }
     LaunchedEffect(state.phase) {
         when (state.phase) {
+            TvPlaybackUiPhase.Idle,
             TvPlaybackUiPhase.Loading -> closeFocus.requestFocus()
             TvPlaybackUiPhase.Ready,
             TvPlaybackUiPhase.Buffering -> playPauseFocus.requestFocus()
             TvPlaybackUiPhase.Ended -> replayFocus.requestFocus()
-            TvPlaybackUiPhase.Idle,
             is TvPlaybackUiPhase.Failed -> Unit
         }
     }
@@ -158,6 +137,34 @@ fun TvPlaybackScreen(
             }
     ) {
         playerSurface(Modifier.matchParentSize())
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(MarinerSpacing.minTouchTarget * 3)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MarinerPalette.SurfaceContainerLowest.copy(alpha = 0.9f),
+                            MarinerPalette.SurfaceContainerLowest.copy(alpha = 0f)
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(MarinerSpacing.minTouchTarget * 4)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MarinerPalette.SurfaceContainerLowest.copy(alpha = 0f),
+                            MarinerPalette.SurfaceContainerLowest.copy(alpha = 0.9f)
+                        )
+                    )
+                )
+        )
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
@@ -173,8 +180,6 @@ fun TvPlaybackScreen(
                     text = state.title.ifBlank { stringResource(R.string.tvPlayback_title) },
                     style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.TextFoam,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 state.mode?.let { mode ->

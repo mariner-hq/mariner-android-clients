@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -100,7 +102,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
                 val pageState = episodePageState(page, requestedOffset = 0)
                 mutableState.value = current.copy(
-                    episodes = page.items.map(mapper::episode).distinctBy { it.id },
+                    episodes = mapEpisodes(page.items),
                     total = page.total,
                     nextOffset = pageState.nextOffset,
                     hasMore = pageState.hasMore,
@@ -122,6 +124,13 @@ class TvSeasonDetailViewModel @Inject constructor(
                         episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
                     )
                 }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
+                mutableState.value = current.copy(
+                    isLoadingEpisodes = false,
+                    episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
+                )
             }
         }
     }
@@ -142,7 +151,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
                 val pageState = episodePageState(page, requestedOffset)
                 val knownIds = current.episodes.mapTo(HashSet()) { it.id }
-                val appended = page.items.map(mapper::episode).filter { knownIds.add(it.id) }
+                val appended = mapEpisodes(page.items).filter { knownIds.add(it.id) }
                 mutableState.update {
                     val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
                     latest.copy(
@@ -172,6 +181,17 @@ class TvSeasonDetailViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                mutableState.update {
+                    val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
+                    latest.copy(
+                        isLoadingMore = false,
+                        loadMoreError = context.getString(
+                            R.string.tvDetail_episodesLoadMoreFailed
+                        )
+                    )
+                }
             }
         }
     }
@@ -184,6 +204,10 @@ class TvSeasonDetailViewModel @Inject constructor(
         episodesJob = null
         loadMoreJob = null
         mutableState.value = TvSeasonDetailState.Loading
+        if (!TvServerIds.isValid(seasonId)) {
+            mutableState.value = TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
+            return
+        }
         loadJob = viewModelScope.launch {
             val detail = try {
                 gateway.season(seasonId)
@@ -200,8 +224,21 @@ class TvSeasonDetailViewModel @Inject constructor(
                     )
                 }
                 return@launch
+            } catch (_: RuntimeException) {
+                if (operation == generation) {
+                    mutableState.value =
+                        TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
+                }
+                return@launch
             }
             if (operation != generation) return@launch
+            if (!TvServerIds.isValid(detail.season.id) ||
+                detail.season.id != seasonId ||
+                !TvServerIds.isValid(detail.show.id)
+            ) {
+                mutableState.value = TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
+                return@launch
+            }
             val mapped = mapper.seasonDetail(detail)
             mutableState.value = TvSeasonDetailState.Loaded(
                 detail = mapped,
@@ -213,7 +250,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val pageState = episodePageState(page, requestedOffset = 0)
                 mutableState.value = TvSeasonDetailState.Loaded(
                     detail = mapped,
-                    episodes = page.items.map(mapper::episode).distinctBy { it.id },
+                    episodes = mapEpisodes(page.items),
                     total = page.total,
                     nextOffset = pageState.nextOffset,
                     hasMore = pageState.hasMore,
@@ -233,9 +270,21 @@ class TvSeasonDetailViewModel @Inject constructor(
                         episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
                     )
                 }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                mutableState.value = TvSeasonDetailState.Loaded(
+                    detail = mapped,
+                    isLoadingEpisodes = false,
+                    episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
+                )
             }
         }
     }
+
+    private fun mapEpisodes(items: List<MediaItem>): List<TvEpisodeUi> =
+        items.filter { TvServerIds.isValid(it.id) }
+            .map(mapper::episode)
+            .distinctBy { it.id }
 
     private fun episodePageState(page: PaginatedMediaItems, requestedOffset: Int): PageState {
         val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {

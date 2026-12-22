@@ -13,7 +13,7 @@
     <string name="tvAccount_profile">Profil</string>
     <string name="tvAccount_role">Rolle</string>
     <string name="tvAccount_server">Server</string>
-    <string name="tvAccount_signOutMessage">Auf diesem Gerät abmelden? Ihre gespeicherte Serveradresse bleibt erhalten.</string>
+    <string name="tvAccount_signOutMessage">Auf diesem Gerät abmelden? Deine gespeicherte Serveradresse bleibt erhalten.</string>
     <string name="tvAccount_signOutTitle">Abmelden?</string>
     <string name="tvAccount_staySignedIn">Angemeldet bleiben</string>
     <string name="tvAccount_storageNotSaved">Deine neuesten Kontobearbeitungen konnten nicht sicher auf diesem Gerät gespeichert werden. Sie gehen möglicherweise beim Neustart verloren.</string>
@@ -137,6 +137,7 @@
     <string name="tvHome_continueWatching">Weiterschauen</string>
     <string name="tvHome_couldNotLoad">Bibliothek konnte nicht geladen werden</string>
     <string name="tvHome_emptyMessage">Auf diesem Server sind noch keine Bibliotheken verfügbar. Füge in Mariner eine Bibliothek hinzu und aktualisiere.</string>
+    <string name="tvHome_emptyNoItems">Diese Bibliothek ist leer. Füge Medien hinzu und schau bald wieder vorbei.</string>
     <string name="tvHome_emptyTitle">Noch nichts zu sehen</string>
     <string name="tvHome_episode">Folge %1$d</string>
     <string name="tvHome_episodeCount">Folgen: %1$d</string>

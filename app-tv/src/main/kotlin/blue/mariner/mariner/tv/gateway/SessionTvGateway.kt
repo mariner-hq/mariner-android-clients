@@ -22,6 +22,7 @@ import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 
 /**
  * Production TV gateway wrapping the live authenticated client. Every call
@@ -34,14 +35,26 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries =
         fenced { it.browse(request) }
 
-    override suspend fun item(id: String): ItemDetail = fenced { it.item(id) }
+    override suspend fun item(id: String): ItemDetail = fenced {
+        requireId(id)
+        it.item(id)
+    }
 
-    override suspend fun show(id: String): ShowDetail = fenced { it.show(id) }
+    override suspend fun show(id: String): ShowDetail = fenced {
+        requireId(id)
+        it.show(id)
+    }
 
-    override suspend fun season(id: String): SeasonDetail = fenced { it.season(id) }
+    override suspend fun season(id: String): SeasonDetail = fenced {
+        requireId(id)
+        it.season(id)
+    }
 
     override suspend fun seasonItems(id: String, offset: Int?, limit: Int?): PaginatedMediaItems =
-        fenced { it.seasonItems(id, offset, limit) }
+        fenced {
+            requireId(id)
+            it.seasonItems(id, offset, limit)
+        }
 
     override suspend fun search(
         query: String,
@@ -50,16 +63,23 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         limit: Int?
     ): SearchResponse = fenced { it.search(query, type, offset, limit) }
 
-    override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
-        fenced { it.technicalInfo(itemId) }
+    override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse = fenced {
+        requireId(itemId)
+        it.technicalInfo(itemId)
+    }
 
-    override suspend fun playbackState(itemId: String): PlaybackStateResponse? =
-        fenced { it.playbackState(itemId) }
+    override suspend fun playbackState(itemId: String): PlaybackStateResponse? = fenced {
+        requireId(itemId)
+        it.playbackState(itemId)
+    }
 
     override suspend fun updatePlaybackState(
         itemId: String,
         request: PlaybackUpdateRequest
-    ): PlaybackStateResponse? = fenced { it.updatePlaybackState(itemId, request) }
+    ): PlaybackStateResponse? = fenced {
+        requireId(itemId)
+        it.updatePlaybackState(itemId, request)
+    }
 
     override suspend fun startHlsSession(
         itemId: String,
@@ -68,6 +88,7 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         subtitleTrackId: String?,
         hdr: Boolean?
     ): HlsSessionResponse = fenced {
+        requireId(itemId)
         it.startHlsSession(
             itemId = itemId,
             startSeconds = startSeconds,
@@ -78,7 +99,10 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     }
 
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-        fenced { it.endHlsSession(sessionId, clientSessionId) }
+        fenced {
+            requireId(sessionId)
+            it.endHlsSession(sessionId, clientSessionId)
+        }
     }
 
     override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
@@ -93,10 +117,13 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
         val context = requestContext()
         ensureCurrentAccount(context.account)
-        val request = context.client.mediaRequests.streamRequest(
-            itemId = itemId,
-            startSeconds = startSeconds
-        )
+        requireId(itemId)
+        val request = call {
+            context.client.mediaRequests.streamRequest(
+                itemId = itemId,
+                startSeconds = startSeconds
+            )
+        }
         return request.toPlaybackMediaRequest(
             mode = PlaybackMode.Direct,
             client = context.client
@@ -106,11 +133,19 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
         val context = requestContext()
         ensureCurrentAccount(context.account)
-        val request = context.client.mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
+        val request = call {
+            context.client.mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
+        }
         return request.toPlaybackMediaRequest(
             mode = PlaybackMode.Hls,
             client = context.client
         )
+    }
+
+    private inline fun <T> call(block: () -> T): T = try {
+        block()
+    } catch (error: IllegalArgumentException) {
+        throw MarinerError.Decoding(error)
     }
 
     private suspend fun <T> fenced(block: suspend (MarinerApiClient) -> T): T {
@@ -121,6 +156,10 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
             throw cancellation
         } catch (error: MarinerError) {
             throw error
+        } catch (error: SerializationException) {
+            throw MarinerError.Decoding(error)
+        } catch (error: IllegalArgumentException) {
+            throw MarinerError.Decoding(error)
         }
         ensureCurrentAccount(context.account)
         return result
@@ -135,6 +174,12 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     private fun ensureCurrentAccount(expected: TvAccountIdentity) {
         val current = sessionGateway.session.value?.let(TvAccountIdentity::from)
         if (current != expected) throw MarinerError.Unauthorized()
+    }
+
+    private fun requireId(raw: String) {
+        if (!TvServerIds.isValid(raw)) {
+            throw MarinerError.Decoding(IllegalArgumentException("Invalid server id"))
+        }
     }
 
     private fun MediaRequest.toPlaybackMediaRequest(

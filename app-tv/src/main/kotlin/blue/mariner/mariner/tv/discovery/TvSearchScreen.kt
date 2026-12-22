@@ -14,11 +14,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,8 +72,15 @@ fun TvSearchScreen(
     modifier: Modifier = Modifier
 ) {
     val queryFocus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { queryFocus.requestFocus() }
+    LaunchedEffect(state.result) {
+        when (state.result) {
+            TvSearchResultState.Idle,
+            is TvSearchResultState.Loading -> queryFocus.requestFocus()
+            is TvSearchResultState.Error,
+            is TvSearchResultState.Success -> Unit
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -102,17 +111,11 @@ fun TvSearchScreen(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Search,
                     focusRequester = queryFocus,
-                    onImeAction = {
-                        focusManager.clearFocus()
-                        onSubmit()
-                    }
+                    onImeAction = onSubmit
                 )
                 TvActionButton(
                     text = stringResource(R.string.tvSearch_submit),
-                    onClick = {
-                        focusManager.clearFocus()
-                        onSubmit()
-                    },
+                    onClick = onSubmit,
                     enabled = state.result !is TvSearchResultState.Loading,
                     onClickLabel = stringResource(R.string.tvSearch_submitDescription)
                 )
@@ -143,6 +146,7 @@ fun TvSearchScreen(
             )
             is TvSearchResultState.Success -> SearchSuccess(
                 result = result,
+                fallbackFocus = queryFocus,
                 onLoadMore = onLoadMore,
                 onSuggestionClick = onSuggestionClick,
                 onOpenItem = onOpenItem,
@@ -158,6 +162,7 @@ fun TvSearchScreen(
 @Composable
 private fun SearchSuccess(
     result: TvSearchResultState.Success,
+    fallbackFocus: FocusRequester,
     onLoadMore: () -> Unit,
     onSuggestionClick: (String) -> Unit,
     onOpenItem: (String) -> Unit,
@@ -165,6 +170,12 @@ private fun SearchSuccess(
     modifier: Modifier = Modifier
 ) {
     val separator = stringResource(R.string.tvCommon_listSeparator)
+    val suggestionFocus = remember { FocusRequester() }
+    val firstItemFocus = remember { FocusRequester() }
+    val loadMoreFocus = remember { FocusRequester() }
+    var loadMoreRequested by remember { mutableStateOf(false) }
+    var initialized by remember { mutableStateOf(false) }
+    var lastQuery by remember { mutableStateOf<String?>(null) }
     val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
     val resultCount = if (result.total >
         0
@@ -172,6 +183,41 @@ private fun SearchSuccess(
         result.total
     } else {
         (result.items.size + result.people.size).toLong()
+    }
+    val firstResultFocus = when {
+        result.suggestion != null -> suggestionFocus
+        result.items.isNotEmpty() -> firstItemFocus
+        else -> fallbackFocus
+    }
+    LaunchedEffect(
+        result.query,
+        result.suggestion,
+        result.items.size,
+        result.people.size,
+        result.isLoadingMore,
+        result.loadMoreError,
+        result.hasMore
+    ) {
+        val queryChanged = !initialized || lastQuery != result.query
+        if (queryChanged) {
+            initialized = true
+            lastQuery = result.query
+            loadMoreRequested = false
+            firstResultFocus.requestFocus()
+        } else if (result.isLoadingMore) {
+            firstResultFocus.requestFocus()
+        } else if (loadMoreRequested) {
+            loadMoreRequested = false
+            if (result.hasMore || result.loadMoreError != null) {
+                loadMoreFocus.requestFocus()
+            } else {
+                firstResultFocus.requestFocus()
+            }
+        } else if (result.loadMoreError != null && result.hasMore) {
+            loadMoreFocus.requestFocus()
+        } else {
+            firstResultFocus.requestFocus()
+        }
     }
     if (!hasLoadedResults && result.suggestion == null) {
         TvEmptyState(
@@ -191,6 +237,7 @@ private fun SearchSuccess(
             TvActionButton(
                 text = stringResource(R.string.tvSearch_suggestion, suggestion),
                 onClick = { onSuggestionClick(suggestion) },
+                modifier = Modifier.focusRequester(suggestionFocus),
                 primary = false,
                 onClickLabel = stringResource(R.string.tvSearch_suggestionAction, suggestion)
             )
@@ -208,7 +255,7 @@ private fun SearchSuccess(
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
                 TvDetailSectionHeader(title = stringResource(R.string.tvSearch_items))
-                result.items.forEach { item ->
+                result.items.forEachIndexed { index, item ->
                     val subtitle = listOfNotNull(item.subtitle, item.metadata)
                         .joinToString(separator)
                         .takeIf { it.isNotEmpty() }
@@ -221,6 +268,11 @@ private fun SearchSuccess(
                                 TvEntryKind.Show -> onOpenShow(item.id)
                                 TvEntryKind.Item -> onOpenItem(item.id)
                             }
+                        },
+                        modifier = if (index == 0) {
+                            Modifier.focusRequester(firstItemFocus)
+                        } else {
+                            Modifier
                         }
                     )
                 }
@@ -272,7 +324,11 @@ private fun SearchSuccess(
                         R.string.tvCommon_loadMore
                     }
                 ),
-                onClick = onLoadMore,
+                onClick = {
+                    loadMoreRequested = true
+                    onLoadMore()
+                },
+                modifier = Modifier.focusRequester(loadMoreFocus),
                 enabled = !result.isLoadingMore,
                 primary = false
             )

@@ -113,6 +113,22 @@ class TvHomeViewModel @Inject constructor(
                         it.copy(state = TvHomeState.Error(errorMessages.sessionMessage(error)))
                     }
                 }
+            } catch (_: RuntimeException) {
+                if (operation != generation) return@launch
+                if (loaded != null) {
+                    mutableState.update {
+                        it.copy(
+                            state = loaded.copy(
+                                isRefreshing = false,
+                                refreshError = context.getString(R.string.tvHome_refreshFailed)
+                            )
+                        )
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(state = TvHomeState.Error(errorMessages.unexpectedMessage()))
+                    }
+                }
             }
         }
     }
