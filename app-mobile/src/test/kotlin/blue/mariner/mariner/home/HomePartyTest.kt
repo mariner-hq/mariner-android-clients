@@ -71,7 +71,6 @@ class HomePartyTest {
                         state = HomeState.Loaded(HomeContent(hasLibraries = true)),
                         partySpotlight = room
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onOpenParties = { parties += 1 },
@@ -104,7 +103,6 @@ class HomePartyTest {
                         state = HomeState.Loaded(HomeContent(hasLibraries = true)),
                         partySpotlight = null
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -177,7 +175,6 @@ class HomePartyTest {
                         partyInvite = invite,
                         partyInviteError = context.getString(R.string.errors_requestFailed)
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onStartParty = { starts += 1 }
@@ -231,7 +228,6 @@ class HomePartyTest {
                         partyInvite = if (showRoom) null else invite,
                         partyInviteBusy = !showRoom
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onStartParty = {}
@@ -283,7 +279,6 @@ class HomePartyTest {
                         partyInvite = invite,
                         partyInviteError = context.getString(R.string.errors_requestFailed)
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onStartParty = { starts += 1 }
@@ -338,7 +333,6 @@ class HomePartyTest {
             composeRule.setContent {
                 MarinerTheme {
                     HomeRoute(
-                        onSignOut = {},
                         onOpenParty = { openedParty = it },
                         viewModel = viewModel
                     )

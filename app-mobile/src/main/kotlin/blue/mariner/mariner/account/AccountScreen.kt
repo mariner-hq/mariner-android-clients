@@ -29,6 +29,7 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 @Composable
 fun AccountRoute(
     onBack: () -> Unit,
+    onSignOut: () -> Unit,
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel()
@@ -69,6 +70,7 @@ fun AccountRoute(
         onMergeDevice = viewModel::mergeDevice,
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
+        onSignOut = onSignOut,
         onReplayTour = onReplayTour,
         onOpenPreferences = onOpenPreferences,
         onSelectTheme = viewModel::selectTheme,
@@ -99,6 +101,7 @@ fun AccountScreen(
     onMergeDevice: (String, String) -> Unit = { _, _ -> },
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
+    onSignOut: () -> Unit = {},
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     onSelectTheme: (String?) -> Unit = {},
@@ -198,6 +201,11 @@ fun AccountScreen(
                     }
                 )
             }
+            val accountKey = state.profile?.let { "${it.serverUrl}|${it.userId}" }.orEmpty()
+            AccountSignOutSection(
+                accountKey = accountKey,
+                onSignOut = onSignOut
+            )
         }
     }
     if (state.isAvatarPickerOpen) {

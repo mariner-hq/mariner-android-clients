@@ -99,7 +99,6 @@ fun DiscoveryRoot(
         saveableStateHolder.SaveableStateProvider(destination.key) {
             when (val current = destination) {
                 DiscoveryDestination.Home -> HomeRoute(
-                    onSignOut = onSignOut,
                     onOpenLibrary = { library ->
                         navigationViewModel.navigate(
                             DiscoveryDestination.Browse(
@@ -398,6 +397,7 @@ fun DiscoveryRoot(
                 )
                 DiscoveryDestination.Account -> AccountRoute(
                     onBack = { navigationViewModel.back() },
+                    onSignOut = onSignOut,
                     onReplayTour = onReplayTour,
                     onOpenPreferences = {
                         navigationViewModel.navigate(DiscoveryDestination.Preferences)

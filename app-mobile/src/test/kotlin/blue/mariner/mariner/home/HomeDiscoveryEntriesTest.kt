@@ -39,7 +39,6 @@ class HomeDiscoveryEntriesTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onOpenFavorites = { favorites += 1 },
@@ -78,7 +77,6 @@ class HomeDiscoveryEntriesTest {
             MarinerTheme {
                 HomeScreen(
                     state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {},
                     onOpenFavorites = {},

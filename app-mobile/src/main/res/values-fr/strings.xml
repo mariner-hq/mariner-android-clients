@@ -100,6 +100,10 @@
     <string name="account_sessionsEmpty">Aucune session pour l\'instant.</string>
     <string name="account_sessionsLoadFailed">Impossible de charger les sessions. Vérifiez la connexion et réessayez.</string>
     <string name="account_sessionsTitle">Sessions</string>
+    <string name="account_signOutConfirm">Se déconnecter et supprimer les téléchargements</string>
+    <string name="account_signOutMessage">Les médias téléchargés sur cet appareil seront supprimés. Votre bibliothèque et vos téléchargements sur le serveur ne seront pas supprimés.</string>
+    <string name="account_signOutSectionTitle">Cet appareil</string>
+    <string name="account_signOutTitle">Se déconnecter sur cet appareil ?</string>
     <string name="account_statsCompleted">Titres terminés</string>
     <string name="account_statsEmpty">Rien de visionné pour l\'instant. Votre résumé de visionnage apparaîtra ici.</string>
     <string name="account_statsLastSixMonths">Six derniers mois</string>

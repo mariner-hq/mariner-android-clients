@@ -194,22 +194,7 @@ class ProductionShellSmokeTest {
 
     @Test
     fun `persisted signed in session restores home without showing login`() {
-        runBlocking {
-            SessionStorageFactory.createSessionPersistence(context).write(
-                Session(
-                    serverUrl = server.baseUrl(),
-                    sessionToken = ShellWireFixtures.SESSION_TOKEN,
-                    deviceToken = ShellWireFixtures.DEVICE_TOKEN,
-                    userId = "user-1",
-                    username = ShellWireFixtures.USERNAME,
-                    displayName = "Alex",
-                    profileId = "profile-1",
-                    profileKind = "standard"
-                )
-            )
-            SessionStorageFactory.createServerAddressPreferences(context)
-                .remember(server.baseUrl())
-        }
+        persistSignedInSession()
 
         launch()
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
@@ -227,6 +212,84 @@ class ProductionShellSmokeTest {
         val home = server.requestsTo("/api/v1/home")
         assertEquals(1, home.size)
         assertRequestContract()
+    }
+
+    @Test
+    fun `account sign out confirms local media removal and returns to login`() {
+        persistSignedInSession()
+        launch()
+        awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
+            .assertIsDisplayed()
+            .performClick()
+        awaitSignedInText(context.getString(R.string.account_title))
+        scrollToText(context.getString(R.string.common_signOut))
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
+
+        val dialogTitle = context.getString(R.string.account_signOutTitle)
+        composeRule.waitUntil(timeoutMillis = 10_000) { showsText(dialogTitle) }
+        composeRule.onNodeWithText(dialogTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.account_signOutMessage))
+            .assertIsDisplayed()
+        assertTrue(
+            context.getString(R.string.account_signOutMessage)
+                .contains("Downloaded media on this device")
+        )
+        composeRule.onAllNodesWithText(context.getString(R.string.common_cancel))[1]
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.account_title)).assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { showsText(dialogTitle) }
+        composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
+            .performClick()
+        awaitLogin()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            server.requestsTo("/api/v1/auth/logout").isNotEmpty()
+        }
+        assertNull(
+            runBlocking { SessionStorageFactory.createSessionPersistence(context).read() }
+        )
+        val logout = server.requestsTo("/api/v1/auth/logout").single()
+        assertEquals("POST", logout.method)
+        assertEquals(
+            "Bearer ${ShellWireFixtures.SESSION_TOKEN}",
+            logout.header("Authorization")
+        )
+        assertEquals(ShellWireFixtures.DEVICE_TOKEN, logout.header("X-Mariner-Device"))
+        assertTrue(
+            "Protected requests missing auth: ${server.missingAuthRequests.map { it.path }}",
+            server.missingAuthRequests.isEmpty()
+        )
+        assertTrue(
+            "Sign out must not delete server downloads: ${server.unexpectedRequests}",
+            server.unexpectedRequests.none { it.contains("DELETE", ignoreCase = true) }
+        )
+    }
+
+    private fun persistSignedInSession() {
+        runBlocking {
+            SessionStorageFactory.createSessionPersistence(context).write(
+                Session(
+                    serverUrl = server.baseUrl(),
+                    sessionToken = ShellWireFixtures.SESSION_TOKEN,
+                    deviceToken = ShellWireFixtures.DEVICE_TOKEN,
+                    userId = "user-1",
+                    username = ShellWireFixtures.USERNAME,
+                    displayName = "Alex",
+                    profileId = "profile-1",
+                    profileKind = "standard"
+                )
+            )
+            SessionStorageFactory.createServerAddressPreferences(context)
+                .remember(server.baseUrl())
+        }
     }
 
     private fun initializeWorkManagerForTestProcess() {

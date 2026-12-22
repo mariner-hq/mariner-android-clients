@@ -11,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ class AppViewModel @Inject constructor(
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
+    private var signOutJob: Job? = null
 
     val uiState: StateFlow<AppUiState> = combine(
         sessionGateway.session,
@@ -81,7 +83,8 @@ class AppViewModel @Inject constructor(
     }
 
     fun signOut() {
-        viewModelScope.launch {
+        if (signOutJob?.isActive == true || sessionGateway.session.value == null) return
+        signOutJob = viewModelScope.launch {
             try {
                 lifecycleCoordinator.signOut()
             } catch (cancellation: CancellationException) {

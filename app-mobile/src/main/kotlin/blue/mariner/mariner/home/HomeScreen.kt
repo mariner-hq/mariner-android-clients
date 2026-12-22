@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +39,6 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 
 @Composable
 fun HomeRoute(
-    onSignOut: () -> Unit,
     onOpenLibrary: (HomeLibraryUi) -> Unit = {},
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
@@ -83,7 +81,6 @@ fun HomeRoute(
     }
     HomeScreen(
         state = state,
-        onSignOut = onSignOut,
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onOpenLibrary = onOpenLibrary,
@@ -108,7 +105,6 @@ fun HomeRoute(
 @Composable
 fun HomeScreen(
     state: HomeUiState,
-    onSignOut: () -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -136,7 +132,6 @@ fun HomeScreen(
     ) {
         HomeHeader(
             displayName = state.displayName,
-            onSignOut = onSignOut,
             onSearch = onSearch,
             onOpenDownloads = onOpenDownloads,
             onOpenParties = onOpenParties,
@@ -186,7 +181,6 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     displayName: String,
-    onSignOut: () -> Unit,
     onSearch: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenParties: () -> Unit,
@@ -205,33 +199,23 @@ private fun HomeHeader(
             .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = stringResource(R.string.home_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MarinerPalette.TextFoam,
-                    modifier = Modifier.semantics { heading() }
-                )
-                if (displayName.isNotBlank()) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                }
-            }
-            MarinerSecondaryButton(
-                text = stringResource(R.string.common_signOut),
-                onClick = onSignOut
+            Text(
+                text = stringResource(R.string.home_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MarinerPalette.TextFoam,
+                modifier = Modifier.semantics { heading() }
             )
+            if (displayName.isNotBlank()) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
         }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

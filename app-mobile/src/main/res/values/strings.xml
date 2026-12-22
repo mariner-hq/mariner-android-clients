@@ -100,6 +100,10 @@
     <string name="account_sessionsEmpty">No sessions yet.</string>
     <string name="account_sessionsLoadFailed">Could not load sessions. Check the connection and try again.</string>
     <string name="account_sessionsTitle">Sessions</string>
+    <string name="account_signOutConfirm">Sign out and remove downloads</string>
+    <string name="account_signOutMessage">Downloaded media on this device will be removed. Your server library and downloads are not deleted.</string>
+    <string name="account_signOutSectionTitle">This device</string>
+    <string name="account_signOutTitle">Sign out of this device?</string>
     <string name="account_statsCompleted">Completed titles</string>
     <string name="account_statsEmpty">Nothing watched yet. Your viewing summary will appear here.</string>
     <string name="account_statsLastSixMonths">Last six months</string>
