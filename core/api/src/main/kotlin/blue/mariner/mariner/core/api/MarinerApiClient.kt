@@ -53,8 +53,13 @@ class MarinerApiClient(
     baseUrl: String,
     credentials: AuthCredentialsProvider = AuthCredentialsProvider { null },
     okHttpClient: OkHttpClient = OkHttpClient(),
-    languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() }
+    languageProvider: () -> String? = { Locale.getDefault().toLanguageTag() },
+    private val maxSubtitlePreviewBytes: Long = MAX_SUBTITLE_PREVIEW_BYTES
 ) {
+    init {
+        require(maxSubtitlePreviewBytes > 0L) { "Subtitle preview byte cap must be positive" }
+    }
+
     private val base: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
     private val scope: ServerScope = ServerScope(base)
 
@@ -293,6 +298,85 @@ class MarinerApiClient(
         response.body()?.close()
     }
 
+    /** `GET /api/v1/items/{id}/subtitles` -- discoverable subtitle tracks (200). */
+    suspend fun subtitles(itemId: String): List<SubtitleResponse> {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.subtitles(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{id}/subtitles/search` -- provider candidates (200). */
+    suspend fun searchSubtitles(itemId: String): List<SubtitleCandidateResponse> {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.searchSubtitles(encoded)
+        }
+        return requireBody(response)
+    }
+
+    /**
+     * `POST /api/v1/items/{id}/subtitles/preview` -- previews a provider
+     * candidate as WebVTT without storing it (200 text/vtt, no-store).
+     */
+    suspend fun previewSubtitle(itemId: String, request: SubtitleDownloadRequest): String {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.previewSubtitle(encoded, request)
+        }
+        return SubtitlePreviewReader.read(response, maxSubtitlePreviewBytes)
+    }
+
+    /** `POST /api/v1/items/{id}/subtitles/download` -- stores a track (200). */
+    suspend fun downloadSubtitle(
+        itemId: String,
+        request: SubtitleDownloadRequest
+    ): SubtitleResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.downloadSubtitle(encoded, request)
+        }
+        return requireBody(response)
+    }
+
+    /** `DELETE /api/v1/items/{id}/subtitles/{track_id}` -- deletes (204). */
+    suspend fun deleteSubtitle(itemId: String, trackId: String) {
+        val encodedId = MarinerPathSegment.encode(itemId)
+        val encodedTrack = MarinerPathSegment.encode(trackId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.deleteSubtitle(encodedId, encodedTrack)
+        }
+        response.errorBody()?.close()
+        response.body()?.close()
+    }
+
+    /** `GET /api/v1/items/{item_id}/markers` -- all markers (200, may be empty). */
+    suspend fun markers(itemId: String): MarkersResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.markers(encoded) }
+        return requireBody(response)
+    }
+
+    /** `GET /api/v1/items/{item_id}/trickplay` -- trickplay manifest (200). */
+    suspend fun trickplay(itemId: String): TrickplayManifestResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.trickplay(encoded) }
+        return requireBody(response)
+    }
+
+    /**
+     * `GET /api/v1/items/{id}/next-up` -- next episode, or null when the
+     * server answers 204 No Content (end of show or not an episode).
+     */
+    suspend fun nextUp(itemId: String): ItemDetail? {
+        val encoded = MarinerPathSegment.encode(itemId)
+        val response = execute(UnauthorizedContext.Session) { service.nextUp(encoded) }
+        if (response.code() == 204) {
+            response.errorBody()?.close()
+            return null
+        }
+        return requireBody(response)
+    }
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),
@@ -332,11 +416,14 @@ class MarinerApiClient(
             value
         }
 
-    private companion object {
-        const val SET_COOKIE_HEADER = "Set-Cookie"
-        const val DEVICE_COOKIE_NAME = "mariner_device"
+    companion object {
+        /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */
+        const val MAX_SUBTITLE_PREVIEW_BYTES: Long = 2L * 1024 * 1024
 
-        fun normalizedBaseUrl(raw: String): String {
+        private const val SET_COOKIE_HEADER = "Set-Cookie"
+        private const val DEVICE_COOKIE_NAME = "mariner_device"
+
+        private fun normalizedBaseUrl(raw: String): String {
             val normalized = ServerAddress.normalize(raw)
                 ?: throw IllegalArgumentException("Invalid server address")
             return "$normalized/"

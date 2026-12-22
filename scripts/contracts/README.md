@@ -33,13 +33,26 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `GET /api/v1/downloads`, `GET /api/v1/items/{id}/download/options`,
 `GET /api/v1/items/{id}/download/original`,
 `POST /api/v1/items/{id}/download`, `POST /api/v1/downloads/{id}/cancel`,
-`POST /api/v1/downloads/{id}/retry`, `DELETE /api/v1/downloads/{id}` and
-`GET /api/v1/downloads/{id}/file`, including the `LibraryItemResponse` `oneOf`
+`POST /api/v1/downloads/{id}/retry`, `DELETE /api/v1/downloads/{id}`,
+`GET /api/v1/downloads/{id}/file`, `GET /api/v1/items/{id}/subtitles`,
+`GET /api/v1/items/{id}/subtitles/search`,
+`POST /api/v1/items/{id}/subtitles/preview`,
+`POST /api/v1/items/{id}/subtitles/download`,
+`GET /api/v1/items/{id}/subtitles/{track_id}`,
+`DELETE /api/v1/items/{id}/subtitles/{track_id}`,
+`GET /api/v1/items/{item_id}/markers`,
+`GET /api/v1/items/{item_id}/trickplay`,
+`GET /api/v1/items/{item_id}/trickplay/sprite.jpg` and
+`GET /api/v1/items/{id}/next-up`, including the `LibraryItemResponse` `oneOf`
 movie/music/tv variants, discovery detail and pagination DTOs,
 cast/crew/company/genre/trailer summaries, person results, technical info
 probe/summary/track DTOs, playback state/update DTOs, HLS session responses,
-download record/progress/options/tier/codec/original/request DTOs and all
-transitive schemas. When a new API feature lands, add its endpoints to
+download record/progress/options/tier/codec/original/request DTOs,
+subtitle track/candidate/download-request DTOs, marker/markers-response DTOs,
+trickplay manifest/frame DTOs (frames are untyped in the OpenAPI document and
+pinned from the server `TrickplayFrame` serializer) and all transitive schemas.
+`PUT /api/v1/items/{item_id}/markers` is admin-only on the server and is
+intentionally not exposed by the viewer client. When a new API feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures
 together. No endpoint or DTO field is invented without reading the server spec

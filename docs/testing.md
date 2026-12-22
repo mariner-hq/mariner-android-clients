@@ -52,6 +52,16 @@
   notices, Downloads polling/actions/pending-purge/options honesty/error/expiry
   metadata, zero-network local playback/resume persistence/server backoff and
   fallback, plus accessibility/RTL/large-font screen tests.
+- M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
+  frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
+  offsets, forced/off/auto semantics, background discovery, queued burn-in
+  selections, stale-401 fencing, management refresh and retained lifecycle
+  background cleanup, markers/chapters/skip windows/polling, trickplay
+  manifest/sprite polling/self-heal/bounded content-type/dimension decode/cache
+  reuse, next-up timeout/retry/missing guard/context/navigation, subtitle
+  search/preview/download/delete states, scoped VTT/sprite fetch bounds and
+  error mappings, offline/local extras skip and accessibility/RTL/large-font
+  screen tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

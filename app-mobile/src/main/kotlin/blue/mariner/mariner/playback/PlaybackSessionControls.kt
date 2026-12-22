@@ -24,6 +24,8 @@ internal fun PlaybackSessionController.onBackground() {
     val phase = machine.phase
     playIntent = false
     if (resources.isPlayerActive()) playbackEngine.pause()
+    extras.onBackground()
+    resources.takeActiveHlsSession()?.let(resources::endHlsSessionBestEffort)
     publishState()
     if (phase == PlaybackPhase.Ready) {
         requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
@@ -33,6 +35,7 @@ internal fun PlaybackSessionController.onBackground() {
 internal fun PlaybackSessionController.onForeground() {
     if (closed) return
     backgrounded = false
+    extras.onForeground()
     publishState()
 }
 

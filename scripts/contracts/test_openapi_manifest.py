@@ -471,6 +471,67 @@ data class BrowsePage(val total: Long)
         with self.assertRaisesRegex(ValueError, "cannot decode missing"):
             contract.build_manifest(required_drift)
 
+    def test_player_extras_contract_rejects_wire_drift(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        spec = contract.pinned_spec(pinned)
+        contract.build_manifest(spec)
+
+        subtitle_type_drift = copy.deepcopy(spec)
+        subtitle_type_drift["components"]["schemas"]["SubtitleResponse"]["properties"]["burnable"][
+            "type"
+        ] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(subtitle_type_drift)
+
+        subtitle_required_drift = copy.deepcopy(spec)
+        subtitle_required_drift["components"]["schemas"]["SubtitleResponse"]["required"].remove(
+            "id"
+        )
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(subtitle_required_drift)
+
+        candidate_type_drift = copy.deepcopy(spec)
+        candidate_type_drift["components"]["schemas"]["SubtitleCandidateResponse"]["properties"][
+            "year"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(candidate_type_drift)
+
+        request_type_drift = copy.deepcopy(spec)
+        request_type_drift["components"]["schemas"]["SubtitleDownloadRequest"]["properties"][
+            "provider"
+        ]["type"] = "integer"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(request_type_drift)
+
+        marker_type_drift = copy.deepcopy(spec)
+        marker_type_drift["components"]["schemas"]["MarkerDto"]["properties"]["confidence"]["type"] = (
+            "string"
+        )
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(marker_type_drift)
+
+        markers_required_drift = copy.deepcopy(spec)
+        markers_required_drift["components"]["schemas"]["MarkersResponse"]["required"].remove(
+            "analysis_status"
+        )
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(markers_required_drift)
+
+        trickplay_type_drift = copy.deepcopy(spec)
+        trickplay_type_drift["components"]["schemas"]["TrickplayManifestResponse"]["properties"][
+            "frame_count"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(trickplay_type_drift)
+
+        missing_since_drift = copy.deepcopy(spec)
+        missing_since_drift["components"]["schemas"]["ItemResponse"]["properties"][
+            "missing_since"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(missing_since_drift)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

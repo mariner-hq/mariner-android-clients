@@ -39,6 +39,7 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
             is HttpException -> {
                 val statusCode = cause.code()
                 if (statusCode == 401 && unauthorizedContext == UnauthorizedContext.Session) {
+                    cause.response()?.errorBody()?.close()
                     Unauthorized()
                 } else {
                     val body = errorBody(cause.response())
@@ -57,7 +58,7 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
         private fun errorBody(response: Response<*>?): ErrorBody? {
             val body = response?.errorBody() ?: return null
             val raw = try {
-                body.string()
+                body.use { it.string() }
             } catch (_: IOException) {
                 return null
             }

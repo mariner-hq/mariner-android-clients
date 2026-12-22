@@ -38,6 +38,10 @@ sealed interface DiscoveryDestination {
         override val key: String = "playback:$itemId"
     }
 
+    data class SubtitleManagement(val itemId: String, val title: String) : DiscoveryDestination {
+        override val key: String = "subtitles:$itemId"
+    }
+
     data object Search : DiscoveryDestination {
         override val key: String = "search"
     }

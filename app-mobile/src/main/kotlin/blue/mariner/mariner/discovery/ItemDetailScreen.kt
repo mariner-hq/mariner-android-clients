@@ -28,6 +28,7 @@ fun ItemDetailRoute(
     onBack: () -> Unit,
     onPlay: (String, String) -> Unit = { _, _ -> },
     onDownload: (String, String) -> Unit = { _, _ -> },
+    onSubtitles: ((String, String) -> Unit)? = null,
     viewModel: ItemDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -37,7 +38,8 @@ fun ItemDetailRoute(
         onBack = onBack,
         onRetry = viewModel::retry,
         onPlay = onPlay,
-        onDownload = onDownload
+        onDownload = onDownload,
+        onSubtitles = onSubtitles
     )
 }
 
@@ -48,7 +50,8 @@ fun ItemDetailScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onPlay: ((String, String) -> Unit)? = null,
-    onDownload: ((String, String) -> Unit)? = null
+    onDownload: ((String, String) -> Unit)? = null,
+    onSubtitles: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -81,6 +84,7 @@ fun ItemDetailScreen(
                 detail = contentState.detail,
                 onPlay = onPlay,
                 onDownload = onDownload,
+                onSubtitles = onSubtitles,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -94,6 +98,7 @@ private fun ItemDetailLoaded(
     detail: ItemDetailUi,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
+    onSubtitles: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -107,7 +112,10 @@ private fun ItemDetailLoaded(
         item {
             DetailSectionTitle(title = detail.title)
         }
-        if ((onPlay != null || onDownload != null) && detail.id.isNotBlank()) {
+        if (
+            (onPlay != null || onDownload != null || onSubtitles != null) &&
+            detail.id.isNotBlank()
+        ) {
             item {
                 val displayTitle = detail.title.ifBlank {
                     stringResource(R.string.detail_untitled)
@@ -140,6 +148,19 @@ private fun ItemDetailLoaded(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = downloadDescription }
+                        )
+                    }
+                    if (onSubtitles != null) {
+                        val subtitlesDescription = stringResource(
+                            R.string.subtitles_manageDescription,
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.subtitles_title),
+                            onClick = { onSubtitles(detail.id, detail.title) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = subtitlesDescription }
                         )
                     }
                 }

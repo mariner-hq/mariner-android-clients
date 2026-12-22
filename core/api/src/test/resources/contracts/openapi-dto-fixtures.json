@@ -376,6 +376,7 @@
     "library_id": "library-1",
     "mariner_popularity": 91.2,
     "mariner_score": 82.5,
+    "missing_since": 1704067500,
     "needs_review": false,
     "original_country": "US",
     "original_language": "en",
@@ -431,6 +432,29 @@
   "LoginRequest": {
     "password": "correct horse battery staple",
     "username": "alex"
+  },
+  "MarkerDto": {
+    "confidence": 0.9,
+    "end_seconds": 95.0,
+    "id": "marker-1",
+    "kind": "intro",
+    "source": "manual",
+    "start_seconds": 5.0,
+    "title": "Opening"
+  },
+  "MarkersResponse": {
+    "analysis_status": "completed",
+    "markers": [
+      {
+        "confidence": 0.9,
+        "end_seconds": 95.0,
+        "id": "marker-1",
+        "kind": "intro",
+        "source": "manual",
+        "start_seconds": 5.0,
+        "title": "Opening"
+      }
+    ]
   },
   "MediaItem": {
     "backdrop_url": "/api/v1/items/item-1/images/backdrop",
@@ -746,6 +770,45 @@
     "id": "show-1",
     "title": "Sample Show"
   },
+  "SubtitleCandidateResponse": {
+    "downloads": 1200,
+    "forced": false,
+    "format": "srt",
+    "fps": 23.976,
+    "hearing_impaired": false,
+    "language": "eng",
+    "provider": "opensubtitles",
+    "provider_file_id": "file-1",
+    "release_name": "Sample.Movie.2024.1080p",
+    "title": "English",
+    "uploader": "uploader-1",
+    "year": 2024
+  },
+  "SubtitleDownloadRequest": {
+    "forced": false,
+    "hearing_impaired": false,
+    "language": "eng",
+    "provider": "opensubtitles",
+    "provider_file_id": "file-1",
+    "release_name": "Sample.Movie.2024.1080p",
+    "title": "English"
+  },
+  "SubtitleResponse": {
+    "burnable": false,
+    "created_at": 1704067200,
+    "forced": false,
+    "format": "vtt",
+    "hearing_impaired": false,
+    "id": "subtitle-1",
+    "is_default": true,
+    "language": "eng",
+    "media_item_id": "item-1",
+    "servable": true,
+    "source": "embedded",
+    "title": "English",
+    "track_index": 2,
+    "updated_at": 1704067200
+  },
   "SubtitleTrackResponse": {
     "forced": false,
     "format": "vtt",
@@ -837,6 +900,32 @@
     "name": "Official Trailer",
     "site": "YouTube",
     "url": "https://www.youtube.com/watch?v=abc123"
+  },
+  "TrickplayFrame": {
+    "t": 0.0,
+    "x": 0,
+    "y": 0
+  },
+  "TrickplayManifestResponse": {
+    "frame_count": 2,
+    "frames": [
+      {
+        "t": 0.0,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "t": 10.0,
+        "x": 320,
+        "y": 0
+      }
+    ],
+    "interval_seconds": 10,
+    "sprite_url": "/api/v1/items/item-1/trickplay/sprite.jpg",
+    "thumb_height": 180,
+    "thumb_width": 320,
+    "tile_columns": 5,
+    "tile_rows": 2
   },
   "User": {
     "display_name": "Alex",

@@ -55,6 +55,16 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("POST", "/api/v1/downloads/{id}/retry", "retryDownload"),
     ("DELETE", "/api/v1/downloads/{id}", "deleteDownload"),
     ("GET", "/api/v1/downloads/{id}/file", "downloadFileRequest"),
+    ("GET", "/api/v1/items/{id}/subtitles", "subtitles"),
+    ("GET", "/api/v1/items/{id}/subtitles/search", "searchSubtitles"),
+    ("POST", "/api/v1/items/{id}/subtitles/preview", "previewSubtitle"),
+    ("POST", "/api/v1/items/{id}/subtitles/download", "downloadSubtitle"),
+    ("GET", "/api/v1/items/{id}/subtitles/{track_id}", "subtitleRequest"),
+    ("DELETE", "/api/v1/items/{id}/subtitles/{track_id}", "deleteSubtitle"),
+    ("GET", "/api/v1/items/{item_id}/markers", "markers"),
+    ("GET", "/api/v1/items/{item_id}/trickplay", "trickplay"),
+    ("GET", "/api/v1/items/{item_id}/trickplay/sprite.jpg", "trickplaySpriteRequest"),
+    ("GET", "/api/v1/items/{id}/next-up", "nextUp"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
@@ -82,6 +92,8 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "ItemDetail": "ItemResponse",
     "LibraryEntry": "LibraryItemResponse",
     "LoginRequest": "LoginRequest",
+    "MarkerDto": "MarkerDto",
+    "MarkersResponse": "MarkersResponse",
     "MediaItem": "ItemSummaryResponse",
     "MediaLibrary": "LibraryResponse",
     "PaginatedLibraryEntries": "PaginatedLibraryItemsResponse",
@@ -96,14 +108,24 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "ShowDetail": "ShowDetailResponse",
     "ShowMetadata": "ShowResponse",
     "ShowReference": "ShowSummary",
+    "SubtitleCandidateResponse": "SubtitleCandidateResponse",
+    "SubtitleDownloadRequest": "SubtitleDownloadRequest",
+    "SubtitleResponse": "SubtitleResponse",
     "SubtitleTrackResponse": "SubtitleTrackResponse",
     "TechnicalInfoResponse": "TechnicalInfoResponse",
     "TechnicalSummaryResponse": "TechnicalSummaryResponse",
     "Trailer": "TrailerSummary",
+    "TrickplayFrame": None,
+    "TrickplayManifestResponse": "TrickplayManifestResponse",
     "User": "UserResponse",
     "UserProfile": "ProfileResponse",
 }
-DTO_SOURCES: dict[str, str] = {}
+DTO_SOURCES: dict[str, str] = {
+    "TrickplayFrame": (
+        "mariner-server/crates/media/src/trickplay.rs TrickplayFrame "
+        "(frames are untyped in the OpenAPI document)"
+    ),
+}
 SKIP_DTOS = {"PersistedSession"}
 
 

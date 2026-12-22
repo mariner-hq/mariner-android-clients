@@ -1,6 +1,7 @@
 package blue.mariner.mariner.playback
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -17,7 +18,7 @@ internal class PlaybackCollectors(
 
     fun startEngine(isCurrent: () -> Boolean) {
         engineJob?.cancel()
-        engineJob = scope.launch {
+        engineJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.events.collect { event ->
                 if (isCurrent()) onEvent(event)
             }
@@ -26,7 +27,7 @@ internal class PlaybackCollectors(
 
     fun startTicker(isCurrent: () -> Boolean) {
         tickerJob?.cancel()
-        tickerJob = scope.launch {
+        tickerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             ticker.ticks().collect {
                 if (isCurrent()) onTick()
             }

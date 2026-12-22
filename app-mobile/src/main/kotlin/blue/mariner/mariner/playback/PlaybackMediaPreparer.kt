@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
+import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -32,13 +33,14 @@ internal class PlaybackMediaPreparer(
         itemId: String,
         startPositionMs: Long,
         resolved: ResolvedPlayback,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
         isCurrent: () -> Boolean,
         playWhenReady: () -> Boolean,
         publish: () -> Unit
     ) {
         val startSeconds = (startPositionMs / 1000.0).takeIf { it > 0.0 }
         val request = resolved.localCopy?.let(gateway::localMediaRequest)
-            ?: gateway.directMediaRequest(itemId, startSeconds)
+            ?: gateway.directMediaRequest(itemId, startSeconds, subtitleConfigurations)
         if (!isCurrent()) return
         timeline.hlsBaseOffsetMs = 0L
         timeline.hlsSessionDurationMs = 0L
@@ -54,6 +56,8 @@ internal class PlaybackMediaPreparer(
         itemId: String,
         startPositionMs: Long,
         hlsPlan: PlaybackPlan,
+        subtitleTrackId: String?,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
         isCurrent: () -> Boolean,
         playWhenReady: () -> Boolean,
         publish: () -> Unit
@@ -63,6 +67,7 @@ internal class PlaybackMediaPreparer(
             startSeconds = startPositionMs / 1000.0,
             clientSessionId = clientSessionId,
             hlsPlan = hlsPlan,
+            subtitleTrackId = subtitleTrackId,
             isCurrent = isCurrent
         )
         if (!isCurrent()) {
@@ -93,7 +98,7 @@ internal class PlaybackMediaPreparer(
         deliveredMode = session.deliveredMode
         timeline.mode = PlaybackMode.Hls
         publish()
-        val request = gateway.hlsMediaRequest(session.masterPlaylistUrl)
+        val request = gateway.hlsMediaRequest(session.masterPlaylistUrl, subtitleConfigurations)
         if (!isCurrent()) {
             resources.endActiveHlsBestEffort()
             return

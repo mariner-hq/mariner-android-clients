@@ -2,13 +2,19 @@ package blue.mariner.mariner.core.playback
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.test.core.app.ApplicationProvider
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -357,6 +363,255 @@ class PlaybackMedia3BoundaryTest {
             } finally {
                 player.release()
             }
+        }
+    }
+
+    @Test
+    fun `request with subtitle configurations attaches media3 subtitle configurations`() {
+        val subtitle = PlaybackSubtitleConfiguration(
+            id = "sub-1",
+            uri = "https://media.example.com/api/v1/items/i/subtitles/sub-1",
+            language = "en",
+            label = "English",
+            selectionFlags = PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT or
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_FORCED,
+            roleFlags = PlaybackSubtitleConfiguration.ROLE_FLAG_SUBTITLE or
+                PlaybackSubtitleConfiguration.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND
+        )
+        val request = PlaybackMediaRequest(
+            source = PlaybackSource(
+                "https://media.example.com/api/v1/items/i/stream",
+                PlaybackMode.Direct
+            ),
+            subtitleConfigurations = listOf(subtitle)
+        )
+
+        val mediaItem = PlaybackMedia3Boundary.createMediaItem(request)
+        val configurations = mediaItem.localConfiguration?.subtitleConfigurations
+        assertNotNull(configurations)
+        assertEquals(1, configurations?.size)
+        val mediaSubtitle = configurations?.single() ?: error("expected subtitle config")
+        assertEquals(subtitle.uri, mediaSubtitle.uri.toString())
+        assertEquals("sub-1", mediaSubtitle.id)
+        assertEquals("text/vtt", mediaSubtitle.mimeType)
+        assertEquals("en", mediaSubtitle.language)
+        assertEquals("English", mediaSubtitle.label)
+        assertEquals(subtitle.effectiveSelectionFlags, mediaSubtitle.selectionFlags)
+        assertEquals(subtitle.roleFlags, mediaSubtitle.roleFlags)
+        assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0)
+        assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_AUTOSELECT) != 0)
+        assertTrue((mediaSubtitle.selectionFlags and C.SELECTION_FLAG_FORCED) != 0)
+    }
+
+    @Test
+    fun `request with subtitle configurations wraps direct and hls sources with merging source`() {
+        val subtitle = PlaybackSubtitleConfiguration(
+            id = "sub-1",
+            uri = "https://media.example.com/api/v1/items/i/subtitles/sub-1",
+            language = "en",
+            label = "English"
+        )
+        for (mode in listOf(PlaybackMode.Direct, PlaybackMode.Hls)) {
+            val url = if (mode == PlaybackMode.Hls) {
+                "https://media.example.com/api/v1/hls/session-1/master.m3u8"
+            } else {
+                "https://media.example.com/api/v1/items/i/stream"
+            }
+            val request = PlaybackMediaRequest(
+                source = PlaybackSource(url, mode),
+                subtitleConfigurations = listOf(subtitle)
+            )
+
+            val source = PlaybackMedia3Boundary.createMediaSource(request)
+
+            assertTrue(source is MergingMediaSource)
+            assertEquals(
+                1,
+                source.mediaItem.localConfiguration?.subtitleConfigurations?.size
+            )
+        }
+    }
+
+    @Test
+    fun `side loaded subtitle requests use the scoped OkHttp client transport`() {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/vtt")
+                    .body("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n")
+                    .build()
+            )
+            server.start()
+            val base = server.url("/api/")
+            val mediaUrl = server.url("/api/v1/items/i/stream").toString()
+            val subtitleUrl = server.url("/api/v1/items/i/subtitles/sub-1").toString()
+            val request = PlaybackMediaRequest(
+                source = PlaybackSource(mediaUrl, PlaybackMode.Direct),
+                headers = mapOf("Authorization" to "Bearer static-token"),
+                httpClient = ScopedTestHttpClient.create(base),
+                subtitleConfigurations = listOf(
+                    PlaybackSubtitleConfiguration(
+                        id = "sub-1",
+                        uri = subtitleUrl,
+                        language = "en",
+                        label = "English"
+                    )
+                )
+            )
+            val dataSource = PlaybackMedia3Boundary.createDataSourceFactory(request)
+                .createDataSource()
+
+            try {
+                dataSource.open(DataSpec(Uri.parse(subtitleUrl)))
+                val buffer = ByteArray(64)
+                val read = dataSource.read(buffer, 0, buffer.size)
+                assertEquals(
+                    "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n",
+                    buffer.copyOf(read).decodeToString()
+                )
+            } finally {
+                dataSource.close()
+            }
+
+            val recorded = server.takeRequest()
+            assertEquals("Bearer session-token", recorded.headers["Authorization"])
+            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
+            assertEquals("en-US", recorded.headers["Accept-Language"])
+        }
+    }
+
+    @Test
+    fun `out of scope side loaded subtitle URL receives no credentials`() {
+        MockWebServer().use { allowed ->
+            MockWebServer().use { other ->
+                allowed.start()
+                other.start()
+                allowed.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/vtt")
+                        .body("WEBVTT")
+                        .build()
+                )
+                other.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/vtt")
+                        .body("WEBVTT")
+                        .build()
+                )
+                val base = allowed.url("/api/")
+                val allowedSubtitle = allowed.url("/api/v1/items/i/subtitles/s1").toString()
+                val outsideSubtitle = other.url("/api/v1/items/i/subtitles/s2").toString()
+                val request = PlaybackMediaRequest(
+                    source = PlaybackSource(
+                        allowed.url("/api/v1/items/i/stream").toString(),
+                        PlaybackMode.Direct
+                    ),
+                    httpClient = ScopedTestHttpClient.create(base)
+                )
+                val factory = PlaybackMedia3Boundary.createDataSourceFactory(request)
+
+                val inScope = factory.createDataSource()
+                try {
+                    inScope.open(DataSpec(Uri.parse(allowedSubtitle)))
+                } finally {
+                    inScope.close()
+                }
+                val outOfScope = factory.createDataSource()
+                try {
+                    outOfScope.open(DataSpec(Uri.parse(outsideSubtitle)))
+                } finally {
+                    outOfScope.close()
+                }
+
+                val allowedRequest = allowed.takeRequest()
+                assertEquals("Bearer session-token", allowedRequest.headers["Authorization"])
+                assertEquals("device-token", allowedRequest.headers["X-Mariner-Device"])
+                val otherRequest = other.takeRequest()
+                assertNull(otherRequest.headers["Authorization"])
+                assertNull(otherRequest.headers["X-Mariner-Device"])
+                assertNull(otherRequest.headers["Accept-Language"])
+            }
+        }
+    }
+
+    @Test
+    fun `resolves track selection override for matching side loaded subtitle track`() {
+        val embeddedFormat = Format.Builder()
+            .setId("embedded")
+            .setSampleMimeType("text/vtt")
+            .build()
+        val selectedFormat = Format.Builder()
+            .setId("sub-1")
+            .setSampleMimeType("text/vtt")
+            .setSelectionFlags(
+                PlaybackSubtitleConfiguration.SELECTION_FLAG_DEFAULT or
+                    PlaybackSubtitleConfiguration.SELECTION_FLAG_AUTOSELECT
+            )
+            .build()
+        val embeddedGroup = TrackGroup(embeddedFormat)
+        val selectedGroup = TrackGroup(selectedFormat)
+        val tracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    embeddedGroup,
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(true)
+                ),
+                Tracks.Group(
+                    selectedGroup,
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false)
+                )
+            )
+        )
+
+        val override = PlaybackMedia3Boundary.subtitleSelectionOverride(tracks, "sub-1")
+
+        assertNotNull(override)
+        assertEquals(selectedGroup, override?.mediaTrackGroup)
+        assertEquals(listOf(0), override?.trackIndices)
+        assertEquals(C.TRACK_TYPE_TEXT, override?.type)
+        assertNull(PlaybackMedia3Boundary.subtitleSelectionOverride(tracks, "missing"))
+    }
+
+    @Test
+    fun `creates prepared exoplayer with explicitly selected side loaded subtitle and offset`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val request = PlaybackMediaRequest(
+            source = PlaybackSource(
+                "https://media.example.com/api/v1/hls/session-1/master.m3u8",
+                PlaybackMode.Hls
+            ),
+            subtitleConfigurations = listOf(
+                PlaybackSubtitleConfiguration(
+                    id = "sub-1",
+                    uri = "https://media.example.com/api/v1/items/i/subtitles/sub-1",
+                    language = "en",
+                    label = "English",
+                    selectionFlags = 0,
+                    explicitlySelected = true
+                )
+            ),
+            subtitleContentOffsetSeconds = 120.0
+        )
+
+        val player = PlaybackMedia3Boundary.createPlayer(
+            context = context,
+            request = request,
+            startPositionMs = 0L,
+            playWhenReady = false
+        )
+
+        try {
+            assertEquals(0L, player.currentPosition)
+            assertEquals(false, player.playWhenReady)
+        } finally {
+            player.release()
         }
     }
 }

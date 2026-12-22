@@ -5,6 +5,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -104,4 +105,42 @@ internal interface MarinerApiService {
 
     @DELETE(MarinerApiPaths.DOWNLOAD)
     suspend fun deleteDownload(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.SUBTITLES)
+    suspend fun subtitles(@Path("id", encoded = true) id: String): Response<List<SubtitleResponse>>
+
+    @GET(MarinerApiPaths.SUBTITLE_SEARCH)
+    suspend fun searchSubtitles(
+        @Path("id", encoded = true) id: String
+    ): Response<List<SubtitleCandidateResponse>>
+
+    @Headers("Accept: text/vtt, text/plain")
+    @POST(MarinerApiPaths.SUBTITLE_PREVIEW)
+    suspend fun previewSubtitle(
+        @Path("id", encoded = true) id: String,
+        @Body request: SubtitleDownloadRequest
+    ): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.SUBTITLE_DOWNLOAD)
+    suspend fun downloadSubtitle(
+        @Path("id", encoded = true) id: String,
+        @Body request: SubtitleDownloadRequest
+    ): Response<SubtitleResponse>
+
+    @DELETE(MarinerApiPaths.SUBTITLE)
+    suspend fun deleteSubtitle(
+        @Path("id", encoded = true) id: String,
+        @Path("track_id", encoded = true) trackId: String
+    ): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.MARKERS)
+    suspend fun markers(@Path("item_id", encoded = true) itemId: String): Response<MarkersResponse>
+
+    @GET(MarinerApiPaths.TRICKPLAY)
+    suspend fun trickplay(
+        @Path("item_id", encoded = true) itemId: String
+    ): Response<TrickplayManifestResponse>
+
+    @GET(MarinerApiPaths.NEXT_UP)
+    suspend fun nextUp(@Path("id", encoded = true) id: String): Response<ItemDetail>
 }

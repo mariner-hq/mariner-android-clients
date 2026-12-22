@@ -6,15 +6,23 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaRequest
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackSource
+import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
+import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
+import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * Production playback gateway wrapping the live authenticated API client.
@@ -28,6 +36,9 @@ class SessionPlaybackGateway(
     private val sessionGateway: SessionGateway,
     private val offlineDownloadsGateway: OfflineDownloadsGateway
 ) : PlaybackGateway {
+    private val changeSignals = MutableSharedFlow<SubtitleTrackChange>(extraBufferCapacity = 8)
+
+    override val subtitleTrackChanges: Flow<SubtitleTrackChange> = changeSignals
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
         authenticatedClient().technicalInfo(itemId)
 
@@ -60,19 +71,152 @@ class SessionPlaybackGateway(
     override suspend fun hlsPlaylistStatus(masterPlaylistUrl: String): Int =
         authenticatedClient().hlsPlaylistStatus(masterPlaylistUrl)
 
-    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+    override suspend fun subtitles(itemId: String): List<PlaybackSubtitleTrack> =
+        authenticatedClient().subtitles(itemId).mapNotNull { it.toPlaybackSubtitleTrack() }
+
+    override suspend fun searchSubtitles(itemId: String): List<PlaybackSubtitleCandidate> =
+        authenticatedClient().searchSubtitles(itemId)
+            .mapNotNull { it.toPlaybackSubtitleCandidate() }
+
+    override suspend fun previewSubtitle(itemId: String, request: SubtitleDownloadRequest): String =
+        authenticatedClient().previewSubtitle(itemId, request)
+
+    override suspend fun downloadSubtitle(
+        itemId: String,
+        request: SubtitleDownloadRequest
+    ): PlaybackSubtitleTrack {
+        val account = currentAccount()
+        val response = authenticatedClient().downloadSubtitle(itemId, request)
+        val track = response.toPlaybackSubtitleTrack()
+            ?: throw MarinerError.Decoding(IllegalArgumentException("Invalid subtitle track"))
+        notifyTracksChanged(itemId, account)
+        return track
+    }
+
+    override suspend fun deleteSubtitle(itemId: String, trackId: String) {
+        val account = currentAccount()
+        authenticatedClient().deleteSubtitle(itemId, trackId)
+        notifyTracksChanged(itemId, account)
+    }
+
+    override suspend fun markers(itemId: String): PlaybackMarkersResponse =
+        authenticatedClient().markers(itemId).toPlaybackMarkersResponse()
+
+    override suspend fun trickplay(itemId: String): PlaybackTrickplayManifest? {
+        val response = try {
+            authenticatedClient().trickplay(itemId)
+        } catch (error: MarinerError.Server) {
+            if (error.statusCode == 404) return null
+            throw error
+        }
+        return response.toPlaybackTrickplayManifest()
+    }
+
+    override suspend fun nextUp(itemId: String): PlaybackNextUpResult {
+        val item = authenticatedClient().nextUp(itemId)
+            ?: return PlaybackNextUpResult.None
+        return PlaybackNextUpResult.Available(item.toPlaybackNextUpItem())
+    }
+
+    override suspend fun nextUpDetails(itemId: String): PlaybackNextUpFetchResult {
+        val item = authenticatedClient().nextUp(itemId)
+            ?: return PlaybackNextUpFetchResult.None
+        return PlaybackNextUpFetchResult.Available(
+            PlaybackNextUpDetails(
+                item = item.toPlaybackNextUpItem(),
+                posterUrl = item.posterUrl,
+                backdropUrl = item.backdropUrl,
+                runtimeMinutes = item.runtime,
+                episodeNumber = item.episodeNumber
+            )
+        )
+    }
+
+    override fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest {
+        val request = authenticatedClient().mediaRequests.subtitleRequest(itemId, trackId)
+        return PlaybackScopedRequest(request.urlString)
+    }
+
+    override suspend fun fetchSubtitleVtt(
+        itemId: String,
+        trackId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): SubtitleVttFetchResult {
+        val client = authenticatedClient()
+        val expectedUrl = try {
+            client.mediaRequests.subtitleRequest(itemId, trackId).urlString
+        } catch (_: IllegalArgumentException) {
+            return SubtitleVttFetchResult.Failed
+        }
+        if (request.urlString != expectedUrl) return SubtitleVttFetchResult.Failed
+        val outcome = ScopedMediaFetcher.fetch(client, request, maxBytes) { type, subtype ->
+            type == "text" && (subtype == "vtt" || subtype == "plain")
+        }
+        return when (outcome) {
+            is ScopedFetchOutcome.Success ->
+                SubtitleVttFetchResult.Success(String(outcome.bytes, Charsets.UTF_8))
+            ScopedFetchOutcome.Missing -> SubtitleVttFetchResult.Missing
+            ScopedFetchOutcome.TooLarge -> SubtitleVttFetchResult.TooLarge
+            ScopedFetchOutcome.UnsupportedContentType ->
+                SubtitleVttFetchResult.UnsupportedContentType
+            ScopedFetchOutcome.Unauthorized -> SubtitleVttFetchResult.Unauthorized
+            ScopedFetchOutcome.Failed -> SubtitleVttFetchResult.Failed
+        }
+    }
+
+    override fun trickplaySpriteMediaRequest(itemId: String): PlaybackScopedRequest {
+        val request = authenticatedClient().mediaRequests.trickplaySpriteRequest(itemId)
+        return PlaybackScopedRequest(request.urlString)
+    }
+
+    override suspend fun fetchTrickplaySprite(
+        itemId: String,
+        request: PlaybackScopedRequest,
+        maxBytes: Int
+    ): TrickplaySpriteFetchResult {
+        val client = authenticatedClient()
+        val expectedUrl = try {
+            client.mediaRequests.trickplaySpriteRequest(itemId).urlString
+        } catch (_: IllegalArgumentException) {
+            return TrickplaySpriteFetchResult.Failed
+        }
+        if (request.urlString != expectedUrl) return TrickplaySpriteFetchResult.Failed
+        val outcome = ScopedMediaFetcher.fetch(client, request, maxBytes) { type, subtype ->
+            type == "image" && (subtype == "jpeg" || subtype == "jpg" || subtype == "png")
+        }
+        return when (outcome) {
+            is ScopedFetchOutcome.Success ->
+                TrickplaySpriteFetchResult.Success(outcome.bytes)
+            ScopedFetchOutcome.Missing -> TrickplaySpriteFetchResult.Missing
+            ScopedFetchOutcome.TooLarge -> TrickplaySpriteFetchResult.TooLarge
+            ScopedFetchOutcome.UnsupportedContentType ->
+                TrickplaySpriteFetchResult.UnsupportedContentType
+            ScopedFetchOutcome.Unauthorized -> TrickplaySpriteFetchResult.Unauthorized
+            ScopedFetchOutcome.Failed -> TrickplaySpriteFetchResult.Failed
+        }
+    }
+
+    override fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double?,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+    ): PlaybackMediaRequest {
         val client = authenticatedClient()
         val request = client.mediaRequests.streamRequest(
             itemId = itemId,
             startSeconds = startSeconds
         )
-        return request.toPlaybackMediaRequest(PlaybackMode.Direct, client)
+        return request.toPlaybackMediaRequest(PlaybackMode.Direct, client, subtitleConfigurations)
     }
 
-    override fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest {
+    override fun hlsMediaRequest(
+        masterPlaylistUrl: String,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+    ): PlaybackMediaRequest {
         val client = authenticatedClient()
         val request = client.mediaRequests.hlsPlaylistRequest(masterPlaylistUrl)
-        return request.toPlaybackMediaRequest(PlaybackMode.Hls, client)
+        return request.toPlaybackMediaRequest(PlaybackMode.Hls, client, subtitleConfigurations)
     }
 
     override suspend fun localCopy(itemId: String): OfflineLocalCopy? {
@@ -127,12 +271,31 @@ class SessionPlaybackGateway(
     private fun authenticatedClient(): MarinerApiClient =
         sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
 
+    private fun currentAccount(): AccountIdentity? =
+        sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun notifyTracksChanged(itemId: String, account: AccountIdentity?) {
+        if (account == null) return
+        val active = currentAccount()
+        if (active == null ||
+            active.serverUrl != account.serverUrl ||
+            active.userId != account.userId
+        ) {
+            return
+        }
+        changeSignals.tryEmit(
+            SubtitleTrackChange(itemId, account.serverUrl, account.userId)
+        )
+    }
+
     private fun MediaRequest.toPlaybackMediaRequest(
         mode: PlaybackMode,
-        client: MarinerApiClient
+        client: MarinerApiClient,
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
     ): PlaybackMediaRequest = PlaybackMediaRequest(
         source = PlaybackSource(url = urlString, mode = mode),
         headers = emptyMap(),
-        httpClient = client.mediaRequests.mediaHttpClient()
+        httpClient = client.mediaRequests.mediaHttpClient(),
+        subtitleConfigurations = subtitleConfigurations
     )
 }

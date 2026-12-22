@@ -21,6 +21,7 @@ import blue.mariner.mariner.downloads.DownloadOptionsRoute
 import blue.mariner.mariner.downloads.DownloadsRoute
 import blue.mariner.mariner.home.HomeRoute
 import blue.mariner.mariner.playback.PlaybackRoute
+import blue.mariner.mariner.subtitles.SubtitleManagementRoute
 
 /** Auth-safe discovery navigation shell hosting Home, browse, detail and search destinations. */
 @Composable
@@ -105,6 +106,11 @@ fun DiscoveryRoot(
                         navigationViewModel.navigate(
                             DiscoveryDestination.DownloadOptions(itemId, title)
                         )
+                    },
+                    onSubtitles = { itemId, title ->
+                        navigationViewModel.navigate(
+                            DiscoveryDestination.SubtitleManagement(itemId, title)
+                        )
                     }
                 )
                 is DiscoveryDestination.DownloadOptions -> DownloadOptionsRoute(
@@ -136,6 +142,21 @@ fun DiscoveryRoot(
                     }
                 )
                 is DiscoveryDestination.Playback -> PlaybackRoute(
+                    itemId = current.itemId,
+                    title = current.title,
+                    onBack = { navigationViewModel.back() },
+                    onManageSubtitles = { itemId, title ->
+                        navigationViewModel.navigate(
+                            DiscoveryDestination.SubtitleManagement(itemId, title)
+                        )
+                    },
+                    onPlayNext = { itemId, title ->
+                        navigationViewModel.replaceCurrent(
+                            DiscoveryDestination.Playback(itemId, title)
+                        )
+                    }
+                )
+                is DiscoveryDestination.SubtitleManagement -> SubtitleManagementRoute(
                     itemId = current.itemId,
                     title = current.title,
                     onBack = { navigationViewModel.back() }
