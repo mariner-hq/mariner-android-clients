@@ -28,13 +28,15 @@
   validation from restore or sign-in does not false-expire; same-owner
   profile and `auth/me` metadata refreshes stay visible; account switch fences
   the retained client at publication; sign-out and expiry clear the retained
-  client before published signed-out state; and cancelled restore or sign-in
-  keep the prior owner and credentials. Robolectric has no device
-  AndroidKeyStore; production factory tests cover the injected AES-GCM cipher
-  seam, while installed-path shell smoke tests install the test-only in-memory
-  `TestAndroidKeyStore` JCA provider so the production encrypted session path
-  runs unchanged without an auth bypass. The real `AndroidKeystoreSessionCipher`
-  remains guarded by ADR-003 and device sign-off.
+  client before published signed-out state; a cancelled restore during `auth/me`
+  retains the cached session already published; and a cancelled sign-in before
+  persistence keeps the previous account with its retained client credentials.
+  Robolectric has no device AndroidKeyStore; production factory tests cover the
+  injected AES-GCM cipher seam, while production-graph JVM/Robolectric shell
+  tests install the test-only in-memory `TestAndroidKeyStore` JCA provider so
+  the production encrypted session path runs unchanged without an auth bypass.
+  The real `AndroidKeystoreSessionCipher` remains guarded by ADR-003 and device
+  sign-off.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
@@ -43,14 +45,15 @@
   removal, and mobile/TV saved-state-aware destination owner retention across
   configuration changes, back stack/reset on sign-out/account switch, trailer
   links and accessibility semantics.
-- Installed-path Robolectric shell smoke tests launch the real mobile and TV
-  `MainActivity` instances with production Hilt DI and `hiltViewModel` lookups
-  over shared `ShellFixtureServer`/`ShellWireFixtures` MockWebServer fixtures.
-  They cover sign-in to Home, encrypted persisted-session restore through the
-  test-only `TestAndroidKeyStore` provider, item detail/back and Activity
-  recreation on compact phone and TV viewports, with no unexpected requests and
-  protected-request auth assertions; emulator instrumentation remains a
-  separate later gate.
+- Production-graph JVM/Robolectric shell smoke tests launch the real mobile
+  and TV `MainActivity` instances with production Hilt DI and `hiltViewModel`
+  lookups over shared `ShellFixtureServer`/`ShellWireFixtures` MockWebServer
+  fixtures. These are JVM tests under Robolectric, not APK installation or
+  device instrumentation; they exercise the production encrypted session path
+  with the in-memory test Keystore and cover sign-in to Home, persisted-session
+  restore, item detail/back and Activity recreation on compact phone and TV
+  viewports, with no unexpected requests and protected-request auth assertions.
+  Emulator instrumentation remains a separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
@@ -62,10 +65,12 @@
   resume anchors, playlist polling/timeout, 503 retry, fallback once, unknown
   HLS duration suppression, far-forward reanchor, solo HLS background detach
   and explicit Play recovery at the retained position (playing, paused,
-  startup and parked seek), direct/local background resume, attempt-specific
-  reader cleanup, stale or delayed DELETE isolation, account switch fencing,
-  replay-from-zero, 401 cleanup, item-ID validation, delivered-mode/error
-  mapping, player screen states and accessibility/RTL/large-font layouts.
+  startup and parked seek), Ready final save versus interrupted startup
+  without a final save, direct/local background resume, attempt-specific
+  reader cleanup and fresh reader IDs even when a server session ID is reused,
+  stale or delayed DELETE isolation, account switch fencing, replay-from-zero,
+  401 cleanup, item-ID validation, delivered-mode/error mapping, player screen
+  states and accessibility/RTL/large-font layouts.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,

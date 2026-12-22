@@ -20,7 +20,7 @@ core/
   design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
                MarinerRadius, Port Light assets, shared DestinationScopeStore
   testing      Shared test fixtures (MockWebServer shell server), test-only
-               AndroidKeyStore JCA provider, rules and dispatchers
+               in-memory AndroidKeyStore JCA provider, rules and dispatchers
 build-logic/   mariner.android.application and mariner.android.library convention plugins
 localization/  catalog.json source for generated app string resources
 scripts/       verification, ADR guards, contract manifest and localization generators
@@ -194,16 +194,19 @@ anchor, progress sync with no fabricated duration when the HLS window duration
 is unknown, explicit direct-to-HLS fallback once, replay-from-zero, immediate
 401 session routing, safe error/status mapping, delivered-mode notice and
 item-ID validation. Backgrounding a solo HLS playback stops its active reader,
-final-saves, keeps absolute position, duration and subtitle choice, and parks
-the player paused; foreground keeps that parked presentation, and explicit Play
-starts a fresh HLS reader at the retained position (direct and local sources
-keep their source across background pause). Reader cleanup is scoped to the
-attempt that created it using its per-attempt `client_session_id` and account
-fence, so delayed or superseded starts, stale DELETE requests, repeated stops
-and account switches cannot end a replacement reader or act with another
-account's client. Manual physical-device playback checks remain in
-`core/playback/README.md`; release sign-off checks, including stale HLS
-DELETE, attempt scale and account changes, are in `docs/release.md`.
+keeps absolute position, duration and subtitle choice, and parks the player
+paused; it final-saves progress when playback was Ready, while interrupted
+startup (Loading) parks the resolved start position without a final save.
+Foreground keeps that parked presentation, and explicit Play starts a fresh HLS
+reader at the retained position (direct and local sources keep their source
+across background pause). The fresh reader gets a new `client_session_id`; the
+server may reuse a session ID. Reader cleanup is scoped to the attempt that
+created it using its per-attempt `client_session_id` and account fence, so
+delayed or superseded starts, stale DELETE requests, repeated stops and account
+switches cannot end a replacement reader or act with another account's client.
+Manual physical-device playback checks remain in `core/playback/README.md`;
+release sign-off checks, including stale HLS DELETE, rapid pause/resume,
+multiple-reader and account-change cases, are in `docs/release.md`.
 
 ## Offline storage
 
@@ -252,8 +255,8 @@ HLS with the verified `subtitle_track_id`. Subtitle management (search,
 preview, download, delete) is reachable from playback/ItemDetail, refreshes
 active playback through a scoped change signal and keeps 401 expiry fenced by
 account/item/operation identity. Playback lifecycle ownership survives
-management navigation; backgrounding pauses/final-saves and detaches solo HLS
-for explicit Play recovery.
+management navigation; backgrounding pauses and detaches solo HLS for explicit
+Play recovery, final-saving progress only from Ready.
 Trickplay polls manifest/sprite self-heal with bounded attempts, validates
 content type/bytes/dimensions and crops cached tiles without blocking
 playback; markers poll with background pause/resume; next-up enforces
@@ -523,8 +526,10 @@ all derive from that snapshot. Publication is atomic: immediate `session`
 collectors observe a session together with its client and credentials,
 same-owner `auth/me` and profile refreshes stay visible, while account changes
 stay fenced so clients from an earlier owner return no credentials. Sign-out
-and expiry clear the retained client before publishing signed-out state, and
-cancelled restore or sign-in keep the prior owner. `SessionStore.signIn`
+and expiry clear the retained client before publishing signed-out state. A
+cancelled restore during `auth/me` validation retains the cached session that
+was already published, and a cancelled sign-in before persistence completes
+keeps the previous account. `SessionStore.signIn`
 validates the address and credentials through `MarinerApiClient.login`,
 persists the session using Android Keystore AES-GCM ciphertext in DataStore,
 remembers the last successful server address as non-secret DataStore state,
@@ -539,9 +544,10 @@ cannot resurrect the old account offline; `handleUnauthorized()` owns
 contextual expiry. Async callbacks are fenced by a monotonic generation so
 late work cannot resurrect a signed-out session. `SessionModule` in
 `app-mobile` and `TvModule` in `app-tv` provide the production persistence,
-preferences, store and gateway singletons for their respective app shells;
-installed-path Robolectric shell tests run those production graphs with
-encrypted session persistence.
+preferences, store and gateway singletons for their respective app shells.
+Production-graph JVM/Robolectric shell tests run those production graphs with
+encrypted session persistence and an in-memory test Keystore; they do not
+install an APK.
 
 ## Placeholder identifiers
 
