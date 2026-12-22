@@ -15,6 +15,8 @@ import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.session.SessionGateway
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +51,8 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     var unauthorizedCalls = 0
     var signInCalls = 0
     var onSignOut: suspend () -> Unit = {}
+    var beforeAcceptSignOut: suspend () -> Unit = {}
+    var acceptCompletionFailure: Throwable? = null
 
     override fun authenticatedClient(): MarinerApiClient? = client
 
@@ -64,6 +68,23 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
         signOutCalls += 1
         sessionState.value = null
         onSignOut()
+    }
+
+    override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult {
+        beforeAcceptSignOut()
+        val current = sessionState.value
+        if (current == null || currentSignOutFence() != fence) {
+            return SessionSignOutResult.Stale
+        }
+        sessionState.value = null
+        return SessionSignOutResult.accepted(
+            outgoing = current,
+            completionFailure = acceptCompletionFailure,
+            remoteLogout = {
+                signOutCalls += 1
+                onSignOut()
+            }
+        )
     }
 
     override suspend fun handleUnauthorized() {

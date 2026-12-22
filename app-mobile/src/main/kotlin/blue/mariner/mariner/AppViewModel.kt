@@ -28,7 +28,6 @@ class AppViewModel @Inject constructor(
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
-    private val activeSignOuts = mutableSetOf<SessionSignOutFence>()
 
     val uiState: StateFlow<AppUiState> = combine(
         sessionGateway.session,
@@ -84,18 +83,17 @@ class AppViewModel @Inject constructor(
 
     /** Preserves the existing parameterless call by binding to the current session fence. */
     fun signOut() {
-        val fence = sessionGateway.signOutFence.value ?: return
+        val fence = sessionGateway.currentSignOutFence() ?: return
         signOut(fence)
     }
 
     /**
      * Submits sign-out for the confirmed [fence]. Returns false for a stale or
-     * duplicate fence so the UI can allow a retry; duplicate protection is
-     * tracked per session generation, never globally across accounts.
+     * already-cleared fence so the UI can allow a retry; duplicate protection is
+     * provided by the atomic store acceptance for each session generation.
      */
     fun signOut(fence: SessionSignOutFence): Boolean {
-        if (sessionGateway.signOutFence.value != fence) return false
-        if (!activeSignOuts.add(fence)) return false
+        if (sessionGateway.currentSignOutFence() != fence) return false
         viewModelScope.launch {
             try {
                 lifecycleCoordinator.signOut(fence)
@@ -103,8 +101,6 @@ class AppViewModel @Inject constructor(
                 throw cancellation
             } catch (_: SessionStorageException) {
                 // Local state is already cleared; SignOutClearFailed is surfaced as a notice.
-            } finally {
-                activeSignOuts.remove(fence)
             }
         }
         return true

@@ -6,9 +6,10 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.core.session.SessionStore
-import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
-import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -18,12 +19,18 @@ interface SessionGateway {
     val session: StateFlow<Session?>
 
     /**
-     * Nonsecret fence of the active session generation. Test fakes default to
-     * one identity fence derived from [session]; production uses the store's
+     * Nonsecret fence flow of the active session generation. Test fakes default
+     * to one identity fence derived from [session]; production uses the store's
      * generation-aware flow.
      */
-    val signOutFence: StateFlow<SessionSignOutFence?>
-        get() = SessionGatewayFenceFlow(session)
+    val signOutFence: Flow<SessionSignOutFence?>
+        get() = session
+            .map { current -> current?.let { SessionSignOutFence.from(it, DEFAULT_GENERATION) } }
+            .distinctUntilChanged()
+
+    /** Current nonsecret fence of the active session generation, or null. */
+    fun currentSignOutFence(): SessionSignOutFence? =
+        session.value?.let { SessionSignOutFence.from(it, DEFAULT_GENERATION) }
 
     val notice: StateFlow<SessionNotice?>
 
@@ -49,12 +56,35 @@ interface SessionGateway {
     suspend fun signOut()
 
     /**
+     * Atomically validates [fence] and clears local state, returning an accepted
+     * operation with the outgoing session and best-effort remote completion, or
+     * [SessionSignOutResult.Stale] without changing anything.
+     */
+    suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult {
+        if (currentSignOutFence() != fence) return SessionSignOutResult.Stale
+        val outgoing = session.value
+        val failure = try {
+            signOut()
+            null
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            error
+        }
+        return SessionSignOutResult.accepted(
+            outgoing = outgoing,
+            completionFailure = failure
+        )
+    }
+
+    /**
      * Signs out only when [fence] still matches the active session generation.
      * Returns false without clearing local state or logging out when stale.
      */
     suspend fun signOut(fence: SessionSignOutFence): Boolean {
-        if (signOutFence.value != fence) return false
-        signOut()
+        val accepted = acceptSignOut(fence) as? SessionSignOutResult.Accepted ?: return false
+        accepted.completeRemote()
+        accepted.throwIfLocalClearFailed()
         return true
     }
 
@@ -82,7 +112,9 @@ interface SessionGateway {
 class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override val session: StateFlow<Session?> = store.session
 
-    override val signOutFence: StateFlow<SessionSignOutFence?> = store.signOutFence
+    override val signOutFence: Flow<SessionSignOutFence?> = store.signOutFence
+
+    override fun currentSignOutFence(): SessionSignOutFence? = store.currentSignOutFence()
 
     override val notice: StateFlow<SessionNotice?> = store.notice
 
@@ -106,6 +138,9 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
         store.signOut()
     }
 
+    override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
+        store.acceptSignOut(fence)
+
     override suspend fun signOut(fence: SessionSignOutFence): Boolean = store.signOut(fence)
 
     override suspend fun handleUnauthorized() {
@@ -123,24 +158,4 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     }
 }
 
-@OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class SessionGatewayFenceFlow(private val sessions: StateFlow<Session?>) :
-    StateFlow<SessionSignOutFence?> {
-    override val value: SessionSignOutFence?
-        get() = sessions.value?.let { SessionSignOutFence.from(it, DEFAULT_GENERATION) }
-
-    override val replayCache: List<SessionSignOutFence?>
-        get() = listOf(value)
-
-    override suspend fun collect(collector: FlowCollector<SessionSignOutFence?>): Nothing {
-        sessions
-            .map { it?.let { session -> SessionSignOutFence.from(session, DEFAULT_GENERATION) } }
-            .distinctUntilChanged()
-            .collect(collector)
-        error("StateFlow collection completed")
-    }
-
-    private companion object {
-        const val DEFAULT_GENERATION = 0L
-    }
-}
+private const val DEFAULT_GENERATION = 0L

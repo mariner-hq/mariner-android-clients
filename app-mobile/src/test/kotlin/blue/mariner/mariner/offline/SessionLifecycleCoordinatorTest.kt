@@ -4,6 +4,8 @@ import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionStorageException
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -101,7 +103,7 @@ class SessionLifecycleCoordinatorTest {
         coordinator.signOut()
         testScheduler.runCurrent()
 
-        assertEquals(listOf("gateway", "hook:user-1"), order)
+        assertEquals(listOf("hook:user-1", "gateway"), order)
         assertNull(gateway.sessionState.value)
         assertEquals(1, gateway.signOutCalls)
         assertEquals(listOf("release"), releases)
@@ -123,7 +125,7 @@ class SessionLifecycleCoordinatorTest {
             val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
             coordinator.onRestoreCompleted()
             hooks.events.clear()
-            val staleFence = checkNotNull(gateway.signOutFence.value)
+            val staleFence = checkNotNull(gateway.currentSignOutFence())
             val maintenanceStarted = CompletableDeferred<Unit>()
             val releaseMaintenance = CompletableDeferred<Unit>()
             hooks.onRetryHandler = {
@@ -153,6 +155,47 @@ class SessionLifecycleCoordinatorTest {
         }
 
     @Test
+    fun `gateway suspending then rejecting stale sign out skips release purge and null restore`() =
+        runTest {
+            val first = offlineTestSession(userId = "user-1")
+            val second = offlineTestSession(userId = "user-2", username = "other")
+            val gateway = OfflineFakeSessionGateway(first)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+            val staleFence = checkNotNull(gateway.currentSignOutFence())
+            val signOutStarted = CompletableDeferred<Unit>()
+            val releaseSignOut = CompletableDeferred<Unit>()
+            gateway.beforeAcceptSignOut = {
+                signOutStarted.complete(Unit)
+                releaseSignOut.await()
+            }
+
+            val signOutResult = async { coordinator.signOut(staleFence) }
+            signOutStarted.await()
+            gateway.sessionState.value = second
+            releaseSignOut.complete(Unit)
+            val accepted = signOutResult.await()
+
+            assertFalse(accepted)
+            assertEquals(second, gateway.sessionState.value)
+            assertTrue(
+                hooks.events.none {
+                    it.startsWith("signOut:") || it == "restore:null"
+                }
+            )
+            testScheduler.runCurrent()
+            assertTrue(releases.isEmpty())
+            assertFalse(coordinator.maintenanceNotice.value)
+        }
+
+    @Test
     fun `hook failure never crashes or leaks exception text and still signs out`() = runTest {
         val session = offlineTestSession(userId = "user-1")
         val gateway = OfflineFakeSessionGateway(session)
@@ -173,6 +216,32 @@ class SessionLifecycleCoordinatorTest {
         coordinator.clearMaintenanceNotice()
         assertFalse(coordinator.maintenanceNotice.value)
     }
+
+    @Test
+    fun `failed local clear still releases purges and surfaces storage error after acceptance`() =
+        runTest {
+            val session = offlineTestSession(userId = "user-1")
+            val gateway = OfflineFakeSessionGateway(session)
+            gateway.acceptCompletionFailure = SessionStorageException(IOException("storage"))
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+
+            val error = runCatching { coordinator.signOut() }.exceptionOrNull()
+
+            assertTrue(error is SessionStorageException)
+            assertNull(gateway.sessionState.value)
+            assertEquals(1, gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            testScheduler.runCurrent()
+            assertEquals(listOf("release"), releases)
+        }
 
     @Test
     fun `incomplete local purge and pending foreground cleanup surface maintenance notice`() =
@@ -222,11 +291,12 @@ class SessionLifecycleCoordinatorTest {
         hooks.events.clear()
 
         val signOutJob = async { coordinator.signOut() }
-        logoutStarted.await()
         hookStarted.await()
         assertNull(gateway.sessionState.value)
-        assertEquals(1, gateway.signOutCalls)
+        assertEquals(0, gateway.signOutCalls)
         releaseHook.complete(Unit)
+        logoutStarted.await()
+        assertEquals(1, gateway.signOutCalls)
         releaseLogout.complete(Unit)
         signOutJob.await()
 

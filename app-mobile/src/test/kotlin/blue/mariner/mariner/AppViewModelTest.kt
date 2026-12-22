@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.awaitState
@@ -21,6 +22,7 @@ import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.session.SessionGateway
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -139,13 +141,13 @@ class AppViewModelTest {
         runTest {
             val gateway = FakeSessionGateway()
             gateway.setSession(session())
-            val staleFence = checkNotNull(gateway.signOutFence.value)
+            val staleFence = checkNotNull(gateway.currentSignOutFence())
             val hooks = RecordingSignOutHooks()
             val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
             val viewModel = AppViewModel(gateway, context, coordinator)
 
             gateway.setSession(session(displayName = "Alex"))
-            val freshFence = checkNotNull(gateway.signOutFence.value)
+            val freshFence = checkNotNull(gateway.currentSignOutFence())
             assertTrue(staleFence != freshFence)
 
             assertFalse(viewModel.signOut(staleFence))
@@ -170,14 +172,14 @@ class AppViewModelTest {
         val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
         val viewModel = AppViewModel(gateway, context, coordinator)
 
-        assertTrue(viewModel.signOut(checkNotNull(gateway.signOutFence.value)))
+        assertTrue(viewModel.signOut(checkNotNull(gateway.currentSignOutFence())))
         assertNull(gateway.sessionState.value)
         assertEquals(1, gateway.signOutCalls)
         assertEquals(listOf("user-1"), hooks.signOutUsers)
         assertEquals(1, hooks.restoreNullCalls)
 
         gateway.setSession(session(userId = "user-2", username = "bea", displayName = "Bea"))
-        val secondFence = checkNotNull(gateway.signOutFence.value)
+        val secondFence = checkNotNull(gateway.currentSignOutFence())
         assertTrue(viewModel.signOut(secondFence))
         assertNull(gateway.sessionState.value)
         assertEquals(2, gateway.signOutCalls)
@@ -431,7 +433,8 @@ class AppViewModelTest {
         private val fenceState = MutableStateFlow<SessionSignOutFence?>(null)
         override val session: StateFlow<Session?> = sessionState
         override val notice: StateFlow<SessionNotice?> = noticeState
-        override val signOutFence: StateFlow<SessionSignOutFence?> = fenceState
+        override val signOutFence: Flow<SessionSignOutFence?> = fenceState
+        override fun currentSignOutFence(): SessionSignOutFence? = fenceState.value
 
         var restoreCalls = 0
         var signOutCalls = 0
@@ -469,6 +472,22 @@ class AppViewModelTest {
                 noticeState.value = SessionNotice.SignOutClearFailed
                 throw error
             }
+        }
+
+        override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult {
+            if (fenceState.value != fence) return SessionSignOutResult.Stale
+            val current = sessionState.value
+            signOutCalls += 1
+            sessionState.value = null
+            fenceState.value = null
+            val gate = current?.userId?.let(userSignOutGates::get) ?: signOutGate
+            val error = signOutError
+            if (error != null) noticeState.value = SessionNotice.SignOutClearFailed
+            return SessionSignOutResult.accepted(
+                outgoing = current,
+                completionFailure = error,
+                remoteLogout = { gate?.await() }
+            )
         }
 
         override suspend fun handleUnauthorized() {

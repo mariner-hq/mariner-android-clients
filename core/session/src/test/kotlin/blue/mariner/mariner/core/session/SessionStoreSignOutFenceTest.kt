@@ -40,13 +40,13 @@ class SessionStoreSignOutFenceTest {
                 val address = serverAddress(server)
 
                 store.signIn(address, "alex", "secret")
-                val firstFence = checkNotNull(store.signOutFence.value)
+                val firstFence = checkNotNull(store.currentSignOutFence())
                 assertFalse(firstFence.toString().contains("first-token"))
                 assertFalse(firstFence.toString().contains("first-device"))
                 server.takeRequest()
 
                 store.signIn(address, "alex", "secret")
-                val secondFence = checkNotNull(store.signOutFence.value)
+                val secondFence = checkNotNull(store.currentSignOutFence())
                 assertNotEquals(firstFence, secondFence)
                 assertEquals("user-1", secondFence.userId)
                 assertEquals(address, secondFence.serverUrl)
@@ -80,7 +80,7 @@ class SessionStoreSignOutFenceTest {
                 )
                 assertEquals("second-device", logoutRequest.headers["X-Mariner-Device"])
                 assertNull(store.session.value)
-                assertNull(store.signOutFence.value)
+                assertNull(store.currentSignOutFence())
                 assertNull(store.current())
                 assertNull(store.authenticatedClient())
                 assertNull(persistence.read())
@@ -110,7 +110,7 @@ class SessionStoreSignOutFenceTest {
                 val address = serverAddress(server)
 
                 store.signIn(address, "alex", "secret")
-                val firstFence = checkNotNull(store.signOutFence.value)
+                val firstFence = checkNotNull(store.currentSignOutFence())
                 server.takeRequest()
 
                 persistence.gateNextWrite = true
@@ -137,7 +137,56 @@ class SessionStoreSignOutFenceTest {
                 assertEquals(0, persistence.clearCount)
                 assertNull(store.notice.value)
                 assertEquals(2, server.requestCount)
-                assertNotEquals(firstFence, store.signOutFence.value)
+                assertNotEquals(firstFence, store.currentSignOutFence())
+            }
+        }
+
+    @Test
+    fun `accepted sign out returns outgoing session and defers best effort remote completion`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    loginResponse(
+                        token = "session-token",
+                        deviceToken = "device-token"
+                    )
+                )
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(500)
+                        .body("""{"code":"internal_error","message":"offline"}""")
+                        .build()
+                )
+                server.start()
+                val persistence = InMemorySessionPersistence()
+                val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+                val address = serverAddress(server)
+
+                store.signIn(address, "alex", "secret")
+                val fence = checkNotNull(store.currentSignOutFence())
+                server.takeRequest()
+
+                val accepted = store.acceptSignOut(fence)
+
+                assertTrue(accepted is SessionSignOutResult.Accepted)
+                accepted as SessionSignOutResult.Accepted
+                assertEquals("user-1", accepted.outgoing?.userId)
+                assertNull(store.session.value)
+                assertNull(store.currentSignOutFence())
+                assertNull(store.current())
+                assertNull(store.authenticatedClient())
+                assertNull(store.notice.value)
+                assertNull(persistence.read())
+                assertEquals(1, server.requestCount)
+
+                accepted.completeRemote()
+                accepted.throwIfLocalClearFailed()
+                val logoutRequest = server.takeRequest()
+                assertEquals("/api/v1/auth/logout", logoutRequest.target)
+                assertEquals(2, server.requestCount)
+
+                assertEquals(SessionSignOutResult.Stale, store.acceptSignOut(fence))
+                assertEquals(2, server.requestCount)
             }
         }
 

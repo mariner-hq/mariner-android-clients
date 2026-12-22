@@ -384,7 +384,7 @@ class AccountViewModel @Inject constructor(
         val profile = mapper.mapProfile(session)
         mutableState.value = AccountUiState(
             profile = profile,
-            signOutFence = sessionGateway.signOutFence.value,
+            signOutFence = sessionGateway.currentSignOutFence(),
             editDisplayName = profile.displayName
         )
         applyAccountThemeState()

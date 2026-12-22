@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,8 +38,13 @@ class SessionStore(
     /** The active session, or null while signed out. */
     val session: StateFlow<Session?> = SessionStateFlow(ownerState)
 
-    /** Nonsecret fence of the active session generation, or null while signed out. */
-    val signOutFence: StateFlow<SessionSignOutFence?> = SignOutFenceFlow(ownerState)
+    /** Nonsecret fence flow of the active session generation, or null while signed out. */
+    val signOutFence: Flow<SessionSignOutFence?> = ownerState
+        .map { it?.signOutFence() }
+        .distinctUntilChanged()
+
+    /** Current nonsecret fence of the active session generation, or null while signed out. */
+    fun currentSignOutFence(): SessionSignOutFence? = ownerState.value?.signOutFence()
 
     /** A typed notice for expiry or storage failures, or null when absent. */
     val notice: StateFlow<SessionNotice?> = noticeState.asStateFlow()
@@ -195,10 +201,23 @@ class SessionStore(
         }
     }
 
-    /** Clears local state first, then attempts server logout with the outgoing session. */
+    /** Clears local state first, then attempts best-effort server logout. */
     suspend fun signOut() {
-        signOutChecked(expectedFence = null)
+        val accepted = acceptSignOutChecked(expectedFence = null) ?: return
+        accepted.completeRemote()
+        accepted.throwIfLocalClearFailed()
     }
+
+    /**
+     * Atomically validates [fence] and clears local state under the mutation
+     * lock. Returns [SessionSignOutResult.Stale] without changing anything when
+     * the fence no longer matches, including after a same-user re-login. An
+     * accepted result carries the captured outgoing session for local purge and
+     * a narrowly scoped best-effort remote completion that callers run outside
+     * store and lifecycle locks.
+     */
+    suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
+        acceptSignOutChecked(expectedFence = fence) ?: SessionSignOutResult.Stale
 
     /**
      * Signs out only when [fence] still matches the active session generation
@@ -206,48 +225,46 @@ class SessionStore(
      * logging out when the fence is stale, including after a same-user
      * re-login.
      */
-    suspend fun signOut(fence: SessionSignOutFence): Boolean = signOutChecked(expectedFence = fence)
-
-    private suspend fun signOutChecked(expectedFence: SessionSignOutFence?): Boolean {
-        var clearError: Exception? = null
-        var stale = false
-        val outgoing = mutation.withLock {
-            val owner = ownerState.value
-            if (expectedFence != null && owner?.signOutFence() != expectedFence) {
-                stale = true
-                return@withLock null
-            }
-            generation += 1
-            val session = owner?.session
-            noticeState.value = null
-            clearActive()
-            try {
-                persistence.clear()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                clearError = error
-                noticeState.value = SessionNotice.SignOutClearFailed
-            }
-            session
-        }
-        if (stale) return false
-
-        if (outgoing != null) {
-            try {
-                val logoutClient = apiClientFactory.create(
-                    outgoing.serverUrl,
-                    snapshotCredentialsFor(outgoing)
-                )
-                logoutClient.logout()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // Best-effort server logout: local credentials are already cleared.
-            }
-        }
-        clearError?.let { throw SessionStorageException(it) }
+    suspend fun signOut(fence: SessionSignOutFence): Boolean {
+        val accepted = acceptSignOut(fence) as? SessionSignOutResult.Accepted ?: return false
+        accepted.completeRemote()
+        accepted.throwIfLocalClearFailed()
         return true
+    }
+
+    private suspend fun acceptSignOutChecked(
+        expectedFence: SessionSignOutFence?
+    ): SessionSignOutResult.Accepted? = mutation.withLock {
+        val owner = ownerState.value
+        if (expectedFence != null && owner?.signOutFence() != expectedFence) {
+            return@withLock null
+        }
+        generation += 1
+        val session = owner?.session
+        noticeState.value = null
+        clearActive()
+        val clearError = try {
+            persistence.clear()
+            null
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            noticeState.value = SessionNotice.SignOutClearFailed
+            error
+        }
+        SessionSignOutResult.accepted(
+            outgoing = session,
+            completionFailure = clearError?.let(::SessionStorageException),
+            remoteLogout = {
+                if (session != null) {
+                    val logoutClient = apiClientFactory.create(
+                        session.serverUrl,
+                        snapshotCredentialsFor(session)
+                    )
+                    logoutClient.logout()
+                }
+            }
+        )
     }
 
     /**
@@ -377,23 +394,6 @@ class SessionStore(
         override suspend fun collect(collector: FlowCollector<Session?>): Nothing {
             owners
                 .map { it?.session }
-                .distinctUntilChanged()
-                .collect(collector)
-            error("StateFlow collection completed")
-        }
-    }
-
-    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-    private class SignOutFenceFlow(private val owners: StateFlow<ActiveSession?>) :
-        StateFlow<SessionSignOutFence?> {
-        override val value: SessionSignOutFence? get() = owners.value?.signOutFence()
-
-        override val replayCache: List<SessionSignOutFence?>
-            get() = listOf(value)
-
-        override suspend fun collect(collector: FlowCollector<SessionSignOutFence?>): Nothing {
-            owners
-                .map { it?.signOutFence() }
                 .distinctUntilChanged()
                 .collect(collector)
             error("StateFlow collection completed")
