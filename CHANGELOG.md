@@ -174,6 +174,25 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   body/fencing tests, localized unsupported-opaque and lookup-error strings,
   and explicit deferred parity for People grid view, wider server filter
   operators, music-library id exclusion and UTC-day Featured rotation.
+- Milestone 12 theme runtime and remote artwork: theme catalog/profile
+  selection/public boot parsing with account-scoped cached snapshots and
+  auth/me expiry validation, complete Material3 ColorScheme token mapping with
+  light/dark baselines and contrast tests, localized nine built-in theme names
+  in six locales, show_rating_text capability, scoped bounded artwork fetch
+  with typed image-serving endpoints pinned in the manifest (90 endpoints / 91
+  DTOs), shared EXIF-aware exact-cap image loader/cache/retry/RemoteImage
+  component, remote artwork/headshots/season art/avatars across mobile and TV,
+  and lazy avatar pickers with TV Back ordering.
+- M12 review hardening: background theme selection boot-stale foreground
+  refresh, anonymous-boot expiry no-account-cache handling, image loader atomic
+  configure/slot accounting/transient retry with Retry-After floor, mobile
+  cast/crew headshots and season artwork, TV season artwork, image route
+  contract coverage, typed built-in theme localization/upload fallback, lazy
+  avatar grids and Back ordering, layout-role parsing tests and nit cleanup.
+  Explicit M12 deferred gaps: layout roles parsed but not applied on Android;
+  Collections overview and SmartPlaylist list rows have no poster paths;
+  offline Downloads rows have no poster metadata; People grid remains
+  unexposed.
 
 ## [0.1.0] - 2026-12-21
 

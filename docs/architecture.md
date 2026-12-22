@@ -102,12 +102,14 @@ The server owns the API and data contract. The client uses:
   account/onboarding adds profile update, password change, preferences
   get/set/reset, own devices list/rename/merge/revoke, own sessions list/
   revoke and own stats (12 endpoints / 13 DTOs); M9 adds the public locale boot
-  script endpoint. The pinned manifest covers 83 endpoints and 86 DTOs,
-  including browse scope/request/filter, detail credits/genres/seasons,
-  playback technical/HLS, M5 subtitle/marker/trickplay/next-up, M6 party rooms/
-  chat/control/events and room/viewer SSE, M7 organization/discovery
-  responses, M8 account/onboarding responses and the locale boot payload.
-  Path parameters are
+  script endpoint; M12 adds theme catalog/profile selection/boot script and
+  four typed image-serving routes. The pinned manifest covers 90 endpoints and
+  91 DTOs, including browse scope/request/filter, detail credits/genres/
+  seasons, playback technical/HLS, M5 subtitle/marker/trickplay/next-up, M6
+  party rooms/chat/control/events and room/viewer SSE, M7 organization/
+  discovery responses, M8 account/onboarding responses, the locale boot
+  payload, theme metadata and item/show/season/person image routes (200 bytes,
+  302 redirect, 401/404). Path parameters are
   escaped as single segments by `MarinerPathSegment`, including HLS serving
   path segments. `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
@@ -151,9 +153,9 @@ immutable UI state and lifecycle-aware collection.
 Login exposes server/username/password fields, remembered address, cleartext
 warning, inline errors and typed session notices. Read-only Home renders
 loading/error/empty/loaded states with refresh, localized status errors, card
-metadata and a Port Light placeholder; artwork URL presence is tracked so
-missing-art labels are not shown for existing art, while actual image transport
-remains a later milestone. Interactive controls respect 48dp targets,
+metadata and remote artwork (M12) with Port Light placeholders; artwork URL
+presence is tracked so missing-art labels are not shown for existing art.
+Interactive controls respect 48dp targets,
 accessibility semantics, large font scale and RTL.
 
 M2 Discovery adds an auth-safe navigation shell with back-stack persistence,
@@ -167,8 +169,8 @@ results, people, suggestion retry and item destinations. Genre keys map to
 localized labels with safe fallback; detail screens use Port Light placeholder
 heroes and safe HTTP(S) trailer links. People detail, favorites, collections,
 genres and smart playlists landed in M7; Browse/Favorites filter/sort controls
-and People role/sort controls landed in M11; remote artwork transport remains
-deferred as listed in the M7 and M11 sections.
+and People role/sort controls landed in M11; remote artwork transport landed
+in M12.
 
 M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
 planning from verified technical info/capabilities, progress-save throttling
@@ -241,8 +243,8 @@ content type/bytes/dimensions and crops cached tiles without blocking
 playback; markers poll with background pause/resume; next-up enforces
 `missing_since`, timeout/retry/fencing, carries available artwork/runtime/
 episode context and navigates without auto-play in M5 (preference-driven
-autoplay-next landed in M9). Remote artwork transport and admin-only marker PUT
-remain deferred.
+autoplay-next landed in M9; remote artwork transport landed in M12).
+Admin-only marker PUT remains deferred.
 M5 review hardening also bounds preview/error-body reads, decodes trickplay
 frames tolerantly, removes the 1.5s subtitle discovery cancellation, validates
 preview/sprite content types and maps subtitle/next-up/trickplay errors
@@ -278,9 +280,9 @@ re-fetches/resyncs. Closing/leaving executes POST /leave through an
 application-scoped dispatcher so navigation/store clearing cannot cancel it.
 Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
-Remote artwork/avatar transport, Activity shell and TV party surfaces remain
-deferred; Home start invitations landed in M11 (Devices and Sessions
-management landed in M8 Account).
+Activity shell and TV party surfaces remain deferred; Home start invitations
+landed in M11, Devices and Sessions management landed in M8 Account and remote
+artwork/avatar transport landed in M12.
 
 M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
 People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
@@ -311,8 +313,8 @@ controls are disabled and fenced during save, stale lookup 401s stay
 account/generation fenced, and menus/toggles expose current-value and selected/
 radio semantics. Explicit M7 deferred parity: favorites filter/sort UI and
 People role/sort controls landed in M11; People grid views remain not exposed;
-remote artwork/headshots and the person images endpoint are not implemented;
-smart playlists keep honest default ordering with no fake filters.
+remote artwork/headshots and the person images endpoint landed in M12; smart
+playlists keep honest default ordering with no fake filters.
 
 M8 Account and Onboarding adds profile editing, password change, watch stats,
 own devices and sessions management, preference reads/writes for onboarding,
@@ -337,9 +339,8 @@ while saving; first-run completion/Skip writes the server preference
 `onboarding.tour_completed` only after confirmation with retry, load failure
 does not block Home, manual replay closes locally without writing, and state
 resets on sign-out/account switch. Explicit M8 deferred scope: a full
-Preferences settings UI (landed M9), theme selector/runtime, avatar picker and
-remote avatar/image transport remain unimplemented and are not exposed as
-inert controls.
+Preferences settings UI and theme selector/runtime/avatar picker/remote
+avatar-image transport landed in M9/M12.
 
 M9 Preferences and Preference-Driven Playback adds a registry-driven
 Preferences screen reachable from Account and persisted navigation. An
@@ -365,7 +366,7 @@ recreates the Activity without loops. Resolution matches Apple/Web:
 profile language -> device/Accept-Language -> server default from
 GET /api/v1/locale/boot.js (bounded/validated parsing of
 `window.__MARINER_LOCALE__`) -> English, with safe fallback on boot failure.
-No theme boot/runtime is added.
+Server theme boot/runtime was added in M12.
 
 Preference-driven playback adds pure rules for effective playback preferences
 and resume decisions. Next-up cards show a non-live countdown with static
@@ -382,9 +383,9 @@ Default volume applies to standard and party engines actively with clamping.
 Subtitle auto-selection matches Apple/Web inputs (mode, preferred language,
 prefer forced, probed audio language; no production device-locale fallback),
 canonicalizes ISO 639-1/639-2 codes for foreign-audio/track matching, and
-preserves manual Off/track and forced-rendering behavior. Explicit M9 deferred
-scope: theme selector/runtime/theme boot, avatar picker and remote
-artwork/avatar/image transport.
+preserves manual Off/track and forced-rendering behavior. Theme selector/
+runtime/theme boot, avatar picker and remote artwork/avatar/image transport
+landed in M12.
 
 M10 Android TV Shell adds the `app-tv` foundation over the shared core modules
 (Compose for TV dependency, Hilt `TvModule`, `MarinerTvApplication` and
@@ -421,8 +422,8 @@ capability sets); `delivered_mode` is ignored with no tone-map notice. Deferred
 TV scope in M10: subtitles/burn-in, markers/chapters, trickplay,
 next-up/autoplay/finish, resume ask/restart/preferences/volume, account
 management beyond sign-out, offline downloads, favorites/collections/genres/
-people/smart playlists, parties, remote artwork transport, music/album UX and
-runtime interface-language boot.
+people/smart playlists, parties, music/album UX and runtime interface-language
+boot (remote artwork landed in M12).
 
 M11 Mobile Discovery Polish adds shared discovery query state and UI over the
 verified server filter/sort contract: Browse, Favorites and Person credits use
@@ -449,7 +450,53 @@ subset (server-valid wider operators such as rating >, year <,
 original_language in and kind eq are not offered); Home invite cannot exclude
 music-library items without an item library id field and Featured spotlight
 does not rotate by UTC day; remote artwork/headshots and the person images
-endpoint remain deferred.
+endpoint landed in M12.
+
+M12 Theme Runtime and Remote Artwork adds server themes and bounded artwork/
+avatar transport across mobile and TV. `core:api` adds GET /api/v1/themes,
+PUT /api/v1/me/theme and public GET /api/v1/theme/boot.js with bounded,
+validated `window.__MARINER_THEME__` parsing, engine flag/capabilities/layout
+and theme summaries, plus scoped `fetchArtwork` with relative/absolute URL
+scope validation, cross-origin redirect header stripping, image content-type
+validation, a 10 MiB streaming cap and typed outcomes. The boot endpoint uses
+OptionalAuthUser, so an expired bearer yields an anonymous 200; Android
+validates an authenticated session through GET /api/v1/auth/me before
+authenticated boot, routes expiry there, and never caches anonymous boot under
+an account key (boot 401 remains defensive only). A non-secret, account-scoped
+DataStore theme cache restores the last valid snapshot before network and
+clears on sign-out/account switch; signed-out remembered-server public boot is
+uncached. `core:design` owns token parsing/alias-cycle resolution, embedded
+dark/light baselines, state-backed `MarinerThemeRuntime` driving all existing
+`MarinerPalette` call sites to recompose without per-screen changes and a
+complete Material3 ColorScheme mapping (surface/onBackground/surfaceTint,
+inverse roles, containers and fixed/fixedDim/onFixed/onFixedVariant roles)
+with fallbacks/contrast tests. Account Appearance on mobile and TV loads the
+catalog only after boot settles and engineEnabled, selects Server default or a
+profile theme via setTheme with session profile fencing, localizes nine
+built-in theme names/descriptions in six locales while uploaded/unknown keep
+server text, and refreshes boot on foreground after a cancelled post-PUT
+refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
+Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
+decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
+power-of-two sampling plus exact cap/aspect downscale, JPEG EXIF orientation
+transform, bounded transient retry with Retry-After floor, foreground/retry
+revision retry, atomic namespace/fetcher updates and sign-out clearing) with
+Port Light/initials placeholders across Home, Browse, detail heroes, cast/crew
+headshots, season rows, Search, Favorites, Collections detail entries, Genres,
+People/Person detail, Smart Playlist detail entries, party/chat, Account and
+playback next-up on mobile and Home/Browse/detail/Search/Account on TV. Avatar
+pickers use lazy grids/lists with the verified shipped avatar catalog, Clear
+option, profile updates/errors/401 fencing, and TV Back orders avatar picker
+before sign-out confirmation. Four typed image-serving routes are pinned in
+the catalog/manifest (90 endpoints / 91 DTOs); static `/avatars/{key}.webp`
+assets stay outside the API catalog. Explicit M12 deferred gaps: layout roles
+are parsed/exposed but not applied on Android; Collections overview and
+SmartPlaylist list rows have no poster paths; offline Downloads rows have no
+poster metadata; People grid remains unexposed; existing M11/TV deferred items
+remain. `core:design` depends on `core:api` only for theme wire models (allowed
+core-to-core per ADR-001, noted for future neutralization); mobile/TV theme
+repository/loader/built-in copy duplication remains maintainability debt for a
+future shared theme module.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the
