@@ -2,12 +2,13 @@ package blue.mariner.mariner.core.session
 
 import java.security.KeyStoreException
 import java.security.ProviderException
+import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AesGcmSessionCipherTest {
@@ -29,14 +30,46 @@ class AesGcmSessionCipherTest {
 
     @Test
     fun `rejects truncated or tampered ciphertext as corrupt`() {
-        val truncated = assertThrows(CorruptSessionCiphertextException::class.java) {
+        assertThrows(CorruptSessionCiphertextException::class.java) {
             cipher.decrypt(byteArrayOf(1, 2, 3))
         }
-        assertTrue(truncated is SessionCipherException)
         val encrypted = cipher.encrypt("secret".encodeToByteArray())
         encrypted[encrypted.size - 1] = (encrypted.last().toInt() xor 1).toByte()
         assertThrows(CorruptSessionCiphertextException::class.java) {
             cipher.decrypt(encrypted)
+        }
+    }
+
+    @Test
+    fun `android keystore creates keys only on encrypt and fails closed when missing`() {
+        val keys = mutableMapOf<String, SecretKey>()
+        val created = mutableListOf<String>()
+        val androidCipher = AndroidKeystoreSessionCipher(
+            alias = "mariner.session",
+            keyLookup = { keys[it] },
+            keyCreator = { alias ->
+                created += alias
+                key.also { keys[alias] = it }
+            }
+        )
+        val plaintext = "mariner-session-secret".encodeToByteArray()
+
+        assertThrows(SessionCipherUnavailableException::class.java) {
+            androidCipher.decrypt(ByteArray(28))
+        }
+        assertEquals(emptyList<String>(), created)
+
+        val encrypted = androidCipher.encrypt(plaintext)
+        assertEquals(listOf("mariner.session"), created)
+        assertArrayEquals(plaintext, androidCipher.decrypt(encrypted))
+
+        keys.clear()
+        assertThrows(SessionCipherUnavailableException::class.java) {
+            androidCipher.decrypt(encrypted)
+        }
+        assertEquals(listOf("mariner.session"), created)
+        assertThrows(CorruptSessionCiphertextException::class.java) {
+            androidCipher.decrypt(ByteArray(3))
         }
     }
 
