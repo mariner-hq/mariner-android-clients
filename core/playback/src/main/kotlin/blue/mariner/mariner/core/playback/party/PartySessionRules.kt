@@ -246,17 +246,21 @@ class PartyRoomState(initialDetail: PartyDetail? = null) {
     var streamGeneration: Long = 0L
         private set
 
+    /**
+     * Monotonic state revision for fencing REST snapshots against newer stream
+     * state. Incremented whenever seats, room state or transport changes.
+     */
+    var revision: Long = 0L
+        private set
+
     fun beginStream(): Long {
         streamGeneration += 1L
         return streamGeneration
     }
 
-    fun invalidateStream() {
-        streamGeneration += 1L
-    }
-
     fun reset(detail: PartyDetail? = null) {
         streamGeneration += 1L
+        revision += 1L
         this.detail = detail
         ended = null
     }
@@ -271,16 +275,25 @@ class PartyRoomState(initialDetail: PartyDetail? = null) {
         if (ended != null) return PartyRoomUpdate.IgnoredEnded
         if (event is PartyRoomEvent.Ended) {
             ended = event.end
+            revision += 1L
             return PartyRoomUpdate.Ended(event.end)
         }
         val current = detail ?: return PartyRoomUpdate.IgnoredNoDetail
         val updated = when (event) {
-            is PartyRoomEvent.Updated -> current.copy(
-                state = event.state,
-                seats = event.seats,
+            is PartyRoomEvent.Updated -> {
+                if (current.isLive && event.state != PartyState.Live) {
+                    return PartyRoomUpdate.IgnoredStale
+                }
+                current.copy(
+                    state = event.state,
+                    seats = event.seats,
+                    transport = event.transport
+                )
+            }
+            is PartyRoomEvent.Transport -> current.copy(
+                state = PartyState.Live,
                 transport = event.transport
             )
-            is PartyRoomEvent.Transport -> current.copy(transport = event.transport)
             is PartyRoomEvent.Live -> current.copy(
                 state = PartyState.Live,
                 transport = event.transport
@@ -304,6 +317,7 @@ class PartyRoomState(initialDetail: PartyDetail? = null) {
             is PartyRoomEvent.Ended -> return PartyRoomUpdate.IgnoredNoDetail
         }
         detail = updated
+        revision += 1L
         return if (memberLost(updated, viewerId)) {
             PartyRoomUpdate.AccessLost(updated)
         } else {
@@ -312,29 +326,39 @@ class PartyRoomState(initialDetail: PartyDetail? = null) {
     }
 
     /**
-     * Applies a reconnect detail snapshot. Fresh chat backfill replaces the old
-     * ring while local messages newer than the backfill's newest id are kept;
-     * everything is deduped by id and bounded. Stale generations and terminal
-     * rooms are ignored.
+     * Applies a reconnect or REST detail snapshot. Fresh chat backfill replaces
+     * the old ring while local messages newer than the backfill's newest id are
+     * kept; everything is deduped by id and bounded. Stale generations, stale
+     * REST snapshots captured before newer state events ([expectedRevision]),
+     * a Live to Lobby regression, and terminal rooms are ignored.
      */
     fun applyResync(
         fresh: PartyDetail,
         generation: Long = streamGeneration,
         viewerId: String? = null,
-        maxChatHistory: Int = PartyChatPolicy.MAX_HISTORY
+        maxChatHistory: Int = PartyChatPolicy.MAX_HISTORY,
+        expectedRevision: Long? = null
     ): PartyRoomUpdate {
         if (generation != streamGeneration) return PartyRoomUpdate.IgnoredStale
+        if (expectedRevision != null && expectedRevision != revision) {
+            return PartyRoomUpdate.IgnoredStale
+        }
         if (ended != null) return PartyRoomUpdate.IgnoredEnded
-        val merged = detail?.let { current ->
+        val current = detail
+        if (current?.isLive == true && fresh.state != PartyState.Live) {
+            return PartyRoomUpdate.IgnoredStale
+        }
+        val merged = current?.let { existing ->
             fresh.copy(
                 recentChat = PartyChatHistory.mergeBackfill(
-                    existing = current.recentChat,
+                    existing = existing.recentChat,
                     fresh = fresh.recentChat,
                     maxHistory = maxChatHistory
                 )
             )
         } ?: fresh
         detail = merged
+        revision += 1L
         return if (memberLost(merged, viewerId)) {
             PartyRoomUpdate.AccessLost(merged)
         } else {

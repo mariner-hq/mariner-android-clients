@@ -65,10 +65,12 @@ class PartyLobbyViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch {
-            invalidations.revision(ViewerInvalidationTarget.Parties).collect { revision ->
-                if (revision > 0L) refreshFromHint()
-            }
+        invalidations.observe(
+            target = ViewerInvalidationTarget.Parties,
+            scope = viewModelScope,
+            enabled = { !closed && foreground }
+        ) {
+            refreshFromHint()
         }
     }
 
@@ -116,25 +118,25 @@ class PartyLobbyViewModel @Inject constructor(
         val detail = state.detail ?: return
         val eligibility = PartySessionRules.canJoin(detail, state.viewerId)
         if (!eligibility.allowed) {
-            val message = when (eligibility.reason) {
-                PartyActionBlockReason.PartyFull ->
-                    context.getString(R.string.party_full)
-                PartyActionBlockReason.AlreadyMember -> null
-                else -> context.getString(R.string.party_actionFailed)
+            if (eligibility.reason != PartyActionBlockReason.AlreadyMember) {
+                mutableState.update {
+                    it.copy(actionError = joinBlockMessage(eligibility.reason))
+                }
             }
-            if (message != null) mutableState.update { it.copy(actionError = message) }
             return
         }
         if (PartySessionRules.joinRequiresLiveConfirmation(detail)) {
             mutableState.update { it.copy(showJoinLiveConfirm = true, actionError = null) }
         } else {
-            viewModelScope.launch { joinRoom(showDialogFailure = false) }
+            val baselineRevision = roomState.revision
+            viewModelScope.launch { joinRoom(showDialogFailure = false, baselineRevision) }
         }
     }
 
     fun confirmJoinLive() {
         if (mutableState.value.isBusy) return
-        viewModelScope.launch { joinRoom(showDialogFailure = true) }
+        val baselineRevision = roomState.revision
+        viewModelScope.launch { joinRoom(showDialogFailure = true, baselineRevision) }
     }
 
     fun dismissJoinLiveConfirm() {
@@ -213,13 +215,14 @@ class PartyLobbyViewModel @Inject constructor(
     private fun mutate(openLiveOnSuccess: Boolean = false, block: suspend () -> PartyDetail) {
         if (mutableState.value.isBusy) return
         val operation = generation
+        val baselineRevision = roomState.revision
         mutableState.update { it.copy(isBusy = true, actionError = null) }
         actionJob?.cancel()
         actionJob = viewModelScope.launch {
             try {
                 val fresh = block()
                 if (!isCurrent(operation)) return@launch
-                applyFreshDetail(fresh, fromResync = false)
+                applyFreshDetail(fresh, expectedRevision = baselineRevision)
                 if (openLiveOnSuccess && fresh.isLive) {
                     stopStreamAndPoll()
                     mutableState.update {
@@ -251,19 +254,47 @@ class PartyLobbyViewModel @Inject constructor(
         }
     }
 
-    private suspend fun joinRoom(showDialogFailure: Boolean) {
+    private suspend fun joinRoom(showDialogFailure: Boolean, baselineRevision: Long) {
         val state = mutableState.value
-        if (state.isBusy || state.ended) return
-        val detail = state.detail ?: return
+        if (state.isBusy) return
+        if (state.ended) {
+            if (showDialogFailure) {
+                mutableState.update {
+                    it.copy(
+                        isBusy = false,
+                        showJoinLiveConfirm = false
+                    )
+                }
+            }
+            return
+        }
+        val detail = state.detail
+        if (detail == null) {
+            if (showDialogFailure) {
+                mutableState.update {
+                    it.copy(
+                        isBusy = false,
+                        actionError = context.getString(R.string.party_actionFailed)
+                    )
+                }
+            }
+            return
+        }
         val eligibility = PartySessionRules.canJoin(detail, state.viewerId)
         if (!eligibility.allowed) {
-            if (!showDialogFailure) {
-                val message = when (eligibility.reason) {
-                    PartyActionBlockReason.PartyFull ->
-                        context.getString(R.string.party_full)
-                    else -> context.getString(R.string.party_actionFailed)
-                }
-                mutableState.update { it.copy(actionError = message) }
+            val message = joinBlockMessage(eligibility.reason)
+            mutableState.update {
+                it.copy(
+                    actionError = message,
+                    isBusy = false,
+                    showJoinLiveConfirm = if (eligibility.reason ==
+                        PartyActionBlockReason.AlreadyMember
+                    ) {
+                        false
+                    } else {
+                        it.showJoinLiveConfirm
+                    }
+                )
             }
             return
         }
@@ -274,7 +305,7 @@ class PartyLobbyViewModel @Inject constructor(
             try {
                 val joined = partyGateway.joinParty(partyId)
                 if (!isCurrent(operation)) return@launch
-                applyFreshDetail(joined, fromResync = false)
+                applyFreshDetail(joined, expectedRevision = baselineRevision)
                 membershipReset(joined)
                 if (joined.isLive) {
                     stopStreamAndPoll()
@@ -315,6 +346,14 @@ class PartyLobbyViewModel @Inject constructor(
         if (detail.seatFor(viewer) != null) {
             mutableState.update { it.copy(membershipLost = false) }
         }
+    }
+
+    private fun joinBlockMessage(reason: PartyActionBlockReason?): String = when (reason) {
+        PartyActionBlockReason.PartyFull -> context.getString(R.string.party_full)
+        PartyActionBlockReason.AlreadyMember -> context.getString(R.string.party_alreadyMember)
+        PartyActionBlockReason.NotAMember, PartyActionBlockReason.MissingViewer ->
+            context.getString(R.string.party_notAMember)
+        else -> context.getString(R.string.party_actionFailed)
     }
 
     private fun resetForSessionChange() {

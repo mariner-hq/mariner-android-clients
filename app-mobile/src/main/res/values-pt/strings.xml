@@ -256,6 +256,7 @@
     <string name="login_usernamePlaceholder">Seu nome de usuário</string>
     <string name="party_actionFailed">Algo deu errado. Tente novamente.</string>
     <string name="party_activeRoom">Sessão ativa</string>
+    <string name="party_alreadyMember">Você já está nesta sessão.</string>
     <string name="party_away">Ausente</string>
     <string name="party_backToTitle">Voltar ao título</string>
     <string name="party_backToWatching">Voltar a assistir</string>
@@ -270,6 +271,7 @@
     <string name="party_chatReactedLineFormat">%1$s reagiu com %2$s</string>
     <string name="party_chatSendFailed">Não foi possível enviar. Tente novamente</string>
     <string name="party_chatTitle">Chat</string>
+    <string name="party_conflict">Esta sessão mudou ou não está disponível no momento. Atualize e tente novamente.</string>
     <string name="party_couldNotLoad">Não foi possível carregar as sessões</string>
     <string name="party_couldNotPlay">Não foi possível reproduzir esta sessão</string>
     <string name="party_emptyMessage">Inicie uma sessão na página de detalhes de um título.</string>

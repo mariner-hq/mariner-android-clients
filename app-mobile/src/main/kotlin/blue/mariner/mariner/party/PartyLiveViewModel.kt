@@ -40,6 +40,7 @@ class PartyLiveViewModel @Inject constructor(
     internal val sleeper: PartySleeper,
     internal val timing: PartyTiming,
     internal val clock: PartyClock,
+    internal val leaveDispatcher: PartyLeaveDispatcher,
     @ApplicationContext internal val context: Context
 ) : ViewModel() {
     internal val mutableState = MutableStateFlow(PartyLiveUiState())
@@ -58,6 +59,7 @@ class PartyLiveViewModel @Inject constructor(
     internal var loadJob: Job? = null
     internal var foregroundJob: Job? = null
     internal var attachJob: Job? = null
+    internal var sessionRecoveryJob: Job? = null
     internal var seekHoldJob: Job? = null
     internal var roomState = PartyRoomState()
     internal var roomStream: PartyRoomStream? = null
@@ -70,6 +72,8 @@ class PartyLiveViewModel @Inject constructor(
     internal var engineReady = false
     internal var engineBuffering = false
     internal var engineEnded = false
+    internal var endedSessionId: String? = null
+    internal var loadCancelledByBackground = false
     internal var pendingControlCount = 0
     internal var actionError: String? = null
     internal var viewerId: String = ""
@@ -108,6 +112,7 @@ class PartyLiveViewModel @Inject constructor(
         unauthorizedRouted = false
         backgrounded = false
         loadedParty = false
+        loadCancelledByBackground = false
         partyId = newPartyId
         viewerId = sessionGateway.session.value?.userId.orEmpty()
         roomState = PartyRoomState()
@@ -127,7 +132,7 @@ class PartyLiveViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrent(operation)) return@launch
+                if (!isCurrent(operation) || backgrounded) return@launch
                 if (error is MarinerError.Unauthorized) {
                     routeUnauthorized(operation)
                 } else if (error is MarinerError.Server &&
@@ -143,6 +148,7 @@ class PartyLiveViewModel @Inject constructor(
     }
 
     private suspend fun onPartyLoaded(detail: PartyDetail, operation: Long) {
+        if (backgrounded || !isCurrent(operation)) return
         viewerId = sessionGateway.session.value?.userId ?: viewerId
         roomState = PartyRoomState(detail)
         updateDetail(detail)
@@ -171,7 +177,7 @@ class PartyLiveViewModel @Inject constructor(
         )
         subtitleController = subtitles
         if (viewerId.isNotBlank() && detail.seatFor(viewerId) == null) {
-            failWith(context.getString(R.string.party_notAMember))
+            failWith(context.getString(R.string.party_notAMember), retryable = false)
             return
         }
         val transport = detail.transport
@@ -266,7 +272,9 @@ class PartyLiveViewModel @Inject constructor(
         if (closed) return
         stopRoomStream()
         if (detail != null) updateDetail(detail)
-        endRoom(PartyLivePhase.Failed(context.getString(R.string.party_notAMember)))
+        endRoom(
+            PartyLivePhase.Failed(context.getString(R.string.party_notAMember), canRetry = false)
+        )
     }
 
     private fun onRoomRemoved() {
@@ -288,19 +296,25 @@ class PartyLiveViewModel @Inject constructor(
         mutableState.update { it.copy(detail = detail) }
     }
 
+    internal fun isTerminalPhase(): Boolean = mutableState.value.phase.isTerminal
+
     fun onChatDraftChanged(value: String) {
+        if (isTerminalPhase()) return
         chatManager?.onDraftChanged(value)
     }
 
     fun sendChat() {
+        if (isTerminalPhase()) return
         chatManager?.sendText()
     }
 
     fun sendReaction(emoji: String) {
+        if (isTerminalPhase()) return
         chatManager?.sendReaction(emoji)
     }
 
     fun onChatOpenChanged(open: Boolean) {
+        if (open && isTerminalPhase()) return
         chatManager?.setOpen(open)
     }
 
@@ -309,17 +323,18 @@ class PartyLiveViewModel @Inject constructor(
     }
 
     fun retrySharedSubtitles() {
+        if (isTerminalPhase()) return
         subtitleController?.retry()
     }
 
     fun selectSharedSubtitle(trackId: String) {
-        if (pendingControlCount > 0) return
+        if (isTerminalPhase() || pendingControlCount > 0) return
         val duration = resolveDuration()
         viewModelScope.launch { subtitleController?.selectTrack(trackId, duration) }
     }
 
     fun clearSharedSubtitle() {
-        if (pendingControlCount > 0) return
+        if (isTerminalPhase() || pendingControlCount > 0) return
         val duration = resolveDuration()
         viewModelScope.launch { subtitleController?.clear(duration) }
     }
@@ -338,6 +353,13 @@ class PartyLiveViewModel @Inject constructor(
         chatManager?.prune(nowSeconds())
         val hold = seekHold
         if (hold != null && hold.isExpired(nowSeconds())) clearSeekHold(hold)
+        if (!engineEnded && attachedSessionId != null) {
+            val duration = resolveDuration()
+            val content = playerContentSeconds()
+            if (duration > 0.0 && content != null && content >= duration) {
+                markSessionEnded(attachedSessionId, pausePlayback = true)
+            }
+        }
         publish()
     }
 
@@ -347,7 +369,12 @@ class PartyLiveViewModel @Inject constructor(
         stopRoomStream()
         releasePlayer()
         clearSeekHold()
-        setPhase(PartyLivePhase.Failed(errorMessages.partyMessage(MarinerError.Unauthorized())))
+        setPhase(
+            PartyLivePhase.Failed(
+                errorMessages.partyMessage(MarinerError.Unauthorized()),
+                canRetry = false
+            )
+        )
         publish()
         viewModelScope.launch {
             try {

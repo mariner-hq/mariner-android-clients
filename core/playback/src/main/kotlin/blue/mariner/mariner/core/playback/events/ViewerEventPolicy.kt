@@ -49,9 +49,11 @@ data class ViewerEventRouting(
  * events missed during the gap.
  */
 object ViewerEventPolicy {
+    const val STREAM_ERROR_NAME: String = "error"
+
     fun route(eventName: String, enrichmentRunComplete: Boolean? = null): ViewerEventRouting {
         val normalized = eventName.trim()
-        if (normalized == ViewerEventEnvelope.STREAM_ERROR_NAME) {
+        if (normalized == STREAM_ERROR_NAME) {
             return ViewerEventRouting(
                 wireName = normalized,
                 knownName = null,
@@ -155,12 +157,17 @@ object ViewerEventPolicy {
             ViewerEventName.SettingsUpdated,
             ViewerEventName.BackupCreated,
             ViewerEventName.BackupRestored,
-            ViewerEventName.ScanScheduleUpdated,
             ViewerEventName.ScheduledTaskUpdated -> ViewerEventRouting(
                 wireName = known.wireValue,
                 knownName = known,
                 category = ViewerEventCategory.Admin,
                 invalidations = setOf(ViewerInvalidationTarget.Activity)
+            )
+            ViewerEventName.ScanScheduleUpdated -> ViewerEventRouting(
+                wireName = known.wireValue,
+                knownName = known,
+                category = ViewerEventCategory.Admin,
+                invalidations = emptySet()
             )
             ViewerEventName.SessionRevoked -> ViewerEventRouting(
                 wireName = known.wireValue,

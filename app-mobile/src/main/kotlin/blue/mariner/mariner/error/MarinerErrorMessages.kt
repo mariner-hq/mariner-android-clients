@@ -82,8 +82,8 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         val code = error.code?.trim()?.lowercase()
         return when {
             error.statusCode == 401 -> context.getString(R.string.login_sessionExpired)
-            code == "party_full" || error.statusCode == 409 ->
-                context.getString(R.string.party_full)
+            code == "conflict" || error.statusCode == 409 ->
+                context.getString(R.string.party_conflict)
             error.statusCode == 404 || error.statusCode == 410 ->
                 context.getString(R.string.party_unavailable)
             error.statusCode == 422 -> context.getString(R.string.errors_requestFailed)

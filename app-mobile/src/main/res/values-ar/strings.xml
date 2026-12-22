@@ -256,6 +256,7 @@
     <string name="login_usernamePlaceholder">اسم المستخدم</string>
     <string name="party_actionFailed">حدث خطأ ما. حاول مرة أخرى.</string>
     <string name="party_activeRoom">جلسة مشاهدة نشطة</string>
+    <string name="party_alreadyMember">أنت بالفعل في هذه الجلسة.</string>
     <string name="party_away">بعيد</string>
     <string name="party_backToTitle">العودة إلى العنوان</string>
     <string name="party_backToWatching">العودة للمشاهدة</string>
@@ -270,6 +271,7 @@
     <string name="party_chatReactedLineFormat">تفاعل %1$s بـ %2$s</string>
     <string name="party_chatSendFailed">تعذّر الإرسال. حاول مرة أخرى</string>
     <string name="party_chatTitle">الدردشة</string>
+    <string name="party_conflict">تغيّرت هذه الجلسة أو لم تعد متاحة الآن. حدّث الصفحة وحاول مرة أخرى.</string>
     <string name="party_couldNotLoad">تعذّر تحميل الجلسات</string>
     <string name="party_couldNotPlay">تعذّر تشغيل هذه الجلسة</string>
     <string name="party_emptyMessage">ابدأ جلسة مشاهدة من صفحة تفاصيل عنوان.</string>

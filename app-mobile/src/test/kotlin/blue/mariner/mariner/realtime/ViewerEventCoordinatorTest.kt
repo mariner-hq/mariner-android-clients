@@ -15,6 +15,7 @@ import blue.mariner.mariner.party.FakePartyGateway
 import blue.mariner.mariner.party.viewerFrame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runCurrent
@@ -147,6 +148,138 @@ class ViewerInvalidationBusTest {
         runCurrent()
         assertEquals(listOf("first", "third"), runs)
     }
+}
+
+class ViewerEventCoordinatorResumeTest {
+    @Test
+    fun `viewer coordinator propagates frame ids on app reconnect`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val bus = ViewerInvalidationBus()
+        var calls = 0
+        gateway.viewerEventsHandler = {
+            calls += 1
+            if (calls == 1) {
+                flow {
+                    emit(SseStreamEvent.Connected(reconnected = false))
+                    emit(
+                        SseStreamEvent.Frame(
+                            SseFrame(
+                                data = """{"event":"download.updated"}""",
+                                event = "download.updated",
+                                id = "41"
+                            )
+                        )
+                    )
+                    throw MarinerError.Network(java.io.IOException("drop"))
+                }
+            } else {
+                flow {
+                    emit(SseStreamEvent.Connected(reconnected = false))
+                    awaitCancellation()
+                }
+            }
+        }
+        val coordinator = ViewerEventCoordinator(
+            sessionGateway = session,
+            partyGateway = gateway,
+            invalidations = bus,
+            scope = backgroundScope,
+            policy = ViewerReconnectPolicy(maxAttempts = 2).copy(),
+            sleep = {},
+            jitter = { 0.0 }
+        )
+        coordinator.onSessionChanged(session.sessionState.value)
+        coordinator.onForeground()
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(listOf(null, "41"), gateway.viewerEventLastIds)
+        coordinator.onBackground()
+    }
+
+    @Test
+    fun `production single-attempt gateway honors 503 retry after floor without early retry`() =
+        kotlinx.coroutines.runBlocking {
+            mockwebserver3.MockWebServer().use { server ->
+                server.enqueue(
+                    mockwebserver3.MockResponse.Builder()
+                        .code(503)
+                        .addHeader("Content-Type", "application/json")
+                        .addHeader("Retry-After", "5")
+                        .body("""{"code":"service_unavailable","message":"busy"}""")
+                        .build()
+                )
+                server.enqueue(
+                    mockwebserver3.MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/event-stream")
+                        .body("")
+                        .build()
+                )
+                server.start()
+                val base = server.url("/").toString().trimEnd('/')
+                val session = FakeSessionGateway(testSession(serverUrl = base))
+                session.client = blue.mariner.mariner.core.api.MarinerApiClient(
+                    baseUrl = base,
+                    credentials = blue.mariner.mariner.core.api.AuthCredentialsProvider {
+                        blue.mariner.mariner.core.api.AuthCredentials(
+                            "session-token",
+                            "device-token"
+                        )
+                    }
+                )
+                val gateway = blue.mariner.mariner.party.SessionPartyGateway(
+                    session,
+                    blue.mariner.mariner.playback.FakePlaybackGateway()
+                )
+                val delays = java.util.concurrent.CopyOnWriteArrayList<Long>()
+                val firstDelay = CompletableDeferred<Long>()
+                val releaseDelay = CompletableDeferred<Unit>()
+                val scope = kotlinx.coroutines.CoroutineScope(
+                    kotlinx.coroutines.SupervisorJob() +
+                        kotlinx.coroutines.Dispatchers.Default
+                )
+                val coordinator = ViewerEventCoordinator(
+                    sessionGateway = session,
+                    partyGateway = gateway,
+                    invalidations = ViewerInvalidationBus(),
+                    scope = scope,
+                    policy = ViewerReconnectPolicy(
+                        initialDelay = 1.0,
+                        maxDelay = 30.0,
+                        maxAttempts = 2,
+                        maxJitter = 0.25
+                    ),
+                    sleep = { millis ->
+                        delays += millis
+                        if (delays.size == 1) {
+                            firstDelay.complete(millis)
+                            releaseDelay.await()
+                        }
+                    },
+                    jitter = { 0.0 }
+                )
+                try {
+                    coordinator.onSessionChanged(session.sessionState.value)
+                    coordinator.onForeground()
+                    val delayMillis = kotlinx.coroutines.withTimeout(5_000L) {
+                        firstDelay.await()
+                    }
+                    assertEquals(5_000L, delayMillis)
+                    kotlinx.coroutines.delay(150L)
+                    assertEquals(1, server.requestCount)
+                    releaseDelay.complete(Unit)
+                    kotlinx.coroutines.withTimeout(5_000L) {
+                        while (server.requestCount < 2) {
+                            kotlinx.coroutines.delay(10L)
+                        }
+                    }
+                } finally {
+                    coordinator.onBackground()
+                    scope.cancel()
+                }
+            }
+        }
 }
 
 class ViewerEventCoordinatorTest {

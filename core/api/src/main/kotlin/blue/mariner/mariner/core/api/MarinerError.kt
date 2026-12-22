@@ -22,7 +22,8 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
     data class Server(
         val statusCode: Int,
         override val message: String? = null,
-        val code: String? = null
+        val code: String? = null,
+        val retryAfterSeconds: Int? = null
     ) : MarinerError(message)
 
     data class Network(override val cause: Throwable) : MarinerError(cause.message, cause)
@@ -46,7 +47,12 @@ sealed class MarinerError(message: String? = null, cause: Throwable? = null) :
                     Server(
                         statusCode = statusCode,
                         message = body?.message?.trim()?.takeIf(String::isNotEmpty),
-                        code = body?.code?.trim()?.takeIf(String::isNotEmpty)
+                        code = body?.code?.trim()?.takeIf(String::isNotEmpty),
+                        retryAfterSeconds = if (statusCode == 429 || statusCode == 503) {
+                            parseRetryAfterSeconds(cause.response()?.headers()?.get("Retry-After"))
+                        } else {
+                            null
+                        }
                     )
                 }
             }

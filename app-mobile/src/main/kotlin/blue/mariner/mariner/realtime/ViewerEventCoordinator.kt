@@ -87,19 +87,21 @@ class ViewerEventCoordinator(
         val supervisor = ViewerEventStreamSupervisor(policy)
         supervisor.start()
         var errorFrameRestarts = 0
+        var lastEventId: String? = null
         while (isActive(runGeneration, account)) {
-            val outcome = collectOnce(runGeneration, account, supervisor)
+            val outcome = collectOnce(runGeneration, account, supervisor, lastEventId)
+            lastEventId = outcome.lastEventId ?: lastEventId
             if (!isActive(runGeneration, account)) return
             when (outcome) {
                 StreamOutcome.Unauthorized -> {
                     handleUnauthorized(runGeneration)
                     return
                 }
-                StreamOutcome.ErrorFrame -> {
+                is StreamOutcome.ErrorFrame -> {
                     errorFrameRestarts += 1
                     if (errorFrameRestarts > policy.maxAttempts) return
                 }
-                StreamOutcome.Closed -> errorFrameRestarts = 0
+                is StreamOutcome.Closed -> errorFrameRestarts = 0
                 is StreamOutcome.Failure -> {
                     errorFrameRestarts = 0
                     if (outcome.error is MarinerError.Unauthorized) {
@@ -108,7 +110,10 @@ class ViewerEventCoordinator(
                     }
                 }
             }
-            val decision = supervisor.onStreamEnded(jitter = jitter())
+            val decision = supervisor.onStreamEnded(
+                retryAfterSeconds = retryAfterSeconds(outcome),
+                jitter = jitter()
+            )
             when (decision) {
                 is ViewerStreamDecision.Retry -> {
                     sleep((decision.delaySeconds * 1000.0).toLong().coerceAtLeast(0L))
@@ -129,11 +134,13 @@ class ViewerEventCoordinator(
     private suspend fun collectOnce(
         runGeneration: Long,
         account: AccountIdentity,
-        supervisor: ViewerEventStreamSupervisor
+        supervisor: ViewerEventStreamSupervisor,
+        lastEventId: String?
     ): StreamOutcome {
-        var outcome: StreamOutcome = StreamOutcome.Closed
+        var outcome: StreamOutcome = StreamOutcome.Closed(lastEventId)
+        var latestEventId = lastEventId
         try {
-            partyGateway.viewerEvents().collect { event ->
+            partyGateway.viewerEvents(lastEventId).collect { event ->
                 if (!isActive(runGeneration, account)) throw StopStream()
                 when (event) {
                     is SseStreamEvent.Connected -> {
@@ -141,9 +148,13 @@ class ViewerEventCoordinator(
                         if (reconnected || event.reconnected) invalidations.signalAll()
                     }
                     is SseStreamEvent.Frame -> {
+                        event.frame.id?.takeIf { it.isNotEmpty() }?.let {
+                            latestEventId = it
+                            outcome = outcome.withLastEventId(it)
+                        }
                         val routing = ViewerFrameDecoder.routing(event.frame) ?: return@collect
                         if (routing.closesStream) {
-                            outcome = StreamOutcome.ErrorFrame
+                            outcome = StreamOutcome.ErrorFrame(latestEventId)
                             throw StopStream()
                         }
                         if (routing.invalidations.isNotEmpty()) {
@@ -153,7 +164,7 @@ class ViewerEventCoordinator(
                     is SseStreamEvent.Heartbeat,
                     is SseStreamEvent.Reconnecting -> Unit
                     SseStreamEvent.Closed -> {
-                        outcome = StreamOutcome.Closed
+                        outcome = StreamOutcome.Closed(latestEventId)
                         throw StopStream()
                     }
                 }
@@ -164,11 +175,17 @@ class ViewerEventCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            return StreamOutcome.Failure(error)
+            return StreamOutcome.Failure(error, latestEventId)
         } catch (error: Exception) {
-            return StreamOutcome.Failure(MarinerError.Network(error))
+            return StreamOutcome.Failure(MarinerError.Network(error), latestEventId)
         }
     }
+
+    private fun retryAfterSeconds(outcome: StreamOutcome): Int? =
+        (outcome as? StreamOutcome.Failure)
+            ?.error
+            ?.let { it as? MarinerError.Server }
+            ?.retryAfterSeconds
 
     private suspend fun handleUnauthorized(runGeneration: Long) {
         if (runGeneration != generation || reportedUnauthorized) return
@@ -190,13 +207,25 @@ class ViewerEventCoordinator(
     }
 
     private sealed interface StreamOutcome {
-        data object Closed : StreamOutcome
+        val lastEventId: String?
 
-        data object ErrorFrame : StreamOutcome
+        data class Closed(override val lastEventId: String? = null) : StreamOutcome
 
-        data object Unauthorized : StreamOutcome
+        data class ErrorFrame(override val lastEventId: String? = null) : StreamOutcome
 
-        data class Failure(val error: MarinerError) : StreamOutcome
+        data object Unauthorized : StreamOutcome {
+            override val lastEventId: String? = null
+        }
+
+        data class Failure(val error: MarinerError, override val lastEventId: String? = null) :
+            StreamOutcome
+
+        fun withLastEventId(value: String?): StreamOutcome = when (this) {
+            is Closed -> copy(lastEventId = value)
+            is ErrorFrame -> copy(lastEventId = value)
+            is Failure -> copy(lastEventId = value)
+            Unauthorized -> this
+        }
     }
 
     private class StopStream : Exception()

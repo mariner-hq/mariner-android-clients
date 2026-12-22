@@ -45,11 +45,17 @@ interface PartyGateway {
     /** Builds the scoped HLS media request for a shared party session master playlist. */
     fun partyHlsMediaRequest(sessionId: String): PlaybackMediaRequest
 
-    /** Room-scoped SSE stream; one collection is one HTTP stream attempt. */
-    fun partyEvents(partyId: String): Flow<SseStreamEvent>
+    /**
+     * Room-scoped SSE stream; one collection is one HTTP stream attempt.
+     * [lastEventId] is sent as `Last-Event-ID` when resuming after a reconnect.
+     */
+    fun partyEvents(partyId: String, lastEventId: String? = null): Flow<SseStreamEvent>
 
-    /** Viewer-scoped SSE stream; one collection is one HTTP stream attempt. */
-    fun viewerEvents(): Flow<SseStreamEvent>
+    /**
+     * Viewer-scoped SSE stream; one collection is one HTTP stream attempt.
+     * [lastEventId] is sent as `Last-Event-ID` when resuming after a reconnect.
+     */
+    fun viewerEvents(lastEventId: String? = null): Flow<SseStreamEvent>
 }
 
 /** Verified server paths for shared party HLS sessions. */

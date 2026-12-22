@@ -537,7 +537,9 @@
           "sharedTiersFormat": "Shared quality tiers: %1$s",
           "goBack10": "Go back 10 seconds",
           "goForward10": "Go forward 10 seconds",
-          "couldNotPlay": "Could not play this party"
+          "couldNotPlay": "Could not play this party",
+          "conflict": "This party changed or is unavailable right now. Refresh and try again.",
+          "alreadyMember": "You're already in this party."
         }
       }
     },
@@ -1058,7 +1060,9 @@
           "sharedTiersFormat": "مستويات الجودة المشتركة: %1$s",
           "goBack10": "الرجوع 10 ثوانٍ",
           "goForward10": "التقدّم 10 ثوانٍ",
-          "couldNotPlay": "تعذّر تشغيل هذه الجلسة"
+          "couldNotPlay": "تعذّر تشغيل هذه الجلسة",
+          "conflict": "تغيّرت هذه الجلسة أو لم تعد متاحة الآن. حدّث الصفحة وحاول مرة أخرى.",
+          "alreadyMember": "أنت بالفعل في هذه الجلسة."
         }
       }
     },
@@ -1579,7 +1583,9 @@
           "sharedTiersFormat": "Gemeinsame Qualitätsstufen: %1$s",
           "goBack10": "10 Sekunden zurück",
           "goForward10": "10 Sekunden vor",
-          "couldNotPlay": "Diese Party konnte nicht abgespielt werden"
+          "couldNotPlay": "Diese Party konnte nicht abgespielt werden",
+          "conflict": "Diese Party hat sich geändert oder ist gerade nicht verfügbar. Aktualisiere und versuche es erneut.",
+          "alreadyMember": "Du bist bereits in dieser Party."
         }
       }
     },
@@ -2100,7 +2106,9 @@
           "sharedTiersFormat": "Calidades compartidas: %1$s",
           "goBack10": "Retroceder 10 segundos",
           "goForward10": "Avanzar 10 segundos",
-          "couldNotPlay": "No se pudo reproducir esta fiesta"
+          "couldNotPlay": "No se pudo reproducir esta fiesta",
+          "conflict": "Esta fiesta cambió o no está disponible en este momento. Actualiza e inténtalo de nuevo.",
+          "alreadyMember": "Ya estás en esta fiesta."
         }
       }
     },
@@ -2621,7 +2629,9 @@
           "sharedTiersFormat": "Qualités partagées : %1$s",
           "goBack10": "Reculer de 10 secondes",
           "goForward10": "Avancer de 10 secondes",
-          "couldNotPlay": "Impossible de lire cette soirée"
+          "couldNotPlay": "Impossible de lire cette soirée",
+          "conflict": "Cette soirée a changé ou n'est pas disponible pour le moment. Actualisez et réessayez.",
+          "alreadyMember": "Vous êtes déjà dans cette soirée."
         }
       }
     },
@@ -3142,7 +3152,9 @@
           "sharedTiersFormat": "Qualidades compartilhadas: %1$s",
           "goBack10": "Voltar 10 segundos",
           "goForward10": "Avançar 10 segundos",
-          "couldNotPlay": "Não foi possível reproduzir esta sessão"
+          "couldNotPlay": "Não foi possível reproduzir esta sessão",
+          "conflict": "Esta sessão mudou ou não está disponível no momento. Atualize e tente novamente.",
+          "alreadyMember": "Você já está nesta sessão."
         }
       }
     }

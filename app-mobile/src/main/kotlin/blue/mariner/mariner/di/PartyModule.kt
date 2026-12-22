@@ -6,6 +6,7 @@ import blue.mariner.mariner.party.PartyClock
 import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.party.PartyDiscoveryStore
 import blue.mariner.mariner.party.PartyGateway
+import blue.mariner.mariner.party.PartyLeaveDispatcher
 import blue.mariner.mariner.party.PartySleeper
 import blue.mariner.mariner.party.PartyTiming
 import blue.mariner.mariner.party.SessionPartyGateway
@@ -31,6 +32,17 @@ object PartyModule {
         sessionGateway: SessionGateway,
         playbackGateway: PlaybackGateway
     ): PartyGateway = SessionPartyGateway(sessionGateway, playbackGateway)
+
+    @Provides
+    @Singleton
+    fun providePartyLeaveDispatcher(
+        partyGateway: PartyGateway,
+        sessionGateway: SessionGateway
+    ): PartyLeaveDispatcher = PartyLeaveDispatcher(
+        partyGateway = partyGateway,
+        sessionGateway = sessionGateway,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    )
 
     @Provides
     @Singleton

@@ -340,6 +340,62 @@ class PartySessionRulesTest {
     }
 
     @Test
+    fun `room state fences stale REST snapshots and rejects live to lobby regression`() {
+        val lobby = detail(state = PartyState.Lobby, seats = listOf(seat("host"), seat("alice")))
+        val state = PartyRoomState(lobby)
+        val generation = state.beginStream()
+        val baseline = state.revision
+        val live = detail(
+            state = PartyState.Live,
+            seats = listOf(seat("host"), seat("alice")),
+            transport = transport("live-session")
+        )
+        val applied = state.apply(PartyRoomEvent.Live(transport("live-session")), generation) as
+            PartyRoomUpdate.Applied
+        assertEquals(PartyState.Live, applied.detail.state)
+        assertTrue(state.revision > baseline)
+
+        assertEquals(
+            PartyRoomUpdate.IgnoredStale,
+            state.applyResync(
+                fresh = lobby,
+                generation = generation,
+                viewerId = "host",
+                expectedRevision = baseline
+            )
+        )
+        assertEquals(
+            PartyRoomUpdate.IgnoredStale,
+            state.applyResync(
+                fresh = lobby,
+                generation = generation,
+                viewerId = "host"
+            )
+        )
+        assertEquals("live-session", state.detail?.transport?.session?.sessionId)
+
+        val currentRevision = state.revision
+        val fresh = live.copy(seats = listOf(seat("host", ready = true), seat("alice")))
+        val accepted = state.applyResync(
+            fresh = fresh,
+            generation = generation,
+            viewerId = "host",
+            expectedRevision = currentRevision
+        ) as PartyRoomUpdate.Applied
+        assertTrue(accepted.detail.seats.first().ready)
+        assertEquals(PartyState.Live, accepted.detail.state)
+
+        val lobbyWithTransport = PartyRoomState(lobby)
+        val transportGen = lobbyWithTransport.beginStream()
+        val promoted = lobbyWithTransport.apply(
+            PartyRoomEvent.Transport(transport("promoted-session")),
+            transportGen
+        ) as PartyRoomUpdate.Applied
+        assertEquals(PartyState.Live, promoted.detail.state)
+        assertEquals("promoted-session", promoted.detail.transport?.session?.sessionId)
+    }
+
+    @Test
     fun `room state dedupes bounds orders and backfills chat`() {
         val initial = detail(recentChat = listOf(chat(1, "one"), chat(3, "three")))
         val state = PartyRoomState(initial)

@@ -256,6 +256,7 @@
     <string name="login_usernamePlaceholder">Votre nom d\'utilisateur</string>
     <string name="party_actionFailed">Une erreur est survenue. Réessayez.</string>
     <string name="party_activeRoom">Soirée active</string>
+    <string name="party_alreadyMember">Vous êtes déjà dans cette soirée.</string>
     <string name="party_away">Absent</string>
     <string name="party_backToTitle">Retour au titre</string>
     <string name="party_backToWatching">Retour à la lecture</string>
@@ -270,6 +271,7 @@
     <string name="party_chatReactedLineFormat">%1$s a réagi avec %2$s</string>
     <string name="party_chatSendFailed">Impossible d\'envoyer. Réessayez</string>
     <string name="party_chatTitle">Discussion</string>
+    <string name="party_conflict">Cette soirée a changé ou n\'est pas disponible pour le moment. Actualisez et réessayez.</string>
     <string name="party_couldNotLoad">Impossible de charger les soirées</string>
     <string name="party_couldNotPlay">Impossible de lire cette soirée</string>
     <string name="party_emptyMessage">Lancez une soirée depuis la page d’un titre.</string>

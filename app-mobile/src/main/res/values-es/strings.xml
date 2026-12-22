@@ -256,6 +256,7 @@
     <string name="login_usernamePlaceholder">Tu nombre de usuario</string>
     <string name="party_actionFailed">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="party_activeRoom">Fiesta activa</string>
+    <string name="party_alreadyMember">Ya estás en esta fiesta.</string>
     <string name="party_away">Ausente</string>
     <string name="party_backToTitle">Volver al título</string>
     <string name="party_backToWatching">Volver a la reproducción</string>
@@ -270,6 +271,7 @@
     <string name="party_chatReactedLineFormat">%1$s reaccionó con %2$s</string>
     <string name="party_chatSendFailed">No se pudo enviar; inténtalo de nuevo</string>
     <string name="party_chatTitle">Chat</string>
+    <string name="party_conflict">Esta fiesta cambió o no está disponible en este momento. Actualiza e inténtalo de nuevo.</string>
     <string name="party_couldNotLoad">No se pudieron cargar las fiestas</string>
     <string name="party_couldNotPlay">No se pudo reproducir esta fiesta</string>
     <string name="party_emptyMessage">Inicia una fiesta desde la página de detalles de un título.</string>

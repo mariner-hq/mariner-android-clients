@@ -44,6 +44,7 @@ class PartyRoomStream(
 ) {
     private var job: Job? = null
     private var stopped = false
+    private var lastEventId: String? = null
 
     fun start() {
         if (job?.isActive == true) return
@@ -127,10 +128,11 @@ class PartyRoomStream(
     private suspend fun receiveEvents(generation: Long, resetBackoff: () -> Unit): ReceiveFailure {
         var terminal = false
         try {
-            partyGateway.partyEvents(partyId).collect { event ->
+            partyGateway.partyEvents(partyId, lastEventId).collect { event ->
                 if (stopped || !currentCoroutineContext().isActive) throw StopSignal()
                 when (event) {
                     is SseStreamEvent.Frame -> {
+                        event.frame.id?.takeIf { it.isNotEmpty() }?.let { lastEventId = it }
                         val decoded = PartyRoomEventDecoder.decode(event.frame) ?: return@collect
                         resetBackoff()
                         onEvent(decoded, generation)

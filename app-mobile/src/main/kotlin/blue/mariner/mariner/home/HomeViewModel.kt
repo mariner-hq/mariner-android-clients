@@ -11,6 +11,7 @@ import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
+import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,7 +20,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -41,6 +41,7 @@ class HomeViewModel @Inject constructor(
     private var foreground = true
     private var visible = false
     private val homeScreenKey = "home"
+    private val refreshQueue = ViewerTrailingRefresh(viewModelScope)
 
     init {
         viewModelScope.launch {
@@ -51,11 +52,15 @@ class HomeViewModel @Inject constructor(
                 mutableState.update { it.copy(partySpotlight = discovery.activeRoom) }
             }
         }
-        viewModelScope.launch {
-            invalidations.revision(ViewerInvalidationTarget.Home).drop(1).collect {
-                val loaded = mutableState.value.state is HomeState.Loaded
-                if (foreground && visible && loaded) performHomeLoad()
+        invalidations.observe(
+            target = ViewerInvalidationTarget.Home,
+            scope = viewModelScope,
+            refresher = refreshQueue,
+            enabled = {
+                foreground && visible && mutableState.value.state is HomeState.Loaded
             }
+        ) {
+            performHomeLoad()
         }
     }
 
@@ -80,11 +85,11 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch { performHomeLoad() }
+        refreshQueue.request { performHomeLoad() }
     }
 
     fun retry() {
-        viewModelScope.launch { performHomeLoad() }
+        refreshQueue.request { performHomeLoad() }
     }
 
     private fun onSessionChanged(session: Session?) {

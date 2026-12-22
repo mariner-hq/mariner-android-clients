@@ -3,7 +3,6 @@ package blue.mariner.mariner.party
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartySessionInfo
 import blue.mariner.mariner.core.playback.party.PartyTimebase
 import blue.mariner.mariner.core.playback.party.PartyTransport
@@ -13,7 +12,6 @@ import blue.mariner.mariner.playback.PlaybackEngineEvent
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal class PartyPlaylistTimeout : Exception()
@@ -26,9 +24,29 @@ internal fun PartyLiveViewModel.applyTransport(
     if (closed || !isCurrent(operation) || backgrounded) return
     val session = transport.session ?: return
     if (session.sessionId.isBlank()) return
+    val endedForSession = endedSessionId
+    if (endedForSession != null) {
+        if (session.sessionId == endedForSession) {
+            if (mutableState.value.phase !is PartyLivePhase.PlaybackEnded) {
+                setPhase(PartyLivePhase.PlaybackEnded)
+            }
+            publish()
+            return
+        }
+        endedSessionId = null
+        engineEnded = false
+    }
+    val duration = durationSeconds.takeIf { it.isFinite() && it > 0.0 } ?: resolveDuration()
+    if (duration > 0.0 &&
+        transport.positionSeconds.isFinite() &&
+        transport.positionSeconds >= duration
+    ) {
+        markSessionEnded(session.sessionId, pausePlayback = true)
+        return
+    }
     val timebase = attachedTimebase?.takeIf { attachedSessionId == session.sessionId }
-        ?.copy(contentDuration = durationSeconds)
-        ?: PartyTimebase(session.sessionStartSeconds, durationSeconds)
+        ?.copy(contentDuration = duration)
+        ?: PartyTimebase(session.sessionStartSeconds, duration)
     val directive = PartyTransportSyncPlanner.directive(
         transport = transport,
         attachedSessionId = attachingSessionId ?: attachedSessionId,
@@ -46,7 +64,7 @@ internal fun PartyLiveViewModel.applyTransport(
             authoritativeObservedAt = clock.nowMillis()
             authoritativeSet = true
             reconcileSeekHold(transport)
-            startAttach(directive.session, transport, durationSeconds, operation)
+            startAttach(directive.session, transport, duration, operation)
             publish()
         }
         is PartyTransportDirective.Update -> {
@@ -55,14 +73,16 @@ internal fun PartyLiveViewModel.applyTransport(
             authoritativeObservedAt = clock.nowMillis()
             authoritativeSet = true
             reconcileSeekHold(transport)
-            directive.update.seekPlayerSeconds?.let { seconds ->
-                if (hasPreparedItem && engineReady) {
-                    engine.seekTo((seconds * 1000.0).roundToLong().coerceAtLeast(0L))
+            if (!engineEnded) {
+                directive.update.seekPlayerSeconds?.let { seconds ->
+                    if (hasPreparedItem && engineReady) {
+                        engine.seekTo((seconds * 1000.0).roundToLong().coerceAtLeast(0L))
+                    }
                 }
-            }
-            directive.update.localPlaybackChange?.let { play ->
-                if (!backgrounded) {
-                    if (play) engine.play() else engine.pause()
+                directive.update.localPlaybackChange?.let { play ->
+                    if (!backgrounded) {
+                        if (play) engine.play() else engine.pause()
+                    }
                 }
             }
             publish()
@@ -76,6 +96,13 @@ internal fun PartyLiveViewModel.startAttach(
     durationSeconds: Double,
     operation: Long
 ) {
+    val hadActivePlayer = hasPreparedItem || attachedSessionId != null || engineReady
+    val previousSessionId = attachedSessionId ?: attachingSessionId
+    if (endedSessionId != null && endedSessionId != session.sessionId) {
+        endedSessionId = null
+        engineEnded = false
+    }
+    if (hadActivePlayer) engine.pause()
     attachJob?.cancel()
     attachingSessionId = session.sessionId
     attachedSessionId = null
@@ -84,6 +111,11 @@ internal fun PartyLiveViewModel.startAttach(
     engineReady = false
     engineBuffering = false
     engineEnded = false
+    if (mutableState.value.phase is PartyLivePhase.PlaybackEnded ||
+        (previousSessionId != null && previousSessionId != session.sessionId)
+    ) {
+        setPhase(PartyLivePhase.Loading)
+    }
     attachJob = viewModelScope.launch {
         attachSession(session, transport, durationSeconds, operation)
     }
@@ -169,23 +201,44 @@ internal suspend fun PartyLiveViewModel.awaitPlaylistReady(
 }
 
 internal fun PartyLiveViewModel.handleEngineEvent(event: PlaybackEngineEvent) {
-    if (backgrounded && event !is PlaybackEngineEvent.Failed) return
     when (event) {
         PlaybackEngineEvent.Ready -> {
             engineReady = true
             engineBuffering = false
+            if (engineEnded) {
+                if (backgrounded) engine.pause()
+                publish()
+                return
+            }
+            if (backgrounded) {
+                engine.pause()
+                if (mutableState.value.phase is PartyLivePhase.Loading) {
+                    setPhase(PartyLivePhase.Ready)
+                }
+                publish()
+                return
+            }
             if (mutableState.value.phase is PartyLivePhase.Loading) {
                 setPhase(PartyLivePhase.Ready)
             }
-            mutableState.value.detail?.transport?.let {
-                applyTransport(it, mutableState.value.detail?.durationSeconds ?: 0.0, generation)
+            mutableState.value.detail?.let { detail ->
+                detail.transport?.let {
+                    applyTransport(it, detail.durationSeconds, generation)
+                }
             }
             publish()
         }
         PlaybackEngineEvent.Playing -> {
             engineReady = true
             engineBuffering = false
-            if (mutableState.value.phase is PartyLivePhase.Loading) {
+            if (engineEnded) {
+                if (backgrounded) engine.pause()
+                publish()
+                return
+            }
+            if (backgrounded) {
+                engine.pause()
+            } else if (mutableState.value.phase is PartyLivePhase.Loading) {
                 setPhase(PartyLivePhase.Ready)
             }
             publish()
@@ -199,12 +252,29 @@ internal fun PartyLiveViewModel.handleEngineEvent(event: PlaybackEngineEvent) {
             publish()
         }
         PlaybackEngineEvent.Ended -> {
-            engineEnded = true
-            engineBuffering = false
-            publish()
+            markSessionEnded(attachedSessionId ?: attachingSessionId)
         }
         is PlaybackEngineEvent.Failed -> handleEngineFailure(event)
     }
+}
+
+internal fun PartyLiveViewModel.markSessionEnded(
+    sessionId: String?,
+    pausePlayback: Boolean = false
+) {
+    val endedId = sessionId?.takeIf { it.isNotBlank() } ?: attachedSessionId ?: attachingSessionId
+    endedSessionId = endedId
+    engineEnded = true
+    engineBuffering = false
+    if (pausePlayback && engine.isPlaying()) engine.pause()
+    attachJob?.cancel()
+    attachJob = null
+    if (attachedSessionId == null && attachingSessionId == endedId) {
+        attachingSessionId = null
+    }
+    clearSeekHold()
+    setPhase(PartyLivePhase.PlaybackEnded)
+    publish()
 }
 
 internal fun PartyLiveViewModel.handleEngineFailure(event: PlaybackEngineEvent.Failed) {
@@ -213,7 +283,7 @@ internal fun PartyLiveViewModel.handleEngineFailure(event: PlaybackEngineEvent.F
         return
     }
     if (event.statusCode == 404) {
-        endRoom(PartyLivePhase.Ended(PartyEndReason.ItemCompleted))
+        recoverFromSessionNotFound()
         return
     }
     val message = if (event.statusCode != null) {
@@ -221,18 +291,20 @@ internal fun PartyLiveViewModel.handleEngineFailure(event: PlaybackEngineEvent.F
     } else {
         context.getString(R.string.playback_errorMessage)
     }
-    failWith(message)
+    failWith(message, retryable = true)
 }
 
-internal fun PartyLiveViewModel.failWith(message: String) {
+internal fun PartyLiveViewModel.failWith(message: String, retryable: Boolean = true) {
     stopRoomStream()
     releasePlayer()
     clearSeekHold()
-    setPhase(PartyLivePhase.Failed(message))
+    setPhase(PartyLivePhase.Failed(message, canRetry = retryable))
     publish()
 }
 
 internal fun PartyLiveViewModel.releasePlayer() {
+    attachJob?.cancel()
+    attachJob = null
     engine.release()
     attachedSessionId = null
     attachingSessionId = null
@@ -241,6 +313,7 @@ internal fun PartyLiveViewModel.releasePlayer() {
     engineReady = false
     engineBuffering = false
     engineEnded = false
+    endedSessionId = null
 }
 
 internal fun PartyLiveViewModel.resetPlaybackFields() {
@@ -251,6 +324,7 @@ internal fun PartyLiveViewModel.resetPlaybackFields() {
     engineReady = false
     engineBuffering = false
     engineEnded = false
+    endedSessionId = null
     pendingControlCount = 0
     actionError = null
     authoritativePosition = 0.0
@@ -263,14 +337,15 @@ internal fun PartyLiveViewModel.publish() {
     val current = mutableState.value
     val detail = current.detail
     val duration = resolveDuration()
+    val ended = engineEnded || endedSessionId != null
     mutableState.value = current.copy(
         title = detail?.itemTitle?.trim().orEmpty().ifEmpty { current.title },
         itemId = detail?.itemId ?: current.itemId,
         positionSeconds = computePositionSeconds(),
         durationSeconds = duration,
-        isPlaying = detail?.transport?.playing == true,
-        isBuffering = engineBuffering,
-        isSynced = detail?.isSynced == true,
+        isPlaying = detail?.transport?.playing == true && !ended,
+        isBuffering = engineBuffering && !ended,
+        isSynced = detail?.isSynced == true && !ended,
         watchingCount = detail?.watchingCount ?: 0,
         connectedSeats = detail?.connectedSeats.orEmpty(),
         pausedBy = detail?.transport?.pausedBy,

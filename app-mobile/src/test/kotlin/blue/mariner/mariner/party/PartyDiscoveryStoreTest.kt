@@ -234,6 +234,54 @@ class PartyDiscoveryStoreTest {
             runCurrent()
         }
 
+    @Test
+    fun `hints during an active refresh collapse into one trailing refresh`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val invalidations = ViewerInvalidationBus()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.listHandler = {
+            calls += 1
+            listOf(samplePartySummary())
+        }
+        val store = createStore(
+            session = session,
+            gateway = gateway,
+            invalidations = invalidations
+        )
+        runCurrent()
+        store.refresh()
+        assertEquals(1, calls)
+        assertTrue(store.state.value.hasLoaded)
+
+        gateway.listHandler = {
+            calls += 1
+            if (calls == 2) {
+                firstStarted.complete(Unit)
+                releaseFirst.await()
+            }
+            listOf(samplePartySummary())
+        }
+        val refreshJob = launch { store.refresh() }
+        runCurrent()
+        firstStarted.await()
+
+        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
+        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
+        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
+        runCurrent()
+        assertEquals(2, calls)
+
+        releaseFirst.complete(Unit)
+        runCurrent()
+        refreshJob.join()
+        assertEquals(3, calls)
+        runCurrent()
+        assertEquals(3, calls)
+    }
+
     private fun TestScope.createStore(
         session: FakeSessionGateway,
         gateway: FakePartyGateway,

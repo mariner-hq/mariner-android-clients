@@ -1,6 +1,9 @@
 package blue.mariner.mariner.party
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -101,8 +104,9 @@ class PartyLiveScreensTest {
     }
 
     @Test
-    fun `live failed overlay shows typed failure message and close`() {
+    fun `live failed overlay shows typed failure message retry and close`() {
         var closed = 0
+        var retries = 0
         composeRule.setContent {
             MarinerTheme {
                 PartyLiveScreen(
@@ -111,6 +115,7 @@ class PartyLiveScreensTest {
                     ),
                     onRequestLeave = {},
                     onCloseAfterEnd = { closed += 1 },
+                    onRetry = { retries += 1 },
                     onTogglePlayPause = {},
                     onSeek = {},
                     onSkip = {},
@@ -128,8 +133,87 @@ class PartyLiveScreensTest {
         composeRule.onNodeWithText(context.getString(R.string.party_couldNotPlay))
             .assertIsDisplayed()
         composeRule.onNodeWithText("The stream did not become ready").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_retry))
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, retries)
         composeRule.onNodeWithText(context.getString(R.string.playback_close)).performClick()
         assertEquals(1, closed)
+    }
+
+    @Test
+    fun `terminal transition dismisses an open chat sheet and blocks post-end controls`() {
+        var state by mutableStateOf(readyState())
+        var reactions = 0
+        composeRule.setContent {
+            MarinerTheme {
+                PartyLiveScreen(
+                    state = state,
+                    onRequestLeave = {},
+                    onCloseAfterEnd = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    onSkip = {},
+                    onChatDraftChange = {},
+                    onSendChat = {},
+                    onReaction = { reactions += 1 },
+                    onChatOpenChange = {},
+                    onDismissToast = {},
+                    onRetrySubtitles = {},
+                    onSelectSubtitle = {},
+                    onClearSubtitle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.party_chatOpen))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.party_chatTitle))
+            .assertIsDisplayed()
+        composeRule.runOnIdle {
+            state = state.copy(phase = PartyLivePhase.PlaybackEnded)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.party_chatTitle))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.playback_ended))
+            .assertIsDisplayed()
+        assertEquals(0, reactions)
+    }
+
+    @Test
+    fun `terminal transition dismisses an open settings sheet`() {
+        var state by mutableStateOf(readyState())
+        composeRule.setContent {
+            MarinerTheme {
+                PartyLiveScreen(
+                    state = state,
+                    onRequestLeave = {},
+                    onCloseAfterEnd = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    onSkip = {},
+                    onChatDraftChange = {},
+                    onSendChat = {},
+                    onReaction = {},
+                    onChatOpenChange = {},
+                    onDismissToast = {},
+                    onRetrySubtitles = {},
+                    onSelectSubtitle = {},
+                    onClearSubtitle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsTitle))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.party_quality)).assertIsDisplayed()
+        composeRule.runOnIdle {
+            state = state.copy(phase = PartyLivePhase.Ended(PartyEndReason.StreamFailed))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.party_quality))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.party_partyEnded))
+            .assertIsDisplayed()
     }
 
     @Test

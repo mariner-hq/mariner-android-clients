@@ -256,6 +256,7 @@
     <string name="login_usernamePlaceholder">Your username</string>
     <string name="party_actionFailed">Something went wrong. Try again.</string>
     <string name="party_activeRoom">Active watch party</string>
+    <string name="party_alreadyMember">You\'re already in this party.</string>
     <string name="party_away">Away</string>
     <string name="party_backToTitle">Back to title</string>
     <string name="party_backToWatching">Back to watching</string>
@@ -270,6 +271,7 @@
     <string name="party_chatReactedLineFormat">%1$s reacted %2$s</string>
     <string name="party_chatSendFailed">Couldn\'t send. Try again</string>
     <string name="party_chatTitle">Chat</string>
+    <string name="party_conflict">This party changed or is unavailable right now. Refresh and try again.</string>
     <string name="party_couldNotLoad">Could not load parties</string>
     <string name="party_couldNotPlay">Could not play this party</string>
     <string name="party_emptyMessage">Start a watch party from a title\'s detail page.</string>

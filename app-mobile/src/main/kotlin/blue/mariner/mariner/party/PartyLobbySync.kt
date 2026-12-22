@@ -67,10 +67,11 @@ internal suspend fun PartyLobbyViewModel.refreshDetail() {
     val operation = generation
     val state = mutableState.value
     if (state.ended || state.detail == null || state.isBusy) return
+    val baselineRevision = roomState.revision
     try {
         val fresh = partyGateway.party(partyId)
         if (!isCurrent(operation)) return
-        applyFreshDetail(fresh, fromResync = false)
+        applyFreshDetail(fresh, expectedRevision = baselineRevision)
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: MarinerError) {
@@ -84,14 +85,18 @@ internal suspend fun PartyLobbyViewModel.refreshDetail() {
     }
 }
 
-internal fun PartyLobbyViewModel.applyFreshDetail(fresh: PartyDetail, fromResync: Boolean) {
+internal fun PartyLobbyViewModel.applyFreshDetail(
+    fresh: PartyDetail,
+    expectedRevision: Long? = null
+) {
     val viewer = currentViewerId()
     val wasMember = mutableState.value.detail?.seatFor(viewer) != null
-    val update = if (fromResync) {
-        roomState.applyResync(fresh, roomState.streamGeneration, viewer)
-    } else {
-        roomState.applyResync(fresh, roomState.streamGeneration, viewer)
-    }
+    val update = roomState.applyResync(
+        fresh = fresh,
+        generation = roomState.streamGeneration,
+        viewerId = viewer,
+        expectedRevision = expectedRevision
+    )
     if (update is PartyRoomUpdate.IgnoredStale || update is PartyRoomUpdate.IgnoredEnded) return
     val detail = when (update) {
         is PartyRoomUpdate.Applied -> update.detail
@@ -237,7 +242,7 @@ internal fun PartyLobbyViewModel.onRoomEvent(event: PartyRoomEvent, streamGenera
 
 internal fun PartyLobbyViewModel.onRoomResync(fresh: PartyDetail, streamGeneration: Long) {
     if (closed || !isCurrent(generation)) return
-    applyFreshDetail(fresh, fromResync = true)
+    applyFreshDetail(fresh)
 }
 
 internal fun PartyLobbyViewModel.onAccessLost(fresh: PartyDetail?) {
@@ -269,10 +274,10 @@ internal fun PartyLobbyViewModel.finishRoomEnded(reason: PartyEndReason? = null)
     }
 }
 
-internal fun PartyLobbyViewModel.refreshFromHint() {
+internal suspend fun PartyLobbyViewModel.refreshFromHint() {
     if (closed || !foreground) return
     val state = mutableState.value
     if (state.detail == null || state.ended || state.isBusy || state.isLoading) return
     if (roomStream != null) return
-    viewModelScope.launch { refreshDetail() }
+    refreshDetail()
 }

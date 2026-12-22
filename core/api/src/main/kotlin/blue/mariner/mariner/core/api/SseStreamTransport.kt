@@ -3,6 +3,7 @@ package blue.mariner.mariner.core.api
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -28,27 +29,44 @@ import okhttp3.Response
  *
  * Opens `GET` requests on the caller's already scoped client, validates status
  * and content type, streams parsed frames with bounded memory, and reconnects
- * with exponential backoff that honors `Retry-After` on 503 and SSE `retry:`
- * fields. Cancellation cancels the active OkHttp call and closes its response.
+ * with exponential backoff that honors `Retry-After` on 503/429 and SSE
+ * `retry:` fields. The transport parser is the single authoritative SSE
+ * parser; malformed or oversized frames are discarded atomically. The read
+ * timeout defaults to 45 seconds, safely above the server's 15 second
+ * keepalive, so idle streams stay open. Cancellation cancels the active OkHttp
+ * call and closes its response.
  */
 internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClient) {
     private val client: OkHttpClient = client.newBuilder()
         .retryOnConnectionFailure(false)
+        .readTimeout(SseStreamConfig.DEFAULT_READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
         .build()
 
     fun stream(relativePath: String, config: SseStreamConfig): Flow<SseStreamEvent> {
         val url = checkNotNull(base.resolve(relativePath)) { "Invalid SSE path" }
         return channelFlow {
+            val streamClient = client.newBuilder()
+                .readTimeout(config.readTimeoutMillis, TimeUnit.MILLISECONDS)
+                .build()
+            val parser = SseFrameParser(
+                maxLineBytes = config.maxLineBytes,
+                maxFrameBytes = config.maxFrameBytes,
+                maxRetryMillis = config.maxRetryMillis,
+                initialLastEventId = config.lastEventId.orEmpty()
+            )
             var attempts = 0
             var hasConnected = false
             var serverRetryMillis: Long? = null
             while (true) {
                 val outcome = runAttempt(
                     url = url,
+                    client = streamClient,
                     config = config,
+                    parser = parser,
                     reconnected = hasConnected,
                     onEvent = { event -> send(event) }
                 )
+                parser.retryMillis?.let { serverRetryMillis = it }
                 if (outcome.opened) hasConnected = true
                 when (outcome) {
                     is AttemptOutcome.Fatal -> throw outcome.error
@@ -105,17 +123,20 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
 
     private suspend fun runAttempt(
         url: HttpUrl,
+        client: OkHttpClient,
         config: SseStreamConfig,
+        parser: SseFrameParser,
         reconnected: Boolean,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): AttemptOutcome {
-        val call = client.newCall(
-            Request.Builder()
-                .url(url)
-                .get()
-                .header(ACCEPT_HEADER, EVENT_STREAM_TYPE)
-                .build()
-        )
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .get()
+            .header(ACCEPT_HEADER, EVENT_STREAM_TYPE)
+        if (parser.lastEventId.isNotEmpty()) {
+            requestBuilder.header(LAST_EVENT_ID_HEADER, parser.lastEventId)
+        }
+        val call = client.newCall(requestBuilder.build())
         return coroutineScope {
             val cancellationWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
@@ -164,24 +185,18 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
                     else -> {
                         validateEventStreamContentType(opened)
                         onEvent(SseStreamEvent.Connected(reconnected = reconnected))
-                        when (val read = readFrames(opened, config, onEvent)) {
+                        when (val read = readFrames(opened, config, parser, onEvent)) {
                             is ReadResult.Ended -> AttemptOutcome.Closed(
                                 received = read.received,
                                 serverRetryMillis = read.serverRetryMillis
                             )
-                            is ReadResult.Failed -> {
-                                if (read.error is MarinerError.Decoding) {
-                                    AttemptOutcome.Fatal(read.error)
-                                } else {
-                                    AttemptOutcome.Retryable(
-                                        error = read.error,
-                                        retryAfterMillis = null,
-                                        opened = true,
-                                        received = read.received,
-                                        serverRetryMillis = read.serverRetryMillis
-                                    )
-                                }
-                            }
+                            is ReadResult.Failed -> AttemptOutcome.Retryable(
+                                error = read.error,
+                                retryAfterMillis = null,
+                                opened = true,
+                                received = read.received,
+                                serverRetryMillis = read.serverRetryMillis
+                            )
                         }
                     }
                 }
@@ -210,12 +225,11 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
     private suspend fun readFrames(
         response: Response,
         config: SseStreamConfig,
+        parser: SseFrameParser,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): ReadResult = withContext(Dispatchers.IO) {
-        val parser = SseFrameParser(config.maxLineBytes, config.maxFrameBytes)
         val pending = ArrayDeque<SseStreamEvent>()
         var received = false
-        var serverRetryMillis: Long? = null
         try {
             response.body.byteStream().use { stream ->
                 val buffer = ByteArray(READ_BUFFER_BYTES)
@@ -228,10 +242,7 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
                     while (pending.isNotEmpty()) {
                         val event = pending.removeFirst()
                         when (event) {
-                            is SseStreamEvent.Frame -> {
-                                received = true
-                                event.frame.retryMillis?.let { serverRetryMillis = it }
-                            }
+                            is SseStreamEvent.Frame -> received = true
                             is SseStreamEvent.Heartbeat -> received = true
                             else -> Unit
                         }
@@ -240,21 +251,18 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
                 }
             }
             parser.finish()
-            ReadResult.Ended(received = received, serverRetryMillis = serverRetryMillis)
+            ReadResult.Ended(
+                received = received,
+                serverRetryMillis = parser.retryMillis
+            )
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (error: SseProtocolException) {
-            ReadResult.Failed(
-                error = MarinerError.Decoding(error),
-                received = received,
-                serverRetryMillis = serverRetryMillis
-            )
         } catch (error: IOException) {
             currentCoroutineContext().ensureActive()
             ReadResult.Failed(
                 error = MarinerError.Network(error),
                 received = received,
-                serverRetryMillis = serverRetryMillis
+                serverRetryMillis = parser.retryMillis
             )
         }
     }
@@ -295,7 +303,12 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
         return MarinerError.Server(
             statusCode = status,
             message = body?.message?.trim()?.takeIf(String::isNotEmpty),
-            code = body?.code?.trim()?.takeIf(String::isNotEmpty)
+            code = body?.code?.trim()?.takeIf(String::isNotEmpty),
+            retryAfterSeconds = if (status == 429 || status == 503) {
+                parseRetryAfterSeconds(response.header(RETRY_AFTER_HEADER))
+            } else {
+                null
+            }
         )
     }
 
@@ -360,16 +373,10 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
         const val ACCEPT_HEADER = "Accept"
         const val CONTENT_TYPE_HEADER = "Content-Type"
         const val RETRY_AFTER_HEADER = "Retry-After"
+        const val LAST_EVENT_ID_HEADER = "Last-Event-ID"
         const val EVENT_STREAM_TYPE = "text/event-stream"
         const val READ_BUFFER_BYTES = 8 * 1024
         const val MAX_ERROR_BODY_BYTES = 16 * 1024
         const val EVENT_BUFFER_CAPACITY = 64
     }
-}
-
-internal fun parseRetryAfterMillis(value: String?): Long? {
-    val trimmed = value?.trim().orEmpty()
-    if (trimmed.isEmpty() || trimmed.any { it !in '0'..'9' }) return null
-    val seconds = trimmed.toLongOrNull() ?: return null
-    return if (seconds > Long.MAX_VALUE / 1000L) Long.MAX_VALUE else seconds * 1000L
 }

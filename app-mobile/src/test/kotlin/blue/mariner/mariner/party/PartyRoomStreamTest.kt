@@ -1,6 +1,7 @@
 package blue.mariner.mariner.party
 
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.SseStreamEvent
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyRoomEvent
 import blue.mariner.mariner.core.playback.party.PartyRoomReconnectPolicy
@@ -285,6 +286,55 @@ class PartyRoomStreamTest {
                 viewerId = "user-1"
             ) is PartyRoomUpdate.Applied
         )
+    }
+
+    @Test
+    fun `room stream reconnect propagates the last event id header value`() = runTest {
+        val gateway = FakePartyGateway()
+        var calls = 0
+        gateway.partyEventsHandler = {
+            calls += 1
+            if (calls == 1) {
+                flow {
+                    emit(
+                        SseStreamEvent.Frame(
+                            blue.mariner.mariner.core.api.SseFrame(
+                                data = """{"event":"party.updated","state":"lobby",
+                                    "seats":[{"user_id":"user-1","display_name":"Alex",
+                                    "ready":false,"connected":true}]}""",
+                                event = "party.updated",
+                                id = "17"
+                            )
+                        )
+                    )
+                    throw MarinerError.Network(java.io.IOException("drop"))
+                }
+            } else {
+                flow {
+                    emit(
+                        roomFrame(
+                            "party.ended",
+                            """{"event":"party.ended","reason":"stream_failed"}""",
+                            id = "18"
+                        )
+                    )
+                    awaitCancellation()
+                }
+            }
+        }
+        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
+        var generation = 0L
+        val stream = createStream(
+            gateway = gateway,
+            sleeps = mutableListOf(),
+            beginGeneration = { ++generation },
+            onEvent = { _, _ -> }
+        )
+        stream.start()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(listOf(null, "17"), gateway.partyEventLastIds)
+        assertEquals(2, calls)
     }
 
     private fun TestScope.createStream(

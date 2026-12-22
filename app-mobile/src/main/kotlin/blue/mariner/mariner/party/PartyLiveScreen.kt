@@ -1,5 +1,9 @@
 package blue.mariner.mariner.party
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -42,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -78,10 +83,11 @@ fun PartyLiveRoute(
         if (state.isClosed) onBack()
     }
     val requestClose: () -> Unit = {
-        if (state.phase is PartyLivePhase.Ended || state.phase is PartyLivePhase.Failed) {
-            viewModel.closeAfterEnd()
-        } else {
-            showLeaveConfirm = true
+        when (state.phase) {
+            PartyLivePhase.PlaybackEnded,
+            is PartyLivePhase.Ended,
+            is PartyLivePhase.Failed -> viewModel.closeAfterEnd()
+            else -> showLeaveConfirm = true
         }
     }
     BackHandler { requestClose() }
@@ -90,6 +96,7 @@ fun PartyLiveRoute(
         reducedMotion = reducedMotion,
         onRequestLeave = requestClose,
         onCloseAfterEnd = viewModel::closeAfterEnd,
+        onRetry = viewModel::retry,
         onTogglePlayPause = viewModel::togglePlayback,
         onSeek = viewModel::seekTo,
         onSkip = viewModel::skip,
@@ -144,16 +151,39 @@ fun PartyLiveRoute(
 }
 
 @Composable
-private fun rememberReducedMotion(): Boolean {
+internal fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        ) == 0f
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var reducedMotion by remember(context) { mutableStateOf(readReducedMotion(context)) }
+    DisposableEffect(context, lifecycleOwner) {
+        val update = { reducedMotion = readReducedMotion(context) }
+        val contentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                update()
+            }
+        }
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        context.contentResolver.registerContentObserver(uri, false, contentObserver)
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
+                update()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        update()
+        onDispose {
+            context.contentResolver.unregisterContentObserver(contentObserver)
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+        }
     }
+    return reducedMotion
 }
+
+internal fun readReducedMotion(context: Context): Boolean = Settings.Global.getFloat(
+    context.contentResolver,
+    Settings.Global.ANIMATOR_DURATION_SCALE,
+    1f
+) == 0f
 
 @Composable
 fun PartyLiveScreen(
@@ -172,12 +202,20 @@ fun PartyLiveScreen(
     onSelectSubtitle: (String) -> Unit,
     onClearSubtitle: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
     reducedMotion: Boolean = false,
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
 ) {
     var showChat by rememberSaveable(state.partyId) { mutableStateOf(false) }
     var showSettings by rememberSaveable(state.partyId) { mutableStateOf(false) }
+    val terminal = state.phase.isTerminal
     LaunchedEffect(showChat) { onChatOpenChange(showChat) }
+    LaunchedEffect(terminal) {
+        if (terminal) {
+            showChat = false
+            showSettings = false
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -187,6 +225,11 @@ fun PartyLiveScreen(
         playerSurface(Modifier.matchParentSize())
         when (val phase = state.phase) {
             PartyLivePhase.Loading -> PartyLiveLoadingOverlay()
+            PartyLivePhase.PlaybackEnded -> PartyLiveEndedOverlay(
+                title = stringResource(R.string.playback_ended),
+                message = stringResource(R.string.playback_endedMessage),
+                onClose = onCloseAfterEnd
+            )
             is PartyLivePhase.Ended -> PartyLiveEndedOverlay(
                 title = stringResource(R.string.party_partyEnded),
                 message = if (phase.reason == PartyEndReason.StreamFailed) {
@@ -199,7 +242,8 @@ fun PartyLiveScreen(
             is PartyLivePhase.Failed -> PartyLiveEndedOverlay(
                 title = stringResource(R.string.party_couldNotPlay),
                 message = phase.message,
-                onClose = onCloseAfterEnd
+                onClose = onCloseAfterEnd,
+                onRetry = onRetry.takeIf { phase.canRetry }
             )
             PartyLivePhase.Ready -> {
                 PartyLiveControlsOverlay(
@@ -219,19 +263,21 @@ fun PartyLiveScreen(
             }
         }
     }
-    if (showChat) {
+    if (!terminal && showChat) {
         PartyChatSheet(
             chat = state.chat,
             viewerId = state.viewerId,
+            enabled = !terminal,
             onDraftChange = onChatDraftChange,
             onSend = onSendChat,
             onReaction = onReaction,
             onClose = { showChat = false }
         )
     }
-    if (showSettings) {
+    if (!terminal && showSettings) {
         PartySettingsSheet(
             state = state,
+            enabled = !terminal,
             onClose = { showSettings = false },
             onRetrySubtitles = onRetrySubtitles,
             onSelectTrack = onSelectSubtitle,
@@ -269,7 +315,12 @@ private fun PartyLiveLoadingOverlay() {
 }
 
 @Composable
-private fun PartyLiveEndedOverlay(title: String, message: String, onClose: () -> Unit) {
+private fun PartyLiveEndedOverlay(
+    title: String,
+    message: String,
+    onClose: () -> Unit,
+    onRetry: (() -> Unit)? = null
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -300,6 +351,12 @@ private fun PartyLiveEndedOverlay(title: String, message: String, onClose: () ->
                     color = MarinerPalette.OnSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
+                if (onRetry != null) {
+                    MarinerPrimaryButton(
+                        text = stringResource(R.string.playback_retry),
+                        onClick = onRetry
+                    )
+                }
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_close),
                     onClick = onClose

@@ -2,6 +2,7 @@ package blue.mariner.mariner.party
 
 import blue.mariner.mariner.core.api.ChatRequest
 import blue.mariner.mariner.core.api.ControlAction
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PartyChatEvent
 import blue.mariner.mariner.core.api.PartyChatMessageDto
 import blue.mariner.mariner.core.api.PartyDetailResponse
@@ -22,7 +23,6 @@ import blue.mariner.mariner.core.playback.party.PartyControlAction
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyRoomEvent
 import blue.mariner.mariner.core.playback.party.PartyState
-import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -92,11 +92,36 @@ class PartyMappersTest {
     }
 
     @Test
-    fun `unknown detail state is a typed decoding failure`() {
-        val error = runCatching {
-            PartyMappers.detail(sampleDetailResponse(state = "weird"))
-        }.exceptionOrNull()
-        assertTrue(error is SerializationException)
+    fun `unknown detail state and malformed fields are typed decoding failures`() {
+        val base = sampleDetailResponse()
+        val malformed = listOf(
+            base.copy(state = "weird"),
+            base.copy(id = " "),
+            base.copy(itemId = " "),
+            base.copy(createdBy = PartyMemberDto(" ", "Ghost", null)),
+            base.copy(durationSeconds = Double.NaN),
+            base.copy(durationSeconds = -1.0),
+            base.copy(
+                transport = base.transport?.copy(positionSeconds = Double.NaN)
+            ),
+            base.copy(
+                transport = base.transport?.copy(
+                    session = base.transport?.session?.copy(sessionId = " ")
+                )
+            ),
+            base.copy(
+                transport = base.transport?.copy(
+                    session = base.transport?.session?.copy(sessionStartSeconds = -2.0)
+                )
+            )
+        )
+        for (response in malformed) {
+            val error = runCatching { PartyMappers.detail(response) }.exceptionOrNull()
+            assertTrue(
+                "expected typed decoding error for $response but was $error",
+                error is MarinerError.Decoding
+            )
+        }
     }
 
     @Test

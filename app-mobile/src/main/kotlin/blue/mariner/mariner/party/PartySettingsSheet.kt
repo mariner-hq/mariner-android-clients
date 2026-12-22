@@ -42,7 +42,8 @@ internal fun PartySettingsSheet(
     onClose: () -> Unit,
     onRetrySubtitles: () -> Unit,
     onSelectTrack: (String) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    enabled: Boolean = true
 ) {
     Dialog(
         onDismissRequest = onClose,
@@ -88,6 +89,7 @@ internal fun PartySettingsSheet(
                     )
                     SharedSubtitlesSection(
                         subtitles = state.subtitles,
+                        enabled = enabled,
                         onRetry = onRetrySubtitles,
                         onSelectTrack = onSelectTrack,
                         onClear = onClear
@@ -125,6 +127,7 @@ private fun InfoSection(title: String, note: String) {
 @Composable
 private fun SharedSubtitlesSection(
     subtitles: PartySharedSubtitleUiState,
+    enabled: Boolean,
     onRetry: () -> Unit,
     onSelectTrack: (String) -> Unit,
     onClear: () -> Unit
@@ -168,7 +171,8 @@ private fun SharedSubtitlesSection(
                 )
                 MarinerSecondaryButton(
                     text = stringResource(R.string.common_tryAgain),
-                    onClick = onRetry
+                    onClick = onRetry,
+                    enabled = enabled
                 )
             }
             PartySubtitleDiscoveryPhase.Loaded -> {
@@ -186,7 +190,7 @@ private fun SharedSubtitlesSection(
                         detail = null,
                         badges = emptyList(),
                         selected = offSelected,
-                        enabled = !subtitles.isUpdating && !offSelected,
+                        enabled = enabled && !subtitles.isUpdating && !offSelected,
                         onClick = onClear
                     )
                     subtitles.burnableTracks.forEach { track ->
@@ -196,7 +200,7 @@ private fun SharedSubtitlesSection(
                             detail = trackDetail(track),
                             badges = trackBadges(track),
                             selected = selected,
-                            enabled = !subtitles.isUpdating && !selected,
+                            enabled = enabled && !subtitles.isUpdating && !selected,
                             onClick = { onSelectTrack(track.id) }
                         )
                     }
@@ -231,7 +235,7 @@ private fun SharedSubtitlesSection(
                     MarinerSecondaryButton(
                         text = stringResource(R.string.party_sharedSubtitlesClear),
                         onClick = onClear,
-                        enabled = !subtitles.isUpdating,
+                        enabled = enabled && !subtitles.isUpdating,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

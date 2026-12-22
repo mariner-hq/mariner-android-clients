@@ -66,7 +66,6 @@ class ViewerEventPolicyTest {
             "session.revoked",
             "backup.created",
             "backup.restored",
-            "scan_schedule.updated",
             "scheduled_task.updated",
             "stream.started"
         )
@@ -76,6 +75,14 @@ class ViewerEventPolicyTest {
                 ViewerInvalidationTarget.Activity in ViewerEventPolicy.invalidationsFor(name)
             )
         }
+        assertEquals(
+            emptySet<ViewerInvalidationTarget>(),
+            ViewerEventPolicy.invalidationsFor("scan_schedule.updated")
+        )
+        assertEquals(
+            ViewerEventCategory.Admin,
+            ViewerEventPolicy.route("scan_schedule.updated").category
+        )
         assertEquals(
             setOf(ViewerInvalidationTarget.Activity, ViewerInvalidationTarget.Devices),
             ViewerEventPolicy.invalidationsFor("session.revoked")
@@ -243,30 +250,11 @@ class ViewerEventPolicyTest {
     }
 
     @Test
-    fun `heartbeat watchdog detects stale connections and resets on activity`() {
-        val watchdog = SseHeartbeatWatchdog(staleAfterMillis = 45_000)
-        assertFalse(watchdog.isStale(100_000))
-        assertNull(watchdog.remainingMillis(100_000))
-        assertNull(watchdog.millisSinceLastActivity(100_000))
-
-        watchdog.start(1_000)
-        assertFalse(watchdog.isStale(45_999))
-        assertEquals(1L, watchdog.remainingMillis(45_999))
-        assertTrue(watchdog.isStale(46_000))
-        assertEquals(0L, watchdog.remainingMillis(50_000))
-        assertEquals(45_000L, watchdog.millisSinceLastActivity(46_000))
-
-        watchdog.onActivity(50_000)
-        assertFalse(watchdog.isStale(94_999))
-        assertTrue(watchdog.isStale(95_000))
-        assertEquals(5_000L, watchdog.millisSinceLastActivity(55_000))
-
-        watchdog.onActivity(10_000)
-        assertEquals(5_000L, watchdog.millisSinceLastActivity(55_000))
-        assertFalse(watchdog.isStale(20_000))
-
-        watchdog.reset()
-        assertFalse(watchdog.isStale(999_999))
-        assertNull(watchdog.millisSinceLastActivity(999_999))
+    fun `verified event names cover party and viewer streams`() {
+        assertEquals(5, PartyEventName.entries.size)
+        assertEquals(22, ViewerEventName.entries.size)
+        assertEquals(PartyEventName.Ended, PartyEventName.fromWire("party.ended"))
+        assertEquals(ViewerEventName.PartyEnded, ViewerEventName.fromWire("party.ended"))
+        assertNull(ViewerEventName.fromWire("future.event"))
     }
 }

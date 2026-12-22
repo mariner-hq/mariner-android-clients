@@ -54,9 +54,6 @@ class PartySharedSubtitleController(
     private var timeoutJob: Job? = null
     private var disposed = false
 
-    val hasPendingRequest: Boolean
-        get() = tracker.isPending
-
     fun discover(newItemId: String) {
         if (disposed || newItemId.isBlank()) return
         itemId = newItemId
@@ -94,6 +91,29 @@ class PartySharedSubtitleController(
         if (itemId.isNotBlank()) discover(itemId)
     }
 
+    fun onBackground() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        timeoutJob?.cancel()
+        timeoutJob = null
+        if (phase == PartySubtitleDiscoveryPhase.Loading) {
+            phase = PartySubtitleDiscoveryPhase.Idle
+            publish()
+        }
+        if (tracker.isPending) {
+            tracker.fail()
+            requestFailed = false
+            publish()
+        }
+    }
+
+    fun onForeground(newItemId: String) {
+        if (disposed || newItemId.isBlank()) return
+        if (itemId != newItemId || phase == PartySubtitleDiscoveryPhase.Idle) {
+            discover(newItemId)
+        }
+    }
+
     fun observeSharedTrack(trackId: String?) {
         sharedTrackId = trackId
         if (tracker.observe(trackId)) {
@@ -122,15 +142,6 @@ class PartySharedSubtitleController(
         discoveryJob = null
         timeoutJob?.cancel()
         timeoutJob = null
-    }
-
-    fun cancelPendingRequest() {
-        timeoutJob?.cancel()
-        timeoutJob = null
-        if (tracker.isPending) {
-            tracker.fail()
-            publish()
-        }
     }
 
     private suspend fun requestSharedBurn(trackId: String?, durationSeconds: Double) {

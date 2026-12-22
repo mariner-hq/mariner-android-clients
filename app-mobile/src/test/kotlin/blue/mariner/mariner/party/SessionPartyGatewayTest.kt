@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.playback.FakePlaybackGateway
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -110,16 +111,57 @@ class SessionPartyGatewayTest {
     fun `maps 401 to unauthorized and maps server errors with status`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(401, """{"code":"unauthorized","message":"expired"}"""))
-            server.enqueue(jsonResponse(409, """{"code":"party_full","message":"full"}"""))
+            server.enqueue(jsonResponse(409, """{"code":"conflict","message":"full"}"""))
             server.start()
             val gateway = SessionPartyGateway(sessionFor(server), FakePlaybackGateway())
 
             val unauthorized = runCatching { gateway.listParties() }.exceptionOrNull()
             assertTrue(unauthorized is MarinerError.Unauthorized)
-            val full = runCatching { gateway.joinParty("party-1") }.exceptionOrNull()
-            assertTrue(full is MarinerError.Server)
-            assertEquals(409, (full as MarinerError.Server).statusCode)
-            assertEquals("party_full", full.code)
+            val conflict = runCatching { gateway.joinParty("party-1") }.exceptionOrNull()
+            assertTrue(conflict is MarinerError.Server)
+            assertEquals(409, (conflict as MarinerError.Server).statusCode)
+            assertEquals("conflict", conflict.code)
+        }
+    }
+
+    @Test
+    fun `malformed detail payload maps to typed decoding error`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, detailJson().replace("\"lobby\"", "\"future\"")))
+            server.start()
+            val gateway = SessionPartyGateway(sessionFor(server), FakePlaybackGateway())
+
+            val error = runCatching { gateway.party("party-1") }.exceptionOrNull()
+
+            assertTrue("expected Decoding but was $error", error is MarinerError.Decoding)
+        }
+    }
+
+    @Test
+    fun `stream requests propagate last event id header`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .body("data: {}\n\n")
+                    .build()
+            )
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .body("data: {}\n\n")
+                    .build()
+            )
+            server.start()
+            val gateway = SessionPartyGateway(sessionFor(server), FakePlaybackGateway())
+
+            gateway.viewerEvents("41").toList()
+            gateway.partyEvents("party-1", "42").toList()
+
+            assertEquals("41", server.takeRequest().headers["Last-Event-ID"])
+            assertEquals("42", server.takeRequest().headers["Last-Event-ID"])
         }
     }
 

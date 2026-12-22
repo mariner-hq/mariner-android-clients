@@ -13,7 +13,9 @@ import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.SerializationException
 
 /**
  * Production party gateway over the live authenticated API client plus the
@@ -75,21 +77,35 @@ class SessionPartyGateway(
     override fun partyHlsMediaRequest(sessionId: String): PlaybackMediaRequest =
         playbackGateway.hlsMediaRequest(PartyHlsPaths.masterPlaylistUrl(sessionId))
 
-    override fun partyEvents(partyId: String): Flow<SseStreamEvent> {
+    override fun partyEvents(partyId: String, lastEventId: String?): Flow<SseStreamEvent> {
         val client = authenticatedClient()
-        return client.partyEvents(partyId, SINGLE_ATTEMPT_STREAM)
+        return client.partyEvents(partyId, streamConfig(lastEventId))
     }
 
-    override fun viewerEvents(): Flow<SseStreamEvent> {
+    override fun viewerEvents(lastEventId: String?): Flow<SseStreamEvent> {
         val client = authenticatedClient()
-        return client.events(SINGLE_ATTEMPT_STREAM)
+        return client.events(streamConfig(lastEventId))
     }
+
+    private fun streamConfig(lastEventId: String?): SseStreamConfig = SINGLE_ATTEMPT_STREAM.copy(
+        lastEventId = lastEventId?.trim()?.takeIf { it.isNotEmpty() }
+    )
 
     private suspend fun <T> fenced(block: suspend (MarinerApiClient) -> T): T {
         val session = sessionGateway.session.value ?: throw MarinerError.Unauthorized()
         val account = AccountIdentity.from(session)
         val client = sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
-        val result = block(client)
+        val result = try {
+            block(client)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: MarinerError) {
+            throw error
+        } catch (error: SerializationException) {
+            throw MarinerError.Decoding(error)
+        } catch (error: IllegalArgumentException) {
+            throw MarinerError.Decoding(error)
+        }
         val current = sessionGateway.session.value?.let(AccountIdentity::from)
         if (current != account) throw MarinerError.Unauthorized()
         return result

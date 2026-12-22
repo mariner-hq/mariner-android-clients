@@ -157,7 +157,11 @@ class PartyChatManager(
     fun cancelSending() {
         drainJob?.cancel()
         drainJob = null
-        outbox.cancelAll()
+        val cancelled = outbox.cancelAll()
+        val cancelledText = cancelled.firstOrNull { it.kind == PartyChatKind.Text }?.body
+        if (draft.isBlank() && cancelledText != null) {
+            draft = PartyChatPolicy.clampedDraft(cancelledText)
+        }
         pendingKinds.clear()
         publish()
     }

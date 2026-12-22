@@ -4,11 +4,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Server payload for the `party.ended` room-channel and viewer presence event.
+ * Server payload for the `party.ended` room-channel event.
  *
- * The server currently emits `stream_failed` from the party room channel. The
- * web client also treats a 404 detail refetch after a room disappears as
- * `item_completed`; both values are plain strings here.
+ * The room channel requires both `event` and `reason`; the server currently
+ * emits `stream_failed`. The web client also treats a 404 detail refetch after
+ * a room disappears as `item_completed`, a client label. Viewer presence uses
+ * [PartyPresenceEvent] (`event`, `party_id`, `state`) instead, which carries no
+ * reason, so this type is not a viewer-frame payload.
  */
 @Serializable
 data class PartyEndedEvent(

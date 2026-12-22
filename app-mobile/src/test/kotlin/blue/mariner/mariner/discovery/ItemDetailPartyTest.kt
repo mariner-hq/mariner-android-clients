@@ -154,7 +154,7 @@ class ItemDetailPartyTest {
         val discovery = FakeDiscoveryGateway()
         discovery.itemHandler = { sampleItemDetail(it) }
         val gateway = FakePartyGateway()
-        gateway.createHandler = { throw MarinerError.Server(409, code = "party_full") }
+        gateway.createHandler = { throw MarinerError.Server(409, code = "conflict") }
         val partyDiscovery = FakePartyDiscovery(
             PartyDiscoveryState(hasLoaded = true, summaries = emptyList())
         )
@@ -167,7 +167,7 @@ class ItemDetailPartyTest {
         viewModel.uiState.awaitState { it.state is ItemDetailState.Loaded }
         viewModel.startParty()
         val failed = viewModel.uiState.awaitState { it.party.errorMessage != null }
-        assertEquals(context.getString(R.string.party_full), failed.party.errorMessage)
+        assertEquals(context.getString(R.string.party_conflict), failed.party.errorMessage)
         assertFalse(failed.party.isBusy)
 
         val session = FakeSessionGateway()

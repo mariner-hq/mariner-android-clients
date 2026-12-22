@@ -15,7 +15,7 @@ internal fun PartyLiveViewModel.togglePlayback() {
 }
 
 internal fun PartyLiveViewModel.seekTo(seconds: Double) {
-    if (closed || backgrounded) return
+    if (closed || backgrounded || isTerminalPhase()) return
     val duration = resolveDuration()
     val target = PartySeekHold.clampedTarget(seconds, duration)
     val hold = PartySeekHold.started(target, nowSeconds())
@@ -38,6 +38,7 @@ internal fun PartyLiveViewModel.skip(bySeconds: Double) {
 internal suspend fun PartyLiveViewModel.sendControlAction(action: PartyControlAction): Boolean {
     val operation = generation
     if (closed || backgrounded || !isCurrent(operation)) return false
+    if (isTerminalPhase()) return false
     if (pendingControlCount > 0) return false
     if (PartyControlRules.validate(action) != null) return false
     val duration = resolveDuration()

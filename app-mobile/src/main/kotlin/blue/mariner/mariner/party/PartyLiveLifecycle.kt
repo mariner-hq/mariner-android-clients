@@ -5,7 +5,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyRoomUpdate
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.playback.party.PartyTransport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -15,26 +15,45 @@ internal fun PartyLiveViewModel.onBackground() {
     backgrounded = true
     stopRoomStream()
     chatManager?.cancelSending()
+    subtitleController?.onBackground()
     postForegroundJobCancel()
+    sessionRecoveryJob?.cancel()
+    sessionRecoveryJob = null
+    loadJob?.let { job ->
+        if (job.isActive) {
+            job.cancel()
+            loadCancelledByBackground = true
+        }
+        loadJob = null
+    }
     if (attachingSessionId != null) {
         attachJob?.cancel()
         attachJob = null
         attachingSessionId = null
     }
-    if (hasPreparedItem) engine.pause()
+    engine.pause()
     clearSeekHold()
 }
 
 internal fun PartyLiveViewModel.onForeground() {
-    if (closed || !loadedParty || partyId.isBlank()) return
+    if (closed || partyId.isBlank()) return
     if (mutableState.value.phase is PartyLivePhase.Ended) return
     backgrounded = false
+    if (loadCancelledByBackground ||
+        (!loadedParty && mutableState.value.phase is PartyLivePhase.Loading)
+    ) {
+        loadCancelledByBackground = false
+        val currentPartyId = partyId
+        load(currentPartyId)
+        return
+    }
+    if (!loadedParty) return
     foregroundJob?.cancel()
     val operation = generation
     foregroundJob = viewModelScope.launch {
         try {
             val fresh = partyGateway.party(partyId)
-            if (!isCurrent(operation)) return@launch
+            if (!isCurrent(operation) || backgrounded) return@launch
             applyForegroundDetail(fresh, operation)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -45,7 +64,7 @@ internal fun PartyLiveViewModel.onForeground() {
                 error is MarinerError.Server &&
                     (error.statusCode == 404 || error.statusCode == 410) ->
                     endRoom(PartyLivePhase.Ended(PartyEndReason.ItemCompleted))
-                else -> failWith(errorMessages.partyMessage(error))
+                else -> failWith(errorMessages.partyMessage(error), retryable = true)
             }
         }
     }
@@ -78,16 +97,40 @@ internal fun PartyLiveViewModel.applyForegroundDetail(fresh: PartyDetail, operat
             updateDetail(update.detail)
             chatManager?.absorbBackfill(fresh.recentChat)
             subtitleController?.observeSharedTrack(update.detail.sharedSubtitleTrackId)
+            subtitleController?.onForeground(update.detail.itemId)
         }
         else -> {
             updateDetail(fresh)
             chatManager?.absorbBackfill(fresh.recentChat)
             subtitleController?.observeSharedTrack(fresh.sharedSubtitleTrackId)
+            subtitleController?.onForeground(fresh.itemId)
         }
     }
     publish()
     startRoomStream(operation)
     applyTransport(transport, fresh.durationSeconds, operation)
+    reconcileForegroundPlayback(transport)
+}
+
+internal fun PartyLiveViewModel.reconcileForegroundPlayback(transport: PartyTransport) {
+    if (closed || backgrounded) return
+    val endedForSession = endedSessionId
+    val sessionId = transport.session?.sessionId
+    if (endedForSession != null && sessionId == endedForSession) {
+        if (mutableState.value.phase !is PartyLivePhase.PlaybackEnded) {
+            setPhase(PartyLivePhase.PlaybackEnded)
+        }
+        publish()
+        return
+    }
+    if (!engineEnded &&
+        hasPreparedItem &&
+        engineReady &&
+        mutableState.value.phase is PartyLivePhase.Loading
+    ) {
+        setPhase(PartyLivePhase.Ready)
+    }
+    publish()
 }
 
 internal fun PartyLiveViewModel.retry() {
@@ -95,44 +138,44 @@ internal fun PartyLiveViewModel.retry() {
     load(partyId)
 }
 
+internal fun PartyLiveViewModel.viewerIsMember(): Boolean {
+    val detail = mutableState.value.detail ?: return false
+    val viewer = sessionGateway.session.value?.userId?.takeIf { it.isNotBlank() } ?: viewerId
+    return viewer.isNotBlank() && detail.seatFor(viewer) != null
+}
+
 internal fun PartyLiveViewModel.leaveAndClose() {
     if (closed) return
-    val operation = generation
+    val leavingPartyId = partyId
     teardownResources(releaseChat = true)
     closed = true
-    viewModelScope.launch {
-        try {
-            partyGateway.leaveParty(partyId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: MarinerError) {
-            if (error is MarinerError.Unauthorized && operation == generation) {
-                try {
-                    sessionGateway.handleUnauthorized()
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: SessionStorageException) {
-                    // The session gateway has already exposed the expiry notice.
-                }
-            }
-        } finally {
-            mutableState.update { it.copy(isClosed = true) }
-        }
-    }
+    mutableState.update { it.copy(isClosed = true) }
+    leaveDispatcher.leave(leavingPartyId)
 }
 
 internal fun PartyLiveViewModel.closeAfterEnd() {
     if (closed) return
+    val phase = mutableState.value.phase
+    val shouldLeave = when (phase) {
+        PartyLivePhase.PlaybackEnded -> viewerIsMember()
+        is PartyLivePhase.Failed -> phase.canRetry && !unauthorizedRouted && viewerIsMember()
+        else -> false
+    }
+    val leavingPartyId = partyId.takeIf { shouldLeave }.orEmpty()
     teardownResources(releaseChat = true)
     closed = true
     mutableState.update { it.copy(isClosed = true) }
+    if (shouldLeave) leaveDispatcher.leave(leavingPartyId)
 }
 
 internal fun PartyLiveViewModel.teardownResources(releaseChat: Boolean) {
     loadJob?.cancel()
     loadJob = null
+    loadCancelledByBackground = false
     foregroundJob?.cancel()
     foregroundJob = null
+    sessionRecoveryJob?.cancel()
+    sessionRecoveryJob = null
     attachJob?.cancel()
     attachJob = null
     clearSeekHold()

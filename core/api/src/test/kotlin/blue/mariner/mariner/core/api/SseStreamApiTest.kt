@@ -186,7 +186,8 @@ class SseStreamApiTest {
                 MarinerError.Server(
                     503,
                     "too many concurrent event streams; retry in 1s",
-                    "service_unavailable"
+                    "service_unavailable",
+                    retryAfterSeconds = 1
                 ),
                 retry.error
             )
@@ -225,7 +226,12 @@ class SseStreamApiTest {
             assertEquals(1_000L, retry.retryAfterMillis)
             assertEquals(1_000L, retry.delayMillis)
             assertEquals(
-                MarinerError.Server(503, "busy", "service_unavailable"),
+                MarinerError.Server(
+                    503,
+                    "busy",
+                    "service_unavailable",
+                    retryAfterSeconds = 1
+                ),
                 retry.error
             )
             assertEquals(SseStreamEvent.Connected(reconnected = false), events[1])
@@ -443,44 +449,184 @@ class SseStreamApiTest {
     }
 
     @Test
-    fun `wrong content type and oversized frames are terminal decoding errors`() = runTest {
+    fun `wrong content type is a terminal decoding error while malformed frames are discarded`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "application/json")
+                        .body("{}")
+                        .build()
+                )
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/event-stream")
+                        .body(
+                            "id: 7\ndata: 12345678901234567890\n\n" +
+                                "data: 123456789\n\n" +
+                                "id: 8\ndata: ok\n\n"
+                        )
+                        .build()
+                )
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/event-stream")
+                        .body("")
+                        .build()
+                )
+                server.start()
+                val client = client(server)
+                val config = fastConfig(maxReconnectAttempts = 1).copy(
+                    maxLineBytes = 64,
+                    maxFrameBytes = 8
+                )
+
+                val contentTypeError = runCatching { client.events(config).toList() }
+                    .exceptionOrNull()
+                assertTrue(
+                    "expected Decoding but was $contentTypeError",
+                    contentTypeError is MarinerError.Decoding
+                )
+                val events = client.events(config).toList()
+                val frames = events.filterIsInstance<SseStreamEvent.Frame>().map { it.frame }
+                assertEquals(1, frames.size)
+                assertEquals("ok", frames.single().data)
+                assertEquals("8", frames.single().id)
+                assertEquals(SseStreamEvent.Closed, events.last())
+                assertEquals(3, server.requestCount)
+            }
+        }
+
+    @Test
+    fun `invalid utf8 frame is discarded without killing the stream`() = runTest {
+        MockWebServer().use { server ->
+            val body = okio.Buffer()
+                .writeUtf8("id: 1\ndata: bad-")
+                .writeByte(0xFF)
+                .writeUtf8("\n\n")
+                .writeUtf8("data: clean\n\n")
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .body(body)
+                    .build()
+            )
+            server.start()
+            val client = client(server)
+            val events = client.events(fastConfig(maxReconnectAttempts = 0)).toList()
+
+            val frames = events.filterIsInstance<SseStreamEvent.Frame>().map { it.frame }
+            assertEquals(1, frames.size)
+            assertEquals("clean", frames.single().data)
+            assertNull(frames.single().id)
+            assertEquals(SseStreamEvent.Closed, events.last())
+        }
+    }
+
+    @Test
+    fun `reconnect attempts send Last-Event-ID and standalone retry controls delay`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(
                 MockResponse.Builder()
                     .code(200)
-                    .addHeader("Content-Type", "application/json")
-                    .body("{}")
+                    .addHeader("Content-Type", "text/event-stream")
+                    .body("retry: 15\nid: 42\n\ndata: first\n\n")
                     .build()
             )
             server.enqueue(
                 MockResponse.Builder()
                     .code(200)
                     .addHeader("Content-Type", "text/event-stream")
-                    .body("data: 12345678901234567890\n\n")
+                    .body("event: second\ndata: two\n\n")
                     .build()
             )
             server.start()
             val client = client(server)
-            val config = fastConfig(maxReconnectAttempts = 2).copy(
-                maxLineBytes = 64,
-                maxFrameBytes = 8
-            )
+            val config = fastConfig(maxReconnectAttempts = 1, initialBackoffMillis = 1)
 
-            val contentTypeError = runCatching { client.events(config).toList() }
-                .exceptionOrNull()
-            assertTrue(
-                "expected Decoding but was $contentTypeError",
-                contentTypeError is MarinerError.Decoding
-            )
-            val frameError = runCatching { client.events(config).toList() }
-                .exceptionOrNull()
-            assertTrue(
-                "expected Decoding but was $frameError",
-                frameError is MarinerError.Decoding
-            )
-            assertEquals(2, server.requestCount)
+            val events = client.events(config).take(5).toList()
+
+            assertEquals(SseStreamEvent.Connected(reconnected = false), events[0])
+            val first = (events[1] as SseStreamEvent.Frame).frame
+            assertEquals("first", first.data)
+            assertEquals("42", first.id)
+            val retry = events[2] as SseStreamEvent.Reconnecting
+            assertEquals(15L, retry.delayMillis)
+            assertEquals(SseStreamEvent.Connected(reconnected = true), events[3])
+            val second = (events[4] as SseStreamEvent.Frame).frame
+            assertEquals("two", second.data)
+            assertEquals("42", second.id)
+
+            val firstRequest = server.takeRequest()
+            assertNull(firstRequest.headers["Last-Event-ID"])
+            val secondRequest = server.takeRequest()
+            assertEquals("42", secondRequest.headers["Last-Event-ID"])
         }
     }
+
+    @Test
+    fun `initial config last event id seeds reconnect header`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .body("data: resumed\n\n")
+                    .build()
+            )
+            server.start()
+            val client = client(server)
+            val config = fastConfig(maxReconnectAttempts = 0).copy(lastEventId = "99")
+            val events = client.events(config).toList()
+            val frame = events.filterIsInstance<SseStreamEvent.Frame>().single().frame
+            assertEquals("resumed", frame.data)
+            assertEquals("99", frame.id)
+            assertEquals("99", server.takeRequest().headers["Last-Event-ID"])
+        }
+    }
+
+    @Test
+    fun `comment keepalives survive a read timeout above the production floor and cancel closes`() =
+        runTest {
+            assertTrue(
+                SseStreamConfig.DEFAULT_READ_TIMEOUT_MILLIS > 15_000L
+            )
+            MockWebServer().use { server ->
+                val closed = AtomicBoolean(false)
+                val body = ": keepalive\n\n".repeat(60)
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "text/event-stream")
+                        .body(body)
+                        .throttleBody(1, 20, TimeUnit.MILLISECONDS)
+                        .build()
+                )
+                server.start()
+                val client = client(server, trackingClosed = closed)
+                val config = fastConfig(maxReconnectAttempts = 0).copy(
+                    readTimeoutMillis = 200L
+                )
+                val heartbeats = java.util.concurrent.atomic.AtomicInteger()
+                val ready = CompletableDeferred<Unit>()
+                val job = launch(Dispatchers.Default) {
+                    client.events(config).collect { event ->
+                        if (event is SseStreamEvent.Heartbeat) {
+                            if (heartbeats.incrementAndGet() >= 4) ready.complete(Unit)
+                        }
+                    }
+                }
+                withContext(Dispatchers.Default) { ready.await() }
+                assertTrue(heartbeats.get() >= 4)
+                job.cancelAndJoin()
+                assertTrue(closed.get())
+                assertEquals(1, server.requestCount)
+            }
+        }
 
     @Test
     fun `stream config rejects invalid caps and computes capped exponential backoff`() {

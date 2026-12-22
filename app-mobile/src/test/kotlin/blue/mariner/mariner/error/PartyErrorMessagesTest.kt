@@ -26,11 +26,15 @@ class PartyErrorMessagesTest {
             messages.partyMessage(MarinerError.Server(401))
         )
         assertEquals(
-            context.getString(R.string.party_full),
+            context.getString(R.string.party_conflict),
+            messages.partyMessage(MarinerError.Server(409, code = "conflict"))
+        )
+        assertEquals(
+            context.getString(R.string.party_conflict),
             messages.partyMessage(MarinerError.Server(409))
         )
         assertEquals(
-            context.getString(R.string.party_full),
+            context.getString(R.string.errors_requestFailed),
             messages.partyMessage(MarinerError.Server(422, code = "party_full"))
         )
         assertEquals(

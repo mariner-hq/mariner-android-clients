@@ -73,6 +73,8 @@ internal class FakePartyGateway : PartyGateway {
     }
     var viewerEventsHandler: () -> Flow<SseStreamEvent> = { emptyFlow() }
     var partyEventsHandler: (String) -> Flow<SseStreamEvent> = { emptyFlow() }
+    val viewerEventLastIds = CopyOnWriteArrayList<String?>()
+    val partyEventLastIds = CopyOnWriteArrayList<String?>()
 
     override suspend fun listParties(): List<PartySummary> {
         listRequests += Unit
@@ -134,9 +136,15 @@ internal class FakePartyGateway : PartyGateway {
         return hlsMediaRequestHandler(sessionId)
     }
 
-    override fun partyEvents(partyId: String): Flow<SseStreamEvent> = partyEventsHandler(partyId)
+    override fun partyEvents(partyId: String, lastEventId: String?): Flow<SseStreamEvent> {
+        partyEventLastIds += lastEventId
+        return partyEventsHandler(partyId)
+    }
 
-    override fun viewerEvents(): Flow<SseStreamEvent> = viewerEventsHandler()
+    override fun viewerEvents(lastEventId: String?): Flow<SseStreamEvent> {
+        viewerEventLastIds += lastEventId
+        return viewerEventsHandler()
+    }
 }
 
 internal class FakePartyDiscovery(initial: PartyDiscoveryState = PartyDiscoveryState()) :

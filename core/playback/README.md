@@ -240,34 +240,45 @@ only at playback end unless callers opt into an early near-end threshold.
 The module adds pure party and realtime event rules under two capability
 packages while staying independent of `core:api` DTOs:
 
-- `blue.mariner.mariner.core.playback.events`: SSE framing, typed event names
-  and envelopes, viewer invalidation routing, viewer reconnect supervisor and
-  SSE heartbeat watchdog.
+- `blue.mariner.mariner.core.playback.events`: verified event names, viewer
+  invalidation routing and viewer reconnect supervisor.
 - `blue.mariner.mariner.core.playback.party`: party models, lobby/session and
   room-state rules, chat policy/history/outbox/activity, control validation and
   seek planning, shared burn request tracking, timebase/transport sync,
   playback rate and clock guards, seek hold and room reconnect policy.
 
-### SSE parser and typed envelopes
+### SSE ownership, timeout and reconnect policy
 
-`SseStreamParser(limits)` parses incremental byte or text chunks per the
-EventSource/SSE rules: LF, CRLF and lone CR line endings (including split
-CRLF), multiline `data:` joined with `\n`, comments/keepalives ignored,
-default event type `message`, persisted `id:` last-event-id, numeric `retry:`
-milliseconds, fields without a colon, and unknown fields ignored. Default
-limits match the Apple parser: 64 KiB line, 256 KiB event (event name plus
-data bytes), and a bounded accepted retry value. Oversized, invalid UTF-8 or
-otherwise malformed frames are discarded atomically (including their pending
-id/retry changes) and the next blank line starts a clean frame. `finish()`
-drops an incomplete frame at EOF while keeping committed retrieval state;
-`reset()` clears all state for cancellation. Reconnect reads
-`parser.lastEventId` and sends it as the `Last-Event-ID` request header (only
-when non-empty); `parser.retryMillis`, when set, is the server-requested
-reconnect delay floor.
+The authoritative SSE parser and transport live in `core:api`
+(`SseFrameParser` and `SseStreamTransport`). There is no duplicate parser or
+heartbeat watchdog in `core:playback`:
 
-`PartyEventEnvelope` and `ViewerEventEnvelope` map one `ServerSentEvent` to a
-typed name plus raw `rawData` string and the last-event-id/retry metadata.
-Verified names:
+- The transport parser accepts arbitrary byte chunks and LF, CRLF or CR line
+  endings, strictly validates UTF-8 after a complete line, joins multiline
+  `data:` with `\n`, surfaces comments as heartbeats, persists `id:` across
+  frames and reconnect attempts, applies standalone `id:`/`retry:` updates on
+  dispatch even without `data:`, and bounds lines (64 KiB), frames including
+  event name and data (256 KiB), and `retry:` milliseconds (one hour).
+  Oversized or invalid UTF-8 frames are discarded atomically, including their
+  pending id/retry changes, and the next blank-line frame starts clean; they
+  never fatally decode-fail the stream. Only unrecoverable I/O, content-type
+  and auth failures are fatal.
+- `SseStreamConfig` defaults the SSE read timeout to 45 seconds (three times
+  the server's 15 second keepalive), never OkHttp's 10 second default, so idle
+  viewer streams and paused rooms survive comment keepalives. Reconnect
+  attempts send the persisted non-empty `id:` as `Last-Event-ID`; the app
+  outer reconnect loops in `PartyRoomStream` and `ViewerEventCoordinator`
+  track emitted frame ids and pass them into the next single-attempt stream.
+- `SseStreamTransport` parses `Retry-After` delta-seconds and HTTP-date values
+  with a bounded cap, preserves the parsed `retryAfterSeconds` on
+  `MarinerError.Server` for 503/429 failures, and uses it as a reconnect
+  delay floor in core internal retries. The production single-attempt gateway
+  passes that value through `ViewerEventCoordinator` to
+  `ViewerEventStreamSupervisor.onStreamEnded(retryAfterSeconds = ...)`.
+- Loading, dialogs and stream lifecycle are app concerns: `core:api` exposes
+  `events` and `partyEvents` as one HTTP attempt per flow collection.
+
+Verified event names:
 
 - `PartyEventName`: `party.updated`, `party.transport`, `party.live`,
   `party.chat`, `party.ended` (server `PartyEventName` and OpenAPI 0.4.3).
@@ -279,13 +290,13 @@ Verified names:
   `scan.started`, `scan.walk_progress`, `scan.completed`, `scan.cancelled`,
   `trickplay.generated`, `trickplay.failed`, `trickplay.batch_progress`) plus
   presence hints `party.created` and `party.ended`.
-- `error` is the lagged-buffer frame on the viewer stream (`closesStream`),
-  not a domain event. Unknown names stay visible through `wireName`/`rawData`
-  with `name` null.
+- `ViewerEventPolicy.STREAM_ERROR_NAME` (`error`) is the lagged-buffer frame
+  on the viewer stream (`closesStream`), not a domain event. Unknown names
+  route with no invalidations and stay inert.
 
-`core:api` decodes `rawData` into its own DTOs (never into this module) and
-should reject a frame whose SSE event name and JSON payload `event` field are
-both present and differ. A malformed or unknown payload is dropped without
+`core:api` decodes SSE frame data into its own DTOs (never into this module)
+and rejects a room frame whose SSE event name and JSON payload `event` field
+are both present and differ. A malformed or unknown payload is dropped without
 closing the stream. For the room channel the server emits `event: <name>` and
 embeds the same `event` field in the JSON payload.
 
@@ -307,21 +318,24 @@ viewer coordinator plus the WebUI low-frequency activity list:
 | `enrichment.progress` | Home only when payload `run_complete == true` |
 | `probe.batch_progress`, `trickplay.*` | none |
 | `stream.started` | Activity |
-| `settings.updated`, `backup.*`, `scan_schedule.updated`, `scheduled_task.updated` | Activity |
+| `settings.updated`, `backup.*`, `scheduled_task.updated` | Activity |
+| `scan_schedule.updated` | none (admin schedule changes are not Activity entries) |
 | `session.revoked` | Activity, Devices |
 | `job.updated` | none (high frequency; active progress ticks skipped) |
 | `error` | none, close stream and reconnect |
 | unknown | none |
 
-The coordinator should coalesce a burst to at most one trailing refresh per
-target, refresh every target on reconnect after the first open, and stop all
-refreshes on sign-out/account switch. `ViewerEventStreamSupervisor` models the
-bounded reconnect loop: 1 s initial delay, exponential doubling capped at 30 s,
+Home, PartyDiscoveryStore and Downloads route hints through the shared
+`ViewerInvalidationBus.observe`/`ViewerTrailingRefresh` implementation, gated
+by visibility/foreground as appropriate: a burst collapses to at most one
+trailing refresh per target while a refresh is active. The coordinator
+refreshes every target on reconnect after the first open and stops refreshes
+on sign-out/account switch. `ViewerEventStreamSupervisor` models the bounded
+reconnect loop: 1 s initial delay, exponential doubling capped at 30 s,
 additive jitter capped at 0.25 s, 6 retries, `Retry-After` as a floor, attempt
 reset after a successful open, terminal unauthorized, and cancellation/stop.
-`SseHeartbeatWatchdog` flags a connection stale after 45 s without any received
-bytes (three times Axum's default 15 s keepalive), so reset it on every chunk,
-including comment-only heartbeats.
+The 45 second SSE read timeout in `core:api` is three times Axum's default 15
+second keepalive and is also the intended stale-connection floor.
 
 ### Party model mapping notes
 
@@ -431,14 +445,17 @@ generations, apply the fresh detail snapshot, then pass its transport through
 the planner so a changed session attaches and a drifted same-session player
 seeks.
 
-JVM tests cover SSE chunk splits, line endings, multiline data, comments,
-ids/retry, incomplete frames, reset, oversized/malformed guards, typed
-envelopes, all viewer classifications/routing, reconnect supervision,
-heartbeat staleness, party presence/ready/join/start/control eligibility, room
-event merging/resync/stale-generation/access-loss, chat policy/history/outbox/
-activity, control validation/seek planning/shared subtitles, timebase and
-transport sync, drift/rate/clock guards, seek holds and room stream failure
-classification. No new dependency or module was added.
+JVM tests cover verified event names, all viewer classifications/routing,
+reconnect supervision, party presence/ready/join/start/control eligibility,
+room event merging/resync/stale-generation/access-loss and REST revision
+fencing, chat policy/history/outbox/activity, control validation/seek
+planning/shared subtitles, timebase and transport sync, drift/rate/clock
+guards, seek holds and room stream failure classification. SSE framing,
+strict UTF-8, frame bounds, retry bounds, standalone id/retry dispatch,
+Last-Event-ID, read timeouts and Retry-After parsing are covered by
+`core:api` tests (`SseFrameParserTest`, `SseStreamApiTest`, `MarinerErrorTest`)
+plus the app-level gateway/coordinator reconnect tests. No new dependency or
+module was added.
 
 ## Media3 boundary
 

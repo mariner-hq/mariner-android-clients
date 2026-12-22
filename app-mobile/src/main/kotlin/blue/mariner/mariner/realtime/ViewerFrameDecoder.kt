@@ -2,7 +2,6 @@ package blue.mariner.mariner.realtime
 
 import blue.mariner.mariner.core.api.MarinerJson
 import blue.mariner.mariner.core.api.SseFrame
-import blue.mariner.mariner.core.playback.events.ViewerEventEnvelope
 import blue.mariner.mariner.core.playback.events.ViewerEventName
 import blue.mariner.mariner.core.playback.events.ViewerEventPolicy
 import blue.mariner.mariner.core.playback.events.ViewerEventRouting
@@ -22,8 +21,8 @@ import kotlinx.serialization.json.contentOrNull
 object ViewerFrameDecoder {
     fun routing(frame: SseFrame): ViewerEventRouting? {
         val frameName = frame.event?.trim()?.takeIf { it.isNotEmpty() }
-        if (frameName == ViewerEventEnvelope.STREAM_ERROR_NAME) {
-            return ViewerEventPolicy.route(ViewerEventEnvelope.STREAM_ERROR_NAME)
+        if (frameName == ViewerEventPolicy.STREAM_ERROR_NAME) {
+            return ViewerEventPolicy.route(ViewerEventPolicy.STREAM_ERROR_NAME)
         }
         val payload = parseObject(frame.data) ?: return null
         val payloadName = when (val raw = payload["event"]) {
@@ -36,7 +35,7 @@ object ViewerFrameDecoder {
         }
         if (frameName != null && payloadName != null && frameName != payloadName) return null
         val name = payloadName ?: frameName ?: return null
-        if (name == ViewerEventEnvelope.STREAM_ERROR_NAME) {
+        if (name == ViewerEventPolicy.STREAM_ERROR_NAME) {
             return ViewerEventPolicy.route(name)
         }
         val runComplete = if (name == ViewerEventName.EnrichmentProgress.wireValue) {

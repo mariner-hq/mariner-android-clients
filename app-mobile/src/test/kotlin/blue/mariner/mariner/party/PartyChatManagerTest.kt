@@ -226,6 +226,29 @@ class PartyChatManagerTest {
         assertEquals(1, gateway.chatRequests.size)
     }
 
+    @Test
+    fun `cancel sending restores a pending text into a blank draft`() = runTest {
+        val gateway = FakePartyGateway()
+        val gate = CompletableDeferred<Unit>()
+        gateway.chatHandler = { _, _, _ -> gate.await() }
+        val sleeper = FakePartySleeper()
+        val clock = FakePartyClock()
+        val states = mutableListOf<PartyChatUiState>()
+        val manager = createManager(gateway, sleeper, clock, states)
+        manager.onDraftChanged("Pending text")
+        assertTrue(manager.sendText())
+        runCurrent()
+        assertEquals("", states.last().draft)
+        assertEquals(1, states.last().pendingCount)
+
+        manager.cancelSending()
+        assertEquals("Pending text", states.last().draft)
+        assertEquals(0, states.last().pendingCount)
+        assertFalse(states.last().sendFailed)
+        gate.complete(Unit)
+        manager.dispose()
+    }
+
     private fun kotlinx.coroutines.test.TestScope.createManager(
         gateway: FakePartyGateway,
         sleeper: PartySleeper,

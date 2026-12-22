@@ -20,8 +20,12 @@ import blue.mariner.mariner.playback.FakePlaybackEngine
 import blue.mariner.mariner.playback.FakePlaybackTicker
 import blue.mariner.mariner.playback.PlaybackEngineEvent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -532,9 +536,9 @@ class PartyLiveViewModelTest {
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
         engine.emit(PlaybackEngineEvent.Ended)
-        viewModel.uiState.awaitState { true }
+        val ended = viewModel.uiState.awaitState { it.phase is PartyLivePhase.PlaybackEnded }
         assertEquals(1, engine.prepares.size)
-        assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
+        assertEquals(PartyLivePhase.PlaybackEnded, ended.phase)
 
         val session2 = FakeSessionGateway(testSession())
         val gateway2 = FakePartyGateway()
@@ -702,6 +706,483 @@ class PartyLiveViewModelTest {
         }
     }
 
+    @Test
+    fun `background during initial load fences room stream and subtitles and foreground reloads`() =
+        runTest {
+            val session = FakeSessionGateway(testSession())
+            val gateway = FakePartyGateway()
+            val engine = FakePlaybackEngine()
+            val firstStarted = CompletableDeferred<Unit>()
+            val firstGate = CompletableDeferred<Unit>()
+            var partyCalls = 0
+            var streamCalls = 0
+            gateway.partyHandler = {
+                partyCalls += 1
+                if (partyCalls == 1) {
+                    firstStarted.complete(Unit)
+                    firstGate.await()
+                }
+                samplePartyDetail(state = PartyState.Live)
+            }
+            gateway.partyEventsHandler = {
+                streamCalls += 1
+                suspendedStream()
+            }
+            val viewModel = createViewModel(session, gateway, engine = engine)
+            viewModel.load("party-1")
+            firstStarted.await()
+            viewModel.onBackground()
+            firstGate.complete(Unit)
+            runCurrent()
+            assertEquals(0, streamCalls)
+            assertTrue(gateway.subtitleRequests.isEmpty())
+            assertTrue(engine.prepares.isEmpty())
+            assertTrue(viewModel.uiState.value.chat.messages.isEmpty())
+
+            viewModel.onForeground()
+            viewModel.uiState.awaitState { engine.prepares.size == 1 }
+            assertEquals(2, partyCalls)
+            assertEquals(1, streamCalls)
+            assertEquals(1, gateway.subtitleRequests.size)
+            viewModel.onBackground()
+        }
+
+    @Test
+    fun `background during re-mint pauses old player and foreground reattaches`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+        gateway.partyEventsHandler = { stream }
+        val engine = FakePlaybackEngine()
+        val newStatusStarted = CompletableDeferred<Unit>()
+        val newStatusGate = CompletableDeferred<Unit>()
+        gateway.hlsStatusHandler = { url ->
+            if (url.contains("party-session-2")) {
+                newStatusStarted.complete(Unit)
+                newStatusGate.await()
+            }
+            200
+        }
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        assertTrue(engine.playing)
+
+        stream.tryEmit(
+            roomFrame(
+                "party.transport",
+                transportJson(
+                    sessionId = "party-session-2",
+                    startSeconds = 20.0,
+                    position = 35.0,
+                    playing = true
+                )
+            )
+        )
+        newStatusStarted.await()
+        assertTrue(engine.pauseCalls >= 1)
+        assertFalse(engine.playing)
+
+        viewModel.onBackground()
+        assertFalse(engine.playing)
+        newStatusGate.complete(Unit)
+        runCurrent()
+        assertEquals(1, engine.prepares.size)
+        gateway.partyHandler = {
+            samplePartyDetail(
+                state = PartyState.Live,
+                transport = samplePartyTransport(
+                    positionSeconds = 35.0,
+                    session = samplePartySession("party-session-2", startSeconds = 20.0)
+                )
+            )
+        }
+
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { engine.prepares.size == 2 }
+        assertEquals(2, engine.prepares.size)
+        assertTrue(engine.prepares.last().request.source.url.contains("party-session-2"))
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `engine ready while backgrounded reconciles playback on foreground`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        assertTrue(engine.playing)
+
+        viewModel.onBackground()
+        assertFalse(engine.playing)
+        engine.emit(PlaybackEngineEvent.Ready)
+
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { engine.playCalls >= 1 }
+        val ready = viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        assertTrue(ready.isPlaying)
+        assertTrue(engine.playing)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `engine ended while backgrounded stays ended across foreground and ignores heartbeats`() =
+        runTest {
+            val session = FakeSessionGateway(testSession())
+            val gateway = FakePartyGateway()
+            val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+            gateway.partyEventsHandler = { stream }
+            val engine = FakePlaybackEngine()
+            val viewModel = createViewModel(session, gateway, engine = engine)
+            viewModel.load("party-1")
+            viewModel.uiState.awaitState { engine.prepares.size == 1 }
+            engine.emit(PlaybackEngineEvent.Ready)
+            viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+            viewModel.onBackground()
+            engine.emit(PlaybackEngineEvent.Ended)
+            val ended = viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
+            assertFalse(ended.isPlaying)
+            assertFalse(ended.isSynced)
+
+            viewModel.onForeground()
+            viewModel.uiState.awaitState { gateway.partyRequests.size >= 2 }
+            runCurrent()
+            emitTransport(stream, position = 60.0, playing = true)
+            viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
+            assertTrue(engine.seekCalls.isEmpty())
+            assertEquals(0, engine.playCalls)
+            assertEquals(PartyLivePhase.PlaybackEnded, viewModel.uiState.value.phase)
+            viewModel.onBackground()
+        }
+
+    @Test
+    fun `engine 404 while live resyncs re-mints and reattaches the fresh transport session`() =
+        runTest {
+            val session = FakeSessionGateway(testSession())
+            val gateway = FakePartyGateway()
+            val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+            gateway.partyEventsHandler = { stream }
+            var partyCalls = 0
+            gateway.partyHandler = {
+                partyCalls += 1
+                if (partyCalls == 1) {
+                    samplePartyDetail(
+                        state = PartyState.Live,
+                        transport = samplePartyTransport(session = samplePartySession("s-1"))
+                    )
+                } else {
+                    samplePartyDetail(
+                        state = PartyState.Live,
+                        transport = samplePartyTransport(
+                            positionSeconds = 30.0,
+                            session = samplePartySession("s-2", startSeconds = 20.0)
+                        )
+                    )
+                }
+            }
+            val engine = FakePlaybackEngine()
+            val viewModel = createViewModel(session, gateway, engine = engine)
+            viewModel.load("party-1")
+            viewModel.uiState.awaitState { engine.prepares.size == 1 }
+            engine.emit(PlaybackEngineEvent.Ready)
+            viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+            val streamStarts = gateway.partyEventLastIds.size
+
+            engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
+            viewModel.uiState.awaitState { engine.prepares.size == 2 }
+            assertEquals(streamStarts, gateway.partyEventLastIds.size)
+            assertTrue(
+                engine.prepares.last().request.source.url.contains("s-2/master.m3u8")
+            )
+            engine.emit(PlaybackEngineEvent.Ready)
+            val ready = viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+            assertEquals("s-2", ready.detail?.transport?.session?.sessionId)
+            assertTrue(gateway.leaveRequests.isEmpty())
+            viewModel.onBackground()
+        }
+
+    @Test
+    fun `engine 404 with gone detail resync ends the party`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        var partyCalls = 0
+        gateway.partyHandler = {
+            partyCalls += 1
+            if (partyCalls == 1) {
+                samplePartyDetail(state = PartyState.Live)
+            } else {
+                throw MarinerError.Server(404, code = "not_found")
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
+        val ended = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        assertEquals(
+            PartyEndReason.ItemCompleted,
+            (ended.phase as PartyLivePhase.Ended).reason
+        )
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `non-404 playback failure offers retry and retry reloads and plays again`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 500))
+        val failed = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
+        val phase = failed.phase as PartyLivePhase.Failed
+        assertTrue(phase.canRetry)
+        assertEquals(context.getString(R.string.errors_requestFailed), phase.message)
+
+        viewModel.retry()
+        viewModel.uiState.awaitState { engine.prepares.size == 2 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        assertEquals(2, engine.prepares.size)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `natural end stops same-session drift and a new session clears ended`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+        gateway.partyEventsHandler = { stream }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        engine.emit(PlaybackEngineEvent.Ended)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
+        emitTransport(stream, position = 60.0, playing = true)
+        emitTransport(stream, position = 80.0, playing = false)
+        runCurrent()
+        assertEquals(PartyLivePhase.PlaybackEnded, viewModel.uiState.value.phase)
+        assertTrue(engine.seekCalls.isEmpty())
+        assertEquals(0, engine.playCalls)
+        assertEquals(0, engine.pauseCalls)
+
+        stream.tryEmit(
+            roomFrame(
+                "party.transport",
+                transportJson(
+                    sessionId = "party-session-2",
+                    startSeconds = 0.0,
+                    position = 10.0,
+                    playing = true
+                )
+            )
+        )
+        viewModel.uiState.awaitState { engine.prepares.size == 2 }
+        assertTrue(engine.prepares.last().request.source.url.contains("party-session-2"))
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `authoritative position beyond known duration marks the session ended`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+        gateway.partyEventsHandler = { stream }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        emitTransport(stream, position = 120.0, playing = true)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
+        assertTrue(engine.seekCalls.isEmpty())
+        assertFalse(viewModel.uiState.value.isSynced)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `terminal party state guards chat reactions controls and shared subtitles`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
+        gateway.partyEventsHandler = { stream }
+        gateway.subtitlesHandler = {
+            listOf(
+                PlaybackSubtitleTrack(
+                    id = "pgs-1",
+                    mediaItemId = "item-1",
+                    format = "hdmv_pgs_subtitle",
+                    servable = false,
+                    burnable = true
+                )
+            )
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        viewModel.uiState.awaitState {
+            it.subtitles.phase == PartySubtitleDiscoveryPhase.Loaded
+        }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        engine.emit(PlaybackEngineEvent.Ended)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
+        viewModel.onChatDraftChanged("blocked")
+        viewModel.sendChat()
+        viewModel.sendReaction("\uD83D\uDD25")
+        viewModel.selectSharedSubtitle("pgs-1")
+        viewModel.clearSharedSubtitle()
+        viewModel.retrySharedSubtitles()
+        viewModel.togglePlayback()
+        viewModel.seekTo(30.0)
+        runCurrent()
+        assertTrue(gateway.chatRequests.isEmpty())
+        assertTrue(gateway.controlRequests.isEmpty())
+        assertEquals(PartyLivePhase.PlaybackEnded, viewModel.uiState.value.phase)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `background during a pending chat send restores the text draft`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val chatGate = CompletableDeferred<Unit>()
+        gateway.chatHandler = { _, _, _ -> chatGate.await() }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        viewModel.onChatDraftChanged("Pending message")
+        viewModel.sendChat()
+        viewModel.uiState.awaitState { it.chat.pendingCount == 1 }
+        assertEquals("", viewModel.uiState.value.chat.draft)
+
+        viewModel.onBackground()
+        val restored = viewModel.uiState.awaitState { it.chat.draft == "Pending message" }
+        assertEquals(0, restored.chat.pendingCount)
+        assertEquals(1, gateway.chatRequests.size)
+        chatGate.complete(Unit)
+    }
+
+    @Test
+    fun `leave survives ViewModelStore clear while request is pending`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val leaveGate = CompletableDeferred<Unit>()
+        val leaveFinished = CompletableDeferred<Unit>()
+        gateway.leaveHandler = {
+            leaveGate.await()
+            leaveFinished.complete(Unit)
+        }
+        val engine = FakePlaybackEngine()
+        val leaveScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = createViewModel(
+            session,
+            gateway,
+            engine = engine,
+            leaveDispatcher = PartyLeaveDispatcher(gateway, session, leaveScope)
+        )
+        val store = androidx.lifecycle.ViewModelStore()
+        val owner = object : androidx.lifecycle.ViewModelStoreOwner {
+            override val viewModelStore: androidx.lifecycle.ViewModelStore = store
+        }
+        val provider = androidx.lifecycle.ViewModelProvider(
+            owner,
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                    viewModel as T
+            }
+        )
+        provider[PartyLiveViewModel::class.java]
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+
+        viewModel.leaveAndClose()
+        val closed = viewModel.uiState.awaitState { it.isClosed }
+        assertTrue(closed.isClosed)
+        assertEquals(listOf("party-1"), gateway.leaveRequests)
+        assertFalse(leaveFinished.isCompleted)
+
+        store.clear()
+        leaveGate.complete(Unit)
+        leaveFinished.await()
+        assertTrue(leaveFinished.isCompleted)
+    }
+
+    @Test
+    fun `failed member close leaves while ended background and gone close do not`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val engine = FakePlaybackEngine()
+        val viewModel = createViewModel(session, gateway, engine = engine)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+
+        viewModel.onBackground()
+        assertTrue(gateway.leaveRequests.isEmpty())
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { engine.playCalls >= 1 }
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 500))
+        viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
+        viewModel.closeAfterEnd()
+        viewModel.uiState.awaitState { it.isClosed }
+        assertEquals(listOf("party-1"), gateway.leaveRequests)
+
+        val endedGateway = FakePartyGateway()
+        val endedStream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
+        endedGateway.partyEventsHandler = { endedStream }
+        val endedEngine = FakePlaybackEngine()
+        val ended = createViewModel(
+            FakeSessionGateway(testSession()),
+            endedGateway,
+            engine = endedEngine
+        )
+        ended.load("party-1")
+        ended.uiState.awaitState { endedEngine.prepares.size == 1 }
+        endedEngine.emit(PlaybackEngineEvent.Ready)
+        ended.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        endedStream.tryEmit(
+            roomFrame("party.ended", """{"event":"party.ended","reason":"stream_failed"}""")
+        )
+        ended.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        ended.closeAfterEnd()
+        ended.uiState.awaitState { it.isClosed }
+        assertTrue(endedGateway.leaveRequests.isEmpty())
+    }
+
     private suspend fun emitTransport(
         stream: MutableSharedFlow<SseStreamEvent>,
         position: Double,
@@ -755,7 +1236,12 @@ class PartyLiveViewModelTest {
         ticker: FakePlaybackTicker = FakePlaybackTicker(),
         sleeper: PartySleeper = FakePartySleeper(),
         clock: PartyClock = FakePartyClock(),
-        timing: PartyTiming = PartyTiming()
+        timing: PartyTiming = PartyTiming(),
+        leaveDispatcher: PartyLeaveDispatcher = PartyLeaveDispatcher(
+            gateway,
+            session,
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        )
     ): PartyLiveViewModel = PartyLiveViewModel(
         sessionGateway = session,
         partyGateway = gateway,
@@ -765,6 +1251,7 @@ class PartyLiveViewModelTest {
         sleeper = sleeper,
         timing = timing,
         clock = clock,
+        leaveDispatcher = leaveDispatcher,
         context = context
     )
 }

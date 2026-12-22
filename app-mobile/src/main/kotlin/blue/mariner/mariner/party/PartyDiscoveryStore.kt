@@ -9,13 +9,13 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
+import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -116,7 +116,8 @@ class PartyDiscoveryStore(
     private var generation: Long = 0L
     private var authRevision: Long = 0L
     private var unauthorizedRouted = false
-    private var activeRefresh: Deferred<Unit>? = null
+    private var activeRefresh: ActiveRefresh? = null
+    private val refreshQueue = ViewerTrailingRefresh(scope)
     private var monitorJob: Job? = null
     private val visibleScreens = mutableSetOf<String>()
     private var foreground = false
@@ -126,11 +127,13 @@ class PartyDiscoveryStore(
         scope.launch {
             sessionGateway.session.collect(::onSessionChanged)
         }
-        scope.launch {
-            invalidations.revision(ViewerInvalidationTarget.Parties)
-                .collect { revision ->
-                    if (revision > 0L && mutableState.value.hasLoaded) refreshIfLoaded()
-                }
+        invalidations.observe(
+            target = ViewerInvalidationTarget.Parties,
+            scope = scope,
+            refresher = refreshQueue,
+            enabled = { mutableState.value.hasLoaded && currentSession != null }
+        ) {
+            runInvalidationRefresh()
         }
     }
 
@@ -138,18 +141,13 @@ class PartyDiscoveryStore(
         if (currentSession == null) return
         val active = activeRefresh
         if (active != null) {
-            active.join()
+            active.done.await()
             return
         }
-        val operation = generation
-        val account = observedAccount ?: return
-        val deferred = scope.async { performRefresh(operation, account) }
-        activeRefresh = deferred
-        try {
-            deferred.join()
-        } finally {
-            if (activeRefresh === deferred) activeRefresh = null
-        }
+        val run = ActiveRefresh()
+        activeRefresh = run
+        refreshQueue.request { executeRefreshRun(run) }
+        run.done.await()
     }
 
     override suspend fun refreshIfLoaded() {
@@ -215,8 +213,11 @@ class PartyDiscoveryStore(
         generation += 1
         authRevision += 1
         unauthorizedRouted = false
-        activeRefresh?.cancel()
-        activeRefresh = null
+        activeRefresh?.let { run ->
+            activeRefresh = null
+            run.done.complete(Unit)
+        }
+        refreshQueue.cancel()
         stopMonitor()
         mutableState.value = PartyDiscoveryState()
         if (account != null && foreground) ensureMonitor()
@@ -254,9 +255,34 @@ class PartyDiscoveryStore(
 
     private fun invalidateRefresh() {
         generation += 1
-        activeRefresh?.cancel()
-        activeRefresh = null
+        activeRefresh?.let { run ->
+            activeRefresh = null
+            run.done.complete(Unit)
+        }
+        refreshQueue.cancel()
         mutableState.update { it.copy(isRefreshing = false) }
+    }
+
+    private suspend fun runInvalidationRefresh() {
+        if (currentSession == null || !mutableState.value.hasLoaded) return
+        val run = ActiveRefresh()
+        activeRefresh = run
+        executeRefreshRun(run)
+    }
+
+    private suspend fun executeRefreshRun(run: ActiveRefresh) {
+        try {
+            val operation = generation
+            val account = observedAccount ?: return
+            performRefresh(operation, account)
+        } finally {
+            if (activeRefresh === run) activeRefresh = null
+            run.done.complete(Unit)
+        }
+    }
+
+    private class ActiveRefresh {
+        val done = CompletableDeferred<Unit>()
     }
 
     private suspend fun performRefresh(operation: Long, account: AccountIdentity) {

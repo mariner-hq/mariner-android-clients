@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,7 +161,7 @@ class PartyLobbyViewModelTest {
         val gateway = FakePartyGateway()
         val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Live) }
-        gateway.joinHandler = { throw MarinerError.Server(409, code = "party_full") }
+        gateway.joinHandler = { throw MarinerError.Server(409, code = "conflict") }
         val viewModel = createViewModel(session, gateway, sleeper = sleeper)
         viewModel.load("party-1")
         viewModel.uiState.awaitState { it.detail != null }
@@ -168,7 +169,7 @@ class PartyLobbyViewModelTest {
         viewModel.confirmJoinLive()
         val failed = viewModel.uiState.awaitState { it.actionError != null && !it.isBusy }
         assertTrue(failed.showJoinLiveConfirm)
-        assertEquals(context.getString(R.string.party_full), failed.actionError)
+        assertEquals(context.getString(R.string.party_conflict), failed.actionError)
         viewModel.dismissJoinLiveConfirm()
         assertFalse(viewModel.uiState.value.showJoinLiveConfirm)
         viewModel.onBackground()
@@ -438,14 +439,128 @@ class PartyLobbyViewModelTest {
         viewModel.onBackground()
     }
 
+    @Test
+    fun `confirm live join shows localized error when room fills before confirm`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val sleeper = ManualPartySleeper()
+        gateway.partyHandler = { guestDetail(id = it, state = PartyState.Live) }
+        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { it.detail != null }
+        viewModel.requestJoin()
+        assertTrue(viewModel.uiState.value.showJoinLiveConfirm)
+
+        val fullSeats = (2..9).map { index ->
+            samplePartySeat(userId = "user-$index", name = "User $index")
+        }
+        gateway.partyHandler = { guestDetailWithSeats(it, fullSeats, state = PartyState.Live) }
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { it.detail?.seats?.size == 8 }
+        assertEquals(0, gateway.joinRequests.size)
+
+        viewModel.confirmJoinLive()
+        val failed = viewModel.uiState.awaitState { it.actionError != null && !it.isBusy }
+        assertEquals(context.getString(R.string.party_full), failed.actionError)
+        assertTrue(failed.showJoinLiveConfirm)
+        assertTrue(gateway.joinRequests.isEmpty())
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `stale foreground detail cannot regress a live room after party live event`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
+        gateway.partyEventsHandler = { stream }
+        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
+        val viewModel = createViewModel(session, gateway, sleeper = ManualPartySleeper())
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { it.isStreaming }
+        stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
+
+        val staleGate = CompletableDeferred<Unit>()
+        val requestCountBefore = gateway.partyRequests.size
+        gateway.partyHandler = {
+            staleGate.await()
+            samplePartyDetail(state = PartyState.Lobby)
+        }
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { gateway.partyRequests.size > requestCountBefore }
+
+        stream.tryEmit(
+            roomFrame(
+                "party.live",
+                """{"event":"party.live","transport":{"playing":true,
+                    "position_seconds":30.0,"paused_by":null,
+                    "session":{"session_id":"session-live","session_start_seconds":10.0,
+                    "tier_names":["720p"],"subtitle_track_id":null}}}"""
+            )
+        )
+        viewModel.uiState.awaitState { it.detail?.isLive == true }
+        staleGate.complete(Unit)
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertEquals(PartyState.Live, state.detail?.state)
+        assertEquals("session-live", state.detail?.transport?.session?.sessionId)
+        assertFalse(state.ended)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `stale action detail after newer seat and transport event is ignored`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
+        gateway.partyEventsHandler = { stream }
+        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
+        val viewModel = createViewModel(session, gateway, sleeper = ManualPartySleeper())
+        viewModel.load("party-1")
+        viewModel.uiState.awaitState { it.isStreaming }
+        stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
+
+        val readyGate = CompletableDeferred<Unit>()
+        gateway.readyHandler = { _, _ ->
+            readyGate.await()
+            samplePartyDetail(
+                state = PartyState.Lobby,
+                seats = listOf(samplePartySeat(userId = "user-1", ready = false))
+            )
+        }
+        viewModel.toggleReady()
+        viewModel.uiState.awaitState { gateway.readyRequests.size == 1 }
+        stream.tryEmit(
+            roomFrame(
+                "party.updated",
+                """{"event":"party.updated","state":"live","seats":[
+                    {"user_id":"user-1","display_name":"Alex","ready":true,"connected":true}
+                ],"transport":{"playing":true,"position_seconds":44.0,"paused_by":null,
+                    "session":{"session_id":"newer-session","session_start_seconds":5.0,
+                    "tier_names":["720p"],"subtitle_track_id":null}}}"""
+            )
+        )
+        viewModel.uiState.awaitState {
+            it.detail?.transport?.session?.sessionId == "newer-session"
+        }
+        readyGate.complete(Unit)
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertEquals(PartyState.Live, state.detail?.state)
+        assertEquals("newer-session", state.detail?.transport?.session?.sessionId)
+        assertEquals(true, state.detail?.seatFor("user-1")?.ready)
+        viewModel.onBackground()
+    }
+
     private fun guestDetailWithSeats(
         id: String,
-        seats: List<blue.mariner.mariner.core.playback.party.PartySeat>
+        seats: List<blue.mariner.mariner.core.playback.party.PartySeat>,
+        state: PartyState = PartyState.Lobby
     ) = samplePartyDetail(
         id = id,
-        state = PartyState.Lobby,
+        state = state,
         createdBy = samplePartyMember(userId = "user-9", name = "Host"),
-        seats = seats
+        seats = seats,
+        transport = if (state == PartyState.Live) samplePartyTransport() else null
     )
 
     private fun guestDetail(id: String, state: PartyState) = samplePartyDetail(

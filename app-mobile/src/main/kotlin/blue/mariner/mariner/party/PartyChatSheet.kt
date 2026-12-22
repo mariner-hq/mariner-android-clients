@@ -52,7 +52,8 @@ internal fun PartyChatSheet(
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onReaction: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    enabled: Boolean = true
 ) {
     Dialog(
         onDismissRequest = onClose,
@@ -77,6 +78,7 @@ internal fun PartyChatSheet(
                 )
                 ReactionStrip(
                     pending = chat.pendingCount > 0,
+                    enabled = enabled,
                     onReaction = onReaction
                 )
                 if (chat.sendFailed) {
@@ -92,6 +94,7 @@ internal fun PartyChatSheet(
                 }
                 ChatComposer(
                     chat = chat,
+                    enabled = enabled,
                     onDraftChange = onDraftChange,
                     onSend = onSend
                 )
@@ -138,8 +141,9 @@ private fun ChatMessageList(
 }
 
 @Composable
-private fun ReactionStrip(pending: Boolean, onReaction: (String) -> Unit) {
+private fun ReactionStrip(pending: Boolean, enabled: Boolean, onReaction: (String) -> Unit) {
     val emojis = PartyChatPolicy.REACTION_EMOJIS
+    val blocked = pending || !enabled
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -159,13 +163,13 @@ private fun ReactionStrip(pending: Boolean, onReaction: (String) -> Unit) {
                             .size(MarinerSpacing.minTouchTarget)
                             .clip(RoundedCornerShape(MarinerRadius.medium))
                             .clickable(
-                                enabled = !pending,
+                                enabled = !blocked,
                                 role = Role.Button,
                                 onClick = { onReaction(emoji) }
                             )
                             .semantics {
                                 contentDescription = label
-                                if (pending) disabled()
+                                if (blocked) disabled()
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -184,10 +188,12 @@ private fun ReactionStrip(pending: Boolean, onReaction: (String) -> Unit) {
 @Composable
 private fun ChatComposer(
     chat: PartyChatUiState,
+    enabled: Boolean,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit
 ) {
-    val canSend = PartyChatPolicy.normalizedText(chat.draft) != null &&
+    val canSend = enabled &&
+        PartyChatPolicy.normalizedText(chat.draft) != null &&
         chat.pendingCount == 0
     Row(
         modifier = Modifier
@@ -199,6 +205,7 @@ private fun ChatComposer(
         OutlinedTextField(
             value = chat.draft,
             onValueChange = onDraftChange,
+            enabled = enabled,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = MarinerSpacing.minTouchTarget),

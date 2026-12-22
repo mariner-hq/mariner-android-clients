@@ -1,5 +1,6 @@
 package blue.mariner.mariner.party
 
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MarinerJson
 import blue.mariner.mariner.core.api.PartyChatEvent
 import blue.mariner.mariner.core.api.PartyEndedEvent
@@ -25,7 +26,17 @@ import kotlinx.serialization.json.contentOrNull
  * caller drops them without closing the live stream.
  */
 object PartyRoomEventDecoder {
-    fun decode(frame: SseFrame): PartyRoomEvent? {
+    fun decode(frame: SseFrame): PartyRoomEvent? = try {
+        decodeFrame(frame)
+    } catch (_: MarinerError.Decoding) {
+        null
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun decodeFrame(frame: SseFrame): PartyRoomEvent? {
         val objectBody = parseObject(frame.data) ?: return null
         val payloadName = objectBody.eventName() ?: return null
         val frameName = frame.event?.trim()?.takeIf { it.isNotEmpty() }

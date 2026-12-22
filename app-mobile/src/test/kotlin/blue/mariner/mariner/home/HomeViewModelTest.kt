@@ -238,6 +238,59 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `invalidation burst during an active home refresh runs one trailing refresh`() = runTest {
+        MockWebServer().use { server ->
+            val secondStarted = CountDownLatch(1)
+            val releaseSecond = CountDownLatch(1)
+            val requests = AtomicInteger(0)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return when (requests.incrementAndGet()) {
+                        1 -> jsonResponse(200, homeJson(featuredTitle = "Initial"))
+                        2 -> {
+                            secondStarted.countDown()
+                            if (!releaseSecond.await(5, TimeUnit.SECONDS)) {
+                                return MockResponse.Builder().code(500).build()
+                            }
+                            jsonResponse(200, homeJson(featuredTitle = "Updated"))
+                        }
+                        else -> jsonResponse(200, homeJson(featuredTitle = "Trailing"))
+                    }
+                }
+            }
+            server.start()
+            val gateway = authenticatedGateway(server)
+            val invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
+            val viewModel = createViewModel(gateway, invalidations)
+            viewModel.awaitState { it is HomeState.Loaded }
+            viewModel.onVisible()
+            viewModel.onForeground()
+
+            viewModel.refresh()
+            assertTrue(
+                withContext(Dispatchers.Default) { secondStarted.await(5, TimeUnit.SECONDS) }
+            )
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            releaseSecond.countDown()
+
+            viewModel.awaitState {
+                it is HomeState.Loaded &&
+                    it.content.featured.single().title == "Trailing"
+            }
+            withContext(Dispatchers.Default) { delay(150) }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test
     fun `unauthorized home response routes to gateway session expiry`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(401, """{"code":"unauthorized","message":"expired"}"""))
@@ -356,13 +409,17 @@ class HomeViewModelTest {
         }
     }
 
-    private fun createViewModel(gateway: FakeSessionGateway): HomeViewModel = HomeViewModel(
+    private fun createViewModel(
+        gateway: FakeSessionGateway,
+        invalidations: blue.mariner.mariner.realtime.ViewerInvalidationBus =
+            blue.mariner.mariner.realtime.ViewerInvalidationBus()
+    ): HomeViewModel = HomeViewModel(
         sessionGateway = gateway,
         context = context,
         contentMapper = HomeContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
         partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery(),
-        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
+        invalidations = invalidations
     )
 
     private fun authenticatedGateway(server: MockWebServer): FakeSessionGateway {
