@@ -21,7 +21,12 @@ internal fun TechnicalInfoResponse.toPlaybackProbeSummary(): PlaybackProbeSummar
         sourceHdr = sourceHdr,
         highBitDepth = highBitDepth,
         hdrOutputAvailable = hdrOutputAvailable,
-        hdrOutputCodec = hdrOutputCodec
+        hdrOutputCodec = hdrOutputCodec,
+        audioLanguage = audioTracks.firstOrNull()
+            ?.language
+            ?.trim()
+            ?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { it.isNotEmpty() }
     )
 }
 

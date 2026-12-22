@@ -391,6 +391,17 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
     fun events(config: SseStreamConfig = SseStreamConfig()): Flow<SseStreamEvent> =
         sseTransport.stream(MarinerEndpoint.Events.path, config)
 
+    /**
+     * `GET /api/v1/locale/boot.js` -- parses the public/optional-auth boot
+     * script exposing the server default, request Accept-Language and profile
+     * interface language. Typed errors, content-type validation and a bounded
+     * body keep boot script parsing safe.
+     */
+    suspend fun localeBoot(): LocaleBootResponse {
+        val response = execute(UnauthorizedContext.Session) { service.localeBoot() }
+        return LocaleBootReader.read(response)
+    }
+
     protected suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),

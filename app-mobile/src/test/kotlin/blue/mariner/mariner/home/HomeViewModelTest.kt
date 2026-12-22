@@ -292,6 +292,83 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `hidden home records invalidation and drains it once visible without a second signal`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(jsonResponse(200, homeJson(featuredTitle = "Initial")))
+                server.enqueue(jsonResponse(200, homeJson(featuredTitle = "Refreshed")))
+                server.start()
+                val gateway = authenticatedGateway(server)
+                val invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
+                val viewModel = createViewModel(gateway, invalidations)
+                viewModel.awaitState { it is HomeState.Loaded }
+                viewModel.onVisible()
+                viewModel.onForeground()
+
+                viewModel.onHidden()
+                invalidations.signal(
+                    setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+                )
+                withContext(Dispatchers.Default) { delay(120L) }
+                assertEquals(1, server.requestCount)
+
+                viewModel.onVisible()
+                viewModel.onForeground()
+                val refreshed = viewModel.awaitState {
+                    it is HomeState.Loaded &&
+                        it.content.featured.single().title == "Refreshed"
+                }
+                assertEquals(2, server.requestCount)
+                assertTrue(refreshed.state is HomeState.Loaded)
+            }
+        }
+
+    @Test
+    fun `loading home invalidation drains on load completion`() = runTest {
+        MockWebServer().use { server ->
+            val firstStarted = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val requests = AtomicInteger(0)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return if (requests.incrementAndGet() == 1) {
+                        firstStarted.countDown()
+                        if (!releaseFirst.await(5, TimeUnit.SECONDS)) {
+                            return MockResponse.Builder().code(500).build()
+                        }
+                        jsonResponse(200, homeJson(featuredTitle = "Initial"))
+                    } else {
+                        jsonResponse(200, homeJson(featuredTitle = "Refreshed"))
+                    }
+                }
+            }
+            server.start()
+            val gateway = authenticatedGateway(server)
+            val invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
+            val viewModel = createViewModel(gateway, invalidations)
+            viewModel.onVisible()
+            viewModel.onForeground()
+            assertTrue(
+                withContext(Dispatchers.Default) {
+                    firstStarted.await(5, TimeUnit.SECONDS)
+                }
+            )
+            assertEquals(HomeState.Loading, viewModel.uiState.value.state)
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            releaseFirst.countDown()
+
+            val refreshed = viewModel.awaitState {
+                it is HomeState.Loaded &&
+                    it.content.featured.single().title == "Refreshed"
+            }
+            assertEquals(2, server.requestCount)
+            assertTrue(refreshed.state is HomeState.Loaded)
+        }
+    }
+
+    @Test
     fun `unauthorized home response routes to gateway session expiry`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(401, """{"code":"unauthorized","message":"expired"}"""))

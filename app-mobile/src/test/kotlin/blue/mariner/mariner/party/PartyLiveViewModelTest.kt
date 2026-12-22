@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.SseStreamEvent
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.party.PartyChatKind
 import blue.mariner.mariner.core.playback.party.PartyControlAction
@@ -17,8 +18,10 @@ import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.FakePlaybackEngine
+import blue.mariner.mariner.playback.FakePlaybackPreferencesSource
 import blue.mariner.mariner.playback.FakePlaybackTicker
 import blue.mariner.mariner.playback.PlaybackEngineEvent
+import blue.mariner.mariner.playback.awaitCondition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +82,28 @@ class PartyLiveViewModelTest {
             PartyEndReason.ItemCompleted,
             (goneState.phase as PartyLivePhase.Ended).reason
         )
+    }
+
+    @Test
+    fun `party playback applies default volume on attach and live preference changes`() = runTest {
+        val session = FakeSessionGateway(testSession())
+        val gateway = FakePartyGateway()
+        gateway.partyEventsHandler = { suspendedStream() }
+        val engine = FakePlaybackEngine()
+        val source = FakePlaybackPreferencesSource(PlaybackPreferences(defaultVolume = 40))
+        val viewModel = createViewModel(
+            session = session,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = source
+        )
+        viewModel.load("party-1")
+        awaitCondition { engine.prepares.size == 1 }
+        assertEquals(0.4f, engine.volumes.last(), 0.0001f)
+
+        source.emit(PlaybackPreferences(defaultVolume = 25))
+        awaitCondition { engine.volumes.last() == 0.25f }
+        assertEquals(0.25f, engine.volumes.last(), 0.0001f)
     }
 
     @Test
@@ -1241,7 +1266,9 @@ class PartyLiveViewModelTest {
             gateway,
             session,
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        )
+        ),
+        preferencesSource: blue.mariner.mariner.preferences.PlaybackPreferencesSource =
+            blue.mariner.mariner.playback.FakePlaybackPreferencesSource()
     ): PartyLiveViewModel = PartyLiveViewModel(
         sessionGateway = session,
         partyGateway = gateway,
@@ -1252,6 +1279,7 @@ class PartyLiveViewModelTest {
         timing = timing,
         clock = clock,
         leaveDispatcher = leaveDispatcher,
+        preferencesSource = preferencesSource,
         context = context
     )
 }

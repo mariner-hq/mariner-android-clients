@@ -6,8 +6,10 @@ import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackPlanner
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackProbeSummary
 import blue.mariner.mariner.core.playback.PlaybackReason
+import blue.mariner.mariner.core.playback.PlaybackResumePlanner
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import kotlinx.coroutines.CancellationException
 
@@ -18,7 +20,8 @@ internal data class ResolvedPlayback(
     val resumeMs: Long,
     val knownDurationMs: Long,
     val playWhenReady: Boolean,
-    val localCopy: OfflineLocalCopy? = null
+    val localCopy: OfflineLocalCopy? = null,
+    val promptPositionMs: Long? = null
 )
 
 /** Loads probe and saved state, then plans Direct or HLS and resumes cleanly. */
@@ -29,12 +32,14 @@ internal class PlaybackAttemptResolver(
     suspend fun resolveFresh(
         itemId: String,
         startAtZero: Boolean = false,
+        fixedStartMs: Long? = null,
+        preferences: PlaybackPreferences = PlaybackPreferences(),
         isCurrent: () -> Boolean
     ): ResolvedPlayback? {
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val mappedProbe = info.toPlaybackProbeSummary()
-        val savedState = if (startAtZero) {
+        val savedState = if (startAtZero || fixedStartMs != null) {
             null
         } else {
             gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
@@ -43,19 +48,21 @@ internal class PlaybackAttemptResolver(
         val durationSeconds = mappedProbe.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?: savedState?.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
-        val resumeSeconds = if (startAtZero) {
-            0.0
-        } else {
-            savedState?.let {
-                PlaybackPlanner.resumePosition(it.positionSeconds, it.completed, durationSeconds)
-            } ?: 0.0
-        }
+        val resume = resolveStart(
+            startAtZero = startAtZero,
+            fixedStartMs = fixedStartMs,
+            savedPositionSeconds = savedState?.positionSeconds ?: 0.0,
+            savedCompleted = savedState?.completed ?: false,
+            durationSeconds = durationSeconds ?: 0.0,
+            preferences = preferences
+        )
         return ResolvedPlayback(
             probe = mappedProbe,
             plan = PlaybackPlanner.plan(mappedProbe, capabilities),
-            resumeMs = (resumeSeconds * 1000.0).toLong().coerceAtLeast(0L),
+            resumeMs = resume.startMs,
             knownDurationMs = ((durationSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L),
-            playWhenReady = true
+            playWhenReady = true,
+            promptPositionMs = resume.promptMs
         )
     }
 
@@ -68,6 +75,8 @@ internal class PlaybackAttemptResolver(
     suspend fun resolveLocal(
         itemId: String,
         startAtZero: Boolean = false,
+        fixedStartMs: Long? = null,
+        preferences: PlaybackPreferences = PlaybackPreferences(),
         isCurrent: () -> Boolean
     ): ResolvedPlayback? {
         val copy = try {
@@ -84,31 +93,33 @@ internal class PlaybackAttemptResolver(
             return null
         }
         if (!isCurrent()) return null
-        val savedState = if (startAtZero) null else localResume(itemId, copy)
+        val savedState = if (startAtZero || fixedStartMs != null) {
+            null
+        } else {
+            localResume(itemId, copy)
+        }
         if (!isCurrent()) return null
         val durationSeconds = savedState?.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
-        val resumeSeconds = if (startAtZero) {
-            0.0
-        } else {
-            savedState?.let {
-                PlaybackPlanner.resumePosition(
-                    it.positionSeconds,
-                    it.completed,
-                    durationSeconds
-                )
-            } ?: 0.0
-        }
+        val resume = resolveStart(
+            startAtZero = startAtZero,
+            fixedStartMs = fixedStartMs,
+            savedPositionSeconds = savedState?.positionSeconds ?: 0.0,
+            savedCompleted = savedState?.completed ?: false,
+            durationSeconds = durationSeconds ?: 0.0,
+            preferences = preferences
+        )
         return ResolvedPlayback(
             probe = null,
             plan = PlaybackPlan(
                 mode = PlaybackMode.Direct,
                 reason = PlaybackReason.DirectSupported
             ),
-            resumeMs = (resumeSeconds * 1000.0).toLong().coerceAtLeast(0L),
+            resumeMs = resume.startMs,
             knownDurationMs = ((durationSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L),
             playWhenReady = true,
-            localCopy = copy
+            localCopy = copy,
+            promptPositionMs = resume.promptMs
         )
     }
 
@@ -124,6 +135,36 @@ internal class PlaybackAttemptResolver(
         knownDurationMs = cachedDurationMs,
         playWhenReady = playWhenReady
     )
+
+    private fun resolveStart(
+        startAtZero: Boolean,
+        fixedStartMs: Long?,
+        savedPositionSeconds: Double,
+        savedCompleted: Boolean,
+        durationSeconds: Double,
+        preferences: PlaybackPreferences
+    ): StartDecision {
+        if (startAtZero) return StartDecision(startMs = 0L, promptMs = null)
+        if (fixedStartMs != null) {
+            return StartDecision(startMs = fixedStartMs.coerceAtLeast(0L), promptMs = null)
+        }
+        val decision = PlaybackResumePlanner.decide(
+            savedPositionSeconds = savedPositionSeconds,
+            completed = savedCompleted,
+            knownDurationSeconds = durationSeconds,
+            preferences = preferences
+        )
+        val promptMs = decision.promptPositionSeconds
+            ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
+        val startMs = if (promptMs != null) {
+            promptMs
+        } else {
+            (decision.startPositionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+        }
+        return StartDecision(startMs = startMs, promptMs = promptMs)
+    }
+
+    private data class StartDecision(val startMs: Long, val promptMs: Long?)
 
     private suspend fun localResume(
         itemId: String,

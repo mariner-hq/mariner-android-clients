@@ -1,6 +1,7 @@
 package blue.mariner.mariner.di
 
 import android.content.Context
+import blue.mariner.mariner.core.session.AppLanguagePreferences
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionPersistence
 import blue.mariner.mariner.core.session.SessionStorageFactory
@@ -27,6 +28,12 @@ object SessionModule {
     fun provideServerAddressPreferences(
         @ApplicationContext context: Context
     ): ServerAddressPreferences = SessionStorageFactory.createServerAddressPreferences(context)
+
+    @Provides
+    @Singleton
+    fun provideAppLanguagePreferences(
+        @ApplicationContext context: Context
+    ): AppLanguagePreferences = SessionStorageFactory.createAppLanguagePreferences(context)
 
     @Provides
     @Singleton

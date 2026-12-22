@@ -38,6 +38,9 @@ interface PlaybackEngine {
 
     fun pause()
 
+    /** Sets the player volume in the 0..1 range; implementations clamp safely. */
+    fun setVolume(volume: Float) {}
+
     fun seekTo(positionMs: Long)
 
     fun currentPositionMs(): Long

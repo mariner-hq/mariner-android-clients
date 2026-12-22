@@ -73,11 +73,16 @@ so it can be retried. Call `reset()` for a new item.
 the Apple/WebUI resolver: `off` disables automatic selection while explicit
 Off still shows the first servable forced text track; `always` and
 `foreign_audio` prefer the profile language, optionally prefer a forced track,
-then fall back to the container default. `PlaybackSubtitleSelectionPreference`
-can additionally carry device-locale language codes from
-`PlaybackSubtitleSelectionPreference.deviceLanguages(locale)` as a secondary
-match after the profile language. Only `servable` tracks are selectable or
-side-loaded.
+then fall back to the container default. Language comparisons canonicalize ISO
+639-1 and ISO 639-2 codes through the JVM Locale ISO language mapping, so a
+profile preference of `en` matches probed `eng` audio or subtitle metadata and
+`fr` matches `fra`/`fre`; unknown track language codes fall back safely.
+`PlaybackSubtitleSelectionPreference` keeps an optional
+`deviceLanguages` compatibility field for callers that explicitly want a
+device-language fallback, but the Android production player leaves it empty and
+passes only the profile mode, preferred language, forced preference and probed
+audio language so automatic selection matches Apple/WebUI. Only `servable`
+tracks are selectable or side-loaded.
 
 Bitmap tracks are image-only. A track is a verified burn-in candidate only
 when it is non-servable, `burnable`, is an image kind, and matches the current
@@ -555,9 +560,11 @@ UI, verify on a physical phone/tablet and TV:
   manifest is missing, zero-frame or malformed; sprite fetches stay in the
   scoped server.
 - Next-up appears only after playback ends (or within an opted-in near-end
-  threshold), never offers the current/missing/unplayable item twice, and
-  stays hidden for HTTP 204 responses; callers map request timeout to
-  `PlaybackNextUpResult.TimedOut` so timeouts stay hidden too.
+  threshold), never offers the current/missing/unplayable item twice within a
+  playback run, and stays hidden for HTTP 204 responses; replay resets the
+  gate so ending the same item again can offer next-up again, and callers map
+  request timeout to `PlaybackNextUpResult.TimedOut` so timeouts stay hidden
+  too.
 - Progress saves wait for the 5 second delta, persist on pause/stop/end, and
   resume from the saved position; completed items start from the beginning.
 - No session or device token appears in logcat, player UI state or saved

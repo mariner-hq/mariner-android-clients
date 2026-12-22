@@ -124,7 +124,8 @@ class ContractManifestTest {
                 "POST api/v1/me/devices/{}/revoke",
                 "GET api/v1/me/sessions",
                 "DELETE api/v1/me/sessions/{}",
-                "GET api/v1/me/stats"
+                "GET api/v1/me/stats",
+                "GET api/v1/locale/boot.js"
             ),
             clientEndpoints
         )

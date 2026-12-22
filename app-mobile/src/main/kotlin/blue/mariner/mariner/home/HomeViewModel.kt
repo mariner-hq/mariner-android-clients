@@ -40,6 +40,8 @@ class HomeViewModel @Inject constructor(
     private var loadedAccount: AccountKey? = null
     private var foreground = true
     private var visible = false
+    private var pendingInvalidation = false
+    private var lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
     private val homeScreenKey = "home"
     private val refreshQueue = ViewerTrailingRefresh(viewModelScope)
 
@@ -52,21 +54,19 @@ class HomeViewModel @Inject constructor(
                 mutableState.update { it.copy(partySpotlight = discovery.activeRoom) }
             }
         }
-        invalidations.observe(
-            target = ViewerInvalidationTarget.Home,
-            scope = viewModelScope,
-            refresher = refreshQueue,
-            enabled = {
-                foreground && visible && mutableState.value.state is HomeState.Loaded
+        viewModelScope.launch {
+            invalidations.revision(ViewerInvalidationTarget.Home).collect { revision ->
+                if (revision == lastSeenRevision) return@collect
+                lastSeenRevision = revision
+                onHomeInvalidated()
             }
-        ) {
-            performHomeLoad()
         }
     }
 
     fun onVisible() {
         visible = true
         partyDiscovery.onVisible(homeScreenKey)
+        drainPendingInvalidation()
     }
 
     fun onHidden() {
@@ -77,6 +77,7 @@ class HomeViewModel @Inject constructor(
     fun onForeground() {
         foreground = true
         partyDiscovery.onForeground()
+        drainPendingInvalidation()
     }
 
     fun onBackground() {
@@ -96,6 +97,7 @@ class HomeViewModel @Inject constructor(
         if (session == null) {
             requestGeneration += 1
             loadedAccount = null
+            pendingInvalidation = false
             mutableState.value = HomeUiState()
             return
         }
@@ -103,6 +105,8 @@ class HomeViewModel @Inject constructor(
         if (account != loadedAccount) {
             loadedAccount = account
             requestGeneration += 1
+            pendingInvalidation = false
+            lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
             mutableState.value = HomeUiState(
                 displayName = session.effectiveDisplayName,
                 state = HomeState.Loading,
@@ -147,6 +151,7 @@ class HomeViewModel @Inject constructor(
             mutableState.update {
                 it.copy(state = HomeState.Loaded(content))
             }
+            drainPendingInvalidation()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
@@ -172,7 +177,28 @@ class HomeViewModel @Inject constructor(
         } else {
             mutableState.update { it.copy(state = HomeState.Error(message)) }
         }
+        drainPendingInvalidation()
     }
+
+    private fun onHomeInvalidated() {
+        if (canRefreshFromInvalidation()) {
+            pendingInvalidation = false
+            refreshQueue.request { performHomeLoad() }
+        } else {
+            pendingInvalidation = true
+        }
+    }
+
+    private fun drainPendingInvalidation() {
+        if (!pendingInvalidation || !canRefreshFromInvalidation()) return
+        pendingInvalidation = false
+        refreshQueue.request { performHomeLoad() }
+    }
+
+    private fun canRefreshFromInvalidation(): Boolean = foreground &&
+        visible &&
+        loadedAccount != null &&
+        mutableState.value.state !is HomeState.Loading
 
     private suspend fun handleUnauthorized() {
         try {

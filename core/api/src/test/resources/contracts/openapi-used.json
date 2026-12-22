@@ -4447,6 +4447,26 @@
       "success_statuses": [
         "200"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/locale/boot.js",
+      "operation_id": "locale_boot_script",
+      "used_by": [
+        "localeBoot"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/javascript": {}
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {

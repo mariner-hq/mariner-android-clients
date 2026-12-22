@@ -411,6 +411,12 @@ sealed interface MarinerEndpoint {
         override val pathTemplate: String = "/api/v1/events"
         override val path: String = MarinerApiPaths.EVENTS
     }
+
+    data object LocaleBoot : MarinerEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/locale/boot.js"
+        override val path: String = MarinerApiPaths.LOCALE_BOOT
+    }
 }
 
 internal fun singleParameter(parameters: Array<out String>, endpoint: String): String {
@@ -466,6 +472,7 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.SendPartyChat,
         MarinerEndpoint.ControlParty,
         MarinerEndpoint.PartyEvents,
-        MarinerEndpoint.Events
+        MarinerEndpoint.Events,
+        MarinerEndpoint.LocaleBoot
     ) + DiscoveryBreadthEndpoints.all + AccountEndpoints.all
 }

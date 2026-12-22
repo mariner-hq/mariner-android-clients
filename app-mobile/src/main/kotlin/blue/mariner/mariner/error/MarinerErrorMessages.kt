@@ -213,6 +213,31 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.account_sessionsActionFailed)
     }
 
+    fun preferencesLoadMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.preferences_loadError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.preferences_loadError)
+    }
+
+    fun preferencesSaveMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            422 -> context.getString(R.string.preferences_saveError)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.preferences_saveError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.preferences_saveError)
+    }
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)

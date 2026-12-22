@@ -101,11 +101,12 @@ The server owns the API and data contract. The client uses:
   CRUD/items, genres list/detail/items and people list/detail/credits; M8
   account/onboarding adds profile update, password change, preferences
   get/set/reset, own devices list/rename/merge/revoke, own sessions list/
-  revoke and own stats (12 endpoints / 13 DTOs). The pinned manifest covers 82
-  endpoints and 86 DTOs, including browse scope/request/filter, detail
-  credits/genres/seasons, playback technical/HLS, M5 subtitle/marker/
-  trickplay/next-up, M6 party rooms/chat/control/events and room/viewer SSE,
-  M7 organization/discovery responses and M8 account/onboarding responses.
+  revoke and own stats (12 endpoints / 13 DTOs); M9 adds the public locale boot
+  script endpoint. The pinned manifest covers 83 endpoints and 86 DTOs,
+  including browse scope/request/filter, detail credits/genres/seasons,
+  playback technical/HLS, M5 subtitle/marker/trickplay/next-up, M6 party rooms/
+  chat/control/events and room/viewer SSE, M7 organization/discovery
+  responses, M8 account/onboarding responses and the locale boot payload.
   Path parameters are
   escaped as single segments by `MarinerPathSegment`, including HLS serving
   path segments. `MarinerEndpointCatalog` and the checked-in manifest at
@@ -238,8 +239,9 @@ Trickplay polls manifest/sprite self-heal with bounded attempts, validates
 content type/bytes/dimensions and crops cached tiles without blocking
 playback; markers poll with background pause/resume; next-up enforces
 `missing_since`, timeout/retry/fencing, carries available artwork/runtime/
-episode context and navigates without auto-play. Autoplay-next countdown/
-preference, remote artwork transport and admin-only marker PUT remain deferred.
+episode context and navigates without auto-play in M5 (preference-driven
+autoplay-next landed in M9). Remote artwork transport and admin-only marker PUT
+remain deferred.
 M5 review hardening also bounds preview/error-body reads, decodes trickplay
 frames tolerantly, removes the 1.5s subtitle discovery cancellation, validates
 preview/sprite content types and maps subtitle/next-up/trickplay errors
@@ -335,9 +337,54 @@ while saving; first-run completion/Skip writes the server preference
 `onboarding.tour_completed` only after confirmation with retry, load failure
 does not block Home, manual replay closes locally without writing, and state
 resets on sign-out/account switch. Explicit M8 deferred scope: a full
-Preferences settings UI, theme selector/runtime, avatar picker and remote
-avatar/image transport remain unimplemented and are not exposed as inert
-controls.
+Preferences settings UI (landed M9), theme selector/runtime, avatar picker and
+remote avatar/image transport remain unimplemented and are not exposed as
+inert controls.
+
+M9 Preferences and Preference-Driven Playback adds a registry-driven
+Preferences screen reachable from Account and persisted navigation. An
+app-wide, account/session-fenced `PreferencesRepository` loads
+GET /api/v1/me/preferences, exposes typed `PlaybackPreferences`, applies
+optimistic writes with one trailing coalesced update per key, rolls back on
+failure with per-row errors, validates applied responses, serializes
+reset/submit with token-fenced cleanup, and keeps safe defaults on load
+failure without blocking app or playback. The screen renders visible sections
+in server order (never hidden/onboarding rows): bool switches, percent/int
+sliders from server bounds, language pickers, oneof pickers, localized
+labels/hints/options, source labels, reset actions (Match my device resets
+`interface.language` via DELETE), disabled wait slider when optimistic autoplay
+is off, selected/radio semantics and accessible unknown-key fallback. Confirmed
+`home.ordering` and `interface.language` changes signal Home invalidation;
+Home records missed hints while hidden/background/loading/error and drains once
+when visible/loaded without hidden-screen requests.
+
+Interface language runtime persists a non-secret local override for cold
+launch, syncs profile preferences on sign-in/restore, resets to device on
+sign-out/account switch, updates Locale/config/RTL/Accept-Language and
+recreates the Activity without loops. Resolution matches Apple/Web:
+profile language -> device/Accept-Language -> server default from
+GET /api/v1/locale/boot.js (bounded/validated parsing of
+`window.__MARINER_LOCALE__`) -> English, with safe fallback on boot failure.
+No theme boot/runtime is added.
+
+Preference-driven playback adds pure rules for effective playback preferences
+and resume decisions. Next-up cards show a non-live countdown with static
+polite heading, auto-advance at zero when autoplay is on (immediate for wait
+0), cancel/fence on background, dismissal, replay, close, item/account change
+or preference off; replay resets cached/gate state so next-up re-offers.
+Finish routing applies stay/home/details only after next-up resolves without an
+offer, is one-shot, lifecycle-gated to STARTED, and never navigates on auth or
+failure. Resume behaviour supports ask (prompt above 30s and away from end),
+resume, and restart for online and offline playback; pending prompts stay
+paused across background and resolve on foreground/preference change; retry
+after seek/reanchor/runtime failure uses current absolute/saved position.
+Default volume applies to standard and party engines actively with clamping.
+Subtitle auto-selection matches Apple/Web inputs (mode, preferred language,
+prefer forced, probed audio language; no production device-locale fallback),
+canonicalizes ISO 639-1/639-2 codes for foreign-audio/track matching, and
+preserves manual Off/track and forced-rendering behavior. Explicit M9 deferred
+scope: theme selector/runtime/theme boot, avatar picker and remote
+artwork/avatar/image transport.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the

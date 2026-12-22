@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -41,10 +43,28 @@ fun PlaybackRoute(
     onBack: () -> Unit,
     onManageSubtitles: (String, String) -> Unit = { _, _ -> },
     onPlayNext: (String, String) -> Unit = { _, _ -> },
+    onGoHome: () -> Unit = {},
+    onOpenDetails: (String) -> Unit = {},
     viewModel: PlaybackViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
+    LaunchedEffect(lifecycleOwner, viewModel, onPlayNext, onGoHome, onOpenDetails) {
+        viewModel.events.collect { event ->
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                return@collect
+            }
+            when (event) {
+                is PlaybackEvent.PlayNext -> {
+                    viewModel.dismissNextUp()
+                    onPlayNext(event.itemId, event.title)
+                }
+                PlaybackEvent.GoHome -> onGoHome()
+                is PlaybackEvent.OpenDetails -> onOpenDetails(event.itemId)
+            }
+        }
+    }
     val handleClose: () -> Unit = {
         viewModel.close()
         onBack()
@@ -57,6 +77,9 @@ fun PlaybackRoute(
         onTogglePlayPause = viewModel::togglePlayPause,
         onSeek = viewModel::seekTo,
         onReplay = viewModel::replay,
+        onResumeFromPrompt = viewModel::resumeFromPrompt,
+        onRestartFromPrompt = viewModel::restartFromPrompt,
+        onDismissNextUp = viewModel::dismissNextUp,
         onSelectSubtitle = viewModel::selectSubtitle,
         onReloadSubtitles = viewModel::reloadSubtitles,
         onSkipMarker = viewModel::skipActiveMarker,
@@ -66,7 +89,10 @@ fun PlaybackRoute(
         onPreviewTrickplay = viewModel::previewTrickplay,
         onClearTrickplayPreview = viewModel::clearTrickplayPreview,
         onManageSubtitles = { onManageSubtitles(itemId, title) },
-        onPlayNext = onPlayNext,
+        onPlayNext = { nextId, nextTitle ->
+            viewModel.dismissNextUp()
+            onPlayNext(nextId, nextTitle)
+        },
         playerSurface = { modifier ->
             PlaybackSurface(engine = viewModel.playbackEngine, modifier = modifier)
         }
@@ -82,6 +108,9 @@ private class PlaybackScreenActions(
     val onPreviewTrickplay: (Long) -> Unit,
     val onClearTrickplayPreview: () -> Unit,
     val onPlayNext: (String, String) -> Unit,
+    val onResumeFromPrompt: () -> Unit,
+    val onRestartFromPrompt: () -> Unit,
+    val onDismissNextUp: () -> Unit,
     val extras: PlaybackExtrasActions
 )
 
@@ -94,6 +123,9 @@ fun PlaybackScreen(
     onSeek: (Long) -> Unit,
     onReplay: () -> Unit,
     modifier: Modifier = Modifier,
+    onResumeFromPrompt: () -> Unit = {},
+    onRestartFromPrompt: () -> Unit = {},
+    onDismissNextUp: () -> Unit = {},
     onSelectSubtitle: (String?) -> Unit = {},
     onReloadSubtitles: () -> Unit = {},
     onSkipMarker: () -> Unit = {},
@@ -116,6 +148,9 @@ fun PlaybackScreen(
         onPreviewTrickplay = onPreviewTrickplay,
         onClearTrickplayPreview = onClearTrickplayPreview,
         onPlayNext = onPlayNext,
+        onResumeFromPrompt = onResumeFromPrompt,
+        onRestartFromPrompt = onRestartFromPrompt,
+        onDismissNextUp = onDismissNextUp,
         extras = PlaybackExtrasActions(
             onOpenSettings = { showSettings = true },
             onCloseSettings = { showSettings = false },
@@ -252,6 +287,19 @@ private fun BoxScope.PlaybackPlayerOverlay(
     actions: PlaybackScreenActions,
     landscape: Boolean
 ) {
+    val resumePrompt = state.resumePrompt
+    if (resumePrompt != null) {
+        ScrollingOverlayHost(landscape) {
+            PlaybackResumePromptOverlay(
+                prompt = resumePrompt,
+                onResume = actions.onResumeFromPrompt,
+                onRestart = actions.onRestartFromPrompt,
+                onClose = actions.onClose,
+                modifier = Modifier.padding(MarinerSpacing.lg)
+            )
+        }
+        return
+    }
     val phase = state.phase
     when (phase) {
         PlaybackUiPhase.Idle, PlaybackUiPhase.Ready -> Unit
@@ -269,7 +317,9 @@ private fun BoxScope.PlaybackPlayerOverlay(
                 onPlayNext = { next ->
                     actions.onPlayNext(next.itemId, next.title.orEmpty())
                 },
-                onClose = actions.onClose
+                onClose = actions.onClose,
+                nextUpRemainingSeconds = state.extras.nextUpRemainingSeconds,
+                onDismissNextUp = actions.onDismissNextUp
             )
         }
         is PlaybackUiPhase.Failed -> ScrollingOverlayHost(landscape) {

@@ -7,6 +7,7 @@ import blue.mariner.mariner.playback.AndroidTrickplayImageLoader
 import blue.mariner.mariner.playback.CoroutinePlaybackTicker
 import blue.mariner.mariner.playback.Media3PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackClientSessionIdProvider
+import blue.mariner.mariner.playback.PlaybackCountdownSleeper
 import blue.mariner.mariner.playback.PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.playback.PlaybackTicker
@@ -21,6 +22,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.util.UUID
 import javax.inject.Singleton
+import kotlinx.coroutines.delay
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -48,6 +50,10 @@ object PlaybackModule {
 
     @Provides
     fun providePlaybackTiming(): PlaybackTiming = PlaybackTiming()
+
+    @Provides
+    fun providePlaybackCountdownSleeper(): PlaybackCountdownSleeper =
+        PlaybackCountdownSleeper { delay(it) }
 
     @Provides
     fun provideTrickplayImageLoader(): TrickplayImageLoader = AndroidTrickplayImageLoader()

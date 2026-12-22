@@ -9,10 +9,12 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
+import blue.mariner.mariner.preferences.PlaybackPreferencesSource
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Owns the playback session controller and its ViewModel-scoped coroutines. */
@@ -28,6 +30,8 @@ class PlaybackViewModel @Inject constructor(
     timing: PlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess,
     trickplayImageLoader: TrickplayImageLoader,
+    preferencesSource: PlaybackPreferencesSource,
+    countdownSleeper: PlaybackCountdownSleeper,
     @ApplicationContext context: Context
 ) : ViewModel() {
     private val controller = PlaybackSessionController(
@@ -42,7 +46,9 @@ class PlaybackViewModel @Inject constructor(
         localPlaybackAccess = localPlaybackAccess,
         context = context,
         scope = viewModelScope,
-        trickplayImageLoader = trickplayImageLoader
+        trickplayImageLoader = trickplayImageLoader,
+        preferencesSource = preferencesSource,
+        countdownSleeper = countdownSleeper
     )
     private val application = context.applicationContext as? Application
     private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
@@ -75,6 +81,8 @@ class PlaybackViewModel @Inject constructor(
 
     val uiState: StateFlow<PlaybackUiState> = controller.uiState
 
+    val events: SharedFlow<PlaybackEvent> = controller.events
+
     internal val playbackEngine: PlaybackEngine
         get() = controller.playbackEngine
 
@@ -83,6 +91,14 @@ class PlaybackViewModel @Inject constructor(
     fun retry() = controller.retry()
 
     fun replay() = controller.replay()
+
+    fun resumeFromPrompt() = controller.resumeFromPrompt()
+
+    fun restartFromPrompt() = controller.restartFromPrompt()
+
+    fun cancelResumePrompt() = controller.cancelResumePrompt()
+
+    fun dismissNextUp() = controller.dismissNextUp()
 
     fun togglePlayPause() = controller.togglePlayPause()
 

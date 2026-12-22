@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
@@ -81,7 +82,9 @@ internal fun PlaybackEndedOverlay(
     modifier: Modifier = Modifier,
     nextUp: PlaybackNextUpUi? = null,
     onPlayNext: (PlaybackNextUpUi) -> Unit = {},
-    onClose: () -> Unit = {}
+    onClose: () -> Unit = {},
+    nextUpRemainingSeconds: Int? = null,
+    onDismissNextUp: () -> Unit = {}
 ) {
     if (nextUp != null) {
         PlaybackNextUpCard(
@@ -89,7 +92,9 @@ internal fun PlaybackEndedOverlay(
             onPlayNext = onPlayNext,
             onReplay = onReplay,
             onClose = onClose,
-            modifier = modifier
+            modifier = modifier,
+            remainingSeconds = nextUpRemainingSeconds,
+            onDismiss = onDismissNextUp
         )
         return
     }
@@ -120,6 +125,67 @@ internal fun PlaybackEndedOverlay(
                 text = stringResource(R.string.playback_replay),
                 onClick = onReplay
             )
+        }
+    }
+}
+
+@Composable
+internal fun PlaybackResumePromptOverlay(
+    prompt: PlaybackResumePromptUi,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val title = stringResource(R.string.playback_resumePromptTitle)
+    val position = formatPlaybackTime(prompt.positionMs)
+    Surface(
+        modifier = modifier.semantics {
+            paneTitle = title
+            liveRegion = LiveRegionMode.Polite
+        },
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        color = MarinerPalette.SurfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(MarinerSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MarinerPalette.OnSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                text = stringResource(R.string.playback_resumePromptMessage, position),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(
+                    MarinerSpacing.sm,
+                    Alignment.CenterHorizontally
+                ),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                MarinerPrimaryButton(
+                    text = stringResource(R.string.playback_resumePromptResume),
+                    onClick = onResume
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.playback_resumePromptRestart),
+                    onClick = onRestart
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onClose
+                )
+            }
         }
     }
 }

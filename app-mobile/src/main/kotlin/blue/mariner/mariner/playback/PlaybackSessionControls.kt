@@ -36,6 +36,15 @@ internal fun PlaybackSessionController.onForeground() {
     if (closed) return
     backgrounded = false
     extras.onForeground()
+    if (resumePrompt != null || pendingPrompt != null) {
+        when (preferences.resumeBehaviour) {
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume ->
+                chooseResumePrompt(useResume = true)
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Restart ->
+                chooseResumePrompt(useResume = false)
+            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Ask -> Unit
+        }
+    }
     publishState()
 }
 

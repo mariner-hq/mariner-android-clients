@@ -19,6 +19,11 @@ object SessionStorageFactory {
         val applicationContext = context.applicationContext
         return DataStoreServerAddressPreferences(applicationContext.serverAddressDataStore)
     }
+
+    fun createAppLanguagePreferences(context: Context): AppLanguagePreferences {
+        val applicationContext = context.applicationContext
+        return DataStoreAppLanguagePreferences(applicationContext.appLanguageDataStore)
+    }
 }
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -27,4 +32,8 @@ private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataS
 
 private val Context.serverAddressDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "mariner_server_address"
+)
+
+private val Context.appLanguageDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "mariner_app_language"
 )

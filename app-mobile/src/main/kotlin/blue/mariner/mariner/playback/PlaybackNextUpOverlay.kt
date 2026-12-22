@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -39,7 +40,9 @@ internal fun PlaybackNextUpCard(
     onPlayNext: (PlaybackNextUpUi) -> Unit,
     onReplay: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    remainingSeconds: Int? = null,
+    onDismiss: () -> Unit = {}
 ) {
     val title = nextUp.title?.trim()?.takeIf { it.isNotEmpty() }
         ?: stringResource(R.string.playback_nextUpUntitled)
@@ -54,9 +57,7 @@ internal fun PlaybackNextUpCard(
         contextParts.joinToString(separator = stringResource(R.string.common_listSeparator))
     }
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow
     ) {
@@ -93,7 +94,10 @@ internal fun PlaybackNextUpCard(
                 style = MaterialTheme.typography.titleLarge,
                 color = MarinerPalette.OnSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() }
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                }
             )
             Text(
                 text = title,
@@ -107,6 +111,18 @@ internal fun PlaybackNextUpCard(
                 color = MarinerPalette.OnSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            remainingSeconds?.let { seconds ->
+                val countdownText = stringResource(R.string.playback_nextUpCountdown, seconds)
+                Text(
+                    text = countdownText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.PortLight,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics {
+                        stateDescription = countdownText
+                    }
+                )
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(
@@ -123,6 +139,10 @@ internal fun PlaybackNextUpCard(
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_replay),
                     onClick = onReplay
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.playback_nextUpStay),
+                    onClick = onDismiss
                 )
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_close),

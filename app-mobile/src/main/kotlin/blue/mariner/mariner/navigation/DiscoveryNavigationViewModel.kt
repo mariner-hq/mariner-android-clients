@@ -67,6 +67,24 @@ class DiscoveryNavigationViewModel @Inject constructor(
         return true
     }
 
+    /** Returns to the Home root without changing the session epoch. */
+    fun goHome() {
+        val current = mutableState.value
+        if (current.backStack == listOf(DiscoveryDestination.Home)) return
+        update(current.copy(backStack = listOf(DiscoveryDestination.Home)))
+    }
+
+    /** Returns from playback to the current item's detail, replacing or popping cleanly. */
+    fun goToItemDetail(itemId: String) {
+        val current = mutableState.value
+        val previous = current.backStack.dropLast(1).lastOrNull()
+        if (previous == DiscoveryDestination.ItemDetail(itemId)) {
+            back()
+            return
+        }
+        replaceCurrent(DiscoveryDestination.ItemDetail(itemId))
+    }
+
     fun reset() {
         clearDestinationStores()
         val current = mutableState.value
@@ -187,6 +205,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
             encodeField(destination.name)
         ).joinToString(FIELD_SEPARATOR)
         DiscoveryDestination.Account -> "account"
+        DiscoveryDestination.Preferences -> "preferences"
     }
 
     private fun decode(value: String): DiscoveryDestination? {
@@ -304,6 +323,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
                 null
             }
             "account" -> DiscoveryDestination.Account
+            "preferences" -> DiscoveryDestination.Preferences
             else -> null
         }
     }

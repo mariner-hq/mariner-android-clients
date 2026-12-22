@@ -112,6 +112,7 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/me/sessions", "ownSessions"),
     ("DELETE", "/api/v1/me/sessions/{id}", "revokeOwnSession"),
     ("GET", "/api/v1/me/stats", "ownStats"),
+    ("GET", "/api/v1/locale/boot.js", "localeBoot"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone

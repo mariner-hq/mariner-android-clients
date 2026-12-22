@@ -19,6 +19,9 @@ sealed interface PlaybackUiPhase {
     data class Failed(val message: String) : PlaybackUiPhase
 }
 
+/** Paused saved-position prompt shown before playback starts. */
+data class PlaybackResumePromptUi(val positionMs: Long, val durationMs: Long)
+
 /** Immutable state for the playback screen; never contains media URLs or tokens. */
 data class PlaybackUiState(
     val itemId: String = "",
@@ -33,7 +36,8 @@ data class PlaybackUiState(
     val hdrRequested: Boolean = false,
     val deliveredMode: String? = null,
     val isLocal: Boolean = false,
-    val extras: PlaybackExtrasUi = PlaybackExtrasUi()
+    val extras: PlaybackExtrasUi = PlaybackExtrasUi(),
+    val resumePrompt: PlaybackResumePromptUi? = null
 )
 
 internal fun playbackUiState(
@@ -49,7 +53,8 @@ internal fun playbackUiState(
     hdrRequested: Boolean,
     deliveredMode: String?,
     isLocal: Boolean = false,
-    extras: PlaybackExtrasUi = PlaybackExtrasUi()
+    extras: PlaybackExtrasUi = PlaybackExtrasUi(),
+    resumePrompt: PlaybackResumePromptUi? = null
 ): PlaybackUiState {
     val uiPhase = when (phase) {
         PlaybackPhase.Idle -> PlaybackUiPhase.Idle
@@ -72,6 +77,7 @@ internal fun playbackUiState(
         hdrRequested = hdrRequested,
         deliveredMode = deliveredMode,
         isLocal = isLocal,
-        extras = extras
+        extras = extras,
+        resumePrompt = resumePrompt
     )
 }

@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
+import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
@@ -58,7 +60,7 @@ class PlaybackNextUpPlaybackTest {
     }
 
     @Test
-    fun `ended playback loads next up once and exposes card metadata`() = runTest {
+    fun `ended playback loads next up exposes metadata and reoffers after replay`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.nextUpHandler = {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
@@ -90,9 +92,9 @@ class PlaybackNextUpPlaybackTest {
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
         engine.emit(PlaybackEngineEvent.Ended)
-        withContext(Dispatchers.Default) { delay(30L) }
-        assertEquals(1, gateway.nextUpRequests.size)
-        assertNull(viewModel.uiState.value.extras.nextUp)
+        val reoffered = viewModel.uiState.awaitState { it.extras.nextUp != null }
+        assertEquals("item-2", reoffered.extras.nextUp?.itemId)
+        assertEquals(2, gateway.nextUpRequests.size)
         viewModel.close()
     }
 
@@ -222,7 +224,7 @@ class PlaybackNextUpPlaybackTest {
         withContext(Dispatchers.Default) { delay(60L) }
         assertEquals(PlaybackUiPhase.Ended, viewModel.uiState.value.phase)
         assertNull(viewModel.uiState.value.extras.nextUp)
-        viewModel.close()
+        settleAndClose(viewModel)
     }
 
     @Test
@@ -255,13 +257,19 @@ class PlaybackNextUpPlaybackTest {
     }
 
     @Test
-    fun `same item replay in flight does not permanently suppress next up`() = runTest {
+    fun `same item replay in flight refetches and offers next up cleanly`() = runTest {
         val gateway = FakePlaybackGateway()
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<PlaybackNextUpResult>()
+        var calls = 0
         gateway.nextUpHandler = {
-            started.complete(Unit)
-            release.await()
+            calls += 1
+            if (calls == 1) {
+                started.complete(Unit)
+                release.await()
+            } else {
+                PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+            }
         }
         val engine = FakePlaybackEngine()
         val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
@@ -275,15 +283,20 @@ class PlaybackNextUpPlaybackTest {
         viewModel.replay()
         awaitCondition { engine.prepares.size == 2 }
         release.complete(
-            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-3", "Stale"))
         )
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
         engine.emit(PlaybackEngineEvent.Ended)
         val offered = viewModel.uiState.awaitState { it.extras.nextUp != null }
         assertEquals("item-2", offered.extras.nextUp?.itemId)
-        assertEquals(1, gateway.nextUpRequests.size)
+        assertEquals(2, gateway.nextUpRequests.size)
+        settleAndClose(viewModel)
+    }
+
+    private suspend fun settleAndClose(viewModel: PlaybackViewModel) {
         viewModel.close()
+        withContext(Dispatchers.Default) { delay(100L) }
     }
 
     @Test
@@ -385,5 +398,45 @@ class PlaybackNextUpPlaybackTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test
+    fun `dismiss then replay reoffers next up for the same item`() = runTest {
+        val gateway = FakePlaybackGateway()
+        gateway.nextUpHandler = {
+            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            preferencesSource = FakePlaybackPreferencesSource(
+                PlaybackPreferences(
+                    autoplayNext = false,
+                    resumeBehaviour = PlaybackResumeBehaviour.Resume
+                )
+            )
+        )
+        viewModel.load("item-1", "Arrival")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.emit(PlaybackEngineEvent.Ended)
+        val offered = viewModel.uiState.awaitState { it.extras.nextUp != null }
+        assertEquals("item-2", offered.extras.nextUp?.itemId)
+
+        viewModel.dismissNextUp()
+        assertNull(viewModel.uiState.value.extras.nextUp)
+        viewModel.replay()
+        awaitCondition { engine.prepares.size == 2 }
+        assertNull(viewModel.uiState.value.extras.nextUp)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.emit(PlaybackEngineEvent.Ended)
+        val reoffered = viewModel.uiState.awaitState { it.extras.nextUp != null }
+        assertEquals("item-2", reoffered.extras.nextUp?.itemId)
+        assertEquals(2, gateway.nextUpRequests.size)
+        viewModel.close()
     }
 }

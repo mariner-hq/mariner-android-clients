@@ -16,6 +16,7 @@ import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackTicker
+import blue.mariner.mariner.preferences.PlaybackPreferencesSource
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -41,6 +42,7 @@ class PartyLiveViewModel @Inject constructor(
     internal val timing: PartyTiming,
     internal val clock: PartyClock,
     internal val leaveDispatcher: PartyLeaveDispatcher,
+    internal val preferencesSource: PlaybackPreferencesSource,
     @ApplicationContext internal val context: Context
 ) : ViewModel() {
     internal val mutableState = MutableStateFlow(PartyLiveUiState())
@@ -101,6 +103,13 @@ class PartyLiveViewModel @Inject constructor(
         viewModelScope.launch {
             ticker.ticks().collect {
                 if (!closed && loadedParty) onTick()
+            }
+        }
+        viewModelScope.launch {
+            preferencesSource.playbackPreferences.collect { preferences ->
+                if (!closed && hasPreparedItem) {
+                    engine.setVolume(preferences.volumeFraction)
+                }
             }
         }
     }

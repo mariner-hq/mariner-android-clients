@@ -347,4 +347,8 @@ internal interface MarinerApiService {
 
     @GET(MarinerApiPaths.ME_STATS)
     suspend fun ownStats(): Response<UserStatsResponse>
+
+    @Headers("Accept: application/javascript")
+    @GET(MarinerApiPaths.LOCALE_BOOT)
+    suspend fun localeBoot(): Response<ResponseBody>
 }

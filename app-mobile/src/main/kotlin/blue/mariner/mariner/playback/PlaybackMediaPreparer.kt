@@ -36,6 +36,7 @@ internal class PlaybackMediaPreparer(
         subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
         isCurrent: () -> Boolean,
         playWhenReady: () -> Boolean,
+        volume: Float = 1f,
         publish: () -> Unit
     ) {
         val startSeconds = (startPositionMs / 1000.0).takeIf { it > 0.0 }
@@ -47,7 +48,7 @@ internal class PlaybackMediaPreparer(
         timeline.mode = PlaybackMode.Direct
         publish()
         collectors.startEngine(isCurrent)
-        resources.prepareEngine(request, startPositionMs, playWhenReady())
+        resources.prepareEngine(request, startPositionMs, playWhenReady(), volume)
         publish()
         collectors.startTicker(isCurrent)
     }
@@ -60,6 +61,7 @@ internal class PlaybackMediaPreparer(
         subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
         isCurrent: () -> Boolean,
         playWhenReady: () -> Boolean,
+        volume: Float = 1f,
         publish: () -> Unit
     ) {
         val session = hlsLauncher.startSession(
@@ -104,7 +106,12 @@ internal class PlaybackMediaPreparer(
             return
         }
         collectors.startEngine(isCurrent)
-        resources.prepareEngine(request, startPositionMs = 0L, playWhenReady = playWhenReady())
+        resources.prepareEngine(
+            request,
+            startPositionMs = 0L,
+            playWhenReady = playWhenReady(),
+            volume = volume
+        )
         publish()
         collectors.startTicker(isCurrent)
     }

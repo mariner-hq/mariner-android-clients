@@ -145,6 +145,7 @@ internal suspend fun PartyLiveViewModel.attachSession(
             .roundToLong().coerceAtLeast(0L)
         try {
             engine.prepare(request, startMs, latest.playing && !backgrounded)
+            engine.setVolume(preferencesSource.playbackPreferences.value.volumeFraction)
         } catch (_: RuntimeException) {
             if (isCurrent(operation) && !closed && !backgrounded) {
                 failWith(context.getString(R.string.playback_errorMessage))

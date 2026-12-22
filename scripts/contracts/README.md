@@ -67,8 +67,10 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `PUT /api/v1/me/preferences/{key}`, `DELETE /api/v1/me/preferences/{key}`,
 `GET /api/v1/me/devices`, `PATCH /api/v1/me/devices/{id}`,
 `POST /api/v1/me/devices/{id}/merge`, `POST /api/v1/me/devices/{id}/revoke`,
-`GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{id}` and
-`GET /api/v1/me/stats`, including the
+`GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{id}`,
+`GET /api/v1/me/stats` and the public/optional-auth
+`GET /api/v1/locale/boot.js` boot script (an untyped JavaScript payload with
+no DTO fixture), including the
 `LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
 pagination DTOs, cast/crew/company/genre/trailer summaries, person results,
 technical info probe/summary/track DTOs, playback state/update DTOs, HLS

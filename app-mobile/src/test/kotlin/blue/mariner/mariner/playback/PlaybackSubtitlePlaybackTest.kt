@@ -484,7 +484,9 @@ Reanchor cue
             assertTrue(viewModel.uiState.value.extras.subtitles is PlaybackSubtitlesUi.Loading)
             assertTrue(viewModel.uiState.value.extras.subtitleOverlayText == null)
 
-            deferred.complete(listOf(samplePlaybackSubtitleTrack(id = "en", language = "en")))
+            deferred.complete(
+                listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
+            )
             val state = viewModel.uiState.awaitState {
                 it.phase == PlaybackUiPhase.Ready &&
                     it.extras.subtitles is PlaybackSubtitlesUi.Loaded &&
@@ -504,7 +506,9 @@ Reanchor cue
         gateway.subtitlesHandler = {
             attempts += 1
             if (attempts == 1) throw MarinerError.Network(IOException("offline"))
-            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en"))
+            listOf(
+                samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true)
+            )
         }
         gateway.subtitleVttFetchHandler = {
             SubtitleVttFetchResult.Success(vtt("00:00:00.000", "00:01:00.000", "Retried cue"))

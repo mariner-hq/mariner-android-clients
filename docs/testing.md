@@ -63,8 +63,8 @@
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M8 total is
-  82/86), single authoritative SSE parser
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M9 total is
+  83/86), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -102,6 +102,22 @@
   duration formatting, IME/focus/8-character validation, locale-change
   formatting, six-locale resource parity and accessibility/RTL/large-font
   Account/Tour screen tests.
+- M9 preferences/playback tests cover the 83 endpoints / 86 DTOs manifest and
+  locale boot script parsing/bounds/content-type/errors, preference
+  repository defaults/clamp/malformed/account fence/load failure/coalesced
+  optimistic writes/rollback/reset/submit races/applied mismatch/401,
+  Preferences screen controls/options/bounds/disabled wait/reset/unknown rows/
+  selected-radio/slider focus/RTL/large-font, locale resolution profile ->
+  device -> server default -> English/cold launch persistence/sign-out reset/
+  Activity recreate/RTL/Accept-Language/Home metadata refresh, Home hidden/
+  loading invalidation drain, next-up countdown/auto-play/background fencing/
+  lifecycle-gated finish routes/replay re-offer/dismiss/account switches,
+  finish home/details/stay, resume ask/resume/restart thresholds/prompt
+  background recovery/preference change/offline/retry current position after
+  HLS/reanchor failures, default volume standard/party clamp and active
+  update, subtitle auto-selection without production device fallback/ISO
+  639-1/639-2 normalization/foreign audio/manual override/forced behavior, and
+  locale-restored test hygiene.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.
