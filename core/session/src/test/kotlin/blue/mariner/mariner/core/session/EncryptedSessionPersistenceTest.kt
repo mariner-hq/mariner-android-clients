@@ -10,11 +10,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.KeyStoreException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -81,7 +83,7 @@ class EncryptedSessionPersistenceTest {
     fun `clears corrupt encrypted records and returns null`() = runTest {
         withPersistence { persistence, preferences ->
             preferences.edit {
-                it[SESSION_KEY] = "not-valid-ciphertext"
+                it[SESSION_KEY] = "%%% not-valid-ciphertext %%%"
             }
 
             assertNull(persistence.read())
@@ -296,7 +298,9 @@ class EncryptedSessionPersistenceTest {
         val cipher = FakeCipher(
             onDecrypt = {
                 if (failDecrypt) {
-                    throw SessionCipherException(IllegalStateException("cannot decrypt"))
+                    throw CorruptSessionCiphertextException(
+                        IllegalStateException("authentication failed")
+                    )
                 }
                 xorBytes(it)
             }
@@ -308,6 +312,32 @@ class EncryptedSessionPersistenceTest {
 
             assertNull(persistence.read())
             assertNull(preferences.data.first()[SESSION_KEY])
+        }
+    }
+
+    @Test
+    fun `temporary keystore failure preserves record and retry restores session`() = runTest {
+        val key = SecretKeySpec(ByteArray(32) { (it * 3 + 1).toByte() }, "AES")
+        var keyError: Exception? = null
+        val cipher = AesGcmSessionCipher {
+            keyError?.let { throw it }
+            key
+        }
+
+        withPersistence(cipher = cipher) { persistence, preferences ->
+            persistence.write(session)
+            val stored = preferences.data.first()[SESSION_KEY]
+            assertNotNull(stored)
+            keyError = KeyStoreException("keystore temporarily unavailable")
+
+            val readError = runCatching { persistence.read() }.exceptionOrNull()
+
+            assertTrue(readError is SessionCipherException)
+            assertEquals(stored, preferences.data.first()[SESSION_KEY])
+            assertNull(preferences.data.first()[PENDING_CLEAR_KEY])
+
+            keyError = null
+            assertEquals(session, persistence.read())
         }
     }
 
@@ -443,7 +473,9 @@ class EncryptedSessionPersistenceTest {
             onDecrypt = {
                 if (failDecode) {
                     gate.pass()
-                    throw SessionCipherException(IllegalStateException("corrupt record"))
+                    throw CorruptSessionCiphertextException(
+                        IllegalStateException("corrupt record")
+                    )
                 }
                 xorBytes(it)
             }
@@ -504,6 +536,36 @@ class EncryptedSessionPersistenceTest {
 
             assertNull(result.await())
             assertEquals(replacement, persistence.read())
+        }
+    }
+
+    @Test
+    fun `cancelled clear still removes session and next restore stays signed out`() = runTest {
+        withPreferences { preferences ->
+            val dataStore = PausingUpdateDataStore(preferences)
+            val persistence = EncryptedSessionPersistence(dataStore, FakeCipher())
+            persistence.write(session)
+            dataStore.pauseNextUpdate = true
+            val outcome = CompletableDeferred<Result<Unit>>()
+            val clearer = launch(Dispatchers.Default) {
+                outcome.complete(runCatching { persistence.clear() })
+            }
+            try {
+                dataStore.awaitPaused()
+                clearer.cancel()
+            } finally {
+                dataStore.resume()
+            }
+            withContext(Dispatchers.IO) { withTimeout(5_000) { clearer.join() } }
+
+            assertTrue(outcome.await().exceptionOrNull() is CancellationException)
+            assertTrue(preferences.data.first().asMap().isEmpty())
+            val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+            store.restore()
+            assertNull(store.session.value)
+            assertNull(store.current())
+            assertNull(store.authenticatedClient())
+            assertNull(store.notice.value)
         }
     }
 

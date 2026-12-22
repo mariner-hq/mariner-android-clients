@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.KeyStoreException
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,66 @@ class SessionStoreClearFailureTest {
         directory.deleteRecursively()
     }
 
+    @Test
+    fun `temporary keystore restore failure keeps credentials inactive and retry restores`() =
+        runTest {
+            val directory = Files.createTempDirectory("mariner-restore-failure").toFile()
+            val file = File(directory, "session.preferences_pb")
+            val rawDataStore = PreferenceDataStoreFactory.create(produceFile = { file })
+            val key = SecretKeySpec(ByteArray(32) { (it * 5 + 2).toByte() }, "AES")
+            var keyError: Exception? = null
+            val persistence = EncryptedSessionPersistence(
+                rawDataStore,
+                AesGcmSessionCipher {
+                    keyError?.let { throw it }
+                    key
+                }
+            )
+            MockWebServer().use { server ->
+                server.enqueue(jsonResponse(200, USER_JSON))
+                server.start()
+                try {
+                    val address = server.url("/").toString().trimEnd('/')
+                    val original = Session(
+                        serverUrl = address,
+                        sessionToken = "session-token",
+                        deviceToken = "device-token",
+                        userId = "user-1",
+                        username = "alex",
+                        displayName = "Alex",
+                        isAdmin = true,
+                        profileKind = "standard",
+                        profileId = "profile-1"
+                    )
+                    persistence.write(original)
+                    val stored = rawDataStore.data.first()[SESSION_KEY]
+                    assertNotNull(stored)
+                    val store = SessionStore(persistence, InMemoryServerAddressPreferences())
+
+                    keyError = KeyStoreException("keystore temporarily unavailable")
+                    store.restore()
+
+                    assertNull(store.session.value)
+                    assertNull(store.current())
+                    assertNull(store.authenticatedClient())
+                    assertEquals(SessionNotice.SessionRestoreFailed, store.notice.value)
+                    assertEquals(stored, rawDataStore.data.first()[SESSION_KEY])
+                    assertEquals(0, server.requestCount)
+
+                    keyError = null
+                    store.restore()
+
+                    assertEquals(original, store.session.value)
+                    assertEquals("session-token", store.current()?.sessionToken)
+                    assertNotNull(store.authenticatedClient())
+                    assertNull(store.notice.value)
+                    assertEquals(original, persistence.read())
+                } finally {
+                    directory.deleteRecursively()
+                }
+            }
+        }
+
     private fun jsonResponse(
         code: Int,
         body: String,
@@ -113,6 +174,7 @@ class SessionStoreClearFailureTest {
     }
 
     private companion object {
+        val SESSION_KEY = stringPreferencesKey("encrypted_session")
         val PENDING_CLEAR_KEY = booleanPreferencesKey("pending_session_clear")
         val USER_JSON =
             """{"id":"user-1","username":"alex","display_name":"Alex","is_admin":true,""" +

@@ -1,9 +1,13 @@
 package blue.mariner.mariner.core.session
 
+import java.security.KeyStoreException
+import java.security.ProviderException
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AesGcmSessionCipherTest {
@@ -24,14 +28,35 @@ class AesGcmSessionCipherTest {
     }
 
     @Test
-    fun `rejects truncated or tampered ciphertext`() {
-        assertThrows(SessionCipherException::class.java) {
+    fun `rejects truncated or tampered ciphertext as corrupt`() {
+        val truncated = assertThrows(CorruptSessionCiphertextException::class.java) {
             cipher.decrypt(byteArrayOf(1, 2, 3))
         }
+        assertTrue(truncated is SessionCipherException)
         val encrypted = cipher.encrypt("secret".encodeToByteArray())
         encrypted[encrypted.size - 1] = (encrypted.last().toInt() xor 1).toByte()
-        assertThrows(SessionCipherException::class.java) {
+        assertThrows(CorruptSessionCiphertextException::class.java) {
             cipher.decrypt(encrypted)
+        }
+    }
+
+    @Test
+    fun `keystore and provider errors are transient not corrupt`() {
+        listOf<Exception>(
+            KeyStoreException("keystore locked"),
+            ProviderException("provider busy")
+        ).forEach { failure ->
+            val failing = AesGcmSessionCipher { throw failure }
+
+            val decryptError = assertThrows(SessionCipherUnavailableException::class.java) {
+                failing.decrypt(ByteArray(28))
+            }
+            assertSame(failure, decryptError.cause)
+
+            val encryptError = assertThrows(SessionCipherUnavailableException::class.java) {
+                failing.encrypt("secret".encodeToByteArray())
+            }
+            assertSame(failure, encryptError.cause)
         }
     }
 }

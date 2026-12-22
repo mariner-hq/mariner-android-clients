@@ -3,12 +3,20 @@ package blue.mariner.mariner.core.session
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class SessionCipherException(cause: Throwable) : Exception("Session encryption failure", cause)
+open class SessionCipherException(cause: Throwable) : Exception("Session encryption failure", cause)
+
+/** Stored ciphertext is malformed or failed authentication and can never decrypt. */
+class CorruptSessionCiphertextException(cause: Throwable) : SessionCipherException(cause)
+
+/** Key material or the security provider was temporarily unavailable; keep stored bytes. */
+class SessionCipherUnavailableException(cause: Throwable) : SessionCipherException(cause)
 
 /** Encrypts and decrypts the persisted session record. */
 interface SessionCipher {
@@ -23,33 +31,44 @@ internal class AesGcmSessionCipher(private val keyProvider: () -> SecretKey) : S
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, keyProvider())
         val iv = cipher.iv
-        if (iv.size != IV_LENGTH) throw SessionCipherException(IllegalStateException("Bad IV"))
+        if (iv.size != IV_LENGTH) {
+            throw SessionCipherUnavailableException(IllegalStateException("Bad IV"))
+        }
         iv + cipher.doFinal(plaintext)
     } catch (error: SessionCipherException) {
         throw error
     } catch (error: Exception) {
-        throw SessionCipherException(error)
+        throw SessionCipherUnavailableException(error)
     }
 
-    override fun decrypt(ciphertext: ByteArray): ByteArray = try {
-        if (ciphertext.size <= IV_LENGTH) {
-            throw SessionCipherException(IllegalArgumentException("Truncated ciphertext"))
+    override fun decrypt(ciphertext: ByteArray): ByteArray {
+        if (ciphertext.size < IV_LENGTH + TAG_LENGTH) {
+            throw CorruptSessionCiphertextException(
+                IllegalArgumentException("Truncated ciphertext")
+            )
         }
-        val iv = ciphertext.copyOfRange(0, IV_LENGTH)
-        val payload = ciphertext.copyOfRange(IV_LENGTH, ciphertext.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, iv))
-        cipher.doFinal(payload)
-    } catch (error: SessionCipherException) {
-        throw error
-    } catch (error: Exception) {
-        throw SessionCipherException(error)
+        return try {
+            val iv = ciphertext.copyOfRange(0, IV_LENGTH)
+            val payload = ciphertext.copyOfRange(IV_LENGTH, ciphertext.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, iv))
+            cipher.doFinal(payload)
+        } catch (error: AEADBadTagException) {
+            throw CorruptSessionCiphertextException(error)
+        } catch (error: BadPaddingException) {
+            throw CorruptSessionCiphertextException(error)
+        } catch (error: SessionCipherException) {
+            throw error
+        } catch (error: Exception) {
+            throw SessionCipherUnavailableException(error)
+        }
     }
 
     private companion object {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_LENGTH = 12
         const val TAG_BITS = 128
+        const val TAG_LENGTH = TAG_BITS / 8
     }
 }
 
