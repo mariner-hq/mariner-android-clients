@@ -7,7 +7,8 @@ data class TvSignedInProfile(
     val serverUrl: String,
     val isAdmin: Boolean,
     val personaKind: String,
-    val maxContentRating: String?
+    val maxContentRating: String?,
+    val avatarKey: String? = null
 )
 
 /** Immutable shell state for the TV app. */

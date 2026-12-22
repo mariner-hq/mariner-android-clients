@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.TvSignedInProfile
-import blue.mariner.mariner.tv.account.TvAccountScreen
+import blue.mariner.mariner.tv.account.TvAccountRoute
 import blue.mariner.mariner.tv.browse.TvBrowseRoute
 import blue.mariner.mariner.tv.components.TvSignedInNoticeBanner
 import blue.mariner.mariner.tv.discovery.TvItemDetailRoute
@@ -122,7 +122,7 @@ fun TvSignedInShell(
                             navigationViewModel.navigate(TvDestination.ShowDetail(showId))
                         }
                     )
-                    TvDestination.Account -> TvAccountScreen(
+                    TvDestination.Account -> TvAccountRoute(
                         profile = profile,
                         onSignOut = onSignOut,
                         onBack = { navigationViewModel.back() }

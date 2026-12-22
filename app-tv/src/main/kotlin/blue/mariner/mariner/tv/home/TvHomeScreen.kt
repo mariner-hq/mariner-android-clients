@@ -3,7 +3,6 @@ package blue.mariner.mariner.tv.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,11 +38,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvEmptyState
@@ -332,15 +331,12 @@ private fun HomeCard(card: TvHomeCardUi, onClick: () -> Unit, modifier: Modifier
                     color = MarinerPalette.OutlineVariant
                 )
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PortLightMark(
-                        modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                        contentDescription = if (card.hasArtwork) null else noArtwork
-                    )
-                }
+                MarinerRemoteImage(
+                    path = card.artworkPath,
+                    contentDescription = if (card.hasArtwork) null else noArtwork,
+                    rendition = MarinerImageRendition.Card,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Text(
                 text = card.title,

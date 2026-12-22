@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -43,6 +44,7 @@ fun TvFocusableSurface(
     enabled: Boolean = true,
     role: Role = Role.Button,
     onClickLabel: String? = null,
+    selected: Boolean? = null,
     scaleOnFocus: Boolean = false,
     containerColor: Color = MarinerPalette.SurfaceContainerLow,
     shape: Shape = RoundedCornerShape(MarinerRadius.medium),
@@ -50,10 +52,10 @@ fun TvFocusableSurface(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val focusBorder = if (focused && enabled) {
-        BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
-    } else {
-        BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.OutlineVariant)
+    val focusBorder = when {
+        focused && enabled -> BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
+        selected == true -> BorderStroke(MarinerSpacing.xs, MarinerPalette.Accent)
+        else -> BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.OutlineVariant)
     }
     val scale = if (focused && enabled && scaleOnFocus) FOCUSED_SCALE else 1f
     val surfaceModifier = modifier
@@ -93,6 +95,7 @@ fun TvFocusableSurface(
         )
         .semantics(mergeDescendants = true) {
             if (!enabled) disabled()
+            if (selected != null) this.selected = selected
             if (onClickLabel != null) {
                 contentDescription = onClickLabel
             }

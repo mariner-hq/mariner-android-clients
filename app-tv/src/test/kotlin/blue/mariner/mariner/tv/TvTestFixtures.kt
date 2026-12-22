@@ -35,6 +35,7 @@ import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
@@ -74,7 +75,12 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     var signOutCalls = 0
     var unauthorizedCalls = 0
     val signInCalls = CopyOnWriteArrayList<TvSignInCall>()
+    val applyProfileCalls = CopyOnWriteArrayList<Pair<UserProfile, SessionProfileFence>>()
     var client: MarinerApiClient? = null
+    var themeBootClientValue: MarinerApiClient? = null
+    var themeBootClientHandler: (suspend () -> MarinerApiClient?)? = null
+    var applyProfileResult: Boolean? = null
+    var noticeAfterApply: SessionNotice? = null
 
     var restoreHandler: suspend () -> Unit = {}
     var signInHandler: suspend (String, String, String) -> Unit = { server, username, _ ->
@@ -92,6 +98,9 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     }
 
     override fun authenticatedClient(): MarinerApiClient? = client
+
+    override suspend fun themeBootClient(): MarinerApiClient? =
+        themeBootClientHandler?.invoke() ?: themeBootClientValue ?: client
 
     override suspend fun restore() {
         restoreCalls += 1
@@ -114,7 +123,29 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     }
 
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
-        false
+        applyProfile(profile, SessionProfileFence("", "", expectedProfileId))
+
+    override suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean {
+        applyProfileCalls += profile to fence
+        applyProfileResult?.let { return it }
+        val active = sessionState.value ?: return false
+        if (fence.serverUrl.isNotEmpty() && active.serverUrl != fence.serverUrl) return false
+        if (fence.userId.isNotEmpty() && active.userId != fence.userId) return false
+        if (active.profileId != fence.profileId) return false
+        if (active.profileId.isNotEmpty() && active.profileId != profile.id) return false
+        sessionState.value = active.copy(
+            displayName = profile.displayName.trim().takeIf(String::isNotEmpty)
+                ?: active.displayName?.trim()?.takeIf(String::isNotEmpty)
+                ?: active.username,
+            profileKind = profile.kind,
+            profileId = profile.id,
+            avatarKey = profile.avatarKey,
+            maxContentRating = profile.maxContentRating,
+            themeId = profile.themeId
+        )
+        noticeState.value = noticeAfterApply
+        return true
+    }
 }
 
 internal data class DirectRequestCall(val itemId: String, val startSeconds: Double?)
@@ -406,7 +437,10 @@ internal fun testTvSession(
     displayName: String? = "Alex",
     isAdmin: Boolean = false,
     profileKind: String = "standard",
-    maxContentRating: String? = null
+    profileId: String = "profile-1",
+    maxContentRating: String? = null,
+    avatarKey: String? = null,
+    themeId: String? = null
 ): Session = Session(
     serverUrl = serverUrl,
     sessionToken = "session-token",
@@ -416,7 +450,10 @@ internal fun testTvSession(
     displayName = displayName,
     isAdmin = isAdmin,
     profileKind = profileKind,
-    maxContentRating = maxContentRating
+    profileId = profileId,
+    avatarKey = avatarKey,
+    maxContentRating = maxContentRating,
+    themeId = themeId
 )
 
 internal fun sampleTvLibrary(

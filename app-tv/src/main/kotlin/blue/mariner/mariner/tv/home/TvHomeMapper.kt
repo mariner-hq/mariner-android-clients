@@ -79,7 +79,9 @@ class TvHomeMapper @Inject constructor(
         subtitle = listOfNotNull(subtitle, metadata)
             .joinToString(context.getString(R.string.tvCommon_listSeparator))
             .takeIf { it.isNotEmpty() },
-        hasArtwork = hasArtwork
+        hasArtwork = hasArtwork,
+        posterPath = posterPath,
+        backdropPath = backdropPath
     )
 
     private fun mediaCard(item: MediaItem): TvHomeCardUi? {
@@ -119,7 +121,9 @@ class TvHomeMapper @Inject constructor(
             subtitle = subtitle,
             metadata = metadataParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
             progress = progress,
-            hasArtwork = !item.posterUrl.isNullOrBlank() || !item.backdropUrl.isNullOrBlank()
+            hasArtwork = !item.posterUrl.isNullOrBlank() || !item.backdropUrl.isNullOrBlank(),
+            posterPath = item.posterUrl.path(),
+            backdropPath = item.backdropUrl.path()
         )
     }
 
@@ -131,4 +135,6 @@ class TvHomeMapper @Inject constructor(
     }
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun String?.path(): String? = cleaned()
 }

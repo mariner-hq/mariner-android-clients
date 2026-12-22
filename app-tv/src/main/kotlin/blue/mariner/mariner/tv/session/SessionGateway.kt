@@ -27,6 +27,12 @@ interface SessionGateway {
 
     fun authenticatedClient(): MarinerApiClient?
 
+    /**
+     * Client for optional-auth boot requests: authenticated while signed in,
+     * or a scoped anonymous client for the remembered server when signed out.
+     */
+    suspend fun themeBootClient(): MarinerApiClient? = authenticatedClient()
+
     suspend fun restore()
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
@@ -50,6 +56,8 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override val notice: StateFlow<SessionNotice?> = store.notice
 
     override fun authenticatedClient(): MarinerApiClient? = store.authenticatedClient()
+
+    override suspend fun themeBootClient(): MarinerApiClient? = store.themeBootClient()
 
     override suspend fun restore() {
         store.restore()
