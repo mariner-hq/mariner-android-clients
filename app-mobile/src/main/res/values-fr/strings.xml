@@ -101,7 +101,7 @@
     <string name="account_sessionsLoadFailed">Impossible de charger les sessions. Vérifiez la connexion et réessayez.</string>
     <string name="account_sessionsTitle">Sessions</string>
     <string name="account_signOutConfirm">Se déconnecter et supprimer les téléchargements de ce compte</string>
-    <string name="account_signOutMessage">Les copies hors ligne enregistrées par ce compte sur cet appareil seront supprimées. Votre bibliothèque sur le serveur et les autres comptes ne seront pas affectés.</string>
+    <string name="account_signOutMessage">La déconnexion supprime uniquement les copies hors ligne de ce compte sur cet appareil. Votre bibliothèque et vos téléchargements sur le serveur restent intacts.</string>
     <string name="account_signOutSectionTitle">Cet appareil</string>
     <string name="account_signOutTitle">Se déconnecter sur cet appareil ?</string>
     <string name="account_statsCompleted">Titres terminés</string>

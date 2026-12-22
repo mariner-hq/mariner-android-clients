@@ -165,12 +165,15 @@
   underlying-block, relative activity ticker past 90 seconds, sub-hour
   duration formatting, IME/focus/8-character validation, locale-change
   formatting, six-locale resource parity and accessibility/RTL/large-font
-  Account/Tour screen tests. `AccountSignOutTest` covers Account-only entry with
-  no Home sign-out control, confirmation copy naming local download removal
-  without server deletion, Cancel and Back dismissal, double-confirm single
+  Account/Tour screen tests. `AccountLocalizationParityTest` covers six-locale
+  key parity across the account sign-out and appearance strings, generated
+  mobile resources without TV leakage and absence of em dashes; translation
+  meaning remains a manual review. `AccountSignOutTest` covers confirmation
+  dialog rendering, Cancel and Back dismissal, double-confirm single
   submission, retry after rejection, stale confirmation clearing on account
-  switch and same-user re-login, compact large-font and Arabic layouts, and
-  six-locale parity. Outside-tap dismissal and sign-out-profile-loss behavior
+  switch and same-user re-login, and compact large-font and Arabic layouts.
+  `HomeAccountEntryTest` covers the optional Home account entry with no
+  sign-out control. Outside-tap dismissal and sign-out-profile-loss behavior
   remain manual device checks in `docs/release.md`. `AppViewModelTest` covers
   duplicate sign-out single-flight, stale same-user re-login rejection with
   fresh-fence sign-out, a hanging first logout followed by a second session's
