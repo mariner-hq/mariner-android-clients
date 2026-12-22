@@ -235,6 +235,211 @@ current item and last offered id until `reset(itemId)` so repeated ticks do not
 raise duplicate offers. Apple parity defaults the threshold to 0, offering
 only at playback end unless callers opt into an early near-end threshold.
 
+## Milestone 6 party and live rules
+
+The module adds pure party and realtime event rules under two capability
+packages while staying independent of `core:api` DTOs:
+
+- `blue.mariner.mariner.core.playback.events`: SSE framing, typed event names
+  and envelopes, viewer invalidation routing, viewer reconnect supervisor and
+  SSE heartbeat watchdog.
+- `blue.mariner.mariner.core.playback.party`: party models, lobby/session and
+  room-state rules, chat policy/history/outbox/activity, control validation and
+  seek planning, shared burn request tracking, timebase/transport sync,
+  playback rate and clock guards, seek hold and room reconnect policy.
+
+### SSE parser and typed envelopes
+
+`SseStreamParser(limits)` parses incremental byte or text chunks per the
+EventSource/SSE rules: LF, CRLF and lone CR line endings (including split
+CRLF), multiline `data:` joined with `\n`, comments/keepalives ignored,
+default event type `message`, persisted `id:` last-event-id, numeric `retry:`
+milliseconds, fields without a colon, and unknown fields ignored. Default
+limits match the Apple parser: 64 KiB line, 256 KiB event (event name plus
+data bytes), and a bounded accepted retry value. Oversized, invalid UTF-8 or
+otherwise malformed frames are discarded atomically (including their pending
+id/retry changes) and the next blank line starts a clean frame. `finish()`
+drops an incomplete frame at EOF while keeping committed retrieval state;
+`reset()` clears all state for cancellation. Reconnect reads
+`parser.lastEventId` and sends it as the `Last-Event-ID` request header (only
+when non-empty); `parser.retryMillis`, when set, is the server-requested
+reconnect delay floor.
+
+`PartyEventEnvelope` and `ViewerEventEnvelope` map one `ServerSentEvent` to a
+typed name plus raw `rawData` string and the last-event-id/retry metadata.
+Verified names:
+
+- `PartyEventName`: `party.updated`, `party.transport`, `party.live`,
+  `party.chat`, `party.ended` (server `PartyEventName` and OpenAPI 0.4.3).
+- `ViewerEventName`: all 20 server `DomainEventName` values
+  (`library.scanned`, `settings.updated`, `session.revoked`, `backup.created`,
+  `backup.restored`, `scan_schedule.updated`, `scheduled_task.updated`,
+  `job.updated`, `item.metadata_updated`, `download.updated`,
+  `enrichment.progress`, `probe.batch_progress`, `stream.started`,
+  `scan.started`, `scan.walk_progress`, `scan.completed`, `scan.cancelled`,
+  `trickplay.generated`, `trickplay.failed`, `trickplay.batch_progress`) plus
+  presence hints `party.created` and `party.ended`.
+- `error` is the lagged-buffer frame on the viewer stream (`closesStream`),
+  not a domain event. Unknown names stay visible through `wireName`/`rawData`
+  with `name` null.
+
+`core:api` decodes `rawData` into its own DTOs (never into this module) and
+should reject a frame whose SSE event name and JSON payload `event` field are
+both present and differ. A malformed or unknown payload is dropped without
+closing the stream. For the room channel the server emits `event: <name>` and
+embeds the same `event` field in the JSON payload.
+
+### Viewer invalidation routing and reconnect
+
+`ViewerEventPolicy.route(name, enrichmentRunComplete)` classifies every
+verified name and returns the invalidation targets. Routing follows the Apple
+viewer coordinator plus the WebUI low-frequency activity list:
+
+| Event | Targets |
+| --- | --- |
+| `download.updated` | Downloads |
+| `party.created`, `party.ended` | Parties |
+| `library.scanned`, `scan.completed` | Home, Activity |
+| `scan.cancelled` | Activity |
+| `scan.started` | none |
+| `scan.walk_progress` | none (high frequency) |
+| `item.metadata_updated` | Activity |
+| `enrichment.progress` | Home only when payload `run_complete == true` |
+| `probe.batch_progress`, `trickplay.*` | none |
+| `stream.started` | Activity |
+| `settings.updated`, `backup.*`, `scan_schedule.updated`, `scheduled_task.updated` | Activity |
+| `session.revoked` | Activity, Devices |
+| `job.updated` | none (high frequency; active progress ticks skipped) |
+| `error` | none, close stream and reconnect |
+| unknown | none |
+
+The coordinator should coalesce a burst to at most one trailing refresh per
+target, refresh every target on reconnect after the first open, and stop all
+refreshes on sign-out/account switch. `ViewerEventStreamSupervisor` models the
+bounded reconnect loop: 1 s initial delay, exponential doubling capped at 30 s,
+additive jitter capped at 0.25 s, 6 retries, `Retry-After` as a floor, attempt
+reset after a successful open, terminal unauthorized, and cancellation/stop.
+`SseHeartbeatWatchdog` flags a connection stale after 45 s without any received
+bytes (three times Axum's default 15 s keepalive), so reset it on every chunk,
+including comment-only heartbeats.
+
+### Party model mapping notes
+
+Map server DTOs in the app/API adapter into these pure models:
+
+| Server field | Model |
+| --- | --- |
+| `PartyDetailResponse.state` | `PartyState.fromWire` (`lobby` / `live`) |
+| `created_by` | `PartyMember` (`user_id`, `display_name`, nullable `avatar_key`) |
+| `seats[]` | `PartySeat` (`user_id`, `display_name`, `ready`, `connected`, nullable `avatar_key`) |
+| `seats[].connected` | connected while the seat has at least one room SSE |
+| `duration_seconds` | `PartyDetail.durationSeconds` |
+| `recent_chat[]` | `PartyChatMessage` (`id`, `kind`, `user_id`, `display_name`, `body`, nullable `avatar_key`) |
+| `transport` | nullable `PartyTransport` (`playing`, `position_seconds`, `paused_by`, `session`) |
+| `transport.session` | `PartySessionInfo` (`session_id`, `session_start_seconds`, `tier_names`, nullable `subtitle_track_id`) |
+| `PartySummaryResponse.seat_count` | connected seat count on the server |
+| `PartyChatMessageDto.id` | monotonic order source (int64) |
+
+`PartyRoomEvent` cases map the five room payloads: `party.updated` carries
+`state`, `seats` and nullable `transport` (null clears transport); the other
+three carry the nested payload. `party.ended.reason` maps through
+`PartyEndEvent.fromWire`; `stream_failed` is the server terminal reason and
+`item_completed` is the client label for a gone room at end of item.
+
+### Party lobby, controls and server authority notes
+
+`PartySessionRules` and `PartyPresence` cover host/member/guest roles,
+presence/ready gate, join/leave/ready/start/chat/control eligibility and room
+stream opening. Verified server semantics, which take precedence over older
+notes:
+
+- `created_by` is display metadata only. There are **no host-only controls**:
+  any seated participant may Start, Play, Pause, Seek, SetSubtitle and Chat
+  while Live. Host and Member eligibility are identical for controls.
+- Joining is allowed in Lobby or Live. A Live join requires client
+  confirmation before calling `POST /join`.
+- The server caps rooms at 8 seats and accepts `set_ready` for any participant
+  in either state; ready controls are a Lobby UI affordance.
+- The server allows any participant to Start from Lobby; the client keeps the
+  Apple/WebUI gate (`everyoneReady`: at least two present seats and every
+  present seat ready) before calling `POST /start`. A seat is present when
+  `connected` or it is the viewer's own seat.
+- A member on a Live room's lobby hub should not open room SSE (it would arm
+  the seat as watching); `shouldOpenRoomStream` encodes that rule.
+
+`PartyDetail` exposes `isLive`, `isSynced` (Live and playing), `watchingCount`,
+`connectedSeats`, `sharedSubtitleTrackId` and `seatFor`. `PartyRoomState`
+merges snapshots, fences stale stream generations, ignores events after
+`party.ended`, detects access loss when the viewer's seat disappears, dedupes
+chat by id, orders late lower ids and bounds chat history to 50. Resync merges
+the fresh backfill ring with local messages newer than the backfill's newest
+id. `PartyRoomReconnectPolicy` and `PartyRoomStreamPolicy` model the Apple room
+loop: 1 s to 10 s doubling backoff reset on every event, 404 membership
+rejection resyncs before backoff while other failures back off then resync,
+401 is terminal, and a 404 resync is a gone room.
+
+### Chat, shared subtitle and control mapping
+
+`PartyChatPolicy` mirrors server caps: ring depth 50, 500 Unicode scalar
+message cap, 10 whitelisted reactions, server sanitization (trim plus control
+and bidi override character removal), and Apple grapheme-safe `clampedDraft`.
+`PartyChatOutbox` is the pure paced queue: FIFO order, 350 ms text / 1050 ms
+reaction gaps using the next item's kind, shared pacing clock, throttle-only
+retry up to 5 retries after the initial attempt (6 send attempts total), same
+queued id on retry so throttling cannot duplicate, non-throttled failure drops
+the head, a 64-message pending bound, and `cancelAll()` for teardown. The
+coroutine wrapper sleeps `Send.waitMillis`, sends
+`POST /api/v1/parties/{id}/chat`, and reports
+`onSendSucceeded(messageId, now)` or `onSendFailed(messageId, throttled, now)`
+where throttled means HTTP 429 / `too_many_requests` / rate-limited.
+`PartyChatHistory` and `PartyChatActivity` provide id dedupe, ring bounds,
+silent history/backfill, unread text counts, four toasts for 5 s, and four
+visible reaction bursts for 2.8 s.
+
+`PartyControlAction` wire mapping:
+
+- `Play` -> `{"action":"play"}`
+- `Pause` -> `{"action":"pause"}`
+- `Seek(positionSeconds)` -> `{"action":"seek","position":<double>}`
+- `SetSubtitle(trackId)` -> `{"action":"set_subtitle","track_id":"<id>"}`,
+  `trackId = null` clears with `"track_id": null`.
+
+Validate with `PartyControlRules.validate`, normalize seek targets with the
+1 s end runway (`normalizedSeekTarget`), and plan server behavior with
+`planSeek`: target is clamped to `[0, duration]`; an in-window target in
+`[session_start - 1s, current_position + 5s]` moves the timeline base (clamped
+up to the session start); otherwise the server re-mints at the target capped
+to `duration - 1s`. `PartySharedSubtitles` accepts only verified burnable
+bitmap tracks for the current item; `PartyBurnRequestTracker` tracks one
+pending shared subtitle change until the re-minted session's
+`subtitle_track_id` matches or a timeout fails/expires it.
+
+### Party live sync rules
+
+`PartyTimebase(windowStart, contentDuration)` maps player time to content time
+with clamping and non-finite/overflow guards. `PartyTransportSyncPlanner`
+mirrors Apple `PartyTransportSyncPlanner`: missing/blank session or invalid
+position/start is ignored; a changed session id returns `Attach`; the same
+session updates authoritative position/playing, seeks the local player when
+content drift exceeds the 2.5 s tolerance, and toggles local playback on a
+playing mismatch once ready with an item. `PartySeekHold` pins the scrubber to
+the clamped target (10 s hold, 1 s landing band, 1 s end runway) until landed
+or expired. `PartyPlaybackSyncRules` pins party playback rate to 1x and
+provides drift/tolerance checks, projected-position clock guards and rate
+acceptance. On reconnect, fence stale events with `PartyRoomState` stream
+generations, apply the fresh detail snapshot, then pass its transport through
+the planner so a changed session attaches and a drifted same-session player
+seeks.
+
+JVM tests cover SSE chunk splits, line endings, multiline data, comments,
+ids/retry, incomplete frames, reset, oversized/malformed guards, typed
+envelopes, all viewer classifications/routing, reconnect supervision,
+heartbeat staleness, party presence/ready/join/start/control eligibility, room
+event merging/resync/stale-generation/access-loss, chat policy/history/outbox/
+activity, control validation/seek planning/shared subtitles, timebase and
+transport sync, drift/rate/clock guards, seek holds and room stream failure
+classification. No new dependency or module was added.
+
 ## Media3 boundary
 
 `PlaybackMediaRequest(source, headers, httpClient)` pairs a `PlaybackSource`
