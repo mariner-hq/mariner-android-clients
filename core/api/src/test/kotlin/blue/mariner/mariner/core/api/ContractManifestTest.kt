@@ -88,7 +88,31 @@ class ContractManifestTest {
                 "POST api/v1/parties/{}/chat",
                 "POST api/v1/parties/{}/control",
                 "GET api/v1/parties/{}/events",
-                "GET api/v1/events"
+                "GET api/v1/events",
+                "GET api/v1/favorites",
+                "PUT api/v1/favorites/{}",
+                "DELETE api/v1/favorites/{}",
+                "POST api/v1/browse/favorites",
+                "GET api/v1/collections",
+                "POST api/v1/collections",
+                "GET api/v1/collections/{}",
+                "PUT api/v1/collections/{}",
+                "DELETE api/v1/collections/{}",
+                "GET api/v1/collections/{}/items",
+                "POST api/v1/collections/{}/items",
+                "DELETE api/v1/collections/{}/items/{}",
+                "GET api/v1/smart-playlists",
+                "POST api/v1/smart-playlists",
+                "GET api/v1/smart-playlists/{}",
+                "PUT api/v1/smart-playlists/{}",
+                "DELETE api/v1/smart-playlists/{}",
+                "GET api/v1/smart-playlists/{}/items",
+                "GET api/v1/genres",
+                "GET api/v1/genres/{}",
+                "GET api/v1/genres/{}/items",
+                "GET api/v1/people",
+                "GET api/v1/people/{}",
+                "GET api/v1/people/{}/credits"
             ),
             clientEndpoints
         )
@@ -128,12 +152,15 @@ class ContractManifestTest {
         val manifest = load("contracts/openapi-used.json").jsonObject
         val manifestDtos = manifest.getValue("dtos").jsonObject
         val serializers: Map<String, KSerializer<*>> = mapOf(
+            "AddCollectionItemRequest" to AddCollectionItemRequest.serializer(),
             "AudioTrackResponse" to AudioTrackResponse.serializer(),
             "AuthResponse" to AuthResponse.serializer(),
             "BrowseRequest" to BrowseRequest.serializer(),
             "BrowseScope" to BrowseScope.serializer(),
             "CastMember" to CastMember.serializer(),
             "ChatRequest" to ChatRequest.serializer(),
+            "CollectionRequest" to CollectionRequest.serializer(),
+            "CollectionResponse" to CollectionResponse.serializer(),
             "Company" to Company.serializer(),
             "ControlAction" to ControlAction.serializer(),
             "CreatePartyRequest" to CreatePartyRequest.serializer(),
@@ -147,6 +174,7 @@ class ContractManifestTest {
             "DownloadTierResponse" to DownloadTierResponse.serializer(),
             "ErrorBody" to ErrorBody.serializer(),
             "Genre" to Genre.serializer(),
+            "GenreResponse" to GenreResponse.serializer(),
             "HlsSessionResponse" to HlsSessionResponse.serializer(),
             "HomeLibraryRow" to HomeLibraryRow.serializer(),
             "HomeResponse" to HomeResponse.serializer(),
@@ -159,6 +187,7 @@ class ContractManifestTest {
             "MediaLibrary" to MediaLibrary.serializer(),
             "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
             "PaginatedMediaItems" to PaginatedMediaItems.serializer(),
+            "PaginatedPeopleResponse" to PaginatedPeopleResponse.serializer(),
             "PartyChatEvent" to PartyChatEvent.serializer(),
             "PartyChatMessageDto" to PartyChatMessageDto.serializer(),
             "PartyDetailResponse" to PartyDetailResponse.serializer(),
@@ -172,7 +201,7 @@ class ContractManifestTest {
             "PartyTransportDto" to PartyTransportDto.serializer(),
             "PartyTransportEvent" to PartyTransportEvent.serializer(),
             "PartyUpdatedEvent" to PartyUpdatedEvent.serializer(),
-            "Person" to Person.serializer(),
+            "PersonResponse" to PersonResponse.serializer(),
             "PlaybackStateResponse" to PlaybackStateResponse.serializer(),
             "PlaybackUpdateRequest" to PlaybackUpdateRequest.serializer(),
             "ReadyRequest" to ReadyRequest.serializer(),
@@ -183,6 +212,8 @@ class ContractManifestTest {
             "ShowDetail" to ShowDetail.serializer(),
             "ShowMetadata" to ShowMetadata.serializer(),
             "ShowReference" to ShowReference.serializer(),
+            "SmartPlaylistRequest" to SmartPlaylistRequest.serializer(),
+            "SmartPlaylistResponse" to SmartPlaylistResponse.serializer(),
             "SubtitleCandidateResponse" to SubtitleCandidateResponse.serializer(),
             "SubtitleDownloadRequest" to SubtitleDownloadRequest.serializer(),
             "SubtitleResponse" to SubtitleResponse.serializer(),
@@ -378,12 +409,114 @@ class ContractManifestTest {
             "api/v1/parties/party%2F1/events",
             MarinerEndpoint.PartyEvents.concretePath("party/1")
         )
+        assertEquals(
+            "api/v1/favorites/item%2F1",
+            DiscoveryBreadthEndpoint.AddFavorite.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/favorites/item%2F1",
+            DiscoveryBreadthEndpoint.RemoveFavorite.concretePath("item/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1",
+            DiscoveryBreadthEndpoint.Collection.concretePath("collection/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1",
+            DiscoveryBreadthEndpoint.UpdateCollection.concretePath("collection/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1",
+            DiscoveryBreadthEndpoint.DeleteCollection.concretePath("collection/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1/items",
+            DiscoveryBreadthEndpoint.CollectionItems.concretePath("collection/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1/items",
+            DiscoveryBreadthEndpoint.AddCollectionItem.concretePath("collection/1")
+        )
+        assertEquals(
+            "api/v1/collections/collection%2F1/items/item%2F1",
+            DiscoveryBreadthEndpoint.RemoveCollectionItem.concretePath("collection/1", "item/1")
+        )
+        assertEquals(
+            "api/v1/smart-playlists/playlist%2F1",
+            DiscoveryBreadthEndpoint.SmartPlaylist.concretePath("playlist/1")
+        )
+        assertEquals(
+            "api/v1/smart-playlists/playlist%2F1",
+            DiscoveryBreadthEndpoint.UpdateSmartPlaylist.concretePath("playlist/1")
+        )
+        assertEquals(
+            "api/v1/smart-playlists/playlist%2F1",
+            DiscoveryBreadthEndpoint.DeleteSmartPlaylist.concretePath("playlist/1")
+        )
+        assertEquals(
+            "api/v1/smart-playlists/playlist%2F1/items",
+            DiscoveryBreadthEndpoint.SmartPlaylistItems.concretePath("playlist/1")
+        )
+        assertEquals(
+            "api/v1/genres/genre%2F1",
+            DiscoveryBreadthEndpoint.Genre.concretePath("genre/1")
+        )
+        assertEquals(
+            "api/v1/genres/genre%2F1/items",
+            DiscoveryBreadthEndpoint.GenreItems.concretePath("genre/1")
+        )
+        assertEquals(
+            "api/v1/people/person%2F1",
+            DiscoveryBreadthEndpoint.Person.concretePath("person/1")
+        )
+        assertEquals(
+            "api/v1/people/person%2F1/credits",
+            DiscoveryBreadthEndpoint.PersonCredits.concretePath("person/1")
+        )
+        assertEquals("api/v1/favorites", DiscoveryBreadthEndpoint.Favorites.concretePath())
+        assertEquals(
+            "api/v1/browse/favorites",
+            DiscoveryBreadthEndpoint.BrowseFavorites.concretePath()
+        )
+        assertEquals("api/v1/collections", DiscoveryBreadthEndpoint.Collections.concretePath())
+        assertEquals(
+            "api/v1/collections",
+            DiscoveryBreadthEndpoint.CreateCollection.concretePath()
+        )
+        assertEquals(
+            "api/v1/smart-playlists",
+            DiscoveryBreadthEndpoint.SmartPlaylists.concretePath()
+        )
+        assertEquals(
+            "api/v1/smart-playlists",
+            DiscoveryBreadthEndpoint.CreateSmartPlaylist.concretePath()
+        )
+        assertEquals("api/v1/genres", DiscoveryBreadthEndpoint.Genres.concretePath())
+        assertEquals("api/v1/people", DiscoveryBreadthEndpoint.People.concretePath())
 
         assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
         assertRejected { MarinerEndpoint.Downloads.concretePath("extra") }
         assertRejected { MarinerEndpoint.ListParties.concretePath("extra") }
         assertRejected { MarinerEndpoint.CreateParty.concretePath("extra") }
         assertRejected { MarinerEndpoint.Events.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.Favorites.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.BrowseFavorites.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.Collections.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.CreateCollection.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.SmartPlaylists.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.CreateSmartPlaylist.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.Genres.concretePath("extra") }
+        assertRejected { DiscoveryBreadthEndpoint.People.concretePath("extra") }
+        assertRejected {
+            DiscoveryBreadthEndpoint.RemoveCollectionItem.concretePath("collection-1")
+        }
+        assertRejected {
+            DiscoveryBreadthEndpoint.RemoveCollectionItem.concretePath(
+                "collection-1",
+                "item-1",
+                "extra"
+            )
+        }
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
         assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
@@ -429,7 +562,22 @@ class ContractManifestTest {
             MarinerEndpoint.StartParty,
             MarinerEndpoint.SendPartyChat,
             MarinerEndpoint.ControlParty,
-            MarinerEndpoint.PartyEvents
+            MarinerEndpoint.PartyEvents,
+            DiscoveryBreadthEndpoint.AddFavorite,
+            DiscoveryBreadthEndpoint.RemoveFavorite,
+            DiscoveryBreadthEndpoint.Collection,
+            DiscoveryBreadthEndpoint.UpdateCollection,
+            DiscoveryBreadthEndpoint.DeleteCollection,
+            DiscoveryBreadthEndpoint.CollectionItems,
+            DiscoveryBreadthEndpoint.AddCollectionItem,
+            DiscoveryBreadthEndpoint.SmartPlaylist,
+            DiscoveryBreadthEndpoint.UpdateSmartPlaylist,
+            DiscoveryBreadthEndpoint.DeleteSmartPlaylist,
+            DiscoveryBreadthEndpoint.SmartPlaylistItems,
+            DiscoveryBreadthEndpoint.Genre,
+            DiscoveryBreadthEndpoint.GenreItems,
+            DiscoveryBreadthEndpoint.Person,
+            DiscoveryBreadthEndpoint.PersonCredits
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->
@@ -440,6 +588,14 @@ class ContractManifestTest {
             unsafe.forEach { value ->
                 assertRejected { endpoint.concretePath(value, "track-1") }
                 assertRejected { endpoint.concretePath("item-1", value) }
+            }
+        }
+        unsafe.forEach { value ->
+            assertRejected {
+                DiscoveryBreadthEndpoint.RemoveCollectionItem.concretePath(value, "item-1")
+            }
+            assertRejected {
+                DiscoveryBreadthEndpoint.RemoveCollectionItem.concretePath("collection-1", value)
             }
         }
         unsafe.forEach { value ->

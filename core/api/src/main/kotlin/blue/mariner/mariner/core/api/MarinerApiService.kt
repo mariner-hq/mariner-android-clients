@@ -179,4 +179,122 @@ internal interface MarinerApiService {
         @Path("id", encoded = true) id: String,
         @Body request: ControlAction
     ): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.FAVORITES)
+    suspend fun favorites(
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<PaginatedMediaItems>
+
+    @PUT(MarinerApiPaths.FAVORITE)
+    suspend fun addFavorite(@Path("itemId", encoded = true) itemId: String): Response<ResponseBody>
+
+    @DELETE(MarinerApiPaths.FAVORITE)
+    suspend fun removeFavorite(
+        @Path("itemId", encoded = true) itemId: String
+    ): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.BROWSE_FAVORITES)
+    suspend fun browseFavorites(@Body request: BrowseRequest): Response<PaginatedMediaItems>
+
+    @GET(MarinerApiPaths.COLLECTIONS)
+    suspend fun collections(
+        @Query("contains_item_id") containsItemId: String?,
+        @Query("contains_show_id") containsShowId: String?
+    ): Response<List<CollectionResponse>>
+
+    @POST(MarinerApiPaths.COLLECTIONS)
+    suspend fun createCollection(@Body request: CollectionRequest): Response<CollectionResponse>
+
+    @GET(MarinerApiPaths.COLLECTION)
+    suspend fun collection(@Path("id", encoded = true) id: String): Response<CollectionResponse>
+
+    @PUT(MarinerApiPaths.COLLECTION)
+    suspend fun updateCollection(
+        @Path("id", encoded = true) id: String,
+        @Body request: CollectionRequest
+    ): Response<CollectionResponse>
+
+    @DELETE(MarinerApiPaths.COLLECTION)
+    suspend fun deleteCollection(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.COLLECTION_ITEMS)
+    suspend fun collectionItems(
+        @Path("id", encoded = true) id: String,
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<PaginatedLibraryEntries>
+
+    @POST(MarinerApiPaths.COLLECTION_ITEMS)
+    suspend fun addCollectionItem(
+        @Path("id", encoded = true) id: String,
+        @Body request: AddCollectionItemRequest
+    ): Response<ResponseBody>
+
+    @DELETE(MarinerApiPaths.COLLECTION_ITEM)
+    suspend fun removeCollectionItem(
+        @Path("id", encoded = true) id: String,
+        @Path("itemId", encoded = true) itemId: String
+    ): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.SMART_PLAYLISTS)
+    suspend fun smartPlaylists(): Response<List<SmartPlaylistResponse>>
+
+    @POST(MarinerApiPaths.SMART_PLAYLISTS)
+    suspend fun createSmartPlaylist(
+        @Body request: SmartPlaylistRequest
+    ): Response<SmartPlaylistResponse>
+
+    @GET(MarinerApiPaths.SMART_PLAYLIST)
+    suspend fun smartPlaylist(
+        @Path("id", encoded = true) id: String
+    ): Response<SmartPlaylistResponse>
+
+    @PUT(MarinerApiPaths.SMART_PLAYLIST)
+    suspend fun updateSmartPlaylist(
+        @Path("id", encoded = true) id: String,
+        @Body request: SmartPlaylistRequest
+    ): Response<SmartPlaylistResponse>
+
+    @DELETE(MarinerApiPaths.SMART_PLAYLIST)
+    suspend fun deleteSmartPlaylist(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.SMART_PLAYLIST_ITEMS)
+    suspend fun smartPlaylistItems(
+        @Path("id", encoded = true) id: String,
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<PaginatedLibraryEntries>
+
+    @GET(MarinerApiPaths.GENRES)
+    suspend fun genres(): Response<List<GenreResponse>>
+
+    @GET(MarinerApiPaths.GENRE)
+    suspend fun genre(@Path("id", encoded = true) id: String): Response<GenreResponse>
+
+    @GET(MarinerApiPaths.GENRE_ITEMS)
+    suspend fun genreItems(
+        @Path("id", encoded = true) id: String,
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<PaginatedLibraryEntries>
+
+    @GET(MarinerApiPaths.PEOPLE)
+    suspend fun people(
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?,
+        @Query("sort") sort: String?,
+        @Query("direction") direction: String?,
+        @Query("role") role: String?
+    ): Response<PaginatedPeopleResponse>
+
+    @GET(MarinerApiPaths.PERSON)
+    suspend fun person(@Path("id", encoded = true) id: String): Response<PersonResponse>
+
+    @GET(MarinerApiPaths.PERSON_CREDITS)
+    suspend fun personCredits(
+        @Path("id", encoded = true) id: String,
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<PaginatedLibraryEntries>
 }

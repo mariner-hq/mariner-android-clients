@@ -48,7 +48,21 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `POST /api/v1/parties/{id}/join`, `POST /api/v1/parties/{id}/leave`,
 `POST /api/v1/parties/{id}/ready`, `POST /api/v1/parties/{id}/start`,
 `POST /api/v1/parties/{id}/chat`, `POST /api/v1/parties/{id}/control`,
-`GET /api/v1/parties/{id}/events` and `GET /api/v1/events`, including the
+`GET /api/v1/parties/{id}/events`, `GET /api/v1/events`,
+`GET /api/v1/favorites`, `PUT /api/v1/favorites/{itemId}`,
+`DELETE /api/v1/favorites/{itemId}`, `POST /api/v1/browse/favorites`,
+`GET /api/v1/collections`, `POST /api/v1/collections`,
+`GET /api/v1/collections/{id}`, `PUT /api/v1/collections/{id}`,
+`DELETE /api/v1/collections/{id}`, `GET /api/v1/collections/{id}/items`,
+`POST /api/v1/collections/{id}/items`,
+`DELETE /api/v1/collections/{id}/items/{itemId}`,
+`GET /api/v1/smart-playlists`, `POST /api/v1/smart-playlists`,
+`GET /api/v1/smart-playlists/{id}`, `PUT /api/v1/smart-playlists/{id}`,
+`DELETE /api/v1/smart-playlists/{id}`,
+`GET /api/v1/smart-playlists/{id}/items`, `GET /api/v1/genres`,
+`GET /api/v1/genres/{id}`, `GET /api/v1/genres/{id}/items`,
+`GET /api/v1/people`, `GET /api/v1/people/{id}` and
+`GET /api/v1/people/{id}/credits`, including the
 `LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
 pagination DTOs, cast/crew/company/genre/trailer summaries, person results,
 technical info probe/summary/track DTOs, playback state/update DTOs, HLS
@@ -58,9 +72,13 @@ DTOs, trickplay manifest/frame DTOs (frames are untyped in the OpenAPI document
 and pinned from the server `TrickplayFrame` serializer), party summary/detail,
 member/seat/session/transport/chat DTOs, party request/control DTOs and the
 party room/viewer SSE payload DTOs (SSE payloads are untyped in the OpenAPI
-document and pinned from the server party service serializers), plus all
-transitive schemas. `PUT /api/v1/items/{item_id}/markers` is admin-only on the
-server and is intentionally not exposed by the viewer client. When a new API
+document and pinned from the server party service serializers), plus
+collection request/response and add-member DTOs, smart playlist request and
+response DTOs (raw filter trees pass through as untyped JSON, response sorts
+are the server's comma-separated string), genre and person response DTOs,
+paginated people and structured entry DTOs, and all transitive schemas.
+`PUT /api/v1/items/{item_id}/markers` is admin-only on the server and is
+intentionally not exposed by the viewer client. When a new API
 feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures

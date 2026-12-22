@@ -585,6 +585,65 @@ data class BrowsePage(val total: Long)
         with self.assertRaisesRegex(ValueError, "missing endpoint"):
             contract.build_manifest(missing_events)
 
+    def test_discovery_breadth_contract_rejects_wire_drift(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        spec = contract.pinned_spec(pinned)
+        contract.build_manifest(spec)
+
+        collection_count_drift = copy.deepcopy(spec)
+        collection_count_drift["components"]["schemas"]["CollectionResponse"]["properties"][
+            "item_count"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(collection_count_drift)
+
+        collection_required_drift = copy.deepcopy(spec)
+        collection_required_drift["components"]["schemas"]["CollectionResponse"]["required"].remove(
+            "name"
+        )
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(collection_required_drift)
+
+        playlist_sort_drift = copy.deepcopy(spec)
+        playlist_sort_drift["components"]["schemas"]["SmartPlaylistResponse"]["properties"][
+            "sorts"
+        ]["type"] = "integer"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(playlist_sort_drift)
+
+        playlist_request_drift = copy.deepcopy(spec)
+        playlist_request_drift["components"]["schemas"]["SmartPlaylistRequest"]["properties"][
+            "sorts"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(playlist_request_drift)
+
+        person_count_drift = copy.deepcopy(spec)
+        person_count_drift["components"]["schemas"]["PersonResponse"]["properties"][
+            "credit_count"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(person_count_drift)
+
+        genre_count_drift = copy.deepcopy(spec)
+        genre_count_drift["components"]["schemas"]["GenreResponse"]["properties"]["item_count"][
+            "type"
+        ] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(genre_count_drift)
+
+        people_page_drift = copy.deepcopy(spec)
+        people_page_drift["components"]["schemas"]["PaginatedPeopleResponse"]["properties"][
+            "limit"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(people_page_drift)
+
+        missing_endpoint = copy.deepcopy(spec)
+        del missing_endpoint["paths"]["/api/v1/people/{id}/credits"]
+        with self.assertRaisesRegex(ValueError, "missing endpoint"):
+            contract.build_manifest(missing_endpoint)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -308,6 +308,99 @@ class ContractDtoDecodingTest {
     }
 
     @Test
+    fun `raw filter trees round-trip through browse and smart playlist DTOs`() {
+        val filterJson = """{"kind":"group","conjunction":"or","children":[""" +
+            """{"kind":"clause","field":"title","operator":"contains",""" +
+            """"value":{"type":"text","value":"star"}},{"kind":"clause","field":"rating",""" +
+            """"operator":"gte","value":{"type":"float","value":7.5}}]}"""
+        val filter = json.parseToJsonElement(filterJson)
+        val browse = BrowseRequest(
+            scope = BrowseScope(kind = "favorites"),
+            filter = filter,
+            sorts = listOf("rating_desc")
+        )
+        val encodedBrowse = MarinerJson.encodeToString(BrowseRequest.serializer(), browse)
+        val browseBody = json.parseToJsonElement(encodedBrowse).jsonObject
+        assertEquals(filter, browseBody.getValue("filter"))
+
+        val request = SmartPlaylistRequest(
+            name = "High rated",
+            rules = filter,
+            sorts = listOf("rating_desc", "title_asc")
+        )
+        val encodedRequest = MarinerJson.encodeToString(SmartPlaylistRequest.serializer(), request)
+        val requestBody = json.parseToJsonElement(encodedRequest).jsonObject
+        assertEquals(filter, requestBody.getValue("rules"))
+        assertEquals(
+            listOf("rating_desc", "title_asc"),
+            requestBody.getValue("sorts").jsonArray.map { it.jsonPrimitive.content }
+        )
+
+        val omitted = SmartPlaylistRequest(name = "Everything")
+        val omittedBody = json.parseToJsonElement(
+            MarinerJson.encodeToString(SmartPlaylistRequest.serializer(), omitted)
+        ).jsonObject
+        assertEquals(setOf("name"), omittedBody.keys)
+
+        val response = MarinerJson.decodeFromString<SmartPlaylistResponse>(
+            """{"id":"playlist-1","name":"Everything","rules":$filterJson,""" +
+                """"sorts":null,"created_at":1,"updated_at":2}"""
+        )
+        assertEquals(filter, response.rules)
+        assertNull(response.sorts)
+
+        val matchAll = MarinerJson.decodeFromString<SmartPlaylistResponse>(
+            """{"id":"playlist-2","name":"All","rules":null,"created_at":1,"updated_at":2}"""
+        )
+        assertNull(matchAll.rules)
+        assertNull(matchAll.sorts)
+    }
+
+    @Test
+    fun `collection and people payloads accept absent additive fields`() {
+        val collection = MarinerJson.decodeFromString<CollectionResponse>(
+            """{"id":"collection-1","name":"Watchlist","item_count":3,""" +
+                """"created_at":1,"updated_at":2}"""
+        )
+        assertNull(collection.containsTarget)
+
+        val people = MarinerJson.decodeFromString<PaginatedPeopleResponse>(
+            """{"people":[{"id":"person-1","name":"Jordan Actor"}],""" +
+                """"total":1,"offset":0,"limit":20}"""
+        )
+        assertEquals(0L, people.people.single().creditCount)
+        assertNull(people.people.single().providerId)
+
+        val genre = MarinerJson.decodeFromString<GenreResponse>(
+            """{"id":"genre-1","key":"drama","name":"Drama","item_count":0,""" +
+                """"created_at":1,"updated_at":2}"""
+        )
+        assertNull(genre.imageUrl)
+
+        val add = MarinerJson.decodeFromString<AddCollectionItemRequest>("{}")
+        assertNull(add.mediaItemId)
+        assertNull(add.showId)
+    }
+
+    @Test
+    fun `browse scope kinds verified in the server contract pass through`() {
+        listOf("library", "genre", "person", "collection", "favorites", "all").forEach { kind ->
+            val decoded = MarinerJson.decodeFromString<BrowseScope>("""{"kind":"$kind"}""")
+            assertEquals(kind, decoded.kind)
+            assertNull(decoded.id)
+            val encoded = MarinerJson.encodeToString(BrowseScope.serializer(), decoded)
+            val body = json.parseToJsonElement(encoded).jsonObject
+            assertEquals(setOf("kind"), body.keys)
+            assertEquals(kind, body.getValue("kind").jsonPrimitive.content)
+        }
+        val scoped = MarinerJson.decodeFromString<BrowseScope>(
+            """{"kind":"collection","id":"collection-1"}"""
+        )
+        assertEquals("collection", scoped.kind)
+        assertEquals("collection-1", scoped.id)
+    }
+
+    @Test
     fun `credential-bearing DTOs redact secrets from toString`() {
         val profile = UserProfile(id = "profile-1", displayName = "Alex", kind = "standard")
         val user = User(id = "user-1", username = "alex", isAdmin = false, profile = profile)
@@ -391,6 +484,8 @@ class ContractDtoDecodingTest {
                 assertEquals(3, decoded.episodeNumber)
                 assertEquals(1, decoded.seasonNumber)
                 assertEquals("Sample Show", decoded.showTitle)
+                assertEquals("album-1", decoded.albumId)
+                assertEquals(1_704_067_500L, decoded.missingSince)
                 assertTrue(decoded.favorited)
             }
             "MediaLibrary" -> {
@@ -431,6 +526,10 @@ class ContractDtoDecodingTest {
                 assertEquals("opaque-cursor", decoded.cursor)
                 assertEquals(10L, decoded.offset)
                 assertEquals(20L, decoded.limit)
+                val filter = decoded.filter?.jsonObject
+                assertEquals("group", filter?.getValue("kind")?.jsonPrimitive?.content)
+                assertEquals("and", filter?.getValue("conjunction")?.jsonPrimitive?.content)
+                assertEquals(2, filter?.getValue("children")?.jsonArray?.size)
             }
             "BrowseScope" -> {
                 val decoded = MarinerJson.decodeFromString<BrowseScope>(payload)
@@ -596,12 +695,74 @@ class ContractDtoDecodingTest {
                 assertEquals(20L, decoded.limit)
                 assertEquals("next-cursor", decoded.nextCursor)
             }
-            "Person" -> {
-                val decoded = MarinerJson.decodeFromString<Person>(payload)
+            "PersonResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PersonResponse>(payload)
                 assertEquals("person-1", decoded.id)
                 assertEquals("Jordan Actor", decoded.name)
+                assertEquals("tmdb-1", decoded.providerId)
                 assertEquals("/api/v1/people/person-1/images/headshot", decoded.headshotUrl)
                 assertEquals(12L, decoded.creditCount)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_200L, decoded.updatedAt)
+                val aliased: Person = decoded
+                assertEquals("person-1", aliased.id)
+            }
+            "AddCollectionItemRequest" -> {
+                val decoded = MarinerJson.decodeFromString<AddCollectionItemRequest>(payload)
+                assertEquals("item-1", decoded.mediaItemId)
+                assertNull(decoded.showId)
+            }
+            "CollectionRequest" -> {
+                val decoded = MarinerJson.decodeFromString<CollectionRequest>(payload)
+                assertEquals("Favorites 2026", decoded.name)
+            }
+            "CollectionResponse" -> {
+                val decoded = MarinerJson.decodeFromString<CollectionResponse>(payload)
+                assertEquals("collection-1", decoded.id)
+                assertEquals("Favorites 2026", decoded.name)
+                assertEquals(2L, decoded.itemCount)
+                assertTrue(decoded.containsTarget == true)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_300L, decoded.updatedAt)
+            }
+            "GenreResponse" -> {
+                val decoded = MarinerJson.decodeFromString<GenreResponse>(payload)
+                assertEquals("genre-1", decoded.id)
+                assertEquals("science_fiction", decoded.key)
+                assertEquals("Science Fiction", decoded.name)
+                assertEquals(12L, decoded.itemCount)
+                assertEquals("/api/v1/items/item-1/images/poster", decoded.imageUrl)
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_200L, decoded.updatedAt)
+            }
+            "PaginatedPeopleResponse" -> {
+                val decoded = MarinerJson.decodeFromString<PaginatedPeopleResponse>(payload)
+                assertEquals(1, decoded.people.size)
+                assertEquals("person-1", decoded.people.single().id)
+                assertEquals(1L, decoded.total)
+                assertEquals(0L, decoded.offset)
+                assertEquals(20L, decoded.limit)
+            }
+            "SmartPlaylistRequest" -> {
+                val decoded = MarinerJson.decodeFromString<SmartPlaylistRequest>(payload)
+                assertEquals("Recently Added", decoded.name)
+                assertEquals(listOf("added_desc", "title_asc"), decoded.sorts)
+                assertEquals(
+                    "group",
+                    decoded.rules?.jsonObject?.getValue("kind")?.jsonPrimitive?.content
+                )
+            }
+            "SmartPlaylistResponse" -> {
+                val decoded = MarinerJson.decodeFromString<SmartPlaylistResponse>(payload)
+                assertEquals("playlist-1", decoded.id)
+                assertEquals("Recently Added", decoded.name)
+                assertEquals("added_desc,title_asc", decoded.sorts)
+                assertEquals(
+                    "group",
+                    decoded.rules?.jsonObject?.getValue("kind")?.jsonPrimitive?.content
+                )
+                assertEquals(1_704_067_200L, decoded.createdAt)
+                assertEquals(1_704_067_300L, decoded.updatedAt)
             }
             "SearchResponse" -> {
                 val decoded = MarinerJson.decodeFromString<SearchResponse>(payload)

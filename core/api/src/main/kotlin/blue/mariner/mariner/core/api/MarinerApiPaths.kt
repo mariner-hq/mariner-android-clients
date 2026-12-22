@@ -44,6 +44,22 @@ internal object MarinerApiPaths {
     const val PARTY_CONTROL = "api/v1/parties/{id}/control"
     const val PARTY_EVENTS = "api/v1/parties/{id}/events"
     const val EVENTS = "api/v1/events"
+    const val FAVORITES = "api/v1/favorites"
+    const val FAVORITE = "api/v1/favorites/{itemId}"
+    const val BROWSE_FAVORITES = "api/v1/browse/favorites"
+    const val COLLECTIONS = "api/v1/collections"
+    const val COLLECTION = "api/v1/collections/{id}"
+    const val COLLECTION_ITEMS = "api/v1/collections/{id}/items"
+    const val COLLECTION_ITEM = "api/v1/collections/{id}/items/{itemId}"
+    const val SMART_PLAYLISTS = "api/v1/smart-playlists"
+    const val SMART_PLAYLIST = "api/v1/smart-playlists/{id}"
+    const val SMART_PLAYLIST_ITEMS = "api/v1/smart-playlists/{id}/items"
+    const val GENRES = "api/v1/genres"
+    const val GENRE = "api/v1/genres/{id}"
+    const val GENRE_ITEMS = "api/v1/genres/{id}/items"
+    const val PEOPLE = "api/v1/people"
+    const val PERSON = "api/v1/people/{id}"
+    const val PERSON_CREDITS = "api/v1/people/{id}/credits"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -132,4 +148,26 @@ internal object MarinerApiPaths {
     fun partyControl(id: String): String = "${party(id)}/control"
 
     fun partyEvents(id: String): String = "${party(id)}/events"
+
+    fun favorite(itemId: String): String = "api/v1/favorites/${MarinerPathSegment.encode(itemId)}"
+
+    fun collection(id: String): String = "api/v1/collections/${MarinerPathSegment.encode(id)}"
+
+    fun collectionItems(id: String): String = "${collection(id)}/items"
+
+    fun collectionItem(id: String, itemId: String): String =
+        "${collectionItems(id)}/${MarinerPathSegment.encode(itemId)}"
+
+    fun smartPlaylist(id: String): String =
+        "api/v1/smart-playlists/${MarinerPathSegment.encode(id)}"
+
+    fun smartPlaylistItems(id: String): String = "${smartPlaylist(id)}/items"
+
+    fun genre(id: String): String = "api/v1/genres/${MarinerPathSegment.encode(id)}"
+
+    fun genreItems(id: String): String = "${genre(id)}/items"
+
+    fun person(id: String): String = "api/v1/people/${MarinerPathSegment.encode(id)}"
+
+    fun personCredits(id: String): String = "${person(id)}/credits"
 }

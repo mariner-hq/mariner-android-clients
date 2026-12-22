@@ -1,4 +1,8 @@
 {
+  "AddCollectionItemRequest": {
+    "media_item_id": "item-1",
+    "show_id": null
+  },
   "AudioTrackResponse": {
     "channels": 6,
     "codec": "aac",
@@ -24,6 +28,32 @@
   },
   "BrowseRequest": {
     "cursor": "opaque-cursor",
+    "filter": {
+      "children": [
+        {
+          "field": "year",
+          "kind": "clause",
+          "operator": "gte",
+          "value": {
+            "type": "number",
+            "value": 2020
+          }
+        },
+        {
+          "field": "genre",
+          "kind": "clause",
+          "operator": "in",
+          "value": {
+            "type": "text_list",
+            "value": [
+              "genre-1"
+            ]
+          }
+        }
+      ],
+      "conjunction": "and",
+      "kind": "group"
+    },
     "limit": 20,
     "offset": 10,
     "scope": {
@@ -49,6 +79,17 @@
   "ChatRequest": {
     "body": "Hello there",
     "kind": "text"
+  },
+  "CollectionRequest": {
+    "name": "Favorites 2026"
+  },
+  "CollectionResponse": {
+    "contains_target": true,
+    "created_at": 1704067200,
+    "id": "collection-1",
+    "item_count": 2,
+    "name": "Favorites 2026",
+    "updated_at": 1704067300
   },
   "Company": {
     "id": "company-1",
@@ -171,6 +212,15 @@
     "key": "science_fiction",
     "name": "Science Fiction"
   },
+  "GenreResponse": {
+    "created_at": 1704067200,
+    "id": "genre-1",
+    "image_url": "/api/v1/items/item-1/images/poster",
+    "item_count": 12,
+    "key": "science_fiction",
+    "name": "Science Fiction",
+    "updated_at": 1704067200
+  },
   "HlsSessionResponse": {
     "active_tiers": [
       "720p",
@@ -193,11 +243,13 @@
       {
         "episode_count": 12,
         "item": {
+          "album_id": "album-1",
           "backdrop_url": "/api/v1/items/item-1/images/backdrop",
           "duration_seconds": 7200.0,
           "episode_number": 3,
           "favorited": true,
           "id": "item-1",
+          "missing_since": 1704067500,
           "overview": "A sample movie.",
           "position_seconds": 120.5,
           "poster_url": "/api/v1/items/item-1/images/poster",
@@ -221,11 +273,13 @@
   "HomeResponse": {
     "continue_watching": [
       {
+        "album_id": "album-1",
         "backdrop_url": "/api/v1/items/item-1/images/backdrop",
         "duration_seconds": 7200.0,
         "episode_number": 3,
         "favorited": true,
         "id": "item-1",
+        "missing_since": 1704067500,
         "overview": "A sample movie.",
         "position_seconds": 120.5,
         "poster_url": "/api/v1/items/item-1/images/poster",
@@ -237,11 +291,13 @@
     ],
     "favorites": [
       {
+        "album_id": "album-1",
         "backdrop_url": "/api/v1/items/item-1/images/backdrop",
         "duration_seconds": 7200.0,
         "episode_number": 3,
         "favorited": true,
         "id": "item-1",
+        "missing_since": 1704067500,
         "overview": "A sample movie.",
         "position_seconds": 120.5,
         "poster_url": "/api/v1/items/item-1/images/poster",
@@ -255,11 +311,13 @@
       {
         "episode_count": 12,
         "item": {
+          "album_id": "album-1",
           "backdrop_url": "/api/v1/items/item-1/images/backdrop",
           "duration_seconds": 7200.0,
           "episode_number": 3,
           "favorited": true,
           "id": "item-1",
+          "missing_since": 1704067500,
           "overview": "A sample movie.",
           "position_seconds": 120.5,
           "poster_url": "/api/v1/items/item-1/images/poster",
@@ -299,11 +357,13 @@
           {
             "episode_count": 12,
             "item": {
+              "album_id": "album-1",
               "backdrop_url": "/api/v1/items/item-1/images/backdrop",
               "duration_seconds": 7200.0,
               "episode_number": 3,
               "favorited": true,
               "id": "item-1",
+              "missing_since": 1704067500,
               "overview": "A sample movie.",
               "position_seconds": 120.5,
               "poster_url": "/api/v1/items/item-1/images/poster",
@@ -327,11 +387,13 @@
     ],
     "up_next": [
       {
+        "album_id": "album-1",
         "backdrop_url": "/api/v1/items/item-1/images/backdrop",
         "duration_seconds": 7200.0,
         "episode_number": 3,
         "favorited": true,
         "id": "item-1",
+        "missing_since": 1704067500,
         "overview": "A sample movie.",
         "position_seconds": 120.5,
         "poster_url": "/api/v1/items/item-1/images/poster",
@@ -418,11 +480,13 @@
   "LibraryEntry": {
     "episode_count": 12,
     "item": {
+      "album_id": "album-1",
       "backdrop_url": "/api/v1/items/item-1/images/backdrop",
       "duration_seconds": 7200.0,
       "episode_number": 3,
       "favorited": true,
       "id": "item-1",
+      "missing_since": 1704067500,
       "overview": "A sample movie.",
       "position_seconds": 120.5,
       "poster_url": "/api/v1/items/item-1/images/poster",
@@ -469,11 +533,13 @@
     ]
   },
   "MediaItem": {
+    "album_id": "album-1",
     "backdrop_url": "/api/v1/items/item-1/images/backdrop",
     "duration_seconds": 7200.0,
     "episode_number": 3,
     "favorited": true,
     "id": "item-1",
+    "missing_since": 1704067500,
     "overview": "A sample movie.",
     "position_seconds": 120.5,
     "poster_url": "/api/v1/items/item-1/images/poster",
@@ -493,11 +559,13 @@
       {
         "episode_count": 12,
         "item": {
+          "album_id": "album-1",
           "backdrop_url": "/api/v1/items/item-1/images/backdrop",
           "duration_seconds": 7200.0,
           "episode_number": 3,
           "favorited": true,
           "id": "item-1",
+          "missing_since": 1704067500,
           "overview": "A sample movie.",
           "position_seconds": 120.5,
           "poster_url": "/api/v1/items/item-1/images/poster",
@@ -525,11 +593,13 @@
   "PaginatedMediaItems": {
     "items": [
       {
+        "album_id": "album-1",
         "backdrop_url": "/api/v1/items/item-1/images/backdrop",
         "duration_seconds": 7200.0,
         "episode_number": 3,
         "favorited": true,
         "id": "item-1",
+        "missing_since": 1704067500,
         "overview": "A sample movie.",
         "position_seconds": 120.5,
         "poster_url": "/api/v1/items/item-1/images/poster",
@@ -542,6 +612,22 @@
     "limit": 20,
     "next_cursor": "next-cursor",
     "offset": 0,
+    "total": 1
+  },
+  "PaginatedPeopleResponse": {
+    "limit": 20,
+    "offset": 0,
+    "people": [
+      {
+        "created_at": 1704067200,
+        "credit_count": 12,
+        "headshot_url": "/api/v1/people/person-1/images/headshot",
+        "id": "person-1",
+        "name": "Jordan Actor",
+        "provider_id": "tmdb-1",
+        "updated_at": 1704067200
+      }
+    ],
     "total": 1
   },
   "PartyChatEvent": {
@@ -744,11 +830,14 @@
       }
     }
   },
-  "Person": {
+  "PersonResponse": {
+    "created_at": 1704067200,
     "credit_count": 12,
     "headshot_url": "/api/v1/people/person-1/images/headshot",
     "id": "person-1",
-    "name": "Jordan Actor"
+    "name": "Jordan Actor",
+    "provider_id": "tmdb-1",
+    "updated_at": 1704067200
   },
   "PlaybackStateResponse": {
     "completed": false,
@@ -769,11 +858,13 @@
       {
         "episode_count": 12,
         "item": {
+          "album_id": "album-1",
           "backdrop_url": "/api/v1/items/item-1/images/backdrop",
           "duration_seconds": 7200.0,
           "episode_number": 3,
           "favorited": true,
           "id": "item-1",
+          "missing_since": 1704067500,
           "overview": "A sample movie.",
           "position_seconds": 120.5,
           "poster_url": "/api/v1/items/item-1/images/poster",
@@ -797,10 +888,13 @@
     "offset": 0,
     "people": [
       {
+        "created_at": 1704067200,
         "credit_count": 12,
         "headshot_url": "/api/v1/people/person-1/images/headshot",
         "id": "person-1",
-        "name": "Jordan Actor"
+        "name": "Jordan Actor",
+        "provider_id": "tmdb-1",
+        "updated_at": 1704067200
       }
     ],
     "suggestion": "Sample Movie",
@@ -984,6 +1078,72 @@
   "ShowReference": {
     "id": "show-1",
     "title": "Sample Show"
+  },
+  "SmartPlaylistRequest": {
+    "name": "Recently Added",
+    "rules": {
+      "children": [
+        {
+          "field": "year",
+          "kind": "clause",
+          "operator": "gte",
+          "value": {
+            "type": "number",
+            "value": 2020
+          }
+        },
+        {
+          "field": "genre",
+          "kind": "clause",
+          "operator": "in",
+          "value": {
+            "type": "text_list",
+            "value": [
+              "genre-1"
+            ]
+          }
+        }
+      ],
+      "conjunction": "and",
+      "kind": "group"
+    },
+    "sorts": [
+      "added_desc",
+      "title_asc"
+    ]
+  },
+  "SmartPlaylistResponse": {
+    "created_at": 1704067200,
+    "id": "playlist-1",
+    "name": "Recently Added",
+    "rules": {
+      "children": [
+        {
+          "field": "year",
+          "kind": "clause",
+          "operator": "gte",
+          "value": {
+            "type": "number",
+            "value": 2020
+          }
+        },
+        {
+          "field": "genre",
+          "kind": "clause",
+          "operator": "in",
+          "value": {
+            "type": "text_list",
+            "value": [
+              "genre-1"
+            ]
+          }
+        }
+      ],
+      "conjunction": "and",
+      "kind": "group"
+    },
+    "sorts": "added_desc,title_asc",
+    "updated_at": 1704067300
   },
   "SubtitleCandidateResponse": {
     "downloads": 1200,
