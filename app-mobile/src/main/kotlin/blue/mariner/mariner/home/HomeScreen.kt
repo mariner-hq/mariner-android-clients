@@ -2,6 +2,8 @@ package blue.mariner.mariner.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +47,11 @@ fun HomeRoute(
     onOpenDownloads: () -> Unit = {},
     onOpenParties: () -> Unit = {},
     onOpenParty: (String) -> Unit = {},
+    onOpenFavorites: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null,
+    onOpenSmartPlaylists: (() -> Unit)? = null,
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
@@ -79,6 +86,11 @@ fun HomeRoute(
         onOpenDownloads = onOpenDownloads,
         onOpenParties = onOpenParties,
         onOpenParty = onOpenParty,
+        onOpenFavorites = onOpenFavorites,
+        onOpenCollections = onOpenCollections,
+        onOpenSmartPlaylists = onOpenSmartPlaylists,
+        onOpenGenres = onOpenGenres,
+        onOpenPeople = onOpenPeople,
         maintenanceNotice = maintenanceNotice,
         onDismissMaintenanceNotice = onDismissMaintenanceNotice
     )
@@ -98,6 +110,11 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenParties: () -> Unit = {},
     onOpenParty: (String) -> Unit = {},
+    onOpenFavorites: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null,
+    onOpenSmartPlaylists: (() -> Unit)? = null,
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {}
 ) {
@@ -112,6 +129,11 @@ fun HomeScreen(
             onSearch = onSearch,
             onOpenDownloads = onOpenDownloads,
             onOpenParties = onOpenParties,
+            onOpenFavorites = onOpenFavorites,
+            onOpenCollections = onOpenCollections,
+            onOpenSmartPlaylists = onOpenSmartPlaylists,
+            onOpenGenres = onOpenGenres,
+            onOpenPeople = onOpenPeople,
             maintenanceNotice = maintenanceNotice,
             onDismissMaintenanceNotice = onDismissMaintenanceNotice
         )
@@ -144,6 +166,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeHeader(
     displayName: String,
@@ -151,6 +174,11 @@ private fun HomeHeader(
     onSearch: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenParties: () -> Unit,
+    onOpenFavorites: (() -> Unit)?,
+    onOpenCollections: (() -> Unit)?,
+    onOpenSmartPlaylists: (() -> Unit)?,
+    onOpenGenres: (() -> Unit)?,
+    onOpenPeople: (() -> Unit)?,
     maintenanceNotice: String?,
     onDismissMaintenanceNotice: () -> Unit
 ) {
@@ -188,12 +216,13 @@ private fun HomeHeader(
                 onClick = onSignOut
             )
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(
                 space = MarinerSpacing.sm,
                 alignment = Alignment.End
-            )
+            ),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             MarinerSecondaryButton(
                 text = stringResource(R.string.home_search),
@@ -207,6 +236,63 @@ private fun HomeHeader(
                     contentDescription = downloadsDescription
                 }
             )
+        }
+        val discoveryEntries = listOfNotNull(
+            onOpenFavorites?.let { action ->
+                DiscoveryEntryButton(
+                    label = stringResource(R.string.favorites_title),
+                    description = stringResource(R.string.home_openFavorites),
+                    onClick = action
+                )
+            },
+            onOpenCollections?.let { action ->
+                DiscoveryEntryButton(
+                    label = stringResource(R.string.collections_title),
+                    description = stringResource(R.string.home_openCollections),
+                    onClick = action
+                )
+            },
+            onOpenSmartPlaylists?.let { action ->
+                DiscoveryEntryButton(
+                    label = stringResource(R.string.smartPlaylists_title),
+                    description = stringResource(R.string.home_openSmartPlaylists),
+                    onClick = action
+                )
+            },
+            onOpenGenres?.let { action ->
+                DiscoveryEntryButton(
+                    label = stringResource(R.string.genres_title),
+                    description = stringResource(R.string.home_openGenres),
+                    onClick = action
+                )
+            },
+            onOpenPeople?.let { action ->
+                DiscoveryEntryButton(
+                    label = stringResource(R.string.people_title),
+                    description = stringResource(R.string.home_openPeople),
+                    onClick = action
+                )
+            }
+        )
+        if (discoveryEntries.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                discoveryEntries.forEach { entry ->
+                    val label = entry.label
+                    val description = entry.description
+                    val action = entry.onClick
+                    MarinerSecondaryButton(
+                        text = label,
+                        onClick = action,
+                        modifier = Modifier.semantics {
+                            contentDescription = description
+                        }
+                    )
+                }
+            }
         }
         val partiesDescription = stringResource(R.string.party_openParties)
         MarinerSecondaryButton(
@@ -230,6 +316,12 @@ private fun HomeHeader(
         }
     }
 }
+
+private data class DiscoveryEntryButton(
+    val label: String,
+    val description: String,
+    val onClick: () -> Unit
+)
 
 @Composable
 private fun HomeLoading(modifier: Modifier = Modifier) {

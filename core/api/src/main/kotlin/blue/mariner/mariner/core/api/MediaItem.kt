@@ -3,7 +3,7 @@ package blue.mariner.mariner.core.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** A playback item summary used by home cards. */
+/** A playback item summary used by home cards and item listings. */
 @Serializable
 data class MediaItem(
     val id: String,
@@ -24,5 +24,9 @@ data class MediaItem(
     val seasonNumber: Int? = null,
     @SerialName("show_title")
     val showTitle: String? = null,
-    val favorited: Boolean = false
+    val favorited: Boolean = false,
+    @SerialName("album_id")
+    val albumId: String? = null,
+    @SerialName("missing_since")
+    val missingSince: Long? = null
 )

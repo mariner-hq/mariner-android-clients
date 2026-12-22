@@ -1,5 +1,11 @@
 package blue.mariner.mariner.navigation
 
+/** Which collection member target the add-to-collection picker edits. */
+enum class CollectionPickerTargetKind {
+    Item,
+    Show
+}
+
 /** Auth-safe destinations reachable from the signed-in discovery shell. */
 sealed interface DiscoveryDestination {
     /** Stable key used to scope each destination's view model store. */
@@ -56,6 +62,57 @@ sealed interface DiscoveryDestination {
 
     data class PartyLive(val partyId: String) : DiscoveryDestination {
         override val key: String = "party-live:$partyId"
+    }
+
+    data object Favorites : DiscoveryDestination {
+        override val key: String = "favorites"
+    }
+
+    data object Collections : DiscoveryDestination {
+        override val key: String = "collections"
+    }
+
+    data class CollectionDetail(val collectionId: String, val name: String) :
+        DiscoveryDestination {
+        override val key: String = "collection:$collectionId"
+    }
+
+    data class AddToCollection(
+        val kind: CollectionPickerTargetKind,
+        val targetId: String,
+        val title: String
+    ) : DiscoveryDestination {
+        override val key: String = "add-to-collection:${kind.name}:$targetId"
+    }
+
+    data object SmartPlaylists : DiscoveryDestination {
+        override val key: String = "smart-playlists"
+    }
+
+    data class SmartPlaylistDetail(val playlistId: String, val name: String) :
+        DiscoveryDestination {
+        override val key: String = "smart-playlist:$playlistId"
+    }
+
+    data class SmartPlaylistEditor(val playlistId: String?, val name: String?) :
+        DiscoveryDestination {
+        override val key: String = "smart-playlist-editor:${playlistId ?: "new"}"
+    }
+
+    data object Genres : DiscoveryDestination {
+        override val key: String = "genres"
+    }
+
+    data class GenreDetail(val genreId: String, val name: String) : DiscoveryDestination {
+        override val key: String = "genre:$genreId"
+    }
+
+    data object People : DiscoveryDestination {
+        override val key: String = "people"
+    }
+
+    data class PersonDetail(val personId: String, val name: String) : DiscoveryDestination {
+        override val key: String = "person:$personId"
     }
 }
 

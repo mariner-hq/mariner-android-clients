@@ -65,12 +65,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tolerant trickplay frames, marker polling lifecycle and six-locale strings.
 - Milestone 6 watch parties and live events: verified party list/create/detail/
   join/leave/ready/start/chat/control/room-SSE and viewer-events contract
-  (46 endpoints / 66 DTOs), pure party session/presence/chat/control/timebase
-  sync and viewer-event policies, mobile party discovery store, Home Watch
-  together entry/spotlight, ItemDetail Start/Join party actions, lobby seats/
-  ready gate/join-live confirmation, shared-HLS live playback sync, paced chat
-  and reactions, shared burn-in subtitle selection, viewer-event invalidation
-  bus and six-locale strings.
+  (46 endpoints / 66 DTOs at the M6 milestone), pure party session/presence/
+  chat/control/timebase sync and viewer-event policies, mobile party discovery
+  store, Home Watch together entry/spotlight, ItemDetail Start/Join party
+  actions, lobby seats/ready gate/join-live confirmation, shared-HLS live
+  playback sync, paced chat and reactions, shared burn-in subtitle selection,
+  viewer-event invalidation bus and six-locale strings.
 - M6 review hardening: 45s SSE keepalive timeout, single authoritative bounded
   strict-UTF-8 SSE parser with atomic malformed-frame discard, Last-Event-ID
   reconnect header and typed Retry-After floor, removal of dead duplicate SSE
@@ -81,6 +81,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   control guards, chat draft restore on background cancel, runtime reduced-
   motion observation, generic 409 conflict mapping and updated architecture/
   testing/release docs.
+- Milestone 7 discovery breadth: verified favorites, collections, smart
+  playlists, genres and people contract (70 endpoints / 73 DTOs against
+  OpenAPI 0.4.3), collections membership XOR probe, source-compatible DTO
+  ordering, mobile Favorites, Collections overview/detail and AddToCollection
+  picker, localized Genres/Genre detail, People/Person detail, Smart Playlists
+  list/detail/editor with recursive rules, lookups, debounced live preview,
+  rule summaries and sort editing, navigation/Home/Search/ItemDetail/ShowDetail
+  integration, six-locale genre catalog and canonical/open-tail labeling.
+- M7 review hardening: complete 32-key canonical and open-tail provider genre
+  labels, provider-to-metric mapping/reset with legacy preservation, resolved
+  smart-playlist summaries with neutral unresolved placeholders, removal
+  pagination offset/hasMore adjustment, retained detail route re-entry refresh,
+  refresh-versus-load-more race fixes, editor save/load and stale lookup 401
+  fences, accessibility current-value/selected/radio semantics, Apple/Web
+  empty-sort default parity, add-to-collection copy fix and DTO source
+  compatibility tests. Favorites filter/sort, People role/sort controls, grid
+  views and remote artwork/headshots remain deferred parity items.
 
 ## [0.1.0] - 2026-12-21
 

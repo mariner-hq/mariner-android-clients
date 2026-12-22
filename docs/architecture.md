@@ -94,22 +94,28 @@ The server owns the API and data contract. The client uses:
   `technicalInfo`, `playbackState` (404 -> null), `updatePlaybackState`
   (204 -> null), `startHlsSession`, `endHlsSession`, `hlsPlaylistStatus` and
   the HLS file-serving endpoint, plus `MediaRequestResolver` for scoped
-  stream/HLS media URLs and `mediaHttpClient()` for Media3 transfer. The
-  pinned manifest covers 46 endpoints and 66 DTOs, including browse
-  scope/request, detail credits/genres/seasons, playback technical/HLS,
-  M5 subtitle/marker/trickplay/next-up and M6 party rooms,
-  chat/control/events, room SSE and viewer SSE. Path parameters are escaped as
-  single segments by `MarinerPathSegment`, including HLS serving path
-  segments. `MarinerEndpointCatalog` and the checked-in manifest at
+  stream/HLS media URLs and `mediaHttpClient()` for Media3 transfer; M7
+  discovery breadth adds favorites list/add/remove and browse-favorites,
+  collections CRUD/items/add/remove with XOR membership probe
+  (`contains_item_id` or `contains_show_id`, never both), smart playlists
+  CRUD/items, genres list/detail/items and people list/detail/credits. The
+  pinned manifest covers 70 endpoints and 73 DTOs, including browse
+  scope/request/filter, detail credits/genres/seasons, playback technical/HLS,
+  M5 subtitle/marker/trickplay/next-up, M6 party rooms/chat/control/events and
+  room/viewer SSE, and M7 organization/discovery responses. Path parameters are
+  escaped as single segments by `MarinerPathSegment`, including HLS serving
+  path segments. `MarinerEndpointCatalog` and the checked-in manifest at
   `core/api/src/test/resources/contracts/openapi-used.json` are verified by
   `ContractManifestTest` and the pinned Kotlin DTO parser; DTO models mirror
   the server OpenAPI document, and the hand-written boundary owns headers,
   retries, cancellation, streaming, downloads and error mapping. Playback DTOs
   use additive defaults for older-server missing HDR/HLS fields, `hdr` is
-  omitted from HLS start queries unless HDR is requested, and M5/M6 pin
-  subtitles, markers, trickplay, next-up and party/live-event shapes with
-  additive defaults, bounded preview fetching, tolerant trickplay frame
-  decoding, and scoped subtitle/sprite/SSE transport.
+  omitted from HLS start queries unless HDR is requested, and M5-M7 pin
+  subtitles, markers, trickplay, next-up, party/live-event and discovery
+  shapes with additive defaults, source-compatible constructor ordering for
+  `Person`/`BrowseRequest`/`MediaItem`, bounded preview fetching, tolerant
+  trickplay frame decoding, scoped subtitle/sprite/SSE transport and typed
+  error mapping for malformed or unknown responses.
 
 ## Design system and localization
 
@@ -151,11 +157,11 @@ card/search destinations. Browse lists library entries with server
 cursor/offset paging and dedupe; Item, Show and Season detail render verified
 metadata, credits, genres and seasons/episodes; Season keeps loaded metadata
 with independent episode errors/retry; Search supports query fencing, paged
-results, people (read-only in M2), suggestion retry and item destinations.
-Genre keys map to localized labels with title-case fallback; detail screens
-use Port Light placeholder heroes and safe HTTP(S) trailer links. Remote
-artwork transport, people detail, Browse sort/filter parity and full
-mutation/favorite flows remain deferred, as documented in the M2 PR.
+results, people, suggestion retry and item destinations. Genre keys map to
+localized labels with safe fallback; detail screens use Port Light placeholder
+heroes and safe HTTP(S) trailer links. People detail, favorites, collections,
+genres and smart playlists landed in M7; remote artwork transport and Browse
+sort/filter parity remain deferred as listed in the M7 section.
 
 M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
 planning from verified technical info/capabilities, progress-save throttling
@@ -266,6 +272,39 @@ Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
 Remote artwork/avatar transport, Home start invitations, Activity/Devices shells
 and TV party surfaces remain deferred.
+
+M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
+People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
+source-compatible positional constructors; `SessionDiscoveryBreadthGateway`
+wraps them with account fencing, typed `MarinerError` mapping and a shared
+`DiscoveryBreadthGateway` seam. The collections membership probe enforces XOR
+between `contains_item_id` and `contains_show_id` before any request. Mobile
+feature packages are `favorites` (paged list, per-item unfavorite, ItemDetail
+favorite toggle), `collections` (overview with create/rename/delete, detail
+with paged structured entries/removal/delete/rename, shared AddToCollection
+picker for items and shows with membership probes and create-and-add), `genres`
+(localized list/detail with paged entries), `people` (paged list, resilient
+person detail with independent credits and route-name fallback) and
+`smartplaylists` (pure rule tree/draft/compiler/summary, list/detail/editor with
+recursive AND/OR groups, lookup resolution, debounced live match preview and
+change signal). Navigation/Home/Search/ItemDetail/ShowDetail integrate all
+surfaces; Home exposes wrapping entries and Search people open Person detail.
+Genre labels localize all 32 server canonical keys across six locales; open-tail
+genres use the provider `name` (never the key or hashed `open_*` key), preserve
+mixed-case/acronyms and title-case only lowercase with Web TV acronym handling.
+Smart playlist editing mirrors verified server fields/operators/value types,
+max depth eight, provider-to-metric mapping (`tmdb`/`user_rating`,
+`tvdb`/`popularity` plus appended legacy metrics), sort tokens and Apple/Web
+empty-sort defaults; unresolved summary lookups use a neutral localized
+placeholder instead of raw IDs. Detail routes refresh on re-entry, removal
+adjusts pagination offsets, refresh failures clear load-more state, editor
+controls are disabled and fenced during save, stale lookup 401s stay
+account/generation fenced, and menus/toggles expose current-value and selected/
+radio semantics. Explicit M7 deferred parity: favorites filter/sort UI does not
+use `browseFavorites`/`BrowseRequest.filter` yet; People role/sort controls and
+grid views are not exposed; remote artwork/headshots and the person images
+endpoint are not implemented; smart playlists keep honest default ordering with
+no fake filters.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the

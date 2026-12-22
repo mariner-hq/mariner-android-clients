@@ -35,6 +35,7 @@ fun ItemDetailRoute(
     onDownload: (String, String) -> Unit = { _, _ -> },
     onSubtitles: ((String, String) -> Unit)? = null,
     onOpenParty: (String) -> Unit = {},
+    onAddToCollection: ((String, String) -> Unit)? = null,
     viewModel: ItemDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -53,7 +54,9 @@ fun ItemDetailRoute(
         onDownload = onDownload,
         onSubtitles = onSubtitles,
         onStartParty = { _, _ -> viewModel.startParty() },
-        onJoinParty = { _, _ -> viewModel.openExistingParty() }
+        onJoinParty = { _, _ -> viewModel.openExistingParty() },
+        onToggleFavorite = viewModel::toggleFavorite,
+        onAddToCollection = onAddToCollection
     )
 }
 
@@ -67,7 +70,9 @@ fun ItemDetailScreen(
     onDownload: ((String, String) -> Unit)? = null,
     onSubtitles: ((String, String) -> Unit)? = null,
     onStartParty: ((String, String) -> Unit)? = null,
-    onJoinParty: ((String, String) -> Unit)? = null
+    onJoinParty: ((String, String) -> Unit)? = null,
+    onToggleFavorite: (() -> Unit)? = null,
+    onAddToCollection: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -99,11 +104,14 @@ fun ItemDetailScreen(
             is ItemDetailState.Loaded -> ItemDetailLoaded(
                 detail = contentState.detail,
                 party = state.party,
+                favorite = state.favorite,
                 onPlay = onPlay,
                 onDownload = onDownload,
                 onSubtitles = onSubtitles,
                 onStartParty = onStartParty,
                 onJoinParty = onJoinParty,
+                onToggleFavorite = onToggleFavorite,
+                onAddToCollection = onAddToCollection,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -116,11 +124,14 @@ fun ItemDetailScreen(
 private fun ItemDetailLoaded(
     detail: ItemDetailUi,
     party: ItemDetailPartyUi,
+    favorite: ItemFavoriteUi,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
     onSubtitles: ((String, String) -> Unit)?,
     onStartParty: ((String, String) -> Unit)?,
     onJoinParty: ((String, String) -> Unit)?,
+    onToggleFavorite: (() -> Unit)?,
+    onAddToCollection: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -140,7 +151,9 @@ private fun ItemDetailLoaded(
                     onDownload != null ||
                     onSubtitles != null ||
                     onStartParty != null ||
-                    onJoinParty != null
+                    onJoinParty != null ||
+                    onToggleFavorite != null ||
+                    onAddToCollection != null
                 ) &&
             detail.id.isNotBlank()
         ) {
@@ -189,6 +202,53 @@ private fun ItemDetailLoaded(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = subtitlesDescription }
+                        )
+                    }
+                    if (onToggleFavorite != null) {
+                        val favoriteDescription = stringResource(
+                            if (detail.favorited) {
+                                R.string.detail_unfavoriteDescription
+                            } else {
+                                R.string.detail_favoriteDescription
+                            },
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(
+                                if (detail.favorited) {
+                                    R.string.detail_unfavorite
+                                } else {
+                                    R.string.detail_favorite
+                                }
+                            ),
+                            onClick = onToggleFavorite,
+                            enabled = !favorite.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = favoriteDescription }
+                        )
+                        favorite.errorMessage?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MarinerPalette.Error,
+                                modifier = Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                            )
+                        }
+                    }
+                    if (onAddToCollection != null) {
+                        val addToCollectionDescription = stringResource(
+                            R.string.detail_addToCollectionDescription,
+                            displayTitle
+                        )
+                        MarinerSecondaryButton(
+                            text = stringResource(R.string.detail_addToCollection),
+                            onClick = { onAddToCollection(detail.id, detail.title) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = addToCollectionDescription }
                         )
                     }
                     if (party.existingPartyId != null && onJoinParty != null) {

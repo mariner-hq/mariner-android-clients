@@ -62,8 +62,9 @@
   search/preview/download/delete states, scoped VTT/sprite fetch bounds and
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
-- M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and pinned
-  0.4.3 manifest (46 endpoints / 66 DTOs), single authoritative SSE parser
+- M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M7 total is
+  70/73), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -77,6 +78,18 @@
   reactions/reduced-motion observation, terminal UI guards, background versus
   leave lifecycle, six-locale parity and accessibility/RTL/large-font screen
   tests.
+- M7 discovery-breadth tests cover the 0.4.3 manifest (70 endpoints / 73
+  DTOs), DTO fixtures and positional/destructuring source compatibility for
+  `Person`/`BrowseRequest`/`MediaItem`, collections membership XOR rejection
+  and 422 mapping, gateway account fencing, favorites/collections/genres/
+  people/smart-playlist API/ViewModel/screen flows, 32-key canonical genre and
+  six-locale parity plus open-tail/provider label handling, removal pagination
+  offset/hasMore adjustment, retained CollectionDetail/SmartPlaylistDetail
+  route re-entry refresh, refresh-versus-load-more races, provider metric
+  support/reset/legacy preservation, smart-playlist rule tree/sort/summary and
+  neutral unresolved lookup placeholders, editor save/load fencing, stale
+  lookup 401 fences, accessibility current-value/selected/radio assertions and
+  generated localization parity.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

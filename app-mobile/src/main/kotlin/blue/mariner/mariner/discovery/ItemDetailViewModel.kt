@@ -27,7 +27,9 @@ class ItemDetailViewModel @Inject constructor(
     private val contentMapper: DiscoveryContentMapper,
     private val errorMessages: MarinerErrorMessages,
     private val partyGateway: PartyGateway,
-    private val partyDiscovery: PartyDiscovery
+    private val partyDiscovery: PartyDiscovery,
+    private val discoveryBreadthGateway: DiscoveryBreadthGateway =
+        DiscoveryBreadthGateway.Unavailable
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ItemDetailUiState())
     val uiState: StateFlow<ItemDetailUiState> = mutableState.asStateFlow()
@@ -38,6 +40,8 @@ class ItemDetailViewModel @Inject constructor(
     private var currentId: String? = null
     private var loadJob: Job? = null
     private var partyJob: Job? = null
+    private var favoriteJob: Job? = null
+    private var unauthorizedHandled = false
 
     init {
         viewModelScope.launch {
@@ -129,10 +133,71 @@ class ItemDetailViewModel @Inject constructor(
         mutableState.update { it.copy(party = it.party.copy(openPartyId = null)) }
     }
 
+    /** Adds or removes the favorite; UI state changes only on confirmed success. */
+    fun toggleFavorite() {
+        val loaded = mutableState.value.state as? ItemDetailState.Loaded ?: return
+        val itemId = currentId ?: return
+        if (loaded.detail.id.isBlank() || mutableState.value.favorite.isBusy) return
+        val operation = generation
+        val account = sessionGateway.session.value?.let(AccountIdentity::from)
+        val wasFavorited = loaded.detail.favorited
+        mutableState.update {
+            it.copy(favorite = ItemFavoriteUi(isBusy = true, errorMessage = null))
+        }
+        favoriteJob?.cancel()
+        favoriteJob = viewModelScope.launch {
+            try {
+                if (wasFavorited) {
+                    discoveryBreadthGateway.removeFavorite(itemId)
+                } else {
+                    discoveryBreadthGateway.addFavorite(itemId)
+                }
+                if (!isCurrentFavorite(operation, itemId, account)) return@launch
+                mutableState.update { state ->
+                    val current = state.state as? ItemDetailState.Loaded ?: return@update state
+                    state.copy(
+                        state = ItemDetailState.Loaded(
+                            current.detail.copy(favorited = !wasFavorited)
+                        ),
+                        favorite = ItemFavoriteUi(isBusy = false, errorMessage = null)
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (!isCurrentFavorite(operation, itemId, account)) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorizedOnce()
+                    mutableState.update {
+                        it.copy(favorite = ItemFavoriteUi(isBusy = false, errorMessage = null))
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(
+                            favorite = ItemFavoriteUi(
+                                isBusy = false,
+                                errorMessage = errorMessages.favoriteMessage(error)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isCurrentFavorite(
+        operation: Long,
+        itemId: String,
+        account: AccountIdentity?
+    ): Boolean = operation == generation &&
+        currentId == itemId &&
+        sessionGateway.session.value?.let(AccountIdentity::from) == account
+
     private fun loadDetail(itemId: String) {
         val operation = ++generation
         loadJob?.cancel()
         partyJob?.cancel()
+        favoriteJob?.cancel()
         mutableState.value = ItemDetailUiState(
             state = ItemDetailState.Loading,
             party = ItemDetailPartyUi(existingPartyId = null)
@@ -191,7 +256,10 @@ class ItemDetailViewModel @Inject constructor(
         loadJob = null
         partyJob?.cancel()
         partyJob = null
+        favoriteJob?.cancel()
+        favoriteJob = null
         currentId = null
+        unauthorizedHandled = false
         mutableState.value = ItemDetailUiState()
     }
 
@@ -203,5 +271,11 @@ class ItemDetailViewModel @Inject constructor(
         } catch (_: SessionStorageException) {
             // The session gateway has already exposed the expiry notice.
         }
+    }
+
+    private fun handleUnauthorizedOnce() {
+        if (unauthorizedHandled) return
+        unauthorizedHandled = true
+        viewModelScope.launch { handleUnauthorized() }
     }
 }

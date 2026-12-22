@@ -12,9 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 
@@ -23,6 +26,7 @@ fun ShowDetailRoute(
     showId: String,
     onBack: () -> Unit,
     onOpenSeason: (String) -> Unit,
+    onAddToCollection: ((String, String) -> Unit)? = null,
     viewModel: ShowDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -31,7 +35,8 @@ fun ShowDetailRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onOpenSeason = onOpenSeason
+        onOpenSeason = onOpenSeason,
+        onAddToCollection = onAddToCollection
     )
 }
 
@@ -41,7 +46,8 @@ fun ShowDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenSeason: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddToCollection: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -73,6 +79,7 @@ fun ShowDetailScreen(
             is ShowDetailState.Loaded -> ShowDetailLoaded(
                 detail = contentState.detail,
                 onOpenSeason = onOpenSeason,
+                onAddToCollection = onAddToCollection,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -85,6 +92,7 @@ fun ShowDetailScreen(
 private fun ShowDetailLoaded(
     detail: ShowDetailUi,
     onOpenSeason: (String) -> Unit,
+    onAddToCollection: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -97,6 +105,24 @@ private fun ShowDetailLoaded(
         }
         item {
             DetailSectionTitle(title = detail.title)
+        }
+        if (onAddToCollection != null && detail.id.isNotBlank()) {
+            item {
+                val displayTitle = detail.title.ifBlank {
+                    stringResource(R.string.detail_untitled)
+                }
+                val description = stringResource(
+                    R.string.detail_addToCollectionDescription,
+                    displayTitle
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.detail_addToCollection),
+                    onClick = { onAddToCollection(detail.id, detail.title) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = description }
+                )
+            }
         }
         detail.overview?.let { overview ->
             item {

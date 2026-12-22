@@ -1,0 +1,199 @@
+package blue.mariner.mariner.collections
+
+import android.content.Context
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w600dp-h2200dp")
+class AddToCollectionScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `empty and error states retry and create-and-add accept names`() {
+        var retries = 0
+        var names = mutableListOf<String>()
+        composeRule.setContent {
+            MarinerTheme {
+                AddToCollectionScreen(
+                    state = AddToCollectionUiState(
+                        target = CollectionTarget(
+                            CollectionTargetKind.Item,
+                            "item-1",
+                            "Arrival"
+                        ),
+                        state = AddToCollectionState.Error("Offline")
+                    ),
+                    fallbackTitle = "Arrival",
+                    onBack = {},
+                    onRetry = { retries += 1 },
+                    onNewNameChange = {},
+                    onCreateAndAdd = {},
+                    onToggle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_couldNotLoad))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).performClick()
+        assertEquals(1, retries)
+        composeRule.onNodeWithText("Arrival, item").assertIsDisplayed()
+    }
+
+    @Test
+    fun `empty state copy points to the create form above`() {
+        composeRule.setContent {
+            MarinerTheme {
+                AddToCollectionScreen(
+                    state = AddToCollectionUiState(
+                        target = CollectionTarget(CollectionTargetKind.Item, "item-1", "Arrival"),
+                        state = AddToCollectionState.Loaded(collections = emptyList())
+                    ),
+                    fallbackTitle = "Arrival",
+                    onBack = {},
+                    onRetry = {},
+                    onNewNameChange = {},
+                    onCreateAndAdd = {},
+                    onToggle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_emptyMessage))
+            .assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_createAndAdd))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `loaded state shows membership counts actions busy and create flow`() {
+        var toggled: CollectionUi? = null
+        var created = 0
+        var name = ""
+        val inCollection = CollectionUi(
+            id = "c1",
+            name = "Weekend",
+            itemCount = 2,
+            containsTarget = true,
+            itemCountLabel = context.getString(R.string.common_itemCount, 2L)
+        )
+        val outCollection = CollectionUi(
+            id = "c2",
+            name = "Watchlist",
+            itemCount = 1,
+            containsTarget = false,
+            itemCountLabel = context.getString(R.string.common_itemCount, 1L)
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                AddToCollectionScreen(
+                    state = AddToCollectionUiState(
+                        target = CollectionTarget(CollectionTargetKind.Item, "item-1", "Arrival"),
+                        state = AddToCollectionState.Loaded(
+                            collections = listOf(inCollection, outCollection)
+                        ),
+                        busyCollectionIds = setOf("c2"),
+                        collectionErrors = mapOf("c1" to "Could not toggle"),
+                        newName = name,
+                        isCreating = false
+                    ),
+                    fallbackTitle = "Arrival",
+                    onBack = {},
+                    onRetry = {},
+                    onNewNameChange = { name = it },
+                    onCreateAndAdd = { created += 1 },
+                    onToggle = { toggled = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_inCollection))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_notInCollection))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(inCollection.itemCountLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_adding))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Could not toggle").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(
+                R.string.addToCollection_removeDescription,
+                "Arrival",
+                "Weekend"
+            )
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        assertEquals("c1", toggled?.id)
+        composeRule.onNodeWithContentDescription(
+            context.getString(
+                R.string.addToCollection_addDescription,
+                "Arrival",
+                "Watchlist"
+            )
+        ).assertIsDisplayed()
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("New list")
+        assertEquals("New list", name)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w600dp-h2200dp", fontScale = 1.3f)
+    fun `arabic rtl large font keeps picker actions reachable`() {
+        composeRule.setContent {
+            MarinerTheme {
+                AddToCollectionScreen(
+                    state = AddToCollectionUiState(
+                        target = CollectionTarget(CollectionTargetKind.Show, "show-1", "The Show"),
+                        state = AddToCollectionState.Loaded(
+                            collections = listOf(
+                                CollectionUi(
+                                    id = "c1",
+                                    name = "Weekend",
+                                    itemCount = 1,
+                                    containsTarget = false,
+                                    itemCountLabel = context.getString(
+                                        R.string.common_itemCount,
+                                        1L
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    fallbackTitle = "The Show",
+                    onBack = {},
+                    onRetry = {},
+                    onNewNameChange = {},
+                    onCreateAndAdd = {},
+                    onToggle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_createAndAdd))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_add))
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText("Add to collection").assertDoesNotExist()
+    }
+}
