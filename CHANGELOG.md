@@ -115,6 +115,26 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   validation, and robust wrong-password 401 probing via auth/me. Preferences
   settings UI, theme selector/runtime, avatar picker and remote avatar
   transport remain deferred M8 scope items.
+- Milestone 9 preferences and preference-driven playback: registry-driven
+  Preferences screen with optimistic/coalesced writes/reset/rollback,
+  account-fenced preference repository, persisted runtime interface language
+  with locale boot server-default resolution, Home refresh on ordering/
+  language changes with hidden/loading invalidation drain, next-up countdown
+  and autoplay, on-finish navigation, resume ask/resume/restart prompt, active
+  default volume for standard/party playback, subtitle auto-selection from
+  profile defaults with ISO 639 language normalization, and contract manifest
+  refreshed to 83 endpoints / 86 DTOs including locale boot.
+- M9 review hardening: background next-up/fetch/finish suppression and
+  lifecycle-gated routes, retry from current position after HLS/reanchor
+  failures, replay next-up re-offer, locale boot server default and hint copy,
+  language-change Home metadata refresh, pending Home invalidation drain,
+  resume prompt background recovery and preference re-resolution, Apple/Web
+  subtitle parity without production device fallback, ISO 639-1/639-2
+  foreign-audio matching, reset/submit/account-switch write fencing, Match my
+  device DELETE semantics, unknown preference accessibility/reset, non-live
+  countdown announcements, picker selected semantics, active volume updates
+  and test locale hygiene. Theme runtime/theme boot, avatar picker and remote
+  artwork/avatar/headshot transport remain deferred.
 
 ## [0.1.0] - 2026-12-21
 
