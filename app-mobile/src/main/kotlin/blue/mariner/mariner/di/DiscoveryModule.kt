@@ -1,6 +1,8 @@
 package blue.mariner.mariner.di
 
+import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryGateway
+import blue.mariner.mariner.discovery.SessionDiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.SessionDiscoveryGateway
 import blue.mariner.mariner.session.SessionGateway
 import dagger.Module
@@ -16,4 +18,9 @@ object DiscoveryModule {
     @Singleton
     fun provideDiscoveryGateway(sessionGateway: SessionGateway): DiscoveryGateway =
         SessionDiscoveryGateway(sessionGateway)
+
+    @Provides
+    @Singleton
+    fun provideDiscoveryBreadthGateway(sessionGateway: SessionGateway): DiscoveryBreadthGateway =
+        SessionDiscoveryBreadthGateway(sessionGateway)
 }

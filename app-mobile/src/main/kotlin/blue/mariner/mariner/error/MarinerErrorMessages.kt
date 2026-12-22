@@ -26,6 +26,18 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
 
     fun discoveryMessage(error: MarinerError): String = sessionMessage(error)
 
+    fun favoriteMessage(error: MarinerError): String = when (error) {
+        is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.login_sessionExpired)
+            429 -> context.getString(R.string.errors_rateLimited)
+            else -> context.getString(R.string.detail_favoriteFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
+        is MarinerError.Decoding -> context.getString(R.string.detail_favoriteFailed)
+    }
+
     fun downloadFailureMessage(failure: OfflineDownloadFailure): String = when (failure) {
         is OfflineDownloadFailure.Api -> downloadMessage(failure.error)
         is OfflineDownloadFailure.Local -> when (failure.code) {

@@ -38,6 +38,7 @@ fun SearchRoute(
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
+    onOpenPerson: ((String, String) -> Unit)? = null,
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -50,7 +51,8 @@ fun SearchRoute(
         onSuggestionClick = viewModel::onSuggestionClick,
         onBack = onBack,
         onOpenItem = onOpenItem,
-        onOpenShow = onOpenShow
+        onOpenShow = onOpenShow,
+        onOpenPerson = onOpenPerson
     )
 }
 
@@ -65,7 +67,8 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPerson: ((String, String) -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -128,6 +131,7 @@ fun SearchScreen(
                 onSuggestionClick = onSuggestionClick,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
+                onOpenPerson = onOpenPerson,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -159,6 +163,7 @@ private fun SearchSuccess(
     onSuggestionClick: (String) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
+    onOpenPerson: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val separator = stringResource(R.string.common_listSeparator)
@@ -222,9 +227,16 @@ private fun SearchSuccess(
                 items = result.people,
                 key = { index, person -> "person-${person.id}-$index" }
             ) { _, person ->
+                val openPerson = onOpenPerson
                 MarinerListRow(
                     title = person.name,
-                    subtitle = person.subtitle
+                    subtitle = person.subtitle,
+                    onClickLabel = openPerson?.let {
+                        stringResource(R.string.search_openPerson, person.name)
+                    },
+                    onClick = openPerson?.let { callback ->
+                        { callback(person.id, person.name) }
+                    }
                 )
             }
         }

@@ -41,8 +41,12 @@ data class ItemDetailUi(
     val crew: List<CreditUi> = emptyList(),
     val companies: List<String> = emptyList(),
     val trailers: List<TrailerUi> = emptyList(),
-    val canStartParty: Boolean = false
+    val canStartParty: Boolean = false,
+    val favorited: Boolean = false
 )
+
+/** Item favorite mutation state; only updated on a confirmed server success. */
+data class ItemFavoriteUi(val isBusy: Boolean = false, val errorMessage: String? = null)
 
 /** Item-detail party resolution and start/join action state. */
 data class ItemDetailPartyUi(
@@ -64,5 +68,6 @@ sealed interface ItemDetailState {
 /** Immutable state for the item detail screen. */
 data class ItemDetailUiState(
     val state: ItemDetailState = ItemDetailState.Loading,
-    val party: ItemDetailPartyUi = ItemDetailPartyUi()
+    val party: ItemDetailPartyUi = ItemDetailPartyUi(),
+    val favorite: ItemFavoriteUi = ItemFavoriteUi()
 )

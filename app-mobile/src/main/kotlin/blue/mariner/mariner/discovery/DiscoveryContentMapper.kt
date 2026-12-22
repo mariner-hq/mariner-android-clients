@@ -97,7 +97,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         crew = detail.crew.map(::crewCredit),
         companies = detail.companies.mapNotNull(::companyName),
         trailers = detail.trailers.mapNotNull(::trailer),
-        canStartParty = detail.missingSince == null && detail.albumId == null
+        canStartParty = detail.missingSince == null && detail.albumId == null,
+        favorited = detail.favorited
     )
 
     fun showDetail(detail: ShowDetail): ShowDetailUi {
@@ -132,6 +133,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         crew = detail.crew.map(::crewCredit),
         trailers = detail.trailers.mapNotNull(::trailer)
     )
+
+    fun mediaItemEntry(item: MediaItem): DiscoveryEntryUi = itemEntry(item)
 
     fun episode(item: MediaItem): EpisodeUi {
         val number = item.episodeNumber?.toLong()

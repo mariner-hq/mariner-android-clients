@@ -3,6 +3,7 @@ package blue.mariner.mariner.discovery
 import android.content.Context
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.Genre
+import blue.mariner.mariner.core.api.GenreResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -10,6 +11,8 @@ import javax.inject.Inject
 /** Maps canonical genre keys to localized labels with a safe title-cased fallback. */
 class GenreLabels @Inject constructor(@ApplicationContext private val context: Context) {
     fun label(genre: Genre): String = label(genre.key, genre.name)
+
+    fun label(genre: GenreResponse): String = label(genre.key, genre.name)
 
     fun label(key: String?, name: String? = null): String {
         val labelRes = CANONICAL_KEYS[normalize(key)]
