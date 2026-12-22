@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.session.SessionGateway
+import blue.mariner.mariner.tv.theme.TvThemeStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -18,11 +19,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Owns the restoring/signed-out/signed-in TV shell and typed session notices. */
+/** Owns the restoring/signed-out/signed-in TV shell, typed notices and theme lifecycle. */
 @HiltViewModel
 class TvAppViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val themeStore: TvThemeStore
 ) : ViewModel() {
     private val restored = MutableStateFlow(false)
     private val noticeVisible = MutableStateFlow(true)
@@ -46,6 +48,7 @@ class TvAppViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TvAppUiState.Restoring)
 
     init {
+        themeStore.start()
         viewModelScope.launch {
             sessionGateway.notice.collect { noticeVisible.value = true }
         }
@@ -57,6 +60,7 @@ class TvAppViewModel @Inject constructor(
             } catch (_: SessionStorageException) {
                 // The session gateway exposes typed restore failures through its notice flow.
             } finally {
+                themeStore.onRestoreCompleted(sessionGateway.session.value != null)
                 restored.value = true
             }
         }
@@ -74,6 +78,14 @@ class TvAppViewModel @Inject constructor(
         }
     }
 
+    fun onForeground() {
+        themeStore.onForeground()
+    }
+
+    fun onBackground() {
+        themeStore.onBackground()
+    }
+
     fun clearNotice() {
         noticeVisible.value = false
         sessionGateway.clearNotice()
@@ -85,7 +97,8 @@ class TvAppViewModel @Inject constructor(
         serverUrl = serverUrl,
         isAdmin = isAdmin,
         personaKind = profileKind,
-        maxContentRating = maxContentRating
+        maxContentRating = maxContentRating,
+        avatarKey = avatarKey
     )
 
     private fun signedOutNoticeMessage(notice: SessionNotice): String = when (notice) {

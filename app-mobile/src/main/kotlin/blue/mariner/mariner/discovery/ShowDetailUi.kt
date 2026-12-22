@@ -1,7 +1,17 @@
 package blue.mariner.mariner.discovery
 
 /** One season row in a show detail response. */
-data class SeasonUi(val id: String, val title: String, val subtitle: String? = null)
+data class SeasonUi(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** Immutable show detail content mapped from the server contract. */
 data class ShowDetailUi(
@@ -15,7 +25,9 @@ data class ShowDetailUi(
     val crew: List<CreditUi> = emptyList(),
     val companies: List<String> = emptyList(),
     val trailers: List<TrailerUi> = emptyList(),
-    val seasons: List<SeasonUi> = emptyList()
+    val seasons: List<SeasonUi> = emptyList(),
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Loading, loaded or error state for show detail. */

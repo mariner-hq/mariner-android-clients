@@ -913,13 +913,15 @@ class AccountViewModelTest {
     private fun createViewModel(
         gateway: FakeAccountGateway,
         session: AccountFakeSessionGateway,
-        invalidations: ViewerInvalidationBus = ViewerInvalidationBus()
+        invalidations: ViewerInvalidationBus = ViewerInvalidationBus(),
+        themeStore: blue.mariner.mariner.theme.ThemeStore = FakeThemeStore()
     ): AccountViewModel = AccountViewModel(
         accountGateway = gateway,
         sessionGateway = session,
         mapper = AccountUiMapper(context),
         errorMessages = MarinerErrorMessages(context),
         invalidations = invalidations,
-        context = context
+        context = context,
+        themeStore = themeStore
     )
 }

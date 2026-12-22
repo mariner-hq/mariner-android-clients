@@ -32,7 +32,8 @@ fun MarinerListRow(
     trailingText: String? = null,
     onClickLabel: String? = null,
     enabled: Boolean = true,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
     val handleClick = onClick
@@ -60,6 +61,7 @@ fun MarinerListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
+        leadingContent?.invoke()
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)

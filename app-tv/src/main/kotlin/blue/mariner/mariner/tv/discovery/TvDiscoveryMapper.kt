@@ -57,65 +57,74 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             name = person.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
             subtitle = person.creditCount.takeIf { it > 0 }?.let {
                 context.getString(R.string.tvSearch_creditCount, it)
-            }
+            },
+            headshotPath = person.headshotUrl.path()
         )
     }
 
-    fun itemDetail(detail: ItemDetail): TvItemDetailUi = TvItemDetailUi(
-        id = detail.id,
-        title = detail.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
-        overview = detail.overview.cleaned(),
-        hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
-        metadata = buildList {
-            detail.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
-            detail.runtime?.let {
-                add(
-                    metadata(
-                        R.string.tvDetail_runtime,
-                        context.getString(R.string.tvDetail_runtimeMinutes, it)
+    fun itemDetail(detail: ItemDetail, showRatingText: Boolean = true): TvItemDetailUi =
+        TvItemDetailUi(
+            id = detail.id,
+            title = detail.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+            overview = detail.overview.cleaned(),
+            hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
+            metadata = buildList {
+                detail.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+                detail.runtime?.let {
+                    add(
+                        metadata(
+                            R.string.tvDetail_runtime,
+                            context.getString(R.string.tvDetail_runtimeMinutes, it)
+                        )
                     )
-                )
-            }
-            detail.contentRating.cleaned()?.let {
-                add(metadata(R.string.tvDetail_contentRating, it))
-            }
-            detail.releaseDate.cleaned()?.let {
-                add(metadata(R.string.tvDetail_releaseDate, it))
-            }
-            detail.voteAverage?.let(::formatScore)?.let {
-                add(metadata(R.string.tvDetail_voteAverage, it))
-            }
-            detail.marinerScore?.let(::formatScore)?.let {
-                add(metadata(R.string.tvDetail_marinerScore, it))
-            }
-            detail.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
-            detail.originalLanguage.cleaned()?.let {
-                add(metadata(R.string.tvDetail_language, languageName(it)))
-            }
-            detail.originalCountry.cleaned()?.let {
-                add(metadata(R.string.tvDetail_country, countryName(it)))
-            }
-        },
-        genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.validCast().map(::castCredit),
-        crew = detail.crew.validCrew().map(::crewCredit),
-        missing = detail.missingSince != null
-    )
+                }
+                if (showRatingText) {
+                    detail.contentRating.cleaned()?.let {
+                        add(metadata(R.string.tvDetail_contentRating, it))
+                    }
+                }
+                detail.releaseDate.cleaned()?.let {
+                    add(metadata(R.string.tvDetail_releaseDate, it))
+                }
+                detail.voteAverage?.let(::formatScore)?.let {
+                    add(metadata(R.string.tvDetail_voteAverage, it))
+                }
+                detail.marinerScore?.let(::formatScore)?.let {
+                    add(metadata(R.string.tvDetail_marinerScore, it))
+                }
+                detail.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
+                detail.originalLanguage.cleaned()?.let {
+                    add(metadata(R.string.tvDetail_language, languageName(it)))
+                }
+                detail.originalCountry.cleaned()?.let {
+                    add(metadata(R.string.tvDetail_country, countryName(it)))
+                }
+            },
+            genres = detail.genres.map(::genreLabel).distinct(),
+            cast = detail.cast.validCast().map(::castCredit),
+            crew = detail.crew.validCrew().map(::crewCredit),
+            missing = detail.missingSince != null,
+            posterPath = detail.posterUrl.path(),
+            backdropPath = detail.backdropUrl.path()
+        )
 
-    fun showDetail(detail: ShowDetail): TvShowDetailUi = TvShowDetailUi(
-        id = detail.show.id,
-        title = detail.show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
-        overview = detail.show.overview.cleaned(),
-        hasArtwork = hasArtwork(detail.show.posterUrl, detail.show.backdropUrl),
-        metadata = showMetadata(detail.show),
-        genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.validCast().map(::castCredit),
-        crew = detail.crew.validCrew().map(::crewCredit),
-        seasons = detail.seasons
-            .filter { TvServerIds.isValid(it.id) && it.showId == detail.show.id }
-            .sortedBy { it.seasonNumber }
-            .map(::season)
-    )
+    fun showDetail(detail: ShowDetail, showRatingText: Boolean = true): TvShowDetailUi =
+        TvShowDetailUi(
+            id = detail.show.id,
+            title = detail.show.title.cleaned() ?: context.getString(R.string.tvCommon_untitled),
+            overview = detail.show.overview.cleaned(),
+            hasArtwork = hasArtwork(detail.show.posterUrl, detail.show.backdropUrl),
+            metadata = showMetadata(detail.show, showRatingText),
+            genres = detail.genres.map(::genreLabel).distinct(),
+            cast = detail.cast.validCast().map(::castCredit),
+            crew = detail.crew.validCrew().map(::crewCredit),
+            seasons = detail.seasons
+                .filter { TvServerIds.isValid(it.id) && it.showId == detail.show.id }
+                .sortedBy { it.seasonNumber }
+                .map(::season),
+            posterPath = detail.show.posterUrl.path(),
+            backdropPath = detail.show.backdropUrl.path()
+        )
 
     fun seasonDetail(detail: SeasonDetail): TvSeasonDetailUi = TvSeasonDetailUi(
         id = detail.season.id,
@@ -129,7 +138,9 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         },
         genres = detail.genres.map(::genreLabel).distinct(),
         cast = detail.cast.validCast().map(::castCredit),
-        crew = detail.crew.validCrew().map(::crewCredit)
+        crew = detail.crew.validCrew().map(::crewCredit),
+        posterPath = detail.season.posterUrl.path(),
+        backdropPath = detail.season.backdropUrl.path()
     )
 
     fun episode(item: MediaItem): TvEpisodeUi {
@@ -173,7 +184,9 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             title = title,
             subtitle = subtitle,
             metadata = metadata,
-            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl)
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
+            posterPath = item.posterUrl.path(),
+            backdropPath = item.backdropUrl.path()
         )
     }
 
@@ -187,34 +200,41 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             metadata = episodeCount?.takeIf { it > 0 }?.let {
                 context.getString(R.string.tvHome_episodeCount, it)
             },
-            hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
+            hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
+            posterPath = show.posterUrl.path(),
+            backdropPath = show.backdropUrl.path()
         )
     }
 
-    private fun showMetadata(show: ShowMetadata): List<TvMetadataUi> = buildList {
-        show.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
-        show.contentRating.cleaned()?.let { add(metadata(R.string.tvDetail_contentRating, it)) }
-        show.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
-        show.originalLanguage.cleaned()?.let {
-            add(metadata(R.string.tvDetail_language, languageName(it)))
-        }
-        show.originalCountry.cleaned()?.let {
-            add(metadata(R.string.tvDetail_country, countryName(it)))
-        }
-        show.originalNetwork.cleaned()?.let { add(metadata(R.string.tvDetail_network, it)) }
-        show.score?.let(::formatScore)?.let { add(metadata(R.string.tvDetail_score, it)) }
-        show.marinerScore?.let(::formatScore)?.let {
-            add(metadata(R.string.tvDetail_marinerScore, it))
-        }
-        show.averageRuntime?.let {
-            add(
-                metadata(
-                    R.string.tvDetail_averageRuntime,
-                    context.getString(R.string.tvDetail_runtimeMinutes, it)
+    private fun showMetadata(show: ShowMetadata, showRatingText: Boolean): List<TvMetadataUi> =
+        buildList {
+            show.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+            if (showRatingText) {
+                show.contentRating.cleaned()?.let {
+                    add(metadata(R.string.tvDetail_contentRating, it))
+                }
+            }
+            show.status.cleaned()?.let { add(metadata(R.string.tvDetail_status, it)) }
+            show.originalLanguage.cleaned()?.let {
+                add(metadata(R.string.tvDetail_language, languageName(it)))
+            }
+            show.originalCountry.cleaned()?.let {
+                add(metadata(R.string.tvDetail_country, countryName(it)))
+            }
+            show.originalNetwork.cleaned()?.let { add(metadata(R.string.tvDetail_network, it)) }
+            show.score?.let(::formatScore)?.let { add(metadata(R.string.tvDetail_score, it)) }
+            show.marinerScore?.let(::formatScore)?.let {
+                add(metadata(R.string.tvDetail_marinerScore, it))
+            }
+            show.averageRuntime?.let {
+                add(
+                    metadata(
+                        R.string.tvDetail_averageRuntime,
+                        context.getString(R.string.tvDetail_runtimeMinutes, it)
+                    )
                 )
-            )
+            }
         }
-    }
 
     private fun season(season: Season): TvSeasonUi {
         val name = season.name.cleaned()
@@ -229,7 +249,9 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         return TvSeasonUi(
             id = season.id,
             title = title,
-            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator)
+            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
+            posterPath = season.posterUrl.path(),
+            backdropPath = season.backdropUrl.path()
         )
     }
 
@@ -245,13 +267,15 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
     private fun castCredit(member: CastMember): TvCreditUi = TvCreditUi(
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
-        role = member.characterName.cleaned()
+        role = member.characterName.cleaned(),
+        headshotPath = member.headshotUrl.path()
     )
 
     private fun crewCredit(member: CrewMember): TvCreditUi = TvCreditUi(
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
-        role = member.job.cleaned()
+        role = member.job.cleaned(),
+        headshotPath = member.headshotUrl.path()
     )
 
     private fun metadata(labelRes: Int, value: String): TvMetadataUi =
@@ -292,6 +316,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun String?.path(): String? = cleaned()
 
     private companion object {
         val REGION_PATTERN = Regex("^[A-Z]{2}$|^[0-9]{3}$")

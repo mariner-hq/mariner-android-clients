@@ -15,6 +15,8 @@ import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.theme.ThemeState
+import blue.mariner.mariner.theme.ThemeStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -32,11 +34,12 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     internal val accountGateway: AccountGateway,
-    private val sessionGateway: SessionGateway,
+    internal val sessionGateway: SessionGateway,
     internal val mapper: AccountUiMapper,
     internal val errorMessages: MarinerErrorMessages,
     invalidations: ViewerInvalidationBus,
-    @ApplicationContext internal val context: Context
+    @ApplicationContext internal val context: Context,
+    internal val themeStore: ThemeStore
 ) : ViewModel() {
     internal val mutableState = MutableStateFlow(AccountUiState())
     val uiState: StateFlow<AccountUiState> = mutableState.asStateFlow()
@@ -59,12 +62,18 @@ class AccountViewModel @Inject constructor(
     internal var nowMillis: () -> Long = System::currentTimeMillis
     private var deviceActivityJob: Job? = null
     internal val invalidationRefresh = ViewerTrailingRefresh(viewModelScope)
+    internal var themeState = ThemeState()
+    internal var avatarOperation: Long = 0L
 
     init {
         sessionGateway.session.value?.let(::bindAccount)
         viewModelScope.launch {
             sessionGateway.session.collect(::onSessionChanged)
         }
+        viewModelScope.launch {
+            themeStore.state.collect(::onThemeState)
+        }
+        applyAccountThemeState()
         invalidations.observe(
             target = ViewerInvalidationTarget.Devices,
             scope = viewModelScope,
@@ -84,6 +93,7 @@ class AccountViewModel @Inject constructor(
     fun onVisible() {
         visible = true
         syncDeviceActivityClock()
+        onThemeVisible()
     }
 
     fun onHidden() {
@@ -132,6 +142,26 @@ class AccountViewModel @Inject constructor(
 
     fun retrySessions() {
         observedAccount?.let(::loadSessions)
+    }
+
+    fun retryThemeCatalog() {
+        retryThemeCatalogOperation()
+    }
+
+    fun selectTheme(themeId: String?) {
+        selectThemeOperation(themeId)
+    }
+
+    fun openAvatarPicker() {
+        openAvatarPickerOperation()
+    }
+
+    fun dismissAvatarPicker() {
+        dismissAvatarPickerOperation()
+    }
+
+    fun selectAvatar(key: String?) {
+        selectAvatarOperation(key)
     }
 
     fun onDisplayNameChange(value: String) {
@@ -350,6 +380,7 @@ class AccountViewModel @Inject constructor(
         val profile = mapper.mapProfile(session)
         mutableState.value =
             AccountUiState(profile = profile, editDisplayName = profile.displayName)
+        applyAccountThemeState()
         loadStats(account)
         loadDevices(account)
         loadSessions(account)
@@ -361,6 +392,7 @@ class AccountViewModel @Inject constructor(
         invalidateSections()
         unauthorizedRouted = false
         mutableState.value = AccountUiState()
+        applyAccountThemeState()
     }
 
     private fun invalidateSections() {
@@ -378,6 +410,7 @@ class AccountViewModel @Inject constructor(
         sessionsOperation += 1L
         profileOperation += 1L
         passwordOperation += 1L
+        avatarOperation += 1L
         invalidationRefresh.clearPending()
     }
 
@@ -393,6 +426,7 @@ class AccountViewModel @Inject constructor(
             }
             state.copy(profile = mapped, editDisplayName = edit)
         }
+        applyAccountThemeState()
     }
 
     private fun refreshLoadedInventory() {

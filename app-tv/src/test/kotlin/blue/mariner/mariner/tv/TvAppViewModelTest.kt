@@ -30,7 +30,7 @@ class TvAppViewModelTest {
         val gateway = FakeTvSessionGateway(initialSession = null)
         gateway.restoreHandler = { gate.await() }
 
-        val viewModel = TvAppViewModel(gateway, context)
+        val viewModel = TvAppViewModel(gateway, context, FakeTvThemeStore())
 
         assertEquals(1, gateway.restoreCalls)
         assertEquals(TvAppUiState.Restoring, viewModel.uiState.value)
@@ -50,7 +50,7 @@ class TvAppViewModelTest {
         for ((notice, expected) in cases) {
             val gateway = FakeTvSessionGateway(initialSession = null)
             gateway.noticeState.value = notice
-            val state = TvAppViewModel(gateway, context).uiState.value
+            val state = TvAppViewModel(gateway, context, FakeTvThemeStore()).uiState.value
             assertTrue(state is TvAppUiState.SignedOut)
             assertEquals(
                 context.getString(expected),
@@ -70,7 +70,7 @@ class TvAppViewModelTest {
             )
         )
         gateway.noticeState.value = SessionNotice.SessionNotSaved
-        val viewModel = TvAppViewModel(gateway, context)
+        val viewModel = TvAppViewModel(gateway, context, FakeTvThemeStore())
 
         val state = viewModel.uiState.value as TvAppUiState.SignedIn
         assertEquals("Alex", state.profile.displayName)
@@ -92,14 +92,29 @@ class TvAppViewModelTest {
         val gateway = FakeTvSessionGateway(
             initialSession = testTvSession(username = "alex", displayName = "   ")
         )
-        val state = TvAppViewModel(gateway, context).uiState.value as TvAppUiState.SignedIn
+        val state = TvAppViewModel(gateway, context, FakeTvThemeStore()).uiState.value
+            as TvAppUiState.SignedIn
         assertEquals("alex", state.profile.displayName)
+    }
+
+    @Test
+    fun `theme lifecycle starts restores boot boundary and follows foreground`() = runTest {
+        val gateway = FakeTvSessionGateway(initialSession = testTvSession())
+        val themeStore = FakeTvThemeStore()
+        val viewModel = TvAppViewModel(gateway, context, themeStore)
+        viewModel.uiState.awaitTvState { it is TvAppUiState.SignedIn }
+        assertEquals(1, themeStore.startCalls)
+        assertEquals(listOf(true), themeStore.restoreCalls)
+        viewModel.onForeground()
+        viewModel.onBackground()
+        assertEquals(1, themeStore.foregroundCalls)
+        assertEquals(1, themeStore.backgroundCalls)
     }
 
     @Test
     fun `sign out clears the session and tolerates storage failure notice`() = runTest {
         val gateway = FakeTvSessionGateway(initialSession = testTvSession())
-        val viewModel = TvAppViewModel(gateway, context)
+        val viewModel = TvAppViewModel(gateway, context, FakeTvThemeStore())
         gateway.signOutHandler = {
             gateway.sessionState.value = null
             gateway.noticeState.value = SessionNotice.SignOutClearFailed

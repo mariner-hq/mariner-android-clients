@@ -402,6 +402,29 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
         return LocaleBootReader.read(response)
     }
 
+    /** `GET /api/v1/themes` -- authenticated theme catalog (200). */
+    suspend fun themes(): List<ThemeSummaryResponse> = requireBody(
+        execute(UnauthorizedContext.Session) { service.themes() }
+    )
+
+    /** `PUT /api/v1/me/theme` -- saves or clears the profile override (200). */
+    suspend fun setTheme(themeId: String?): UserProfile = requireBody(
+        execute(UnauthorizedContext.Session) {
+            service.setTheme(UpdateThemeRequest(themeId = themeId))
+        }
+    )
+
+    /**
+     * `GET /api/v1/theme/boot.js` -- public/optional-auth boot script with the
+     * resolved theme package and engine flag. Executes no JavaScript and maps
+     * malformed scripts, wrong content types and oversized bodies to typed
+     * [MarinerError.Decoding] failures.
+     */
+    suspend fun themeBoot(): ThemeBootPayload {
+        val response = execute(UnauthorizedContext.Session) { service.themeBoot() }
+        return ThemeBootReader.read(response)
+    }
+
     protected suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),

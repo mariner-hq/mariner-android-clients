@@ -35,7 +35,9 @@ object HomeTogetherSelection {
             itemId = card.id,
             title = card.title,
             subtitle = card.subtitle,
-            source = source
+            source = source,
+            posterPath = card.posterPath?.trim()?.takeIf(String::isNotEmpty)
+                ?: card.backdropPath?.trim()?.takeIf(String::isNotEmpty)
         )
     }
 }

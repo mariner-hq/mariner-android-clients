@@ -63,8 +63,8 @@
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M10 total is
-  83/86), single authoritative SSE parser
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M12 total is
+  90/91), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -102,7 +102,8 @@
   duration formatting, IME/focus/8-character validation, locale-change
   formatting, six-locale resource parity and accessibility/RTL/large-font
   Account/Tour screen tests.
-- M9 preferences/playback tests cover the 83 endpoints / 86 DTOs manifest and
+- M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
+  91 DTOs after M12),
   locale boot script parsing/bounds/content-type/errors, preference
   repository defaults/clamp/malformed/account fence/load failure/coalesced
   optimistic writes/rollback/reset/submit races/applied mismatch/401,
@@ -118,7 +119,8 @@
   update, subtitle auto-selection without production device fallback/ISO
   639-1/639-2 normalization/foreign audio/manual override/forced behavior, and
   locale-restored test hygiene.
-- M10 TV tests cover the 83 endpoints / 86 DTOs manifest, encrypted TV session
+- M10 TV tests cover the 0.4.3 manifest (now 90 endpoints / 91 DTOs after M12),
+  encrypted TV session
   restore/sign-out/notices/fencing, gateway blank/unsafe-ID and malformed-body
   decoding, detail/show/season identity mismatch and unsafe-ID filtering,
   Home `hasLibraries` empty states, global signed-in notice visibility/
@@ -142,6 +144,22 @@
   remove-versus-load-more paging-token races in both server orderings, and
   SessionDiscoveryBreadthGateway POST /api/v1/browse request/fencing parity;
   localization parity covers the new strings.
+- M12 theme/artwork tests cover the 0.4.3 manifest (90 endpoints / 91 DTOs),
+  theme boot script parsing/bounds/content-type/optional-auth expiry via
+  auth/me, no wrong-account cache on anonymous boot, cached snapshot restore/
+  sign-out clear/public signed-out uncached boot, background theme selection
+  boot-stale foreground refresh, full Material3 role mapping with mariner-
+  light/custom token equality and contrast, localized nine built-in theme
+  names/descriptions with upload fallback, parsed layout/capability locks,
+  scoped artwork fetch URL/redirect stripping/content-type/10 MiB cap/statuses,
+  exact non-power-of-two downscale cap/aspect, JPEG EXIF orientation 6/8 and
+  malformed safety, bounded transient retry/backoff/Retry-After floor/
+  exhaustion, atomic namespace configure/concurrent load slot accounting,
+  RemoteImage retryRevision/lifecycle resume, mobile/TV artwork/avatar path
+  mappers and season/cast/crew/party/account rendering, lazy avatar picker
+  composition and TV overlapping Back ordering, typed image endpoint path/
+  status contract coverage, six-locale mobile/TV string parity and RTL/
+  large-font/TV focus tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

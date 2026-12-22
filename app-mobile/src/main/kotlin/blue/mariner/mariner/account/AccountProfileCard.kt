@@ -1,14 +1,11 @@
 package blue.mariner.mariner.account
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,12 +20,16 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
-/** Profile header with initials or Port Light placeholder, identity and account details. */
+/** Profile header with remote avatar or initials fallback, identity and account details. */
 @Composable
-internal fun AccountProfileCard(profile: AccountProfileUi, modifier: Modifier = Modifier) {
+internal fun AccountProfileCard(
+    profile: AccountProfileUi,
+    modifier: Modifier = Modifier,
+    onChangeAvatar: (() -> Unit)? = null
+) {
     AccountSectionCard(
         title = stringResource(R.string.account_profile),
         modifier = modifier
@@ -42,32 +43,13 @@ internal fun AccountProfileCard(profile: AccountProfileUi, modifier: Modifier = 
                 R.string.account_avatarDescription,
                 profile.displayName
             )
-            Surface(
+            AccountAvatarImage(
+                initials = profile.initials,
+                avatarKey = profile.avatarKey,
                 modifier = Modifier
                     .size(MarinerSpacing.minTouchTarget * 1.5f)
-                    .semantics { contentDescription = avatarDescription },
-                shape = CircleShape,
-                color = MarinerPalette.MaritimeInner,
-                border = BorderStroke(
-                    width = MarinerSpacing.xs / 2,
-                    color = MarinerPalette.OutlineVariant
-                )
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (profile.initials.isNotBlank()) {
-                        Text(
-                            text = profile.initials,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MarinerPalette.PortLight
-                        )
-                    } else {
-                        PortLightMark(
-                            modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                            contentDescription = null
-                        )
-                    }
-                }
-            }
+                    .semantics { contentDescription = avatarDescription }
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -102,6 +84,19 @@ internal fun AccountProfileCard(profile: AccountProfileUi, modifier: Modifier = 
                     }
                 }
             }
+        }
+        if (onChangeAvatar != null) {
+            val changeDescription = stringResource(
+                R.string.account_avatarChangeDescription,
+                profile.displayName
+            )
+            MarinerSecondaryButton(
+                text = stringResource(R.string.account_avatarChange),
+                onClick = onChangeAvatar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = changeDescription }
+            )
         }
         MarinerMetadataRow(
             label = stringResource(R.string.account_server),

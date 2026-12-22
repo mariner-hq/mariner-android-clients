@@ -89,6 +89,20 @@ class MarinerApiClient(
         languageProvider
     )
 
+    private val artworkFetcher: ArtworkFetcher = ArtworkFetcher(mediaRequests, scopedClient)
+
+    /**
+     * Fetches artwork or avatar bytes through the scoped boundary. Relative
+     * DTO paths resolve against the configured server mount; out-of-scope
+     * URLs are rejected; credentials and locale headers attach only inside
+     * scope and strip on cross-origin/out-of-mount redirects. Bodies stream
+     * under [maxBytes] (10 MiB default) and cancelled callers cancel the call.
+     */
+    suspend fun fetchArtwork(
+        pathOrUrl: String,
+        maxBytes: Long = MAX_ARTWORK_BYTES
+    ): ArtworkFetchResult = artworkFetcher.fetch(pathOrUrl, maxBytes)
+
     /** `GET /api/v1/favorites` -- viewer favorites, newest first (200). */
     suspend fun favorites(offset: Long? = null, limit: Long? = null): PaginatedMediaItems =
         requireBody(
@@ -427,6 +441,9 @@ class MarinerApiClient(
     companion object {
         /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */
         const val MAX_SUBTITLE_PREVIEW_BYTES: Long = 2L * 1024 * 1024
+
+        /** Default hard byte cap for fetched artwork bodies (10 MiB). */
+        const val MAX_ARTWORK_BYTES: Long = 10L * 1024 * 1024
 
         private fun normalizedBaseUrl(raw: String): String {
             val normalized = ServerAddress.normalize(raw)

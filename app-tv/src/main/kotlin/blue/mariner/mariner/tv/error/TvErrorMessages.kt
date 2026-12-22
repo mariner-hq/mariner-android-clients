@@ -38,6 +38,52 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
 
     fun unexpectedMessage(): String = context.getString(R.string.tvErrors_requestFailed)
 
+    fun accountProfileMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.tvLogin_sessionExpired)
+            422 -> context.getString(R.string.tvAccount_profileInvalid)
+            429 -> context.getString(R.string.tvErrors_rateLimited)
+            else -> context.getString(R.string.tvAccount_profileFailed)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.tvAccount_profileFailed)
+    }
+
+    fun themeCatalogMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.tvLogin_sessionExpired)
+            429 -> context.getString(R.string.tvErrors_rateLimited)
+            else -> context.getString(R.string.tvAccount_themeLoadError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.tvAccount_themeLoadError)
+    }
+
+    fun themeSelectionMessage(error: MarinerError): String = when (error) {
+        is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
+        is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
+        is MarinerError.Server -> when (error.statusCode) {
+            401 -> context.getString(R.string.tvLogin_sessionExpired)
+            422 -> context.getString(R.string.tvAccount_themeSaveError)
+            429 -> context.getString(R.string.tvErrors_rateLimited)
+            else -> context.getString(R.string.tvAccount_themeSaveError)
+        }
+        is MarinerError.Network -> networkMessage(error.cause)
+        is MarinerError.Decoding -> context.getString(R.string.tvAccount_themeSaveError)
+    }
+
+    fun themeCatalogFallbackMessage(): String = context.getString(R.string.tvAccount_themeLoadError)
+
+    fun themeSelectionFallbackMessage(): String =
+        context.getString(R.string.tvAccount_themeSaveError)
+
+    fun accountProfileFallbackMessage(): String =
+        context.getString(R.string.tvAccount_profileFailed)
+
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)

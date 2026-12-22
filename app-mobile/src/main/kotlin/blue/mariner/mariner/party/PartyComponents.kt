@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,10 +28,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.account.AvatarCatalog
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.core.playback.party.PartyChatKind
 import blue.mariner.mariner.core.playback.party.PartyChatMessage
 import blue.mariner.mariner.core.playback.party.PartyReactionBurst
@@ -42,12 +45,18 @@ internal fun partyInitials(name: String): String {
 }
 
 @Composable
-internal fun PartyAvatar(name: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun PartyAvatar(
+    name: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    avatarKey: String? = null
+) {
     val avatarSize = if (compact) {
         MarinerSpacing.minTouchTarget * 0.5f
     } else {
         MarinerSpacing.minTouchTarget
     }
+    val path = AvatarCatalog.pathFor(avatarKey)
     Surface(
         modifier = modifier
             .size(avatarSize)
@@ -61,12 +70,29 @@ internal fun PartyAvatar(name: String, modifier: Modifier = Modifier, compact: B
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = partyInitials(name),
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextFoam,
-                textAlign = TextAlign.Center
-            )
+            if (path != null) {
+                MarinerRemoteImage(
+                    path = path,
+                    contentDescription = null,
+                    rendition = MarinerImageRendition.Avatar,
+                    modifier = Modifier.fillMaxSize(),
+                    placeholder = {
+                        Text(
+                            text = partyInitials(name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MarinerPalette.TextFoam,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                )
+            } else {
+                Text(
+                    text = partyInitials(name),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MarinerPalette.TextFoam,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -92,7 +118,13 @@ internal fun PartyBadge(live: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PartyArtworkPlaceholder(modifier: Modifier = Modifier) {
+internal fun PartyArtworkPlaceholder(modifier: Modifier = Modifier, posterUrl: String? = null) {
+    val path = posterUrl?.trim()?.takeIf(String::isNotEmpty)
+    val description = if (path == null) {
+        stringResource(R.string.home_noPosterDescription)
+    } else {
+        null
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(MarinerRadius.medium),
@@ -102,12 +134,12 @@ internal fun PartyArtworkPlaceholder(modifier: Modifier = Modifier) {
             color = MarinerPalette.OutlineVariant
         )
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            PortLightMark(
-                modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                contentDescription = stringResource(R.string.home_noPosterDescription)
-            )
-        }
+        MarinerRemoteImage(
+            path = path,
+            contentDescription = description,
+            rendition = MarinerImageRendition.Card,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
@@ -186,7 +218,7 @@ internal fun PartyChatMessageRow(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
         verticalAlignment = Alignment.Top
     ) {
-        PartyAvatar(name = message.displayName)
+        PartyAvatar(name = message.displayName, avatarKey = message.avatarKey)
         if (message.kind == PartyChatKind.Reaction) {
             Text(
                 text = stringResource(

@@ -151,7 +151,11 @@ private fun SeasonDetailLoaded(
             .padding(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
     ) {
-        TvDetailHero(hasArtwork = state.detail.hasArtwork)
+        TvDetailHero(
+            hasArtwork = state.detail.hasArtwork,
+            posterPath = state.detail.posterPath,
+            backdropPath = state.detail.backdropPath
+        )
         Text(
             text = state.detail.title,
             style = MaterialTheme.typography.headlineMedium,

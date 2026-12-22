@@ -3,7 +3,6 @@ package blue.mariner.mariner.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,14 +33,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.party.PartyArtworkPlaceholder
 import blue.mariner.mariner.party.PartyAvatar
@@ -274,7 +274,8 @@ private fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
                 modifier = Modifier.size(
                     width = MarinerSpacing.minTouchTarget * 1.5f,
                     height = MarinerSpacing.minTouchTarget * 2f
-                )
+                ),
+                posterUrl = room.posterUrl
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -291,7 +292,7 @@ private fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PartyAvatar(name = creator)
+                    PartyAvatar(name = creator, avatarKey = room.createdByAvatarKey)
                     Text(
                         text = startedBy,
                         style = MaterialTheme.typography.bodySmall,
@@ -430,15 +431,12 @@ private fun HomeCardView(
                 color = MarinerPalette.OutlineVariant
             )
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                PortLightMark(
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                    contentDescription = artworkDescription
-                )
-            }
+            MarinerRemoteImage(
+                path = card.posterPath ?: card.backdropPath,
+                contentDescription = artworkDescription,
+                rendition = MarinerImageRendition.Card,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         card.progress?.let { progress ->
             val label = stringResource(

@@ -18,7 +18,9 @@ data class SeasonDetailUi(
     val genres: List<String> = emptyList(),
     val cast: List<CreditUi> = emptyList(),
     val crew: List<CreditUi> = emptyList(),
-    val trailers: List<TrailerUi> = emptyList()
+    val trailers: List<TrailerUi> = emptyList(),
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Loading, loaded with paging or error state for season detail. */

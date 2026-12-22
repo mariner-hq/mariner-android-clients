@@ -9,6 +9,7 @@ import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
+import blue.mariner.mariner.tv.theme.shouldShowTvRatingText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -83,7 +84,12 @@ class TvItemDetailViewModel @Inject constructor(
                     mutableState.value = TvItemDetailState.Error(errorMessages.unexpectedMessage())
                     return@launch
                 }
-                mutableState.value = TvItemDetailState.Loaded(mapper.itemDetail(detail))
+                val showRatingText = shouldShowTvRatingText(
+                    sessionGateway.session.value?.profileKind
+                )
+                mutableState.value = TvItemDetailState.Loaded(
+                    mapper.itemDetail(detail, showRatingText)
+                )
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {

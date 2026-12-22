@@ -3,10 +3,15 @@ package blue.mariner.mariner.discovery
 import androidx.core.net.toUri
 
 /** One localized metadata label and value on a detail screen. */
-data class DetailMetadataUi(val label: String, val value: String)
+data class DetailMetadataUi(val label: String, val value: String, val isRating: Boolean = false)
 
 /** One localized credit row for cast or crew. */
-data class CreditUi(val id: String, val name: String, val role: String?)
+data class CreditUi(
+    val id: String,
+    val name: String,
+    val role: String?,
+    val headshotPath: String? = null
+)
 
 /** Trailer metadata; HTTP(S) URLs may be opened when actionable. */
 data class TrailerUi(
@@ -42,7 +47,9 @@ data class ItemDetailUi(
     val companies: List<String> = emptyList(),
     val trailers: List<TrailerUi> = emptyList(),
     val canStartParty: Boolean = false,
-    val favorited: Boolean = false
+    val favorited: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Item favorite mutation state; only updated on a confirmed server success. */

@@ -24,8 +24,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.artwork.ArtworkMediaCard
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerMediaCard
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
@@ -290,10 +290,11 @@ private fun BrowseEntryCard(
         .joinToString(separator)
         .takeIf { it.isNotEmpty() }
     val artworkDescription = if (entry.hasArtwork) null else noArtworkDescription
-    MarinerMediaCard(
+    ArtworkMediaCard(
         title = entry.title,
         subtitle = subtitle,
         artworkContentDescription = artworkDescription,
+        artworkPath = entry.artworkPath,
         onClick = {
             when (entry.kind) {
                 DiscoveryEntryKind.Show -> onOpenShow(entry.id)
@@ -315,6 +316,7 @@ private fun BrowseEntryRow(
         subtitle = entry.subtitle,
         metadata = entry.metadata,
         hasArtwork = entry.hasArtwork,
+        artworkPath = entry.artworkPath,
         openDescription = stringResource(R.string.browse_openDescription, title),
         onClick = {
             when (entry.kind) {

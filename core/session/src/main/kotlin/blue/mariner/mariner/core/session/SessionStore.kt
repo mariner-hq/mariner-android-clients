@@ -45,6 +45,24 @@ class SessionStore(
     fun authenticatedClient(): MarinerApiClient? = activeClient
 
     /**
+     * Client for optional-auth theme boot requests: the live authenticated
+     * client while signed in, otherwise a scoped anonymous client for the
+     * remembered server address. Returns null when no server is known.
+     */
+    suspend fun themeBootClient(): MarinerApiClient? {
+        val active = state.value
+        if (active != null) return activeClient
+        val remembered = serverAddressPreferences.restore() ?: return null
+        return try {
+            apiClientFactory.create(remembered, AuthCredentialsProvider { null })
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Loads the persisted session optimistically and validates it once with
      * `GET /api/v1/auth/me`. Only a 401 clears the session; transport and server
      * failures keep the cached session usable offline. Read or client-creation
@@ -240,6 +258,19 @@ class SessionStore(
             if (active.profileId != fence.profileId) return@withLock false
             applyProfileLocked(active, profile)
         }
+
+    /**
+     * Validates the active bearer with the authenticated `GET /api/v1/auth/me`
+     * endpoint. Callers use this before optional-auth theme boot because the
+     * server treats an expired or revoked bearer as anonymous and still
+     * answers the boot script with 200; only an authenticated call can expose
+     * expiry. Throws [MarinerError.Unauthorized] for an expired session.
+     */
+    suspend fun validateSession() {
+        val client = activeClient ?: throw MarinerError.Unauthorized()
+        if (state.value == null) throw MarinerError.Unauthorized()
+        client.me()
+    }
 
     /** Clears an acknowledged session notice without changing the session. */
     fun clearNotice() {

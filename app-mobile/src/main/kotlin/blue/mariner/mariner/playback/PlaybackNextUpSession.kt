@@ -221,7 +221,9 @@ internal class PlaybackNextUpSession(
                 title = decision.item.title,
                 hasArtwork = availableDetails?.hasArtwork ?: false,
                 runtimeMinutes = availableDetails?.runtimeMinutes,
-                episodeNumber = availableDetails?.episodeNumber
+                episodeNumber = availableDetails?.episodeNumber,
+                artworkPath = availableDetails?.posterUrl?.trim()?.takeIf(String::isNotEmpty)
+                    ?: availableDetails?.backdropUrl?.trim()?.takeIf(String::isNotEmpty)
             )
             offered = ui
             autoPlayDispatched = false

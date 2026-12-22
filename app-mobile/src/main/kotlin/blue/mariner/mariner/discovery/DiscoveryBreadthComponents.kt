@@ -3,9 +3,9 @@ package blue.mariner.mariner.discovery
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,15 +25,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
-/** Port Light artwork placeholder used wherever remote artwork transport is deferred. */
+/** Shared remote artwork thumbnail with Port Light placeholder fallback. */
 @Composable
-internal fun BreadthArtworkPlaceholder(hasArtwork: Boolean, modifier: Modifier = Modifier) {
+internal fun BreadthArtworkPlaceholder(
+    hasArtwork: Boolean,
+    modifier: Modifier = Modifier,
+    artworkPath: String? = null
+) {
     val description = if (hasArtwork) {
         null
     } else {
@@ -48,12 +53,12 @@ internal fun BreadthArtworkPlaceholder(hasArtwork: Boolean, modifier: Modifier =
             color = MarinerPalette.OutlineVariant
         )
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            PortLightMark(
-                modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                contentDescription = description
-            )
-        }
+        MarinerRemoteImage(
+            path = artworkPath,
+            contentDescription = description,
+            rendition = MarinerImageRendition.Card,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
@@ -69,6 +74,7 @@ internal fun DiscoveryActionRow(
     subtitle: String? = null,
     metadata: String? = null,
     hasArtwork: Boolean = false,
+    artworkPath: String? = null,
     rowDescription: String? = null,
     openDescription: String? = null,
     onClick: (() -> Unit)? = null,
@@ -119,6 +125,7 @@ internal fun DiscoveryActionRow(
             ) {
                 BreadthArtworkPlaceholder(
                     hasArtwork = hasArtwork,
+                    artworkPath = artworkPath,
                     modifier = Modifier.size(
                         width = MarinerSpacing.minTouchTarget,
                         height = MarinerSpacing.minTouchTarget

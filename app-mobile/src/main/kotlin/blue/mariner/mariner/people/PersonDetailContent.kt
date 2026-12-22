@@ -20,9 +20,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.artwork.ArtworkMediaCard
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
-import blue.mariner.mariner.core.design.MarinerMediaCard
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
@@ -175,7 +175,7 @@ internal fun PersonDetailContent(
                         val title = entry.title.ifBlank {
                             stringResource(R.string.detail_untitled)
                         }
-                        MarinerMediaCard(
+                        ArtworkMediaCard(
                             title = title,
                             subtitle = subtitle,
                             artworkContentDescription = if (entry.hasArtwork) {
@@ -183,6 +183,7 @@ internal fun PersonDetailContent(
                             } else {
                                 stringResource(R.string.home_noPosterDescription)
                             },
+                            artworkPath = entry.artworkPath,
                             onClick = { openEntry(entry, onOpenItem, onOpenShow) }
                         )
                     }
@@ -226,7 +227,8 @@ private fun PersonHeader(person: PeopleItemUi?, displayName: String) {
     ) {
         PersonInitialsAvatar(
             initials = person?.initials ?: initialsFor(displayName),
-            large = true
+            large = true,
+            headshotPath = person?.headshotPath
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -263,6 +265,7 @@ private fun PersonCreditRow(
         title = title,
         subtitle = subtitle,
         hasArtwork = entry.hasArtwork,
+        artworkPath = entry.artworkPath,
         openDescription = stringResource(R.string.people_openDescription, title),
         onClick = { openEntry(entry, onOpenItem, onOpenShow) }
     )

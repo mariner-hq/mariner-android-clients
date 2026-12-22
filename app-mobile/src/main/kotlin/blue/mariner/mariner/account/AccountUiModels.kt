@@ -98,6 +98,21 @@ data class AccountPasswordForm(val current: String = "", val next: String = "") 
     override fun toString(): String = "AccountPasswordForm(current=<redacted>, next=<redacted>)"
 }
 
+/** One server theme catalog choice for the Account Appearance section. */
+data class AccountThemeOptionUi(val id: String, val name: String, val description: String?)
+
+/** Immutable Account Appearance section state. */
+data class AccountThemeUi(
+    val visible: Boolean = false,
+    val loading: Boolean = false,
+    val options: List<AccountThemeOptionUi> = emptyList(),
+    val selectedThemeId: String? = null,
+    val selectingTheme: Boolean = false,
+    val selectingThemeId: String? = null,
+    val catalogError: String? = null,
+    val selectionError: String? = null
+)
+
 /** Immutable Account screen state with independent sections and per-device busy ids. */
 data class AccountUiState(
     val profile: AccountProfileUi? = null,
@@ -123,5 +138,9 @@ data class AccountUiState(
     val sessionsLoading: Boolean = false,
     val sessionsError: String? = null,
     val sessionsActionError: String? = null,
-    val busySessionIds: Set<String> = emptySet()
+    val busySessionIds: Set<String> = emptySet(),
+    val theme: AccountThemeUi = AccountThemeUi(),
+    val isAvatarPickerOpen: Boolean = false,
+    val isSavingAvatar: Boolean = false,
+    val avatarError: String? = null
 )

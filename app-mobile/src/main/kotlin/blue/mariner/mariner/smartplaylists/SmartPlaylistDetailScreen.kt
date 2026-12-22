@@ -365,6 +365,7 @@ private fun SmartPlaylistDetailLoaded(
                     title = title,
                     subtitle = subtitle,
                     hasArtwork = entry.hasArtwork,
+                    artworkPath = entry.artworkPath,
                     openDescription = stringResource(
                         R.string.smartPlaylists_openDescription,
                         title

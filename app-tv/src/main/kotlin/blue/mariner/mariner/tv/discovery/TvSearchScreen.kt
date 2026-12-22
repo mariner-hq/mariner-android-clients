@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,8 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.account.TvAvatarCatalog
+import blue.mariner.mariner.tv.account.TvHeadshotAvatar
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvErrorState
@@ -170,6 +173,7 @@ private fun SearchSuccess(
     modifier: Modifier = Modifier
 ) {
     val separator = stringResource(R.string.tvCommon_listSeparator)
+    val noArtwork = stringResource(R.string.tvCommon_noArtwork)
     val suggestionFocus = remember { FocusRequester() }
     val firstItemFocus = remember { FocusRequester() }
     val loadMoreFocus = remember { FocusRequester() }
@@ -273,7 +277,10 @@ private fun SearchSuccess(
                             Modifier.focusRequester(firstItemFocus)
                         } else {
                             Modifier
-                        }
+                        },
+                        showArtwork = true,
+                        artworkPath = item.artworkPath,
+                        artworkDescription = if (item.hasArtwork) null else noArtwork
                     )
                 }
             }
@@ -290,23 +297,34 @@ private fun SearchSuccess(
                     color = MarinerPalette.OnSurfaceVariant
                 )
                 result.people.forEach { person ->
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = MarinerSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
                     ) {
-                        Text(
-                            text = person.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MarinerPalette.OnSurface
+                        TvHeadshotAvatar(
+                            initials = TvAvatarCatalog.initialsFor(person.name),
+                            headshotPath = person.headshotPath,
+                            modifier = Modifier.size(MarinerSpacing.minTouchTarget)
                         )
-                        person.subtitle?.let { subtitle ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+                        ) {
                             Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MarinerPalette.OnSurfaceVariant
+                                text = person.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MarinerPalette.OnSurface
                             )
+                            person.subtitle?.let { subtitle ->
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MarinerPalette.OnSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

@@ -54,14 +54,17 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         name = person.name.cleaned() ?: context.getString(R.string.detail_unknownPerson),
         subtitle = person.creditCount.takeIf { it > 0 }?.let {
             context.getString(R.string.search_creditCount, it)
-        }
+        },
+        headshotPath = person.headshotUrl.path()
     )
 
-    fun itemDetail(detail: ItemDetail): ItemDetailUi = ItemDetailUi(
+    fun itemDetail(detail: ItemDetail, showRatingText: Boolean = true): ItemDetailUi = ItemDetailUi(
         id = detail.id,
         title = detail.title.cleaned() ?: context.getString(R.string.detail_untitled),
         overview = detail.overview.cleaned(),
         hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
+        posterPath = detail.posterUrl.path(),
+        backdropPath = detail.backdropUrl.path(),
         metadata = buildList {
             detail.year?.let { add(metadata(R.string.detail_year, it.toString())) }
             detail.runtime?.let {
@@ -72,8 +75,16 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
                     )
                 )
             }
-            detail.contentRating.cleaned()?.let {
-                add(metadata(R.string.detail_contentRating, it))
+            if (showRatingText) {
+                detail.contentRating.cleaned()?.let {
+                    add(
+                        DetailMetadataUi(
+                            label = context.getString(R.string.detail_contentRating),
+                            value = it,
+                            isRating = true
+                        )
+                    )
+                }
             }
             detail.releaseDate.cleaned()?.let {
                 add(metadata(R.string.detail_releaseDate, it))
@@ -100,15 +111,16 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         canStartParty = detail.missingSince == null && detail.albumId == null,
         favorited = detail.favorited
     )
-
-    fun showDetail(detail: ShowDetail): ShowDetailUi {
+    fun showDetail(detail: ShowDetail, showRatingText: Boolean = true): ShowDetailUi {
         val show = detail.show
         return ShowDetailUi(
             id = show.id,
             title = show.title.cleaned() ?: context.getString(R.string.detail_untitled),
             overview = show.overview.cleaned(),
             hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
-            metadata = showMetadata(show),
+            posterPath = show.posterUrl.path(),
+            backdropPath = show.backdropUrl.path(),
+            metadata = showMetadata(show, showRatingText),
             genres = detail.genres.map(::genreLabel).distinct(),
             cast = detail.cast.map(::castCredit),
             crew = detail.crew.map(::crewCredit),
@@ -123,6 +135,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         title = seasonTitle(detail.season),
         overview = detail.season.overview.cleaned(),
         hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
+        posterPath = detail.season.posterUrl.path(),
+        backdropPath = detail.season.backdropUrl.path(),
         metadata = buildList {
             detail.show.title.cleaned()?.let { add(metadata(R.string.detail_show, it)) }
             add(metadata(R.string.detail_season, detail.season.seasonNumber.toString()))
@@ -173,7 +187,9 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
             title = title,
             subtitle = subtitle,
             metadata = metadata,
-            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl)
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
+            posterPath = item.posterUrl.path(),
+            backdropPath = item.backdropUrl.path()
         )
     }
 
@@ -185,33 +201,46 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         metadata = episodeCount?.takeIf { it > 0 }?.let {
             context.getString(R.string.home_episodeCount, it)
         },
-        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl)
+        hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
+        posterPath = show.posterUrl.path(),
+        backdropPath = show.backdropUrl.path()
     )
 
-    private fun showMetadata(show: ShowMetadata): List<DetailMetadataUi> = buildList {
-        show.year?.let { add(metadata(R.string.detail_year, it.toString())) }
-        show.contentRating.cleaned()?.let { add(metadata(R.string.detail_contentRating, it)) }
-        show.status.cleaned()?.let { add(metadata(R.string.detail_status, it)) }
-        show.originalLanguage.cleaned()?.let {
-            add(metadata(R.string.detail_language, languageName(it)))
-        }
-        show.originalCountry.cleaned()?.let {
-            add(metadata(R.string.detail_country, countryName(it)))
-        }
-        show.originalNetwork.cleaned()?.let { add(metadata(R.string.detail_network, it)) }
-        show.score?.let(::formatScore)?.let { add(metadata(R.string.detail_score, it)) }
-        show.marinerScore?.let(::formatScore)?.let {
-            add(metadata(R.string.detail_marinerScore, it))
-        }
-        show.averageRuntime?.let {
-            add(
-                metadata(
-                    R.string.detail_averageRuntime,
-                    context.getString(R.string.detail_runtimeMinutes, it)
+    private fun showMetadata(show: ShowMetadata, showRatingText: Boolean): List<DetailMetadataUi> =
+        buildList {
+            show.year?.let { add(metadata(R.string.detail_year, it.toString())) }
+            if (showRatingText) {
+                show.contentRating.cleaned()?.let {
+                    add(
+                        DetailMetadataUi(
+                            label = context.getString(R.string.detail_contentRating),
+                            value = it,
+                            isRating = true
+                        )
+                    )
+                }
+            }
+            show.status.cleaned()?.let { add(metadata(R.string.detail_status, it)) }
+            show.originalLanguage.cleaned()?.let {
+                add(metadata(R.string.detail_language, languageName(it)))
+            }
+            show.originalCountry.cleaned()?.let {
+                add(metadata(R.string.detail_country, countryName(it)))
+            }
+            show.originalNetwork.cleaned()?.let { add(metadata(R.string.detail_network, it)) }
+            show.score?.let(::formatScore)?.let { add(metadata(R.string.detail_score, it)) }
+            show.marinerScore?.let(::formatScore)?.let {
+                add(metadata(R.string.detail_marinerScore, it))
+            }
+            show.averageRuntime?.let {
+                add(
+                    metadata(
+                        R.string.detail_averageRuntime,
+                        context.getString(R.string.detail_runtimeMinutes, it)
+                    )
                 )
-            )
+            }
         }
-    }
 
     private fun season(season: Season): SeasonUi {
         val name = season.name.cleaned()
@@ -226,7 +255,9 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         return SeasonUi(
             id = season.id,
             title = title,
-            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator)
+            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
+            posterPath = season.posterUrl.path(),
+            backdropPath = season.backdropUrl.path()
         )
     }
 
@@ -236,13 +267,15 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
     private fun castCredit(member: CastMember): CreditUi = CreditUi(
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.detail_unknownPerson),
-        role = member.characterName.cleaned()
+        role = member.characterName.cleaned(),
+        headshotPath = member.headshotUrl.path()
     )
 
     private fun crewCredit(member: CrewMember): CreditUi = CreditUi(
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.detail_unknownPerson),
-        role = member.job.cleaned()
+        role = member.job.cleaned(),
+        headshotPath = member.headshotUrl.path()
     )
 
     private fun companyName(company: Company): String? = company.name.cleaned()
@@ -307,6 +340,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun String?.path(): String? = cleaned()
 
     private companion object {
         val REGION_PATTERN = Regex("^[A-Z]{2}$|^[0-9]{3}$")

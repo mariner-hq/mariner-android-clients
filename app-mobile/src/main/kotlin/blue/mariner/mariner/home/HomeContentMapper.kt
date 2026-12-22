@@ -89,7 +89,9 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             episodeNumber = item.episodeNumber,
             hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
             destination = HomeCardDestination.Item,
-            canStartParty = eligible
+            canStartParty = eligible,
+            posterPath = item.posterUrl.cleaned(),
+            backdropPath = item.backdropUrl.cleaned()
         )
     }
 
@@ -100,7 +102,9 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         episodeCount = episodeCount?.takeIf { it > 0 },
         hasArtwork = hasArtwork(show.posterUrl, show.backdropUrl),
         destination = HomeCardDestination.Show,
-        canStartParty = false
+        canStartParty = false,
+        posterPath = show.posterUrl.cleaned(),
+        backdropPath = show.backdropUrl.cleaned()
     )
 
     private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)

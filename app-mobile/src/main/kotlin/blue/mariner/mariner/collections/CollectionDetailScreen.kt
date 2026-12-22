@@ -365,6 +365,7 @@ private fun CollectionDetailLoaded(
                     title = displayTitle,
                     subtitle = subtitle,
                     hasArtwork = entry.hasArtwork,
+                    artworkPath = entry.artworkPath,
                     openDescription = stringResource(
                         R.string.collections_openDescription,
                         displayTitle

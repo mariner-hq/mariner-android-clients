@@ -1,15 +1,20 @@
 package blue.mariner.mariner.discovery
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,7 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -28,10 +36,12 @@ import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.people.PersonInitialsAvatar
 
 @Composable
 fun SearchRoute(
@@ -204,12 +214,9 @@ private fun SearchSuccess(
                 items = result.items,
                 key = { index, item -> "${item.dedupeKey}-$index" }
             ) { _, item ->
-                val subtitle = listOfNotNull(item.subtitle, item.metadata)
-                    .joinToString(separator)
-                    .takeIf { it.isNotEmpty() }
-                MarinerListRow(
-                    title = item.title,
-                    subtitle = subtitle,
+                SearchEntryRow(
+                    item = item,
+                    separator = separator,
                     onClick = {
                         when (item.kind) {
                             DiscoveryEntryKind.Show -> onOpenShow(item.id)
@@ -228,9 +235,8 @@ private fun SearchSuccess(
                 key = { index, person -> "person-${person.id}-$index" }
             ) { _, person ->
                 val openPerson = onOpenPerson
-                MarinerListRow(
-                    title = person.name,
-                    subtitle = person.subtitle,
+                SearchPersonRow(
+                    person = person,
                     onClickLabel = openPerson?.let {
                         stringResource(R.string.search_openPerson, person.name)
                     },
@@ -250,6 +256,96 @@ private fun SearchSuccess(
         } else {
             item {
                 SearchFooter(result = result, onLoadMore = onLoadMore)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchEntryRow(item: DiscoveryEntryUi, separator: String, onClick: () -> Unit) {
+    val subtitle = listOfNotNull(item.subtitle, item.metadata)
+        .joinToString(separator)
+        .takeIf { it.isNotEmpty() }
+    val shape = RoundedCornerShape(MarinerRadius.medium)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = MarinerSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        BreadthArtworkPlaceholder(
+            hasArtwork = item.hasArtwork,
+            artworkPath = item.artworkPath,
+            modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurface
+            )
+            subtitle?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPersonRow(person: PersonUi, onClickLabel: String?, onClick: (() -> Unit)?) {
+    val shape = RoundedCornerShape(MarinerRadius.medium)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = onClickLabel,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = MarinerSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        PersonInitialsAvatar(
+            initials = initialsFor(person.name),
+            headshotPath = person.headshotPath
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        ) {
+            Text(
+                text = person.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurface
+            )
+            person.subtitle?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
             }
         }
     }

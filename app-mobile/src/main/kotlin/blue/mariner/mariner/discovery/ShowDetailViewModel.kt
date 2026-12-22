@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.theme.shouldShowRatingText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -65,7 +66,14 @@ class ShowDetailViewModel @Inject constructor(
                 val detail = discoveryGateway.show(showId)
                 if (operation != generation) return@launch
                 mutableState.value = ShowDetailUiState(
-                    ShowDetailState.Loaded(contentMapper.showDetail(detail))
+                    ShowDetailState.Loaded(
+                        contentMapper.showDetail(
+                            detail,
+                            showRatingText = shouldShowRatingText(
+                                sessionGateway.session.value?.profileKind
+                            )
+                        )
+                    )
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation

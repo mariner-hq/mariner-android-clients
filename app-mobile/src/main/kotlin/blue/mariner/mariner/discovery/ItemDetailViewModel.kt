@@ -9,6 +9,7 @@ import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.party.PartyGateway
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.theme.shouldShowRatingText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -206,7 +207,12 @@ class ItemDetailViewModel @Inject constructor(
             try {
                 val detail = discoveryGateway.item(itemId)
                 if (operation != generation) return@launch
-                val mapped = contentMapper.itemDetail(detail)
+                val mapped = contentMapper.itemDetail(
+                    detail,
+                    showRatingText = shouldShowRatingText(
+                        sessionGateway.session.value?.profileKind
+                    )
+                )
                 mutableState.value = ItemDetailUiState(
                     state = ItemDetailState.Loaded(mapped),
                     party = ItemDetailPartyUi(

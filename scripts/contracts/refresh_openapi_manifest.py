@@ -113,6 +113,13 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("DELETE", "/api/v1/me/sessions/{id}", "revokeOwnSession"),
     ("GET", "/api/v1/me/stats", "ownStats"),
     ("GET", "/api/v1/locale/boot.js", "localeBoot"),
+    ("GET", "/api/v1/themes", "themes"),
+    ("PUT", "/api/v1/me/theme", "setTheme"),
+    ("GET", "/api/v1/theme/boot.js", "themeBoot"),
+    ("GET", "/api/v1/items/{id}/images/{kind}", "itemImage"),
+    ("GET", "/api/v1/shows/{id}/images/{kind}", "showImage"),
+    ("GET", "/api/v1/seasons/{id}/images/{kind}", "seasonImage"),
+    ("GET", "/api/v1/people/{id}/images/{kind}", "personImage"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
@@ -196,11 +203,16 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "SubtitleTrackResponse": "SubtitleTrackResponse",
     "TechnicalInfoResponse": "TechnicalInfoResponse",
     "TechnicalSummaryResponse": "TechnicalSummaryResponse",
+    "ThemeCapabilities": None,
+    "ThemeLayout": None,
+    "ThemeSummaryResponse": "ThemeSummaryResponse",
     "Trailer": "TrailerSummary",
     "TrickplayFrame": None,
     "TrickplayManifestResponse": "TrickplayManifestResponse",
     "UpdatePreferenceRequest": "UpdatePreferenceRequest",
     "UpdateProfileRequest": "UpdateProfileRequest",
+    "UpdateThemeRequest": "UpdateThemeRequest",
+    "ResolvedTheme": None,
     "User": "UserResponse",
     "UserProfile": "ProfileResponse",
     "UserStatsResponse": "UserStatsResponse",
@@ -233,6 +245,18 @@ DTO_SOURCES: dict[str, str] = {
     "TrickplayFrame": (
         "mariner-server/crates/media/src/trickplay.rs TrickplayFrame "
         "(frames are untyped in the OpenAPI document)"
+    ),
+    "ResolvedTheme": (
+        "mariner-server/crates/core/src/services/theme/boot.rs render_boot_script "
+        "and crates/types/src/theme.rs ResolvedTheme (boot payload is untyped in the OpenAPI document)"
+    ),
+    "ThemeLayout": (
+        "mariner-server/crates/types/src/theme.rs ThemeLayout "
+        "(embedded in the untyped theme boot script)"
+    ),
+    "ThemeCapabilities": (
+        "mariner-server/crates/types/src/theme.rs ThemeCapabilities "
+        "(embedded in the untyped theme boot script)"
     ),
 }
 SKIP_DTOS = {"PersistedSession"}

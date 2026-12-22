@@ -2,30 +2,70 @@ package blue.mariner.mariner.core.design
 
 import androidx.compose.ui.graphics.Color
 
-/** Semantic colours from the server's mariner-dark theme package. */
+/**
+ * Semantic colours from the server's theme palette. Every property reads the
+ * state-backed [MarinerThemeRuntime] snapshot, so applying a theme snapshot
+ * recomposes existing call sites automatically; the default snapshot resolves
+ * to the exact mariner-dark colours.
+ */
 object MarinerPalette {
-    val Background = Color(0xFF131314)
-    val SurfaceContainerLowest = Color(0xFF0E0E0F)
-    val SurfaceContainerLow = Color(0xFF1B1B1D)
-    val SurfaceContainer = Color(0xFF201F21)
-    val SurfaceContainerHigh = Color(0xFF2A2A2B)
-    val SurfaceContainerHighest = Color(0xFF353436)
-    val SurfaceVariant = Color(0xFF353436)
-    val Primary = Color(0xFFC0C6DA)
-    val PrimaryContainer = Color(0xFF0B1220)
-    val MaritimeInner = Color(0xFF1A2235)
-    val MaritimeOuter = Color(0xFF0B1220)
-    val OnSurface = Color(0xFFE5E2E3)
-    val OnSurfaceVariant = Color(0xFFC6C6CC)
-    val TextFoam = Color(0xFFF8FAFC)
-    val TextMuted = Color(0xFF94A3B8)
-    val OnMedia = Color(0xFFF8FAFC)
-    val Accent = Color(0xFF14B8A6)
-    val OnPrimary = Color(0xFF2A3040)
-    val Outline = Color(0xFF909096)
-    val OutlineVariant = Color(0xFF45474C)
-    val Error = Color(0xFFFFB4AB)
-    val Warning = Color(0xFFFBBF24)
-    val PortLight = Color(0xFF37D2BC)
-    val PortLightGlow = Color(0xFFC9FFF3)
+    private val brandPortLight = Color(0xFF37D2BC)
+    private val brandPortLightGlow = Color(0xFFC9FFF3)
+
+    private fun token(name: String): Color {
+        val snapshot = MarinerThemeRuntime.current
+        return snapshot.color(name)
+            ?: MarinerThemeSnapshot.MarinerDark.color(name)
+            ?: Color.Transparent
+    }
+
+    val Background: Color get() = token("background")
+    val SurfaceContainerLowest: Color get() = token("surface-container-lowest")
+    val SurfaceContainerLow: Color get() = token("surface-container-low")
+    val SurfaceContainer: Color get() = token("surface-container")
+    val SurfaceContainerHigh: Color get() = token("surface-container-high")
+    val SurfaceContainerHighest: Color get() = token("surface-container-highest")
+    val SurfaceVariant: Color get() = token("surface-variant")
+    val Primary: Color get() = token("primary")
+    val PrimaryContainer: Color get() = token("primary-container")
+    val MaritimeInner: Color get() = token("maritime-inner")
+    val MaritimeOuter: Color get() = token("maritime-outer")
+    val OnSurface: Color get() = token("on-surface")
+    val OnSurfaceVariant: Color get() = token("on-surface-variant")
+    val TextFoam: Color get() = token("text-foam")
+    val TextMuted: Color get() = token("text-muted")
+    val OnMedia: Color get() = token("on-media")
+    val Accent: Color get() = token("accent-sea-glass")
+    val OnPrimary: Color get() = token("on-primary")
+    val Outline: Color get() = token("outline")
+    val OutlineVariant: Color get() = token("outline-variant")
+    val Error: Color get() = token("error")
+    val Warning: Color get() = token("warning")
+
+    /**
+     * Port Light brand accent. Server tokens `port-light`/`port-light-glow`
+     * win when present; light schemes map the accent to `accent-sea-glass`
+     * for readable contrast while dark schemes keep the brand fallbacks.
+     */
+    val PortLight: Color
+        get() {
+            val snapshot = MarinerThemeRuntime.current
+            return snapshot.color("port-light")
+                ?: if (snapshot.isLight) {
+                    snapshot.color("accent-sea-glass") ?: brandPortLight
+                } else {
+                    brandPortLight
+                }
+        }
+
+    val PortLightGlow: Color
+        get() {
+            val snapshot = MarinerThemeRuntime.current
+            return snapshot.color("port-light-glow")
+                ?: if (snapshot.isLight) {
+                    snapshot.color("primary-container") ?: brandPortLightGlow
+                } else {
+                    brandPortLightGlow
+                }
+        }
 }

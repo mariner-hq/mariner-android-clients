@@ -13,8 +13,14 @@ data class DiscoveryEntryUi(
     val title: String,
     val subtitle: String? = null,
     val metadata: String? = null,
-    val hasArtwork: Boolean = false
-)
+    val hasArtwork: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 internal val DiscoveryEntryUi.dedupeKey: String
     get() = "${kind.name}-$id"

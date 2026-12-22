@@ -126,7 +126,11 @@ private fun ShowDetailLoaded(
             .padding(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
     ) {
-        TvDetailHero(hasArtwork = detail.hasArtwork)
+        TvDetailHero(
+            hasArtwork = detail.hasArtwork,
+            posterPath = detail.posterPath,
+            backdropPath = detail.backdropPath
+        )
         Text(
             text = detail.title,
             style = MaterialTheme.typography.headlineMedium,
@@ -164,7 +168,10 @@ private fun ShowDetailLoaded(
                             .focusRequester(requester)
                             .onFocusChanged {
                                 if (it.isFocused) focusedSeasonId = season.id
-                            }
+                            },
+                        showArtwork = true,
+                        artworkPath = season.artworkPath,
+                        artworkDescription = null
                     )
                 }
             }

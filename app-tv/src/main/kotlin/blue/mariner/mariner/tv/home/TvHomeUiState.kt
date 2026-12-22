@@ -10,8 +10,14 @@ data class TvHomeCardUi(
     val subtitle: String? = null,
     val metadata: String? = null,
     val progress: Float? = null,
-    val hasArtwork: Boolean = false
-)
+    val hasArtwork: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** One horizontal home row; empty rows are omitted by the mapper. */
 data class TvHomeRowUi(

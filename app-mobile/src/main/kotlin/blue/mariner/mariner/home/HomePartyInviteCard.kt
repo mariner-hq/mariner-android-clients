@@ -2,9 +2,9 @@ package blue.mariner.mariner.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,11 +23,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
 /** Compact Home invitation to start a watch party for an eligible item. */
 @Composable
@@ -94,12 +95,12 @@ internal fun HomePartyInviteCard(
                         color = MarinerPalette.OutlineVariant
                     )
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PortLightMark(
-                            modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                            contentDescription = null
-                        )
-                    }
+                    MarinerRemoteImage(
+                        path = invite.posterPath,
+                        contentDescription = null,
+                        rendition = MarinerImageRendition.Card,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 Column(
                     modifier = Modifier.weight(1f),

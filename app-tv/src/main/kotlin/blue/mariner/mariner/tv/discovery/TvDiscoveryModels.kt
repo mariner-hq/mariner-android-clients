@@ -13,17 +13,38 @@ data class TvEntryUi(
     val title: String,
     val subtitle: String? = null,
     val metadata: String? = null,
-    val hasArtwork: Boolean = false
-)
+    val hasArtwork: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** One localized detail metadata label and value. */
 data class TvMetadataUi(val label: String, val value: String)
 
-/** One localized cast or crew credit. */
-data class TvCreditUi(val id: String, val name: String, val role: String?)
+/** One localized cast or crew credit with an optional verified headshot path. */
+data class TvCreditUi(
+    val id: String,
+    val name: String,
+    val role: String?,
+    val headshotPath: String? = null
+)
 
-/** One season row in show detail. */
-data class TvSeasonUi(val id: String, val title: String, val subtitle: String? = null)
+/** One season row in show detail with its verified poster/backdrop artwork. */
+data class TvSeasonUi(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** One episode row in season detail. */
 data class TvEpisodeUi(
@@ -33,8 +54,13 @@ data class TvEpisodeUi(
     val episodeNumber: Long? = null
 )
 
-/** One read-only person search result. */
-data class TvPersonUi(val id: String, val name: String, val subtitle: String? = null)
+/** One read-only person search result with an optional verified headshot path. */
+data class TvPersonUi(
+    val id: String,
+    val name: String,
+    val subtitle: String? = null,
+    val headshotPath: String? = null
+)
 
 /** Immutable item detail content mapped from the server contract. */
 data class TvItemDetailUi(
@@ -46,7 +72,9 @@ data class TvItemDetailUi(
     val genres: List<String> = emptyList(),
     val cast: List<TvCreditUi> = emptyList(),
     val crew: List<TvCreditUi> = emptyList(),
-    val missing: Boolean = false
+    val missing: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Immutable show detail content mapped from the server contract. */
@@ -59,7 +87,9 @@ data class TvShowDetailUi(
     val genres: List<String> = emptyList(),
     val cast: List<TvCreditUi> = emptyList(),
     val crew: List<TvCreditUi> = emptyList(),
-    val seasons: List<TvSeasonUi> = emptyList()
+    val seasons: List<TvSeasonUi> = emptyList(),
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 /** Immutable season detail content mapped from the server contract. */
@@ -71,7 +101,9 @@ data class TvSeasonDetailUi(
     val metadata: List<TvMetadataUi> = emptyList(),
     val genres: List<String> = emptyList(),
     val cast: List<TvCreditUi> = emptyList(),
-    val crew: List<TvCreditUi> = emptyList()
+    val crew: List<TvCreditUi> = emptyList(),
+    val posterPath: String? = null,
+    val backdropPath: String? = null
 )
 
 internal val TvEntryUi.dedupeKey: String

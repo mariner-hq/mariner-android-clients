@@ -125,7 +125,14 @@ class ContractManifestTest {
                 "GET api/v1/me/sessions",
                 "DELETE api/v1/me/sessions/{}",
                 "GET api/v1/me/stats",
-                "GET api/v1/locale/boot.js"
+                "GET api/v1/locale/boot.js",
+                "GET api/v1/themes",
+                "PUT api/v1/me/theme",
+                "GET api/v1/theme/boot.js",
+                "GET api/v1/items/{}/images/{}",
+                "GET api/v1/shows/{}/images/{}",
+                "GET api/v1/seasons/{}/images/{}",
+                "GET api/v1/people/{}/images/{}"
             ),
             clientEndpoints
         )
@@ -243,11 +250,16 @@ class ContractManifestTest {
             "SubtitleTrackResponse" to SubtitleTrackResponse.serializer(),
             "TechnicalInfoResponse" to TechnicalInfoResponse.serializer(),
             "TechnicalSummaryResponse" to TechnicalSummaryResponse.serializer(),
+            "ThemeCapabilities" to ThemeCapabilities.serializer(),
+            "ThemeLayout" to ThemeLayout.serializer(),
+            "ThemeSummaryResponse" to ThemeSummaryResponse.serializer(),
             "Trailer" to Trailer.serializer(),
             "TrickplayFrame" to TrickplayFrame.serializer(),
             "TrickplayManifestResponse" to TrickplayManifestResponse.serializer(),
             "UpdatePreferenceRequest" to UpdatePreferenceRequest.serializer(),
             "UpdateProfileRequest" to UpdateProfileRequest.serializer(),
+            "UpdateThemeRequest" to UpdateThemeRequest.serializer(),
+            "ResolvedTheme" to ResolvedTheme.serializer(),
             "User" to User.serializer(),
             "UserProfile" to UserProfile.serializer(),
             "UserStatsResponse" to UserStatsResponse.serializer()
@@ -295,6 +307,22 @@ class ContractManifestTest {
         assertEquals(
             "api/v1/seasons/season%2F1/items",
             MarinerEndpoint.SeasonItems.concretePath("season/1")
+        )
+        assertEquals(
+            "api/v1/items/item%2F1/images/poster",
+            ArtworkEndpoint.ItemImage.concretePath("item/1", "poster")
+        )
+        assertEquals(
+            "api/v1/shows/show%2F1/images/backdrop",
+            ArtworkEndpoint.ShowImage.concretePath("show/1", "backdrop")
+        )
+        assertEquals(
+            "api/v1/seasons/season%2F1/images/poster",
+            ArtworkEndpoint.SeasonImage.concretePath("season/1", "poster")
+        )
+        assertEquals(
+            "api/v1/people/person%2F1/images/headshot",
+            ArtworkEndpoint.PersonImage.concretePath("person/1", "headshot")
         )
         assertEquals(
             "api/v1/items/item%2F1/technical-info",
@@ -706,5 +734,31 @@ class ContractManifestTest {
             "expected IllegalArgumentException but was $error",
             error is IllegalArgumentException
         )
+    }
+
+    @Test
+    fun `image serving endpoints pin binary success redirect auth and missing statuses`() {
+        val manifest = load("contracts/openapi-used.json").jsonObject
+        val endpoints = manifest.getValue("endpoints").jsonArray
+            .map { it.jsonObject }
+            .filter { it.getValue("path").jsonPrimitive.content.contains("/images/{kind}") }
+        assertEquals(
+            setOf(
+                "/api/v1/items/{id}/images/{kind}",
+                "/api/v1/shows/{id}/images/{kind}",
+                "/api/v1/seasons/{id}/images/{kind}",
+                "/api/v1/people/{id}/images/{kind}"
+            ),
+            endpoints.map { it.getValue("path").jsonPrimitive.content }.toSet()
+        )
+        endpoints.forEach { entry ->
+            val method = entry.getValue("method").jsonPrimitive.content
+            assertEquals("GET", method)
+            val responses = entry.getValue("responses").jsonObject.keys
+            assertTrue("$entry missing 200", responses.contains("200"))
+            assertTrue("$entry missing 302", responses.contains("302"))
+            assertTrue("$entry missing 401", responses.contains("401"))
+            assertTrue("$entry missing 404", responses.contains("404"))
+        }
     }
 }

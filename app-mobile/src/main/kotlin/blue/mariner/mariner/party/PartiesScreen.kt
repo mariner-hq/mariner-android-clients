@@ -226,7 +226,8 @@ private fun PartySummaryRow(summary: PartySummary, onOpen: () -> Unit) {
             modifier = Modifier.size(
                 width = MarinerSpacing.minTouchTarget * 1.5f,
                 height = MarinerSpacing.minTouchTarget * 2f
-            )
+            ),
+            posterUrl = summary.posterUrl
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -243,7 +244,7 @@ private fun PartySummaryRow(summary: PartySummary, onOpen: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PartyAvatar(name = creator)
+                PartyAvatar(name = creator, avatarKey = summary.createdByAvatarKey)
                 Text(
                     text = startedBy,
                     style = MaterialTheme.typography.bodySmall,

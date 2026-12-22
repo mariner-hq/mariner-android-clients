@@ -4467,6 +4467,309 @@
       "success_statuses": [
         "200"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/themes",
+      "operation_id": "list_themes",
+      "used_by": [
+        "themes"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/ThemeSummaryResponse"
+                },
+                "type": "array"
+              }
+            }
+          }
+        },
+        "401": {},
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/theme",
+      "operation_id": "set_theme",
+      "used_by": [
+        "setTheme"
+      ],
+      "parameters": [],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateThemeRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileResponse"
+              }
+            }
+          }
+        },
+        "401": {},
+        "404": {},
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/theme/boot.js",
+      "operation_id": "theme_boot_script",
+      "used_by": [
+        "themeBoot"
+      ],
+      "parameters": [],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/javascript": {}
+          }
+        },
+        "500": {}
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/items/{id}/images/{kind}",
+      "operation_id": "get_item_image",
+      "used_by": [
+        "itemImage"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "302": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/shows/{id}/images/{kind}",
+      "operation_id": "get_show_image",
+      "used_by": [
+        "showImage"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "302": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/seasons/{id}/images/{kind}",
+      "operation_id": "get_season_image",
+      "used_by": [
+        "seasonImage"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "302": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/people/{id}/images/{kind}",
+      "operation_id": "get_person_image",
+      "used_by": [
+        "personImage"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {},
+        "302": {},
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
     }
   ],
   "dtos": {
@@ -5646,6 +5949,27 @@
         "name"
       ]
     },
+    "ResolvedTheme": {
+      "schema": null,
+      "source": "mariner-server/crates/core/src/services/theme/boot.rs render_boot_script and crates/types/src/theme.rs ResolvedTheme (boot payload is untyped in the OpenAPI document)",
+      "fields": [
+        "capabilities",
+        "description",
+        "id",
+        "layout",
+        "name",
+        "schema",
+        "tokens"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "capabilities",
+        "description",
+        "layout",
+        "schema",
+        "tokens"
+      ]
+    },
     "SearchResponse": {
       "schema": "SearchResponse",
       "fields": [
@@ -6116,6 +6440,67 @@
         "video_profile"
       ]
     },
+    "ThemeCapabilities": {
+      "schema": null,
+      "source": "mariner-server/crates/types/src/theme.rs ThemeCapabilities (embedded in the untyped theme boot script)",
+      "fields": [
+        "showRatingText"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "showRatingText"
+      ]
+    },
+    "ThemeLayout": {
+      "schema": null,
+      "source": "mariner-server/crates/types/src/theme.rs ThemeLayout (embedded in the untyped theme boot script)",
+      "fields": [
+        "cards",
+        "chrome",
+        "content",
+        "density",
+        "focus",
+        "hero",
+        "motion",
+        "nav",
+        "navSet",
+        "targets",
+        "typeScale"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "cards",
+        "chrome",
+        "content",
+        "density",
+        "focus",
+        "hero",
+        "motion",
+        "nav",
+        "navSet",
+        "targets",
+        "typeScale"
+      ]
+    },
+    "ThemeSummaryResponse": {
+      "schema": "ThemeSummaryResponse",
+      "fields": [
+        "active",
+        "description",
+        "id",
+        "name",
+        "source"
+      ],
+      "server_required": [
+        "active",
+        "id",
+        "name",
+        "source"
+      ],
+      "optional_fields": [
+        "description"
+      ]
+    },
     "Trailer": {
       "schema": "TrailerSummary",
       "fields": [
@@ -6194,6 +6579,16 @@
       ],
       "optional_fields": [
         "avatar_key"
+      ]
+    },
+    "UpdateThemeRequest": {
+      "schema": "UpdateThemeRequest",
+      "fields": [
+        "theme_id"
+      ],
+      "server_required": [],
+      "optional_fields": [
+        "theme_id"
       ]
     },
     "User": {
@@ -9707,6 +10102,42 @@
       ],
       "type": "object"
     },
+    "ThemeSourceResponse": {
+      "enum": [
+        "builtin",
+        "upload"
+      ],
+      "type": "string"
+    },
+    "ThemeSummaryResponse": {
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/components/schemas/ThemeSourceResponse"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "source",
+        "active"
+      ],
+      "type": "object"
+    },
     "TrailerSummary": {
       "properties": {
         "is_official": {
@@ -9809,6 +10240,17 @@
       "required": [
         "display_name"
       ],
+      "type": "object"
+    },
+    "UpdateThemeRequest": {
+      "properties": {
+        "theme_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "UserResponse": {

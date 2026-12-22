@@ -39,8 +39,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
@@ -293,19 +295,16 @@ internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick:
                     color = MarinerPalette.OutlineVariant
                 )
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PortLightMark(
-                        modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                        contentDescription = if (entry.hasArtwork) {
-                            null
-                        } else {
-                            stringResource(R.string.tvCommon_noArtwork)
-                        }
-                    )
-                }
+                MarinerRemoteImage(
+                    path = entry.artworkPath,
+                    contentDescription = if (entry.hasArtwork) {
+                        null
+                    } else {
+                        stringResource(R.string.tvCommon_noArtwork)
+                    },
+                    rendition = MarinerImageRendition.Card,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Text(
                 text = entry.title,

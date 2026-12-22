@@ -351,4 +351,14 @@ internal interface MarinerApiService {
     @Headers("Accept: application/javascript")
     @GET(MarinerApiPaths.LOCALE_BOOT)
     suspend fun localeBoot(): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.THEMES)
+    suspend fun themes(): Response<List<ThemeSummaryResponse>>
+
+    @PUT(MarinerApiPaths.ME_THEME)
+    suspend fun setTheme(@Body request: UpdateThemeRequest): Response<UserProfile>
+
+    @Headers("Accept: application/javascript")
+    @GET(MarinerApiPaths.THEME_BOOT)
+    suspend fun themeBoot(): Response<ResponseBody>
 }
