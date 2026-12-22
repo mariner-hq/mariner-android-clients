@@ -38,19 +38,27 @@
   AES-GCM cipher seam with an injected key provider, while production-graph
   JVM/Robolectric shell tests install the test-only in-memory
   `TestAndroidKeyStore` JCA provider so the production encrypted session path
-  runs unchanged without an auth bypass. `EncryptedSessionPersistenceTest`
-  covers worker dispatch with that seam: cipher work leaves the caller thread
-  by default, the injected worker dispatcher runs cipher and injected
-  key-provider work, write/read/clear ordering is preserved, cipher failures on
-  read clear corrupt records and failures on write leave the stored session
-  unchanged, invalid decrypted payloads fail closed, cancellation during worker
-  encryption or decryption leaves the stored record intact, a completed write
-  is not discarded by cancellation after commit, and delayed corrupt decodes or
-  stale encrypted-session pending-clear reads preserve a replacement written
-  meanwhile. Legacy stored sessions decode with additive identity defaults.
-  These JVM tests do not exercise the real Android Keystore; the real
-  `AndroidKeystoreSessionCipher` remains guarded by ADR-003 and the
-  physical-device Keystore trace protocol in `docs/release.md`.
+  runs unchanged without an auth bypass. `AesGcmSessionCipherTest` separates
+  corrupt ciphertext from injected Keystore/provider access failures, which are
+  classified as unavailable. `EncryptedSessionPersistenceTest` covers worker
+  dispatch with that seam: cipher work leaves the caller thread by default, the
+  injected worker dispatcher runs cipher and injected key-provider work,
+  write/read/clear ordering is preserved, corrupt ciphertext and invalid
+  decrypted payloads clear the matching record, temporary key-access failure
+  preserves the record and retry restores it, failures on write leave the
+  stored session unchanged, cancellation during worker encryption or decryption
+  leaves the stored record intact, a completed write is not discarded by
+  cancellation after commit, a cancelled clear still completes marker/removal
+  work so the session is removed and the next restore stays signed out, and
+  delayed corrupt decodes or stale encrypted-session pending-clear reads
+  preserve a replacement written meanwhile. `SessionStoreClearFailureTest`
+  covers temporary restore failure leaving no active session or credentials,
+  setting `SessionRestoreFailed` without a server request, preserving the
+  record, and retry restoring and clearing the notice. Legacy stored sessions
+  decode with additive identity defaults. These JVM tests do not exercise the
+  real Android Keystore; the real `AndroidKeystoreSessionCipher` remains guarded
+  by ADR-003 and the physical-device Keystore trace protocol in
+  `docs/release.md`.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`

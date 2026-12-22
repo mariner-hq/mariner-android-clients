@@ -206,19 +206,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cleared when that session changes; repeated confirm taps and duplicate
   `AppViewModel.signOut` submissions are guarded per session. Local session
   clear and local-only offline purge proceed while best-effort server logout
-  runs, and pending local cleanup surfaces in a signed-out maintenance notice.
+  runs, the purge removes only the signed-out account's downloaded copies on
+  this device, and failed or pending local cleanup surfaces in a signed-out
+  maintenance notice.
 
 ### Fixed
 
 - Encrypted session persistence runs session serialization, cipher work and key
   lookup/creation on an injected worker dispatcher (`Dispatchers.IO` by
   default), keeping cipher and key work off the main thread while DataStore
-  edits stay ordered. Corrupt-record cleanup removes the ciphertext only when
-  it still matches the failed snapshot, and the encrypted-session pending-clear
-  marker is rechecked inside its atomic edit, so delayed corrupt decodes or
-  stale pending-clear reads preserve a replacement session. Cancellation during
-  worker encryption or decryption leaves the stored record unchanged, and a
-  write committed before caller cancellation is kept.
+  edits stay ordered. Malformed or tampered ciphertext and undecodable payloads
+  clear only the matching record without a restore notice, while temporary
+  Keystore/cipher access failures preserve the record, leave no active session
+  or credentials, set the typed `SessionRestoreFailed` notice, and restore on
+  retry after access succeeds. Corrupt-record cleanup removes the ciphertext
+  only when it still matches the failed snapshot, and the encrypted-session
+  pending-clear marker is rechecked inside its atomic edit, so delayed corrupt
+  decodes or stale pending-clear reads preserve a replacement session.
+  Persistence clear runs marker and ciphertext removal protected from caller
+  cancellation and reports cancellation after that work completes. Cancellation
+  during worker encryption or decryption leaves the stored record unchanged,
+  and a write committed before caller cancellation is kept.
 - Signed-in mobile and TV Home and destination routes now receive
   saved-state-aware per-destination ViewModel owners, restoring production
   `hiltViewModel` lookup across navigation and recreation.

@@ -70,7 +70,7 @@ crashes, data loss, account isolation failures or missing coverage.
 | Tablet | Rotation, split screen, RTL, largest font scale, TalkBack, reduced motion, focus and touch target checks, including party lobby/live/chat sheets and reaction flyovers. |
 | Android TV and Google TV | Remote focus/D-pad/center/Back behavior, leanback launcher banner and baseline manifest posture, fresh install/session restore/sign-out and typed notices, global dismissible signed-in notice outside Account, Home/Browse/Item/Show/Season/Search/Account navigation and focus restoration, direct/adaptive HLS playback with one-time fallback notice only while active (no HDR requested, delivered SDR), background/foreground policy (active resumes, paused restores paused, failed/ended preserved), progress/completion writes and sign-out/session cleanup. TV subtitles/burn-in are not implemented and are not part of TV sign-off. |
 | Fire TV | Amazon flavor install, remote navigation/focus/Back, leanback launcher, session restore/sign-out/global notice, direct/HLS playback (no HDR). |
-| Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. Mobile solo HLS: explicit Play starts a fresh HLS reader with a per-attempt `client_session_id` at the retained position (the server may reuse a session ID), reader retention/cleanup matches active readers, delayed or stale DELETE requests for old readers (including reused server session IDs) do not detach replacement playback, repeated rapid pause/resume cycles and multiple concurrent readers do not cause premature reaping, reader leaks or 404s, and account switch/sign-out or in-flight starts prevent old-account cleanup from running against a different account. Downloads: active preparation polling, cancel/retry/delete, original-only options messaging, offline local start/resume/progress persistence with server backoff, local-only sign-out purge, pending-purge retry/dismiss and no server-side download deletion on sign-out. Player extras: subtitle list/search/preview/download/delete, custom WebVTT overlay timing at direct resume/non-zero HLS anchors/reanchors, burn-in HLS track selection, markers/chapters/skip windows and polling, trickplay manifest/sprite 404 self-heal and thumbnail crop bounds, next-up missing guard/timeout/context/navigation, and background lifecycle while subtitle management is open. Watch parties and live events: party discovery/Home spotlight/ItemDetail Start and Join actions, lobby seats/presence/ready gate/join-live confirmation/leave, shared HLS live playback with transport sync/seek hold/404 re-mint recovery/natural end, paced chat and reactions, shared burn-in subtitle selection/expiry, background pause/resync without leaving, reliable leave after navigation, viewer SSE invalidation refresh, and 45s SSE keepalive timeout/Last-Event-ID/Retry-After behavior. Discovery breadth: favorites add/remove/list, collections create/rename/delete/membership picker for items and shows, smart-playlist rule editor/lookups/live preview/save/delete, localized genres and open-tail provider labels, people list and resilient person detail credits. TV: contract DTOs, malformed/unsafe IDs mapped to localized typed errors without crash, HLS session validation/cleanup, 503 start retry and playlist readiness, HLS reanchor duration/progress/completion, and SDR/no-HDR delivery with no subtitle/HDR notice. |
+| Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. Mobile solo HLS: explicit Play starts a fresh HLS reader with a per-attempt `client_session_id` at the retained position (the server may reuse a session ID), reader retention/cleanup matches active readers, delayed or stale DELETE requests for old readers (including reused server session IDs) do not detach replacement playback, repeated rapid pause/resume cycles and multiple concurrent readers do not cause premature reaping, reader leaks or 404s, and account switch/sign-out or in-flight starts prevent old-account cleanup from running against a different account. Downloads: active preparation polling, cancel/retry/delete, original-only options messaging, offline local start/resume/progress persistence with server backoff, current-account local-only sign-out purge, pending-purge retry/dismiss and no server-side download deletion on sign-out. Player extras: subtitle list/search/preview/download/delete, custom WebVTT overlay timing at direct resume/non-zero HLS anchors/reanchors, burn-in HLS track selection, markers/chapters/skip windows and polling, trickplay manifest/sprite 404 self-heal and thumbnail crop bounds, next-up missing guard/timeout/context/navigation, and background lifecycle while subtitle management is open. Watch parties and live events: party discovery/Home spotlight/ItemDetail Start and Join actions, lobby seats/presence/ready gate/join-live confirmation/leave, shared HLS live playback with transport sync/seek hold/404 re-mint recovery/natural end, paced chat and reactions, shared burn-in subtitle selection/expiry, background pause/resync without leaving, reliable leave after navigation, viewer SSE invalidation refresh, and 45s SSE keepalive timeout/Last-Event-ID/Retry-After behavior. Discovery breadth: favorites add/remove/list, collections create/rename/delete/membership picker for items and shows, smart-playlist rule editor/lookups/live preview/save/delete, localized genres and open-tail provider labels, people list and resilient person detail credits. TV: contract DTOs, malformed/unsafe IDs mapped to localized typed errors without crash, HLS session validation/cleanup, 503 start retry and playlist readiness, HLS reanchor duration/progress/completion, and SDR/no-HDR delivery with no subtitle/HDR notice. |
 
 ### Mobile session, sign-out and upgrade protocol
 
@@ -90,34 +90,39 @@ a real server, using airplane mode or a disabled network where noted:
   submit once. While the dialog is open, an account switch or loss of the
   signed-in profile clears it without signing out, and reopening requires a
   fresh confirmation. Confirming signs out local-first: the local encrypted
-  session clears and the app returns to Login, local device downloads are
-  removed, an authenticated logout is attempted as best-effort, and no server
-  download DELETE request is sent.
+  session clears and the app returns to Login, downloaded copies for the
+  signed-out account are removed from this device while other accounts' copies
+  are untouched, an authenticated logout is attempted as best-effort, and no
+  server download DELETE request is sent.
 - **Offline and interrupted cleanup:** With the network disabled, sign out and
-  confirm local session clear, local download removal and return to Login
-  complete without network access. Force or simulate a failed local purge and
-  confirm the signed-out maintenance notice appears, retry completes cleanup
-  and clears it, and the durable offline purge marker survives a killed and
-  relaunched app until cleanup completes, preventing old account downloads from
-  resurrecting.
+  confirm local session clear, removal of the signed-out account's downloaded
+  copies and return to Login complete without network access. Force or simulate
+  a failed local purge and confirm the signed-out maintenance notice appears,
+  the pending marker is persisted, and retry completes cleanup and clears the
+  notice; also confirm a relaunch retries pending cleanup without resurrecting
+  old account copies before it completes.
 - **Keystore trace protocol:** On a debug or method-traceable physical-device
   build, capture a method or CPU trace while signing in, cold-restoring and
   signing out. Confirm Android Keystore key lookup/creation and AES-GCM
   encrypt/decrypt run off the main thread on the worker dispatcher, and no
   session token, device token or password appears in logcat, saved instance
   state, traces or plaintext storage; the app-private session record holds only
-  ciphertext and non-secret preference keys. Corrupt an encrypted record or make
-  the key unreadable and confirm the app clears the record and returns to
-  signed out without crashing or showing a restore notice; a typed restore
-  notice is expected only when reading persistence, creating the client or
-  refreshing the stored session throws. Record trace type, device, OS, build
-  and redacted evidence only; never include tokens, server addresses or
-  private media titles. JVM tests use an injected key provider or the in-memory
-  test Keystore, so this trace is the actual Android Keystore check.
-- **Stale read safeguards:** Compare-and-remove and encrypted-session
-  pending-clear recheck races are owned by JVM tests. On device, confirm corrupt
-  ciphertext is cleared on read without resurrecting a session, and account
-  switch never shows the previous account's session or downloads.
+  ciphertext and non-secret preference keys. Corrupt an encrypted record and
+  confirm the app clears the matching record and returns to signed out without
+  crashing or showing a restore notice. If a temporary Keystore access failure
+  can be reproduced, confirm restore leaves no active session or credentials,
+  preserves the stored record, shows the typed restore failure notice, and
+  retry restores the session after access succeeds; do not infer provider
+  behavior or key absence from injected JVM failures. Record trace type, device,
+  OS, build and redacted evidence only; never include tokens, server addresses
+  or private media titles. JVM tests use an injected key provider or the
+  in-memory test Keystore, so the real Android Keystore is checked only by this
+  trace.
+- **Stale read safeguards:** Compare-and-remove, encrypted-session pending-clear
+  recheck and non-cancellable local clear work are owned by JVM tests. On
+  device, confirm corrupt ciphertext is cleared on read without resurrecting a
+  session, and account switch never shows the previous account's session or
+  downloads.
 
 TV intentionally does not request HDR; delivered SDR is expected and no
 delivered-mode/tone-map notice is implemented. TV subtitles/burn-in, markers,
