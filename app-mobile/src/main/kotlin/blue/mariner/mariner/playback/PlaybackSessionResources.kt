@@ -52,11 +52,13 @@ internal class PlaybackSessionResources(
     fun prepareEngine(
         request: PlaybackMediaRequest,
         startPositionMs: Long,
-        playWhenReady: Boolean
+        playWhenReady: Boolean,
+        volume: Float = 1f
     ) {
         playerActive = true
         try {
             engine.prepare(request, startPositionMs, playWhenReady)
+            engine.setVolume(volume.coerceIn(0f, 1f))
         } catch (error: RuntimeException) {
             playerActive = false
             throw error

@@ -195,6 +195,26 @@ class AccountScreenTest {
     }
 
     @Test
+    fun `preferences entry is reachable with accessible description`() {
+        var opened = 0
+        composeRule.setContent {
+            MarinerTheme {
+                AccountScreen(
+                    state = loadedAccountState(context),
+                    onBack = {},
+                    onOpenPreferences = { opened += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.account_preferencesDescription)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun `profile storage warning replaces success notice`() {
         composeRule.setContent {
             MarinerTheme {

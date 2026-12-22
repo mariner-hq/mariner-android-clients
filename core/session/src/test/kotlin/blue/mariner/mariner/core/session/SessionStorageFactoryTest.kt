@@ -25,6 +25,8 @@ class SessionStorageFactoryTest {
                 AesGcmSessionCipher { key }
             )
             val addressPreferences = SessionStorageFactory.createServerAddressPreferences(context)
+            val languagePreferences =
+                SessionStorageFactory.createAppLanguagePreferences(context)
             val session = Session(
                 serverUrl = "https://media.example.com/mariner",
                 sessionToken = "session-token",
@@ -39,8 +41,10 @@ class SessionStorageFactoryTest {
             assertTrue(defaultPersistence is EncryptedSessionPersistence)
             assertTrue(persistence is EncryptedSessionPersistence)
             assertTrue(addressPreferences is DataStoreServerAddressPreferences)
+            assertTrue(languagePreferences is DataStoreAppLanguagePreferences)
             persistence.clear()
             addressPreferences.clear()
+            languagePreferences.clear()
 
             persistence.write(session)
             val storedFile = context.filesDir.resolve("datastore/mariner_session.preferences_pb")
@@ -54,9 +58,14 @@ class SessionStorageFactoryTest {
             )
             assertEquals("http://media.example.com/mariner", addressPreferences.restore())
 
+            languagePreferences.store("fr")
+            assertEquals("fr", languagePreferences.restore())
+
             persistence.clear()
             addressPreferences.clear()
+            languagePreferences.clear()
             assertNull(persistence.read())
             assertNull(addressPreferences.restore())
+            assertNull(languagePreferences.restore())
         }
 }

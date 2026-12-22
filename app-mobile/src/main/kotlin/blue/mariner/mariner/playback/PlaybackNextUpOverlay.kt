@@ -39,7 +39,9 @@ internal fun PlaybackNextUpCard(
     onPlayNext: (PlaybackNextUpUi) -> Unit,
     onReplay: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    remainingSeconds: Int? = null,
+    onDismiss: () -> Unit = {}
 ) {
     val title = nextUp.title?.trim()?.takeIf { it.isNotEmpty() }
         ?: stringResource(R.string.playback_nextUpUntitled)
@@ -107,6 +109,17 @@ internal fun PlaybackNextUpCard(
                 color = MarinerPalette.OnSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            remainingSeconds?.let { seconds ->
+                Text(
+                    text = stringResource(R.string.playback_nextUpCountdown, seconds),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.PortLight,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                )
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(
@@ -123,6 +136,10 @@ internal fun PlaybackNextUpCard(
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_replay),
                     onClick = onReplay
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.playback_nextUpStay),
+                    onClick = onDismiss
                 )
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_close),

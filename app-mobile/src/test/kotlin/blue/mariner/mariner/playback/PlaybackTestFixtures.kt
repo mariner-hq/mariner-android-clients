@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import android.view.View
+import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
@@ -15,6 +16,7 @@ import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
@@ -390,6 +392,7 @@ internal class FakePlaybackEngine : PlaybackEngine {
     override val events: Flow<PlaybackEngineEvent> = eventFlow
 
     val prepares = CopyOnWriteArrayList<PrepareCall>()
+    val volumes = CopyOnWriteArrayList<Float>()
     val seekCalls = CopyOnWriteArrayList<Long>()
     var playCalls: Int = 0
     var pauseCalls: Int = 0
@@ -423,6 +426,10 @@ internal class FakePlaybackEngine : PlaybackEngine {
     override fun pause() {
         pauseCalls += 1
         playing = false
+    }
+
+    override fun setVolume(volume: Float) {
+        volumes += volume
     }
 
     override fun seekTo(positionMs: Long) {
@@ -496,7 +503,8 @@ internal fun sampleTechnicalInfo(
     sourceHdr: Boolean = false,
     highBitDepth: Boolean = false,
     hdrOutputAvailable: Boolean = false,
-    hdrOutputCodec: String? = null
+    hdrOutputCodec: String? = null,
+    audioTracks: List<AudioTrackResponse> = emptyList()
 ): TechnicalInfoResponse {
     val hasSummary = probeState.trim().lowercase() == "ok"
     return TechnicalInfoResponse(
@@ -524,7 +532,7 @@ internal fun sampleTechnicalInfo(
         hdrOutputCodec = hdrOutputCodec,
         probeError = null,
         probeAttempts = if (itemId.isEmpty()) 1L else 0L,
-        audioTracks = emptyList(),
+        audioTracks = audioTracks,
         subtitleTracks = emptyList()
     )
 }
@@ -573,20 +581,43 @@ internal fun createPlaybackViewModel(
     clientSessionId: String = "client-session-1",
     timing: PlaybackTiming = testPlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
-    trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader()
-): PlaybackViewModel = PlaybackViewModel(
-    playbackGateway = gateway,
-    sessionGateway = session,
-    engine = engine,
-    capabilities = capabilities,
-    errorMessages = MarinerErrorMessages(context),
-    ticker = ticker,
-    clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
-    timing = timing,
-    localPlaybackAccess = localPlaybackAccess,
-    trickplayImageLoader = trickplayImageLoader,
-    context = context
-)
+    trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),
+    preferences: PlaybackPreferences = PlaybackPreferences(
+        autoplayNext = false,
+        resumeBehaviour = blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume
+    ),
+    preferencesSource: FakePlaybackPreferencesSource? = null,
+    countdownSleeper: PlaybackCountdownSleeper = PlaybackCountdownSleeper {
+        kotlinx.coroutines.CompletableDeferred<Unit>().await()
+    }
+): PlaybackViewModel {
+    val source = preferencesSource ?: FakePlaybackPreferencesSource(preferences)
+    return PlaybackViewModel(
+        playbackGateway = gateway,
+        sessionGateway = session,
+        engine = engine,
+        capabilities = capabilities,
+        errorMessages = MarinerErrorMessages(context),
+        ticker = ticker,
+        clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
+        timing = timing,
+        localPlaybackAccess = localPlaybackAccess,
+        trickplayImageLoader = trickplayImageLoader,
+        preferencesSource = source,
+        countdownSleeper = countdownSleeper,
+        context = context
+    )
+}
+
+internal class FakePlaybackPreferencesSource(initial: PlaybackPreferences = PlaybackPreferences()) :
+    blue.mariner.mariner.preferences.PlaybackPreferencesSource {
+    private val mutable = kotlinx.coroutines.flow.MutableStateFlow(initial.normalized())
+    override val playbackPreferences = mutable
+
+    fun emit(preferences: PlaybackPreferences) {
+        mutable.value = preferences.normalized()
+    }
+}
 
 internal suspend fun awaitCondition(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
     withContext(Dispatchers.Default) {

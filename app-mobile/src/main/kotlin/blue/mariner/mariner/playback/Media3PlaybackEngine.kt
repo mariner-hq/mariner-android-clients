@@ -27,6 +27,7 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
 
     private var player: ExoPlayer? = null
     private var surface: PlayerView? = null
+    private var volume: Float = 1f
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -73,6 +74,7 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
                 playWhenReady = playWhenReady
             )
         }
+        created.volume = volume
         created.addListener(listener)
         player = created
         surface?.player = created
@@ -85,6 +87,12 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
 
     override fun pause() {
         player?.pause()
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 1f
+        this.volume = clamped
+        player?.volume = clamped
     }
 
     override fun seekTo(positionMs: Long) {

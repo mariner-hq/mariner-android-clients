@@ -1241,7 +1241,9 @@ class PartyLiveViewModelTest {
             gateway,
             session,
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        )
+        ),
+        preferencesSource: blue.mariner.mariner.preferences.PlaybackPreferencesSource =
+            blue.mariner.mariner.playback.FakePlaybackPreferencesSource()
     ): PartyLiveViewModel = PartyLiveViewModel(
         sessionGateway = session,
         partyGateway = gateway,
@@ -1252,6 +1254,7 @@ class PartyLiveViewModelTest {
         timing = timing,
         clock = clock,
         leaveDispatcher = leaveDispatcher,
+        preferencesSource = preferencesSource,
         context = context
     )
 }

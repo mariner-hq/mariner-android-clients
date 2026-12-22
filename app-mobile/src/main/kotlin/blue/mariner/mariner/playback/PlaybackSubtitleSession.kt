@@ -2,8 +2,8 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackSubtitleCue
-import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
 import blue.mariner.mariner.core.playback.PlaybackSubtitleSelection
 import blue.mariner.mariner.core.playback.PlaybackSubtitleSelectionPreference
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTiming
@@ -29,7 +29,10 @@ internal data class SubtitleSnapshot(
 internal class PlaybackSubtitleSession(
     private val gateway: PlaybackGateway,
     private val errorMessages: MarinerErrorMessages,
-    private val onUnauthorized: () -> Unit
+    private val onUnauthorized: () -> Unit,
+    private val preferences: () -> PlaybackPreferences = { PlaybackPreferences() },
+    private val localeProvider: () -> Locale = { Locale.getDefault() },
+    private val audioLanguage: () -> String? = { null }
 ) {
     private sealed interface Choice {
         data object Auto : Choice
@@ -252,16 +255,23 @@ internal class PlaybackSubtitleSession(
         }
     }
 
-    private fun autoSelectedTrack(): PlaybackSubtitleTrack? = PlaybackSubtitleSelection.selectTrack(
-        tracks,
-        PlaybackSubtitleSelectionPreference(
-            mode = PlaybackSubtitlePreferenceMode.Always,
-            preferredLanguage = "",
-            deviceLanguages = PlaybackSubtitleSelectionPreference.deviceLanguages(
-                Locale.getDefault()
+    private fun autoSelectedTrack(): PlaybackSubtitleTrack? {
+        val settings = preferences().normalized()
+        return PlaybackSubtitleSelection.selectTrack(
+            tracks,
+            PlaybackSubtitleSelectionPreference(
+                mode = settings.subtitleDefaultMode,
+                preferredLanguage = settings.preferredSubtitleLanguage,
+                preferForced = settings.preferForced,
+                audioLanguage = audioLanguage(),
+                deviceLanguages = PlaybackSubtitleSelectionPreference.deviceLanguages(
+                    localeProvider()
+                )
             )
         )
-    )
+    }
+
+    fun isAutoChoice(itemId: String): Boolean = this.itemId == itemId && choice is Choice.Auto
 
     private fun autoTrack(): PlaybackSubtitleTrack? =
         autoSelectedTrack() ?: PlaybackSubtitleSelection.effectiveTrack(null, tracks)

@@ -7,18 +7,22 @@ import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import blue.mariner.mariner.core.playback.PlaybackPlan
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackProbeSummary
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.playback.PlaybackStateMachine
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
+import blue.mariner.mariner.preferences.PlaybackPreferencesSource
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -37,6 +41,8 @@ internal class PlaybackSessionController(
     internal val context: Context,
     internal val scope: CoroutineScope,
     private val trickplayImageLoader: TrickplayImageLoader,
+    preferencesSource: PlaybackPreferencesSource,
+    countdownSleeper: PlaybackCountdownSleeper,
     clock: () -> Long = System::currentTimeMillis
 ) : PlaybackEngineEventHost {
     internal val mutableState = MutableStateFlow(PlaybackUiState())
@@ -47,6 +53,14 @@ internal class PlaybackSessionController(
     private val clientSessionId = clientSessionIdProvider.newId()
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     private val hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing)
+    internal var preferences: PlaybackPreferences =
+        preferencesSource.playbackPreferences.value.normalized()
+    internal val eventsBuffer = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<PlaybackEvent> = eventsBuffer
+    internal var resumePrompt: PlaybackResumePromptUi? = null
+    internal var pendingPrompt: PendingResumePrompt? = null
+    internal var chosenStartPositionMs: Long? = null
+    internal var finishHandled = false
     internal val resources = PlaybackSessionResources(
         gateway = playbackGateway,
         engine = engine,
@@ -117,8 +131,12 @@ internal class PlaybackSessionController(
         errorMessages = errorMessages,
         timing = timing,
         scope = scope,
+        preferences = { preferences },
+        sleeper = countdownSleeper,
         onChanged = { if (!closed) publishState() },
-        onUnauthorized = { handleUnauthorizedFailure() }
+        onUnauthorized = { handleUnauthorizedFailure() },
+        onAutoPlayNext = { next -> emitAutoPlayNext(next) },
+        audioLanguage = { probe?.audioLanguage }
     )
 
     init {
@@ -129,6 +147,11 @@ internal class PlaybackSessionController(
                     observedAccount = account
                     resetForSessionChange()
                 }
+            }
+        }
+        scope.launch {
+            preferencesSource.playbackPreferences.collect { next ->
+                onPreferencesChanged(next)
             }
         }
         scope.launch {
@@ -184,6 +207,7 @@ internal class PlaybackSessionController(
             extrasEpoch += 1
             cancelSubtitleJobs()
             extras.resetForItem(itemId)
+            clearResumePromptState()
         }
         currentItemId = itemId
         currentTitle = title
@@ -197,20 +221,47 @@ internal class PlaybackSessionController(
             replay()
             return
         }
+        val fixedStart = chosenStartPositionMs
         extras.releasePreviewResources()
-        startAttempt(fallback = false, fallbackPositionMs = 0L, playWhenReady = !backgrounded)
+        startAttempt(
+            fallback = false,
+            fallbackPositionMs = 0L,
+            playWhenReady = !backgrounded,
+            fixedStartMs = fixedStart
+        )
     }
 
     fun replay() {
         if (closed || currentItemId == null) return
         progressSync.resetForReplay()
         extras.clearNextUpOffer()
+        clearResumePromptState()
+        chosenStartPositionMs = 0L
         startAttempt(
             fallback = false,
             fallbackPositionMs = 0L,
             playWhenReady = !backgrounded,
             startAtZero = true
         )
+    }
+
+    fun resumeFromPrompt() = chooseResumePrompt(useResume = true)
+
+    fun restartFromPrompt() = chooseResumePrompt(useResume = false)
+
+    fun cancelResumePrompt() {
+        if (pendingPrompt == null && resumePrompt == null) return
+        clearResumePromptState()
+        generation += 1
+        machine.apply(PlaybackPhaseEvent.Reset)
+        mutableState.value = PlaybackUiState()
+    }
+
+    fun dismissNextUp() {
+        if (closed) return
+        finishHandled = true
+        extras.clearNextUpOffer()
+        publishState()
     }
 
     fun seekTo(positionMs: Long) {
@@ -309,7 +360,8 @@ internal class PlaybackSessionController(
         fallback: Boolean,
         fallbackPositionMs: Long,
         playWhenReady: Boolean,
-        startAtZero: Boolean = false
+        startAtZero: Boolean = false,
+        fixedStartMs: Long? = null
     ) {
         val itemId = currentItemId ?: return
         val operation = ++generation
@@ -328,10 +380,12 @@ internal class PlaybackSessionController(
         timeline.knownDurationMs = 0L
         hasFallenBack = fallback
         localPlayback = false
+        resumePrompt = null
+        pendingPrompt = null
+        finishHandled = false
         if (!fallback) probe = null
         machine.apply(PlaybackPhaseEvent.BeginLoading)
         publishState()
-        val extrasOperation = extrasEpoch
         loadJob = attemptLauncher.launch(operation) {
             val resolved = if (fallback) {
                 resolver.resolveFallback(
@@ -341,89 +395,29 @@ internal class PlaybackSessionController(
                     playWhenReady = playWhenReady && !backgrounded
                 )
             } else {
-                val local = resolver.resolveLocal(itemId, startAtZero) { operation == generation }
+                val local = resolver.resolveLocal(
+                    itemId = itemId,
+                    startAtZero = startAtZero,
+                    fixedStartMs = fixedStartMs,
+                    preferences = preferences,
+                    isCurrent = { operation == generation }
+                )
                 if (local != null) {
                     if (operation == generation) extras.markLocal(itemId)
                     local
                 } else {
-                    val extrasCurrent = {
-                        extrasOperation == extrasEpoch &&
-                            currentItemId == itemId &&
-                            !closed
-                    }
-                    val fresh = resolver.resolveFresh(
-                        itemId,
-                        startAtZero
-                    ) { operation == generation }
-                    if (fresh != null) {
-                        launchSubtitleDiscovery(itemId, extrasCurrent)
-                    }
-                    fresh
+                    resolver.resolveFresh(
+                        itemId = itemId,
+                        startAtZero = startAtZero,
+                        fixedStartMs = fixedStartMs,
+                        preferences = preferences,
+                        isCurrent = { operation == generation }
+                    )
                 }
             }
             if (resolved != null && operation == generation) {
                 applyResolved(itemId, resolved, operation)
             }
-        }
-    }
-
-    internal suspend fun applyResolved(
-        itemId: String,
-        resolved: ResolvedPlayback,
-        operation: Long
-    ) {
-        if (operation != generation) return
-        probe = resolved.probe
-        plan = resolved.plan
-        localPlayback = resolved.localCopy != null
-        timeline.knownDurationMs = resolved.knownDurationMs
-        playIntent = resolved.playWhenReady && !backgrounded
-        timeline.mode = resolved.plan.mode
-        buffering = false
-        val extrasOperation = extrasEpoch
-        val isExtrasCurrent = {
-            extrasOperation == extrasEpoch && currentItemId == itemId && !closed
-        }
-        if (localPlayback) {
-            extras.markLocal(itemId)
-        } else {
-            extras.startBackgroundExtras(itemId, isExtrasCurrent)
-        }
-        publishState()
-        val isCurrent = { operation == generation && !closed }
-        val shouldPlay = { playIntent && !backgrounded }
-        val subtitlePlan = if (localPlayback) {
-            PlaybackSubtitleRenderPlan.Off
-        } else {
-            extras.subtitleRenderPlan(itemId, resolved.plan.mode, isExtrasCurrent)
-        }
-        appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
-        if (!localPlayback) {
-            activateSubtitlePlan(itemId, subtitlePlan, isExtrasCurrent)
-        } else {
-            clearSubtitleOverlayAndFetch(itemId)
-        }
-        val burnInTrackId = appliedBurnInTrackId
-        when (resolved.plan.mode) {
-            PlaybackMode.Direct -> preparer.prepareDirect(
-                itemId = itemId,
-                startPositionMs = resolved.resumeMs,
-                resolved = resolved,
-                subtitleConfigurations = emptyList(),
-                isCurrent = isCurrent,
-                playWhenReady = { resolved.playWhenReady && !backgrounded },
-                publish = { publishState() }
-            )
-            PlaybackMode.Hls -> preparer.prepareHls(
-                itemId = itemId,
-                startPositionMs = resolved.resumeMs,
-                hlsPlan = resolved.plan,
-                subtitleTrackId = burnInTrackId,
-                subtitleConfigurations = emptyList(),
-                isCurrent = isCurrent,
-                playWhenReady = shouldPlay,
-                publish = { publishState() }
-            )
         }
     }
 
@@ -469,7 +463,8 @@ internal class PlaybackSessionController(
             hdrRequested = preparer.hdrRequested,
             deliveredMode = preparer.deliveredMode,
             isLocal = localPlayback,
-            extras = extrasSnapshot
+            extras = extrasSnapshot,
+            resumePrompt = resumePrompt
         )
         if (itemId.isNotBlank() && !localPlayback) {
             val extrasOperation = extrasEpoch
@@ -477,5 +472,6 @@ internal class PlaybackSessionController(
                 !closed && currentItemId == itemId && extrasEpoch == extrasOperation
             }
         }
+        evaluateFinishAction(itemId, ended, extrasSnapshot)
     }
 }

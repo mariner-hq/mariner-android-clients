@@ -21,12 +21,14 @@ internal fun PlaybackSessionController.togglePlayPause() {
 internal fun PlaybackSessionController.onBackground() {
     if (closed) return
     backgrounded = true
+    val promptCancelled = pendingPrompt != null || resumePrompt != null
+    if (promptCancelled) cancelPromptOnBackground()
     val phase = machine.phase
     playIntent = false
     if (resources.isPlayerActive()) playbackEngine.pause()
     extras.onBackground()
     resources.takeActiveHlsSession()?.let(resources::endHlsSessionBestEffort)
-    publishState()
+    if (!promptCancelled) publishState()
     if (phase == PlaybackPhase.Ready) {
         requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
     }

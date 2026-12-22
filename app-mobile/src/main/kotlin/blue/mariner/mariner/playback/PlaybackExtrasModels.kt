@@ -130,7 +130,8 @@ data class PlaybackExtrasUi(
     val activeSkipMarker: PlaybackSkipUi? = null,
     val trickplayAvailable: Boolean = false,
     val trickplayPreview: PlaybackTrickplayPreviewUi? = null,
-    val nextUp: PlaybackNextUpUi? = null
+    val nextUp: PlaybackNextUpUi? = null,
+    val nextUpRemainingSeconds: Int? = null
 )
 
 /** Resolved subtitle action for one playback prepare call or overlay update. */

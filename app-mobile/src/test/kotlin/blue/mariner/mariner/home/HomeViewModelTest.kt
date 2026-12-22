@@ -292,6 +292,38 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `hidden home ignores invalidation and visible home refreshes once`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, homeJson(featuredTitle = "Initial")))
+            server.start()
+            val gateway = authenticatedGateway(server)
+            val invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
+            val viewModel = createViewModel(gateway, invalidations)
+            viewModel.awaitState { it is HomeState.Loaded }
+
+            viewModel.onHidden()
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            withContext(Dispatchers.Default) { delay(120L) }
+            assertEquals(1, server.requestCount)
+
+            server.enqueue(jsonResponse(200, homeJson(featuredTitle = "Refreshed")))
+            viewModel.onVisible()
+            viewModel.onForeground()
+            invalidations.signal(
+                setOf(blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget.Home)
+            )
+            val refreshed = viewModel.awaitState {
+                it is HomeState.Loaded &&
+                    it.content.featured.single().title == "Refreshed"
+            }
+            assertEquals(2, server.requestCount)
+            assertTrue(refreshed.state is HomeState.Loaded)
+        }
+    }
+
+    @Test
     fun `unauthorized home response routes to gateway session expiry`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(401, """{"code":"unauthorized","message":"expired"}"""))

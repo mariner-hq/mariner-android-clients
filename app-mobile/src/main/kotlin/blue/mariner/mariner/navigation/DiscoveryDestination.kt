@@ -118,6 +118,10 @@ sealed interface DiscoveryDestination {
     data object Account : DiscoveryDestination {
         override val key: String = "account"
     }
+
+    data object Preferences : DiscoveryDestination {
+        override val key: String = "preferences"
+    }
 }
 
 /** Immutable discovery navigation stack with the current destination on top. */

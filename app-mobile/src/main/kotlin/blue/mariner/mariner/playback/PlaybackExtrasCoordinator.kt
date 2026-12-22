@@ -1,7 +1,9 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.error.MarinerErrorMessages
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 
 /** Aggregates subtitle, marker, trickplay and next-up sessions for one player controller. */
@@ -11,10 +13,22 @@ internal class PlaybackExtrasCoordinator(
     errorMessages: MarinerErrorMessages,
     timing: PlaybackTiming,
     scope: CoroutineScope,
+    preferences: () -> PlaybackPreferences,
+    sleeper: PlaybackCountdownSleeper,
     onChanged: () -> Unit,
-    onUnauthorized: () -> Unit
+    onUnauthorized: () -> Unit,
+    onAutoPlayNext: (PlaybackNextUpUi) -> Unit,
+    localeProvider: () -> Locale = { Locale.getDefault() },
+    audioLanguage: () -> String? = { null }
 ) {
-    private val subtitles = PlaybackSubtitleSession(gateway, errorMessages, onUnauthorized)
+    private val subtitles = PlaybackSubtitleSession(
+        gateway = gateway,
+        errorMessages = errorMessages,
+        onUnauthorized = onUnauthorized,
+        preferences = preferences,
+        localeProvider = localeProvider,
+        audioLanguage = audioLanguage
+    )
     private val markers = PlaybackMarkersSession(
         gateway = gateway,
         errorMessages = errorMessages,
@@ -35,7 +49,10 @@ internal class PlaybackExtrasCoordinator(
         gateway = gateway,
         scope = scope,
         timing = timing,
+        preferences = preferences,
+        sleeper = sleeper,
         onChanged = onChanged,
+        onAutoPlay = onAutoPlayNext,
         onUnauthorized = onUnauthorized
     )
     private var itemId: String = ""
@@ -89,6 +106,7 @@ internal class PlaybackExtrasCoordinator(
     fun onBackground() {
         markers.onBackground()
         trickplay.onBackground()
+        nextUp.onBackground()
     }
 
     fun onForeground() {
@@ -98,6 +116,16 @@ internal class PlaybackExtrasCoordinator(
     }
 
     fun onPlaybackEnded() = nextUp.onEndedReached()
+
+    fun updateNextUpPreferences(preferences: PlaybackPreferences) {
+        nextUp.updatePreferences(preferences)
+    }
+
+    fun isNextUpSettled(): Boolean = local || nextUp.isSettled()
+
+    fun nextUpRemainingSeconds(): Int? = nextUp.remainingSeconds()
+
+    fun isSubtitleAutoChoice(itemId: String): Boolean = subtitles.isAutoChoice(itemId)
 
     fun selectSubtitle(itemId: String, mode: PlaybackMode?, trackId: String?): Boolean =
         subtitles.select(itemId, mode, trackId)
@@ -212,7 +240,8 @@ internal class PlaybackExtrasCoordinator(
             activeSkipMarker = markersSnapshot.activeSkipMarker,
             trickplayAvailable = trickplayAvailable,
             trickplayPreview = preview,
-            nextUp = nextUp.snapshot()
+            nextUp = nextUp.snapshot(),
+            nextUpRemainingSeconds = nextUp.remainingSeconds()
         )
     }
 }

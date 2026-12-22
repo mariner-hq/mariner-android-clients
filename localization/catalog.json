@@ -20,7 +20,8 @@
       "people",
       "smartPlaylists",
       "account",
-      "onboarding"
+      "onboarding",
+      "preferences"
     ],
     "app-tv": [
       "app"
@@ -356,7 +357,13 @@
           "subtitlesQueued": "Subtitle change will apply when playback is ready.",
           "subtitlesFileFailed": "Could not load the subtitle track.",
           "settingsUnavailable": "Playback controls are unavailable right now.",
-          "nextUpArtworkDescription": "Artwork for %1$s"
+          "nextUpArtworkDescription": "Artwork for %1$s",
+          "nextUpCountdown": "Starts in %1$d s",
+          "nextUpStay": "Stay",
+          "resumePromptTitle": "Resume playback?",
+          "resumePromptMessage": "Resume from %1$s?",
+          "resumePromptResume": "Resume",
+          "resumePromptRestart": "Start over"
         },
         "downloads": {
           "title": "Downloads",
@@ -941,7 +948,9 @@
           "preferenceSectionAccessibility": "Accessibility",
           "preferenceSectionDiscovery": "Discovery",
           "preferenceSectionOnboarding": "Onboarding",
-          "preferenceUnknown": "Unknown"
+          "preferenceUnknown": "Unknown",
+          "preferences": "Preferences",
+          "preferencesDescription": "Open preferences"
         },
         "onboarding": {
           "title": "Quick tour",
@@ -961,6 +970,85 @@
           "done": "Got it",
           "stepOf": "%1$d of %2$d",
           "saveError": "Couldn't save your progress. Try again."
+        },
+        "preferences": {
+          "title": "Preferences",
+          "couldNotLoad": "Could not load preferences",
+          "emptyTitle": "No preferences to change",
+          "emptyMessage": "There are no settings to change for this account yet.",
+          "reset": "Reset",
+          "resetNamedFormat": "Reset %1$s to default",
+          "sourceDefault": "Default",
+          "sourceProfile": "Your choice",
+          "loadError": "Couldn't load your preferences.",
+          "saveError": "Couldn't save that preference.",
+          "sections": {
+            "interface": "Interface",
+            "playback": "Playback",
+            "subtitles": "Subtitles",
+            "accessibility": "Accessibility",
+            "discovery": "Discovery",
+            "other": "Other"
+          },
+          "labels": {
+            "interfaceLanguage": "Interface language",
+            "playbackAutoplayNext": "Autoplay next episode",
+            "playbackNextUpWait": "Wait before next episode",
+            "playbackOnFinish": "When a title finishes",
+            "playbackResumeBehaviour": "When resuming",
+            "playbackDefaultVolume": "Default volume",
+            "subtitlesDefaultMode": "Subtitle mode",
+            "subtitlesPreferredLanguage": "Preferred subtitle language",
+            "subtitlesPreferForced": "Prefer forced subtitles",
+            "homeOrdering": "Home screen ordering"
+          },
+          "hints": {
+            "interfaceLanguage": "Choose the language for menus and labels. Match my device follows your browser and the server default.",
+            "playbackAutoplayNext": "Start the next episode when one finishes.",
+            "playbackNextUpWait": "Seconds before the next episode starts. At 0 it plays right away.",
+            "playbackOnFinish": "What happens when a movie or the last episode of a show ends.",
+            "playbackResumeBehaviour": "What to do when you open something you've already started.",
+            "playbackDefaultVolume": "The volume the player starts at.",
+            "subtitlesDefaultMode": "When subtitles turn on automatically.",
+            "subtitlesPreferredLanguage": "Used to pick a subtitle track when one is available.",
+            "subtitlesPreferForced": "Prefer forced tracks for foreign-language dialogue.",
+            "homeOrdering": "Smart ranks the home screen by ratings and popularity; Newest first keeps the most recently added on top."
+          },
+          "options": {
+            "stay": "Do nothing",
+            "home": "Go to home",
+            "details": "Go to details",
+            "ask": "Ask every time",
+            "resume": "Resume automatically",
+            "restart": "Restart from the beginning",
+            "off": "Off",
+            "always": "Always on",
+            "foreignAudio": "For foreign audio only",
+            "smart": "Smart",
+            "recent": "Newest first"
+          },
+          "matchDevice": "Match my device",
+          "secondsFormat": "%1$d s",
+          "percentFormat": "%1$d%%",
+          "languageNone": "No preference",
+          "languageEn": "English",
+          "languageEs": "Spanish",
+          "languageFr": "French",
+          "languageDe": "German",
+          "languageIt": "Italian",
+          "languagePt": "Portuguese",
+          "languageNl": "Dutch",
+          "languagePl": "Polish",
+          "languageSv": "Swedish",
+          "languageRu": "Russian",
+          "languageAr": "Arabic",
+          "languageHi": "Hindi",
+          "languageJa": "Japanese",
+          "languageKo": "Korean",
+          "languageZh": "Chinese",
+          "unknownSetting": "Setting",
+          "unknownHint": "This setting is not supported in this app yet.",
+          "saving": "Saving…"
         }
       }
     },
@@ -1293,7 +1381,13 @@
           "subtitlesQueued": "سيتم تطبيق تغيير الترجمة عند جاهزية التشغيل.",
           "subtitlesFileFailed": "تعذر تحميل مسار الترجمة.",
           "settingsUnavailable": "عناصر التحكم في التشغيل غير متاحة الآن.",
-          "nextUpArtworkDescription": "صورة العمل الفني لـ %1$s"
+          "nextUpArtworkDescription": "صورة العمل الفني لـ %1$s",
+          "nextUpCountdown": "يبدأ خلال %1$d ث",
+          "nextUpStay": "البقاء",
+          "resumePromptTitle": "استئناف التشغيل؟",
+          "resumePromptMessage": "الاستئناف من %1$s؟",
+          "resumePromptResume": "استئناف",
+          "resumePromptRestart": "البدء من جديد"
         },
         "downloads": {
           "title": "التنزيلات",
@@ -1878,7 +1972,9 @@
           "preferenceSectionAccessibility": "إمكانية الوصول",
           "preferenceSectionDiscovery": "الاستكشاف",
           "preferenceSectionOnboarding": "الترحيب",
-          "preferenceUnknown": "غير معروف"
+          "preferenceUnknown": "غير معروف",
+          "preferences": "التفضيلات",
+          "preferencesDescription": "فتح التفضيلات"
         },
         "onboarding": {
           "title": "جولة سريعة",
@@ -1898,6 +1994,85 @@
           "done": "فهمت",
           "stepOf": "%1$d من %2$d",
           "saveError": "تعذّر حفظ تقدمك. حاول مرة أخرى."
+        },
+        "preferences": {
+          "title": "التفضيلات",
+          "couldNotLoad": "تعذّر تحميل التفضيلات",
+          "emptyTitle": "لا توجد تفضيلات لتغييرها",
+          "emptyMessage": "لا تتوفر أي إعدادات لهذا الحساب بعد.",
+          "reset": "إعادة التعيين",
+          "resetNamedFormat": "إعادة تعيين %1$s إلى الافتراضي",
+          "sourceDefault": "الافتراضي",
+          "sourceProfile": "اختيارك",
+          "loadError": "تعذّر تحميل تفضيلاتك.",
+          "saveError": "تعذّر حفظ هذا التفضيل.",
+          "sections": {
+            "interface": "الواجهة",
+            "playback": "التشغيل",
+            "subtitles": "الترجمات",
+            "accessibility": "إمكانية الوصول",
+            "discovery": "الاكتشاف",
+            "other": "أخرى"
+          },
+          "labels": {
+            "interfaceLanguage": "لغة الواجهة",
+            "playbackAutoplayNext": "تشغيل الحلقة التالية تلقائيًا",
+            "playbackNextUpWait": "الانتظار قبل الحلقة التالية",
+            "playbackOnFinish": "عند انتهاء العنوان",
+            "playbackResumeBehaviour": "عند الاستئناف",
+            "playbackDefaultVolume": "مستوى الصوت الافتراضي",
+            "subtitlesDefaultMode": "وضع الترجمة",
+            "subtitlesPreferredLanguage": "لغة الترجمة المفضلة",
+            "subtitlesPreferForced": "تفضيل الترجمات الإجبارية",
+            "homeOrdering": "ترتيب الشاشة الرئيسية"
+          },
+          "hints": {
+            "interfaceLanguage": "اختر لغة الواجهة. عند اختيار «استخدام لغة الجهاز»، تُستخدم لغة المتصفح إن كانت مدعومة، وإلا فتُستخدم لغة الخادم الافتراضية.",
+            "playbackAutoplayNext": "ابدأ الحلقة التالية عند انتهاء الحالية.",
+            "playbackNextUpWait": "عدد الثواني قبل بدء الحلقة التالية. عند 0 تبدأ فورًا.",
+            "playbackOnFinish": "ما يحدث عند انتهاء فيلم أو الحلقة الأخيرة من مسلسل.",
+            "playbackResumeBehaviour": "ما يحدث عند فتح محتوى بدأته بالفعل.",
+            "playbackDefaultVolume": "مستوى الصوت الذي يبدأ به المشغّل.",
+            "subtitlesDefaultMode": "متى تُفعَّل الترجمة تلقائيًا.",
+            "subtitlesPreferredLanguage": "تُستخدم لاختيار مسار ترجمة عند توفره.",
+            "subtitlesPreferForced": "تفضيل المسارات الإجبارية للحوار بلغة أجنبية.",
+            "homeOrdering": "يرتب الوضع الذكي الرئيسية حسب التقييمات والشعبية، بينما يُبقي الأحدث أولًا أحدث الإضافات في الأعلى."
+          },
+          "options": {
+            "stay": "عدم فعل شيء",
+            "home": "الذهاب إلى الرئيسية",
+            "details": "الذهاب إلى التفاصيل",
+            "ask": "اسأل في كل مرة",
+            "resume": "الاستئناف تلقائيًا",
+            "restart": "إعادة البدء من البداية",
+            "off": "معطّل",
+            "always": "دائمًا مفعّل",
+            "foreignAudio": "للصوت الأجنبي فقط",
+            "smart": "ذكي",
+            "recent": "الأحدث أولًا"
+          },
+          "matchDevice": "استخدام لغة الجهاز",
+          "secondsFormat": "%1$d ث",
+          "percentFormat": "%1$d%%",
+          "languageNone": "بلا تفضيل",
+          "languageEn": "الإنجليزية",
+          "languageEs": "الإسبانية",
+          "languageFr": "الفرنسية",
+          "languageDe": "الألمانية",
+          "languageIt": "الإيطالية",
+          "languagePt": "البرتغالية",
+          "languageNl": "الهولندية",
+          "languagePl": "البولندية",
+          "languageSv": "السويدية",
+          "languageRu": "الروسية",
+          "languageAr": "العربية",
+          "languageHi": "الهندية",
+          "languageJa": "اليابانية",
+          "languageKo": "الكورية",
+          "languageZh": "الصينية",
+          "unknownSetting": "إعداد",
+          "unknownHint": "هذا الإعداد غير مدعوم في هذا التطبيق بعد.",
+          "saving": "جارٍ الحفظ…"
         }
       }
     },
@@ -2230,7 +2405,13 @@
           "subtitlesQueued": "Die Untertiteländerung wird übernommen, sobald die Wiedergabe bereit ist.",
           "subtitlesFileFailed": "Die Untertitelspur konnte nicht geladen werden.",
           "settingsUnavailable": "Wiedergabesteuerung ist derzeit nicht verfügbar.",
-          "nextUpArtworkDescription": "Artwork für %1$s"
+          "nextUpArtworkDescription": "Artwork für %1$s",
+          "nextUpCountdown": "Startet in %1$d s",
+          "nextUpStay": "Bleiben",
+          "resumePromptTitle": "Wiedergabe fortsetzen?",
+          "resumePromptMessage": "Ab %1$s fortsetzen?",
+          "resumePromptResume": "Fortsetzen",
+          "resumePromptRestart": "Neu starten"
         },
         "downloads": {
           "title": "Downloads",
@@ -2815,7 +2996,9 @@
           "preferenceSectionAccessibility": "Barrierefreiheit",
           "preferenceSectionDiscovery": "Entdeckung",
           "preferenceSectionOnboarding": "Einführung",
-          "preferenceUnknown": "Unbekannt"
+          "preferenceUnknown": "Unbekannt",
+          "preferences": "Einstellungen",
+          "preferencesDescription": "Einstellungen öffnen"
         },
         "onboarding": {
           "title": "Kurztour",
@@ -2835,6 +3018,85 @@
           "done": "Verstanden",
           "stepOf": "%1$d von %2$d",
           "saveError": "Dein Fortschritt konnte nicht gespeichert werden. Versuche es erneut."
+        },
+        "preferences": {
+          "title": "Einstellungen",
+          "couldNotLoad": "Einstellungen konnten nicht geladen werden",
+          "emptyTitle": "Keine Einstellungen zu ändern",
+          "emptyMessage": "Für dieses Konto sind noch keine Einstellungen verfügbar.",
+          "reset": "Zurücksetzen",
+          "resetNamedFormat": "%1$s auf Standard zurücksetzen",
+          "sourceDefault": "Standard",
+          "sourceProfile": "Deine Auswahl",
+          "loadError": "Deine Einstellungen konnten nicht geladen werden.",
+          "saveError": "Diese Einstellung konnte nicht gespeichert werden.",
+          "sections": {
+            "interface": "Oberfläche",
+            "playback": "Wiedergabe",
+            "subtitles": "Untertitel",
+            "accessibility": "Barrierefreiheit",
+            "discovery": "Entdecken",
+            "other": "Sonstiges"
+          },
+          "labels": {
+            "interfaceLanguage": "Oberflächensprache",
+            "playbackAutoplayNext": "Nächste Folge automatisch abspielen",
+            "playbackNextUpWait": "Wartezeit vor der nächsten Folge",
+            "playbackOnFinish": "Wenn ein Titel endet",
+            "playbackResumeBehaviour": "Beim Fortsetzen",
+            "playbackDefaultVolume": "Standardlautstärke",
+            "subtitlesDefaultMode": "Untertitelmodus",
+            "subtitlesPreferredLanguage": "Bevorzugte Untertitelsprache",
+            "subtitlesPreferForced": "Erzwungene Untertitel bevorzugen",
+            "homeOrdering": "Reihenfolge der Startseite"
+          },
+          "hints": {
+            "interfaceLanguage": "Bei automatischer Auswahl verwendet Mariner die Sprache deines Browsers. Ist sie nicht verfügbar, gilt die Standardsprache des Servers.",
+            "playbackAutoplayNext": "Startet die nächste Folge, wenn eine endet.",
+            "playbackNextUpWait": "Sekunden, bevor die nächste Folge startet. Bei 0 beginnt sie sofort.",
+            "playbackOnFinish": "Was passiert, wenn ein Film oder die letzte Folge einer Serie endet.",
+            "playbackResumeBehaviour": "Was passiert, wenn du etwas öffnest, das du bereits begonnen hast.",
+            "playbackDefaultVolume": "Lautstärke beim Start des Players.",
+            "subtitlesDefaultMode": "Wann Untertitel automatisch aktiviert werden.",
+            "subtitlesPreferredLanguage": "Wird zur Auswahl einer Untertitelspur verwendet, wenn eine verfügbar ist.",
+            "subtitlesPreferForced": "Bevorzugt erzwungene Spuren für fremdsprachige Dialoge.",
+            "homeOrdering": "„Intelligent“ sortiert die Startseite nach Bewertungen und Beliebtheit; „Neueste zuerst“ zeigt die zuletzt hinzugefügten Titel oben."
+          },
+          "options": {
+            "stay": "Nichts tun",
+            "home": "Zur Startseite",
+            "details": "Zu den Details",
+            "ask": "Jedes Mal fragen",
+            "resume": "Automatisch fortsetzen",
+            "restart": "Von Anfang an neu starten",
+            "off": "Aus",
+            "always": "Immer an",
+            "foreignAudio": "Nur bei fremdsprachigem Ton",
+            "smart": "Intelligent",
+            "recent": "Neueste zuerst"
+          },
+          "matchDevice": "Gerätesprache verwenden",
+          "secondsFormat": "%1$d s",
+          "percentFormat": "%1$d%%",
+          "languageNone": "Keine Präferenz",
+          "languageEn": "Englisch",
+          "languageEs": "Spanisch",
+          "languageFr": "Französisch",
+          "languageDe": "Deutsch",
+          "languageIt": "Italienisch",
+          "languagePt": "Portugiesisch",
+          "languageNl": "Niederländisch",
+          "languagePl": "Polnisch",
+          "languageSv": "Schwedisch",
+          "languageRu": "Russisch",
+          "languageAr": "Arabisch",
+          "languageHi": "Hindi",
+          "languageJa": "Japanisch",
+          "languageKo": "Koreanisch",
+          "languageZh": "Chinesisch",
+          "unknownSetting": "Einstellung",
+          "unknownHint": "Diese Einstellung wird in dieser App noch nicht unterstützt.",
+          "saving": "Wird gespeichert…"
         }
       }
     },
@@ -3167,7 +3429,13 @@
           "subtitlesQueued": "El cambio de subtítulos se aplicará cuando la reproducción esté lista.",
           "subtitlesFileFailed": "No se pudo cargar la pista de subtítulos.",
           "settingsUnavailable": "Los controles de reproducción no están disponibles en este momento.",
-          "nextUpArtworkDescription": "Ilustración de %1$s"
+          "nextUpArtworkDescription": "Ilustración de %1$s",
+          "nextUpCountdown": "Empieza en %1$d s",
+          "nextUpStay": "Quedarse",
+          "resumePromptTitle": "¿Reanudar la reproducción?",
+          "resumePromptMessage": "¿Reanudar desde %1$s?",
+          "resumePromptResume": "Reanudar",
+          "resumePromptRestart": "Empezar de nuevo"
         },
         "downloads": {
           "title": "Descargas",
@@ -3752,7 +4020,9 @@
           "preferenceSectionAccessibility": "Accesibilidad",
           "preferenceSectionDiscovery": "Descubrimiento",
           "preferenceSectionOnboarding": "Bienvenida",
-          "preferenceUnknown": "Desconocido"
+          "preferenceUnknown": "Desconocido",
+          "preferences": "Preferencias",
+          "preferencesDescription": "Abrir preferencias"
         },
         "onboarding": {
           "title": "Visita rápida",
@@ -3772,6 +4042,85 @@
           "done": "Entendido",
           "stepOf": "%1$d de %2$d",
           "saveError": "No se pudo guardar tu progreso. Inténtalo de nuevo."
+        },
+        "preferences": {
+          "title": "Preferencias",
+          "couldNotLoad": "No se pudieron cargar las preferencias",
+          "emptyTitle": "No hay preferencias que cambiar",
+          "emptyMessage": "Todavía no hay ajustes disponibles para esta cuenta.",
+          "reset": "Restablecer",
+          "resetNamedFormat": "Restablecer %1$s al valor predeterminado",
+          "sourceDefault": "Predeterminado",
+          "sourceProfile": "Tu elección",
+          "loadError": "No se pudieron cargar tus preferencias.",
+          "saveError": "No se pudo guardar esa preferencia.",
+          "sections": {
+            "interface": "Interfaz",
+            "playback": "Reproducción",
+            "subtitles": "Subtítulos",
+            "accessibility": "Accesibilidad",
+            "discovery": "Descubrimiento",
+            "other": "Otros"
+          },
+          "labels": {
+            "interfaceLanguage": "Idioma de la interfaz",
+            "playbackAutoplayNext": "Reproducir automáticamente el siguiente episodio",
+            "playbackNextUpWait": "Espera antes del siguiente episodio",
+            "playbackOnFinish": "Al terminar un título",
+            "playbackResumeBehaviour": "Al reanudar",
+            "playbackDefaultVolume": "Volumen predeterminado",
+            "subtitlesDefaultMode": "Modo de subtítulos",
+            "subtitlesPreferredLanguage": "Idioma preferido de subtítulos",
+            "subtitlesPreferForced": "Preferir subtítulos forzados",
+            "homeOrdering": "Orden de la pantalla de inicio"
+          },
+          "hints": {
+            "interfaceLanguage": "En modo automático, Mariner usa el idioma del navegador si está disponible. Si no, usa el idioma predeterminado del servidor.",
+            "playbackAutoplayNext": "Inicia el siguiente episodio cuando termina uno.",
+            "playbackNextUpWait": "Segundos antes de que empiece el siguiente episodio. En 0 se reproduce de inmediato.",
+            "playbackOnFinish": "Qué ocurre al terminar una película o el último episodio de una serie.",
+            "playbackResumeBehaviour": "Qué hacer al abrir algo que ya habías empezado.",
+            "playbackDefaultVolume": "El volumen con el que empieza el reproductor.",
+            "subtitlesDefaultMode": "Cuándo se activan los subtítulos automáticamente.",
+            "subtitlesPreferredLanguage": "Se usa para elegir una pista de subtítulos cuando hay alguna disponible.",
+            "subtitlesPreferForced": "Preferir pistas forzadas para diálogos en otro idioma.",
+            "homeOrdering": "Inteligente ordena el inicio por valoraciones y popularidad; Más recientes primero deja arriba lo añadido recientemente."
+          },
+          "options": {
+            "stay": "No hacer nada",
+            "home": "Ir a inicio",
+            "details": "Ir a detalles",
+            "ask": "Preguntar cada vez",
+            "resume": "Reanudar automáticamente",
+            "restart": "Empezar desde el principio",
+            "off": "Desactivado",
+            "always": "Siempre activado",
+            "foreignAudio": "Solo para audio en otro idioma",
+            "smart": "Inteligente",
+            "recent": "Más recientes primero"
+          },
+          "matchDevice": "Usar el idioma del dispositivo",
+          "secondsFormat": "%1$d s",
+          "percentFormat": "%1$d%%",
+          "languageNone": "Sin preferencia",
+          "languageEn": "Inglés",
+          "languageEs": "Español",
+          "languageFr": "Francés",
+          "languageDe": "Alemán",
+          "languageIt": "Italiano",
+          "languagePt": "Portugués",
+          "languageNl": "Neerlandés",
+          "languagePl": "Polaco",
+          "languageSv": "Sueco",
+          "languageRu": "Ruso",
+          "languageAr": "Árabe",
+          "languageHi": "Hindi",
+          "languageJa": "Japonés",
+          "languageKo": "Coreano",
+          "languageZh": "Chino",
+          "unknownSetting": "Ajuste",
+          "unknownHint": "Esta opción aún no es compatible con esta aplicación.",
+          "saving": "Guardando…"
         }
       }
     },
@@ -4104,7 +4453,13 @@
           "subtitlesQueued": "Le changement de sous-titres s'appliquera lorsque la lecture sera prête.",
           "subtitlesFileFailed": "Impossible de charger la piste de sous-titres.",
           "settingsUnavailable": "Les commandes de lecture ne sont pas disponibles pour le moment.",
-          "nextUpArtworkDescription": "Illustration de %1$s"
+          "nextUpArtworkDescription": "Illustration de %1$s",
+          "nextUpCountdown": "Démarre dans %1$d s",
+          "nextUpStay": "Rester",
+          "resumePromptTitle": "Reprendre la lecture ?",
+          "resumePromptMessage": "Reprendre à %1$s ?",
+          "resumePromptResume": "Reprendre",
+          "resumePromptRestart": "Recommencer"
         },
         "downloads": {
           "title": "Téléchargements",
@@ -4689,7 +5044,9 @@
           "preferenceSectionAccessibility": "Accessibilité",
           "preferenceSectionDiscovery": "Découverte",
           "preferenceSectionOnboarding": "Accueil",
-          "preferenceUnknown": "Inconnu"
+          "preferenceUnknown": "Inconnu",
+          "preferences": "Préférences",
+          "preferencesDescription": "Ouvrir les préférences"
         },
         "onboarding": {
           "title": "Visite rapide",
@@ -4709,6 +5066,85 @@
           "done": "Compris",
           "stepOf": "%1$d sur %2$d",
           "saveError": "Impossible d'enregistrer votre progression. Réessayez."
+        },
+        "preferences": {
+          "title": "Préférences",
+          "couldNotLoad": "Impossible de charger les préférences",
+          "emptyTitle": "Aucune préférence à modifier",
+          "emptyMessage": "Aucun réglage n'est disponible pour ce compte pour le moment.",
+          "reset": "Réinitialiser",
+          "resetNamedFormat": "Rétablir %1$s par défaut",
+          "sourceDefault": "Défaut",
+          "sourceProfile": "Votre choix",
+          "loadError": "Impossible de charger vos préférences.",
+          "saveError": "Impossible d'enregistrer cette préférence.",
+          "sections": {
+            "interface": "Interface",
+            "playback": "Lecture",
+            "subtitles": "Sous-titres",
+            "accessibility": "Accessibilité",
+            "discovery": "Découverte",
+            "other": "Autres"
+          },
+          "labels": {
+            "interfaceLanguage": "Langue de l’interface",
+            "playbackAutoplayNext": "Lire l’épisode suivant automatiquement",
+            "playbackNextUpWait": "Délai avant l’épisode suivant",
+            "playbackOnFinish": "À la fin d’un titre",
+            "playbackResumeBehaviour": "À la reprise",
+            "playbackDefaultVolume": "Volume par défaut",
+            "subtitlesDefaultMode": "Mode des sous-titres",
+            "subtitlesPreferredLanguage": "Langue préférée des sous-titres",
+            "subtitlesPreferForced": "Préférer les sous-titres forcés",
+            "homeOrdering": "Ordre de l’écran d’accueil"
+          },
+          "hints": {
+            "interfaceLanguage": "En mode automatique, Mariner utilise la langue du navigateur si elle est disponible. Sinon, il reprend la langue par défaut du serveur.",
+            "playbackAutoplayNext": "Lance l’épisode suivant à la fin du précédent.",
+            "playbackNextUpWait": "Secondes avant le démarrage de l’épisode suivant. À 0, il démarre immédiatement.",
+            "playbackOnFinish": "Ce qui se passe à la fin d’un film ou du dernier épisode d’une série.",
+            "playbackResumeBehaviour": "Comportement à l’ouverture d’un contenu déjà commencé.",
+            "playbackDefaultVolume": "Volume de départ du lecteur.",
+            "subtitlesDefaultMode": "Quand les sous-titres s’activent automatiquement.",
+            "subtitlesPreferredLanguage": "Utilisée pour choisir une piste de sous-titres lorsqu’une piste est disponible.",
+            "subtitlesPreferForced": "Préférer les pistes forcées pour les dialogues en langue étrangère.",
+            "homeOrdering": "Intelligent classe l’accueil par notes et popularité ; Nouveautés d’abord garde les ajouts les plus récents en tête."
+          },
+          "options": {
+            "stay": "Ne rien faire",
+            "home": "Aller à l’accueil",
+            "details": "Aller à la fiche",
+            "ask": "Demander à chaque fois",
+            "resume": "Reprendre automatiquement",
+            "restart": "Recommencer depuis le début",
+            "off": "Désactivé",
+            "always": "Toujours activé",
+            "foreignAudio": "Pour l’audio en langue étrangère uniquement",
+            "smart": "Intelligent",
+            "recent": "Nouveautés d’abord"
+          },
+          "matchDevice": "Utiliser la langue de l’appareil",
+          "secondsFormat": "%1$d s",
+          "percentFormat": "%1$d%%",
+          "languageNone": "Aucune préférence",
+          "languageEn": "Anglais",
+          "languageEs": "Espagnol",
+          "languageFr": "Français",
+          "languageDe": "Allemand",
+          "languageIt": "Italien",
+          "languagePt": "Portugais",
+          "languageNl": "Néerlandais",
+          "languagePl": "Polonais",
+          "languageSv": "Suédois",
+          "languageRu": "Russe",
+          "languageAr": "Arabe",
+          "languageHi": "Hindi",
+          "languageJa": "Japonais",
+          "languageKo": "Coréen",
+          "languageZh": "Chinois",
+          "unknownSetting": "Réglage",
+          "unknownHint": "Ce réglage n'est pas encore pris en charge dans cette application.",
+          "saving": "Enregistrement…"
         }
       }
     },
@@ -5041,7 +5477,13 @@
           "subtitlesQueued": "A alteração de legendas será aplicada quando a reprodução estiver pronta.",
           "subtitlesFileFailed": "Não foi possível carregar a faixa de legendas.",
           "settingsUnavailable": "Os controles de reprodução não estão disponíveis no momento.",
-          "nextUpArtworkDescription": "Arte de %1$s"
+          "nextUpArtworkDescription": "Arte de %1$s",
+          "nextUpCountdown": "Começa em %1$d s",
+          "nextUpStay": "Ficar",
+          "resumePromptTitle": "Retomar reprodução?",
+          "resumePromptMessage": "Retomar de %1$s?",
+          "resumePromptResume": "Retomar",
+          "resumePromptRestart": "Começar de novo"
         },
         "downloads": {
           "title": "Downloads",
@@ -5626,7 +6068,9 @@
           "preferenceSectionAccessibility": "Acessibilidade",
           "preferenceSectionDiscovery": "Descoberta",
           "preferenceSectionOnboarding": "Boas-vindas",
-          "preferenceUnknown": "Desconhecido"
+          "preferenceUnknown": "Desconhecido",
+          "preferences": "Preferências",
+          "preferencesDescription": "Abrir preferências"
         },
         "onboarding": {
           "title": "Tour rápido",
@@ -5646,6 +6090,85 @@
           "done": "Entendi",
           "stepOf": "%1$d de %2$d",
           "saveError": "Não foi possível salvar seu progresso. Tente novamente."
+        },
+        "preferences": {
+          "title": "Preferências",
+          "couldNotLoad": "Não foi possível carregar as preferências",
+          "emptyTitle": "Nenhuma preferência para alterar",
+          "emptyMessage": "Ainda não há configurações disponíveis para esta conta.",
+          "reset": "Redefinir",
+          "resetNamedFormat": "Redefinir %1$s para o padrão",
+          "sourceDefault": "Padrão",
+          "sourceProfile": "Sua escolha",
+          "loadError": "Não foi possível carregar suas preferências.",
+          "saveError": "Não foi possível salvar essa preferência.",
+          "sections": {
+            "interface": "Interface",
+            "playback": "Reprodução",
+            "subtitles": "Legendas",
+            "accessibility": "Acessibilidade",
+            "discovery": "Descoberta",
+            "other": "Outras"
+          },
+          "labels": {
+            "interfaceLanguage": "Idioma da interface",
+            "playbackAutoplayNext": "Reproduzir próximo episódio automaticamente",
+            "playbackNextUpWait": "Espera antes do próximo episódio",
+            "playbackOnFinish": "Ao terminar um título",
+            "playbackResumeBehaviour": "Ao retomar",
+            "playbackDefaultVolume": "Volume padrão",
+            "subtitlesDefaultMode": "Modo de legendas",
+            "subtitlesPreferredLanguage": "Idioma preferido das legendas",
+            "subtitlesPreferForced": "Preferir legendas forçadas",
+            "homeOrdering": "Ordem da tela inicial"
+          },
+          "hints": {
+            "interfaceLanguage": "No modo automático, o Mariner usa o idioma do navegador, se disponível. Caso contrário, usa o idioma padrão do servidor.",
+            "playbackAutoplayNext": "Inicia o próximo episódio quando um termina.",
+            "playbackNextUpWait": "Segundos antes de o próximo episódio começar. Em 0, ele começa na hora.",
+            "playbackOnFinish": "O que acontece quando um filme ou o último episódio de uma série termina.",
+            "playbackResumeBehaviour": "O que fazer ao abrir algo que você já começou a assistir.",
+            "playbackDefaultVolume": "O volume com que o player começa.",
+            "subtitlesDefaultMode": "Quando as legendas são ativadas automaticamente.",
+            "subtitlesPreferredLanguage": "Usado para escolher uma faixa de legendas quando disponível.",
+            "subtitlesPreferForced": "Preferir faixas forçadas para diálogos em idiomas estrangeiros.",
+            "homeOrdering": "Inteligente ordena a tela inicial por avaliações e popularidade; Mais recentes mantém os adicionados por último no topo."
+          },
+          "options": {
+            "stay": "Não fazer nada",
+            "home": "Ir para o início",
+            "details": "Ir para os detalhes",
+            "ask": "Perguntar sempre",
+            "resume": "Retomar automaticamente",
+            "restart": "Recomeçar do início",
+            "off": "Desativado",
+            "always": "Sempre ativado",
+            "foreignAudio": "Apenas para áudio em outro idioma",
+            "smart": "Inteligente",
+            "recent": "Mais recentes primeiro"
+          },
+          "matchDevice": "Usar o idioma do dispositivo",
+          "secondsFormat": "%1$d s",
+          "percentFormat": "%1$d%%",
+          "languageNone": "Sem preferência",
+          "languageEn": "Inglês",
+          "languageEs": "Espanhol",
+          "languageFr": "Francês",
+          "languageDe": "Alemão",
+          "languageIt": "Italiano",
+          "languagePt": "Português",
+          "languageNl": "Holandês",
+          "languagePl": "Polonês",
+          "languageSv": "Sueco",
+          "languageRu": "Russo",
+          "languageAr": "Árabe",
+          "languageHi": "Hindi",
+          "languageJa": "Japonês",
+          "languageKo": "Coreano",
+          "languageZh": "Chinês",
+          "unknownSetting": "Configuração",
+          "unknownHint": "Esta configuração ainda não é compatível com este aplicativo.",
+          "saving": "Salvando…"
         }
       }
     }

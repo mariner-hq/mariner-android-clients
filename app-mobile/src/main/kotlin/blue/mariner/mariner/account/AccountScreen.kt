@@ -30,6 +30,7 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 fun AccountRoute(
     onBack: () -> Unit,
     onReplayTour: () -> Unit = {},
+    onOpenPreferences: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,7 +69,8 @@ fun AccountRoute(
         onMergeDevice = viewModel::mergeDevice,
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
-        onReplayTour = onReplayTour
+        onReplayTour = onReplayTour,
+        onOpenPreferences = onOpenPreferences
     )
 }
 
@@ -92,7 +94,8 @@ fun AccountScreen(
     onMergeDevice: (String, String) -> Unit = { _, _ -> },
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
-    onReplayTour: () -> Unit = {}
+    onReplayTour: () -> Unit = {},
+    onOpenPreferences: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -116,6 +119,18 @@ fun AccountScreen(
         ) {
             state.profile?.let { profile ->
                 AccountProfileCard(profile = profile)
+            }
+            AccountSectionCard(title = stringResource(R.string.account_preferences)) {
+                val preferencesDescription = stringResource(
+                    R.string.account_preferencesDescription
+                )
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.account_preferences),
+                    onClick = onOpenPreferences,
+                    modifier = Modifier.semantics {
+                        contentDescription = preferencesDescription
+                    }
+                )
             }
             AccountStatsCard(
                 stats = state.stats,

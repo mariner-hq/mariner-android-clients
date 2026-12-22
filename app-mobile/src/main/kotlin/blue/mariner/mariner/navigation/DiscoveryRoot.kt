@@ -38,6 +38,7 @@ import blue.mariner.mariner.party.PartyLobbyRoute
 import blue.mariner.mariner.people.PeopleRoute
 import blue.mariner.mariner.people.PersonDetailRoute
 import blue.mariner.mariner.playback.PlaybackRoute
+import blue.mariner.mariner.preferences.PreferencesRoute
 import blue.mariner.mariner.realtime.ViewerEventsShellViewModel
 import blue.mariner.mariner.smartplaylists.SmartPlaylistDetailRoute
 import blue.mariner.mariner.smartplaylists.SmartPlaylistEditorRoute
@@ -238,6 +239,10 @@ fun DiscoveryRoot(
                         navigationViewModel.replaceCurrent(
                             DiscoveryDestination.Playback(itemId, title)
                         )
+                    },
+                    onGoHome = { navigationViewModel.goHome() },
+                    onOpenDetails = { itemId ->
+                        navigationViewModel.goToItemDetail(itemId)
                     }
                 )
                 is DiscoveryDestination.SubtitleManagement -> SubtitleManagementRoute(
@@ -393,7 +398,13 @@ fun DiscoveryRoot(
                 )
                 DiscoveryDestination.Account -> AccountRoute(
                     onBack = { navigationViewModel.back() },
-                    onReplayTour = onReplayTour
+                    onReplayTour = onReplayTour,
+                    onOpenPreferences = {
+                        navigationViewModel.navigate(DiscoveryDestination.Preferences)
+                    }
+                )
+                DiscoveryDestination.Preferences -> PreferencesRoute(
+                    onBack = { navigationViewModel.back() }
                 )
             }
         }

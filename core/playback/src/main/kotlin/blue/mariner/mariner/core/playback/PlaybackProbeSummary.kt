@@ -43,6 +43,8 @@ enum class PlaybackProbeState {
  * - `high_bit_depth` -> [highBitDepth].
  * - `hdr_output_available` -> [hdrOutputAvailable].
  * - `hdr_output_codec` -> [hdrOutputCodec].
+ * - `audio_tracks.firstOrNull()?.language` -> [audioLanguage] (trimmed and
+ *   lowercased), used by `foreign_audio` subtitle selection.
  *
  * `summary` is null for pending or failed probes; leave the summary fields null
  * in that case. The server's boolean HDR flags default safely to `false` when
@@ -63,5 +65,6 @@ data class PlaybackProbeSummary(
     val sourceHdr: Boolean = false,
     val highBitDepth: Boolean = false,
     val hdrOutputAvailable: Boolean = false,
-    val hdrOutputCodec: String? = null
+    val hdrOutputCodec: String? = null,
+    val audioLanguage: String? = null
 )
