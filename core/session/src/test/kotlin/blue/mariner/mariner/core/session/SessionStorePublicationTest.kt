@@ -4,9 +4,11 @@ import blue.mariner.mariner.core.api.AuthCredentials
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.UserProfile
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -83,18 +85,14 @@ class SessionStorePublicationTest {
             val cached = session(serverAddress(server))
             val persistence = InMemorySessionPersistence(cached)
             val store = SessionStore(persistence, InMemoryServerAddressPreferences())
-            val validationDone = CompletableDeferred<Unit>()
+            val validationDone = CompletableDeferred<Result<Unit>>()
             val collector = launch(Dispatchers.Unconfined) {
                 store.session.first { it != null }
-                val error = runCatching { store.validateSession() }.exceptionOrNull()
-                if (error is MarinerError.Unauthorized) {
-                    store.handleUnauthorized()
-                }
-                validationDone.complete(Unit)
+                validationDone.complete(validateOnPublication(store))
             }
 
             store.restore()
-            withContext(Dispatchers.IO) { withTimeout(5_000) { validationDone.await() } }
+            awaitValidation(validationDone)
             collector.cancel()
 
             assertNotNull(store.session.value)
@@ -139,18 +137,14 @@ class SessionStorePublicationTest {
             server.start()
             val persistence = InMemorySessionPersistence()
             val store = SessionStore(persistence, InMemoryServerAddressPreferences())
-            val validationDone = CompletableDeferred<Unit>()
+            val validationDone = CompletableDeferred<Result<Unit>>()
             val collector = launch(Dispatchers.Unconfined) {
                 store.session.first { it != null }
-                val error = runCatching { store.validateSession() }.exceptionOrNull()
-                if (error is MarinerError.Unauthorized) {
-                    store.handleUnauthorized()
-                }
-                validationDone.complete(Unit)
+                validationDone.complete(validateOnPublication(store))
             }
 
             store.signIn(serverAddress(server), "alex", "secret")
-            withContext(Dispatchers.IO) { withTimeout(5_000) { validationDone.await() } }
+            awaitValidation(validationDone)
             collector.cancel()
 
             assertNotNull(store.session.value)
@@ -169,6 +163,67 @@ class SessionStorePublicationTest {
             )
         }
     }
+
+    @Test
+    fun `profile metadata refresh keeps the same owner visible to immediate collectors`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    loginResponse(
+                        token = "session-token",
+                        deviceToken = "device-token",
+                        username = "alex"
+                    )
+                )
+                server.start()
+                val factory = RecordingClientFactory()
+                val persistence = InMemorySessionPersistence()
+                val store = SessionStore(
+                    persistence,
+                    InMemoryServerAddressPreferences(),
+                    factory
+                )
+                store.signIn(serverAddress(server), "alex", "secret")
+                val retainedProvider = factory.providers[1]
+                val firstClient = store.authenticatedClient()
+                assertNotNull(firstClient)
+                val published = CompletableDeferred<Unit>()
+                var clientAtPublication: MarinerApiClient? = null
+                var currentAtPublication: AuthCredentials? = null
+                var providerAtPublication: AuthCredentials? = null
+                var themeClientAtPublication: MarinerApiClient? = null
+                val collector = launch(Dispatchers.Unconfined) {
+                    store.session.first { it?.displayName == "Renamed" }
+                    clientAtPublication = store.authenticatedClient()
+                    currentAtPublication = store.current()
+                    providerAtPublication = retainedProvider.current()
+                    themeClientAtPublication = store.themeBootClient()
+                    published.complete(Unit)
+                }
+
+                val updated = UserProfile(
+                    id = "profile-1",
+                    displayName = "Renamed",
+                    kind = "kid",
+                    avatarKey = "9",
+                    maxContentRating = "PG",
+                    themeId = "theme-3"
+                )
+                assertTrue(store.applyProfile(updated, expectedProfileId = "profile-1"))
+                withContext(Dispatchers.IO) { withTimeout(5_000) { published.await() } }
+                collector.cancel()
+
+                assertSame(firstClient, clientAtPublication)
+                assertSame(firstClient, themeClientAtPublication)
+                assertEquals("session-token", currentAtPublication?.sessionToken)
+                assertEquals("device-token", currentAtPublication?.deviceToken)
+                assertEquals("session-token", providerAtPublication?.sessionToken)
+                assertEquals("device-token", providerAtPublication?.deviceToken)
+                assertEquals("Renamed", store.session.value?.displayName)
+                assertEquals("kid", store.session.value?.profileKind)
+                assertSame(firstClient, store.authenticatedClient())
+            }
+        }
 
     @Test
     fun `account switch fences retained client at immediate publication`() = runTest {
@@ -453,6 +508,26 @@ class SessionStorePublicationTest {
             } finally {
                 releaseLogin.countDown()
             }
+        }
+    }
+
+    private suspend fun validateOnPublication(store: SessionStore): Result<Unit> = try {
+        store.validateSession()
+        Result.success(Unit)
+    } catch (error: MarinerError.Unauthorized) {
+        store.handleUnauthorized()
+        Result.failure(error)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private suspend fun awaitValidation(done: CompletableDeferred<Result<Unit>>) {
+        val outcome = withContext(Dispatchers.IO) { withTimeout(5_000) { done.await() } }
+        val error = outcome.exceptionOrNull()
+        if (error != null && error !is MarinerError.Unauthorized) {
+            throw AssertionError("unexpected validation failure", error)
         }
     }
 

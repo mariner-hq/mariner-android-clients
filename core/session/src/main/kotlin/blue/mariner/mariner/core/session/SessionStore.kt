@@ -7,9 +7,13 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -20,32 +24,29 @@ class SessionStore(
     private val apiClientFactory: MarinerApiClientFactory = MarinerApiClientFactory.Default
 ) : AuthCredentialsProvider {
     private val mutation = Mutex()
-    private val state = MutableStateFlow<Session?>(null)
+
+    /**
+     * Single owner snapshot for the session flow, authenticated client reads
+     * and credential lookup. Metadata, client and identity publish together so
+     * same-owner refreshes stay visible while account changes stay fenced.
+     */
+    private val ownerState = MutableStateFlow<ActiveSession?>(null)
     private val noticeState = MutableStateFlow<SessionNotice?>(null)
     private var generation: Long = 0L
 
-    /**
-     * The active session, its authenticated client, and the generation that
-     * owns both. Publication updates this single owner before the public
-     * session flow so immediate collectors never observe a session without
-     * its matching client or credentials.
-     */
-    @Volatile
-    private var active: ActiveSession? = null
-
     /** The active session, or null while signed out. */
-    val session: StateFlow<Session?> = state.asStateFlow()
+    val session: StateFlow<Session?> = SessionStateFlow(ownerState)
 
     /** A typed notice for expiry or storage failures, or null when absent. */
     val notice: StateFlow<SessionNotice?> = noticeState.asStateFlow()
 
     override fun current(): AuthCredentials? {
-        val owner = publishedActive() ?: return null
+        val owner = ownerState.value ?: return null
         return AuthCredentials(owner.session.sessionToken, owner.session.deviceToken)
     }
 
     /** The authenticated API client for the active session, if any. */
-    fun authenticatedClient(): MarinerApiClient? = publishedActive()?.client
+    fun authenticatedClient(): MarinerApiClient? = ownerState.value?.client
 
     /**
      * Client for optional-auth theme boot requests: the live authenticated
@@ -53,11 +54,8 @@ class SessionStore(
      * remembered server address. Returns null when no server is known.
      */
     suspend fun themeBootClient(): MarinerApiClient? {
-        val owner = active
-        if (owner != null) {
-            return owner.client.takeIf { publishedActive() == owner }
-        }
-        if (state.value != null) return null
+        val owner = ownerState.value
+        if (owner != null) return owner.client
         val remembered = serverAddressPreferences.restore() ?: return null
         return try {
             apiClientFactory.create(remembered, AuthCredentialsProvider { null })
@@ -75,7 +73,7 @@ class SessionStore(
      * failures leave the store signed out with a restore notice.
      */
     suspend fun restore() {
-        val start = mutation.withLock {
+        val owner = mutation.withLock {
             generation += 1
             val operation = generation
             val persisted = try {
@@ -100,20 +98,20 @@ class SessionStore(
                 noticeState.value = SessionNotice.SessionRestoreFailed
                 return@withLock null
             }
-            val owner = ActiveSession(
+            val restored = ActiveSession(
                 session = persisted,
                 client = client,
                 identity = operation
             )
-            publish(owner)
-            RestoreStart(owner)
+            publish(restored)
+            restored
         } ?: return
 
         try {
-            val refreshed = start.session.updatedWith(start.client.me())
+            val refreshed = owner.session.updatedWith(owner.client.me())
             mutation.withLock {
-                if (generation != start.operation) return@withLock
-                publish(start.owner.copy(session = refreshed))
+                if (generation != owner.identity) return@withLock
+                publish(owner.copy(session = refreshed))
                 try {
                     persistence.write(refreshed)
                     noticeState.value = null
@@ -127,7 +125,7 @@ class SessionStore(
             throw cancellation
         } catch (_: MarinerError.Unauthorized) {
             mutation.withLock {
-                if (generation != start.operation) return@withLock
+                if (generation != owner.identity) return@withLock
                 clearActive()
                 noticeState.value = SessionNotice.SessionExpired
                 clearPersistenceLocked()
@@ -196,11 +194,10 @@ class SessionStore(
 
     /** Clears local state first, then attempts server logout with the outgoing session. */
     suspend fun signOut() {
-        var outgoing: Session? = null
         var clearError: Exception? = null
-        mutation.withLock {
+        val outgoing = mutation.withLock {
             generation += 1
-            outgoing = active?.session ?: state.value
+            val session = ownerState.value?.session
             noticeState.value = null
             clearActive()
             try {
@@ -211,14 +208,14 @@ class SessionStore(
                 clearError = error
                 noticeState.value = SessionNotice.SignOutClearFailed
             }
+            session
         }
 
-        val session = outgoing
-        if (session != null) {
+        if (outgoing != null) {
             try {
                 val logoutClient = apiClientFactory.create(
-                    session.serverUrl,
-                    snapshotCredentialsFor(session)
+                    outgoing.serverUrl,
+                    snapshotCredentialsFor(outgoing)
                 )
                 logoutClient.logout()
             } catch (cancellation: CancellationException) {
@@ -239,7 +236,7 @@ class SessionStore(
      */
     suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         mutation.withLock {
-            val owner = active ?: return@withLock false
+            val owner = ownerState.value ?: return@withLock false
             if (owner.session.profileId != expectedProfileId) return@withLock false
             applyProfileLocked(owner, profile)
         }
@@ -251,7 +248,7 @@ class SessionStore(
      */
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean =
         mutation.withLock {
-            val owner = active ?: return@withLock false
+            val owner = ownerState.value ?: return@withLock false
             val activeSession = owner.session
             if (activeSession.serverUrl != fence.serverUrl) return@withLock false
             if (activeSession.userId != fence.userId) return@withLock false
@@ -267,7 +264,7 @@ class SessionStore(
      * expiry. Throws [MarinerError.Unauthorized] for an expired session.
      */
     suspend fun validateSession() {
-        val owner = publishedActive() ?: throw MarinerError.Unauthorized()
+        val owner = ownerState.value ?: throw MarinerError.Unauthorized()
         owner.client.me()
     }
 
@@ -308,7 +305,7 @@ class SessionStore(
         apiClientFactory.create(session.serverUrl, credentialsFor(identity))
 
     private fun credentialsFor(identity: Long): AuthCredentialsProvider = AuthCredentialsProvider {
-        val owner = active
+        val owner = ownerState.value
         if (owner == null || owner.identity != identity) {
             null
         } else {
@@ -319,19 +316,12 @@ class SessionStore(
     private fun snapshotCredentialsFor(session: Session): AuthCredentialsProvider =
         AuthCredentialsProvider { AuthCredentials(session.sessionToken, session.deviceToken) }
 
-    private fun publishedActive(): ActiveSession? {
-        val owner = active ?: return null
-        return owner.takeIf { state.value == it.session }
-    }
-
     private fun publish(owner: ActiveSession) {
-        active = owner
-        state.value = owner.session
+        ownerState.value = owner
     }
 
     private fun clearActive() {
-        active = null
-        state.value = null
+        ownerState.value = null
     }
 
     private suspend fun clearPersistenceLocked() {
@@ -350,9 +340,21 @@ class SessionStore(
         val identity: Long
     )
 
-    private data class RestoreStart(val owner: ActiveSession) {
-        val operation: Long get() = owner.identity
-        val session: Session get() = owner.session
-        val client: MarinerApiClient get() = owner.client
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class SessionStateFlow(private val owners: StateFlow<ActiveSession?>) :
+        StateFlow<Session?> {
+        override val value: Session?
+            get() = owners.value?.session
+
+        override val replayCache: List<Session?>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<Session?>): Nothing {
+            owners
+                .map { it?.session }
+                .distinctUntilChanged()
+                .collect(collector)
+            error("StateFlow collection completed")
+        }
     }
 }
