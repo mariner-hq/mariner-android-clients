@@ -55,7 +55,7 @@ internal class AesGcmSessionCipher(private val keyProvider: () -> SecretKey) : S
 
 /** Android Keystore-backed AES-GCM cipher for the session record. */
 class AndroidKeystoreSessionCipher(private val alias: String = DEFAULT_ALIAS) : SessionCipher {
-    private val delegate by lazy { AesGcmSessionCipher { keyOrCreate() } }
+    private val delegate = AesGcmSessionCipher { keyOrCreate() }
 
     override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
 
