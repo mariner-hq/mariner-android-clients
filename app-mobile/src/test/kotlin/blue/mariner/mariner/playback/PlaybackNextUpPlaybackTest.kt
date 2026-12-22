@@ -224,7 +224,7 @@ class PlaybackNextUpPlaybackTest {
         withContext(Dispatchers.Default) { delay(60L) }
         assertEquals(PlaybackUiPhase.Ended, viewModel.uiState.value.phase)
         assertNull(viewModel.uiState.value.extras.nextUp)
-        viewModel.close()
+        settleAndClose(viewModel)
     }
 
     @Test
@@ -291,7 +291,12 @@ class PlaybackNextUpPlaybackTest {
         val offered = viewModel.uiState.awaitState { it.extras.nextUp != null }
         assertEquals("item-2", offered.extras.nextUp?.itemId)
         assertEquals(2, gateway.nextUpRequests.size)
+        settleAndClose(viewModel)
+    }
+
+    private suspend fun settleAndClose(viewModel: PlaybackViewModel) {
         viewModel.close()
+        withContext(Dispatchers.Default) { delay(100L) }
     }
 
     @Test
