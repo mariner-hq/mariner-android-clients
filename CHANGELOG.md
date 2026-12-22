@@ -196,11 +196,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Production-graph JVM/Robolectric shell smoke tests launching the real mobile
   and TV `MainActivity` instances through production Hilt DI, `hiltViewModel`
   lookup, a deterministic MockWebServer fixture and an in-memory test
-  AndroidKeyStore provider for encrypted persisted-session restore; these are
-  JVM tests, not APK installation or device instrumentation.
+  AndroidKeyStore provider for encrypted persisted-session restore and mobile
+  Account sign-out confirmation; these are JVM tests, not APK installation or
+  device instrumentation.
+- Mobile sign-out now lives only in Account under This device and requires
+  confirmation that downloaded media on this device is removed while the
+  server library and downloads are not deleted. Cancel, Back and outside taps
+  dismiss without signing out; repeated confirm taps and duplicate sign-out
+  requests are ignored after the first, and confirmation resets on account
+  switch or profile loss. Local session clear and local-only offline purge
+  proceed while best-effort server logout runs, with pending local cleanup
+  surfaced for retry.
 
 ### Fixed
 
+- Encrypted session persistence now runs session serialization and Android
+  Keystore key lookup/creation and AES-GCM encrypt/decrypt on an injected
+  worker dispatcher (`Dispatchers.IO` by default), keeping cipher work off the
+  main thread while DataStore edits stay ordered. Pending-clear and corrupt
+  record cleanup recheck stored state inside atomic edits so delayed or stale
+  reads cannot erase a replacement session, and cancellation before commit
+  leaves the stored session unchanged.
 - Signed-in mobile and TV Home and destination routes now receive
   saved-state-aware per-destination ViewModel owners, restoring production
   `hiltViewModel` lookup across navigation and recreation.
