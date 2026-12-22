@@ -48,6 +48,46 @@ class MarinerErrorTest {
     }
 
     @Test
+    fun `maps password change wrong current password to Server not session Unauthorized`() {
+        val body = """{"code":"unauthorized","message":"invalid username or password"}"""
+        val error = MarinerError.from(httpException(401, body), UnauthorizedContext.PasswordChange)
+        assertEquals(
+            MarinerError.Server(401, "invalid username or password", "unauthorized"),
+            error
+        )
+    }
+
+    @Test
+    fun `keeps password change session rejection as Server for auth me probe resolution`() {
+        val body = """{"code":"unauthorized","message":"authentication required"}"""
+        val error = MarinerError.from(httpException(401, body), UnauthorizedContext.PasswordChange)
+        assertEquals(
+            MarinerError.Server(401, "authentication required", "unauthorized"),
+            error
+        )
+    }
+
+    @Test
+    fun `keeps password change unexpected wording and malformed 401 as Server`() {
+        val localized = """{"code":"unauthorized","message":"mot de passe incorrect"}"""
+        assertEquals(
+            MarinerError.Server(401, "mot de passe incorrect", "unauthorized"),
+            MarinerError.from(httpException(401, localized), UnauthorizedContext.PasswordChange)
+        )
+        assertEquals(
+            MarinerError.Server(401, null, null),
+            MarinerError.from(httpException(401, "{}"), UnauthorizedContext.PasswordChange)
+        )
+    }
+
+    @Test
+    fun `keeps password change non 401 errors as Server`() {
+        val body = """{"code":"unprocessable_entity","message":"password too short"}"""
+        val error = MarinerError.from(httpException(422, body), UnauthorizedContext.PasswordChange)
+        assertEquals(MarinerError.Server(422, "password too short", "unprocessable_entity"), error)
+    }
+
+    @Test
     fun `preserves cancellation instead of mapping it`() {
         val cause = CancellationException("cancelled")
         val error = runCatching { MarinerError.from(cause) }.exceptionOrNull()

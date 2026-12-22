@@ -62,7 +62,13 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `GET /api/v1/smart-playlists/{id}/items`, `GET /api/v1/genres`,
 `GET /api/v1/genres/{id}`, `GET /api/v1/genres/{id}/items`,
 `GET /api/v1/people`, `GET /api/v1/people/{id}` and
-`GET /api/v1/people/{id}/credits`, including the
+`GET /api/v1/people/{id}/credits`, `PUT /api/v1/me/profile`,
+`PUT /api/v1/me/password`, `GET /api/v1/me/preferences`,
+`PUT /api/v1/me/preferences/{key}`, `DELETE /api/v1/me/preferences/{key}`,
+`GET /api/v1/me/devices`, `PATCH /api/v1/me/devices/{id}`,
+`POST /api/v1/me/devices/{id}/merge`, `POST /api/v1/me/devices/{id}/revoke`,
+`GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{id}` and
+`GET /api/v1/me/stats`, including the
 `LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
 pagination DTOs, cast/crew/company/genre/trailer summaries, person results,
 technical info probe/summary/track DTOs, playback state/update DTOs, HLS
@@ -76,7 +82,9 @@ document and pinned from the server party service serializers), plus
 collection request/response and add-member DTOs, smart playlist request and
 response DTOs (raw filter trees pass through as untyped JSON, response sorts
 are the server's comma-separated string), genre and person response DTOs,
-paginated people and structured entry DTOs, and all transitive schemas.
+paginated people and structured entry DTOs, M8 profile/password/preferences/
+device/session/stats request and response DTOs (preference values pass through
+as untyped JSON), and all transitive schemas.
 `PUT /api/v1/items/{item_id}/markers` is admin-only on the server and is
 intentionally not exposed by the viewer client. When a new API
 feature lands, add its endpoints to

@@ -1,8 +1,10 @@
 package blue.mariner.mariner.session
 
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.core.session.SessionStore
 import kotlinx.coroutines.flow.StateFlow
 
@@ -21,6 +23,23 @@ interface SessionGateway {
     suspend fun signOut()
 
     suspend fun handleUnauthorized()
+
+    /**
+     * Applies a server-confirmed profile update to the active session when
+     * [expectedProfileId] still matches. Returns false for stale or switched
+     * accounts without changing persisted state.
+     */
+    suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean
+
+    /**
+     * Same as [applyProfile] with server/account/profile fencing, so a late
+     * response after an account or server switch is rejected atomically.
+     */
+    suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean =
+        applyProfile(profile, fence.profileId)
+
+    /** Clears an acknowledged session notice. */
+    fun clearNotice() {}
 }
 
 /** Production gateway delegating every call to the core session store. */
@@ -45,5 +64,15 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
 
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()
+    }
+
+    override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        store.applyProfile(profile, expectedProfileId)
+
+    override suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean =
+        store.applyProfile(profile, fence)
+
+    override fun clearNotice() {
+        store.clearNotice()
     }
 }

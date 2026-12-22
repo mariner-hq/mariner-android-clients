@@ -32,7 +32,11 @@ class EncryptedSessionPersistenceTest {
         username = "viewer",
         displayName = "Viewer",
         isAdmin = false,
-        profileKind = "standard"
+        profileKind = "standard",
+        profileId = "profile-1",
+        avatarKey = "12-1",
+        maxContentRating = "PG-13",
+        themeId = "theme-2"
     )
 
     @Test
@@ -178,6 +182,10 @@ class EncryptedSessionPersistenceTest {
             assertNull(restored?.displayName)
             assertEquals("viewer", restored?.effectiveDisplayName)
             assertEquals("", restored?.profileKind)
+            assertEquals("", restored?.profileId)
+            assertNull(restored?.avatarKey)
+            assertNull(restored?.maxContentRating)
+            assertNull(restored?.themeId)
         }
     }
 

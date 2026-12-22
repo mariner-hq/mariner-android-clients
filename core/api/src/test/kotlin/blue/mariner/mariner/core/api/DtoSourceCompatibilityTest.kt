@@ -113,4 +113,41 @@ class DtoSourceCompatibilityTest {
         assertEquals("Show", showTitle)
         assertEquals(true, favorited)
     }
+
+    @Test
+    fun `User and UserProfile keep the original positional order with appended timestamps`() {
+        val profile = UserProfile(
+            "profile-1",
+            "Alex",
+            "standard",
+            "1",
+            "PG-13",
+            "mariner-dark"
+        )
+        val user = User(
+            "user-1",
+            "alex",
+            "Alex",
+            true,
+            profile
+        )
+
+        assertEquals("profile-1", profile.id)
+        assertEquals("Alex", profile.displayName)
+        assertEquals("standard", profile.kind)
+        assertEquals("1", profile.avatarKey)
+        assertEquals("PG-13", profile.maxContentRating)
+        assertEquals("mariner-dark", profile.themeId)
+        assertEquals(0L, profile.createdAt)
+        assertEquals(0L, profile.updatedAt)
+
+        val (id, username, displayName, isAdmin, userProfile) = user
+        assertEquals("user-1", id)
+        assertEquals("alex", username)
+        assertEquals("Alex", displayName)
+        assertEquals(true, isAdmin)
+        assertEquals(profile, userProfile)
+        assertEquals(0L, user.createdAt)
+        assertEquals(0L, user.updatedAt)
+    }
 }

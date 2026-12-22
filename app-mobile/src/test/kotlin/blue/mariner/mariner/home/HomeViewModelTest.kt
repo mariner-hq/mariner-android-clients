@@ -6,6 +6,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.AuthCredentials
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -537,5 +538,10 @@ class HomeViewModelTest {
             sessionState.value = null
             noticeState.value = SessionNotice.SessionExpired
         }
+
+        override suspend fun applyProfile(
+            profile: UserProfile,
+            expectedProfileId: String
+        ): Boolean = false
     }
 }

@@ -112,7 +112,19 @@ class ContractManifestTest {
                 "GET api/v1/genres/{}/items",
                 "GET api/v1/people",
                 "GET api/v1/people/{}",
-                "GET api/v1/people/{}/credits"
+                "GET api/v1/people/{}/credits",
+                "PUT api/v1/me/profile",
+                "PUT api/v1/me/password",
+                "GET api/v1/me/preferences",
+                "PUT api/v1/me/preferences/{}",
+                "DELETE api/v1/me/preferences/{}",
+                "GET api/v1/me/devices",
+                "PATCH api/v1/me/devices/{}",
+                "POST api/v1/me/devices/{}/merge",
+                "POST api/v1/me/devices/{}/revoke",
+                "GET api/v1/me/sessions",
+                "DELETE api/v1/me/sessions/{}",
+                "GET api/v1/me/stats"
             ),
             clientEndpoints
         )
@@ -158,7 +170,10 @@ class ContractManifestTest {
             "BrowseRequest" to BrowseRequest.serializer(),
             "BrowseScope" to BrowseScope.serializer(),
             "CastMember" to CastMember.serializer(),
+            "ChangePasswordRequest" to ChangePasswordRequest.serializer(),
+            "ChangePasswordResponse" to ChangePasswordResponse.serializer(),
             "ChatRequest" to ChatRequest.serializer(),
+            "DeviceResponse" to DeviceResponse.serializer(),
             "CollectionRequest" to CollectionRequest.serializer(),
             "CollectionResponse" to CollectionResponse.serializer(),
             "Company" to Company.serializer(),
@@ -185,6 +200,8 @@ class ContractManifestTest {
             "MarkersResponse" to MarkersResponse.serializer(),
             "MediaItem" to MediaItem.serializer(),
             "MediaLibrary" to MediaLibrary.serializer(),
+            "MergeDeviceRequest" to MergeDeviceRequest.serializer(),
+            "MonthlyStatResponse" to MonthlyStatResponse.serializer(),
             "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
             "PaginatedMediaItems" to PaginatedMediaItems.serializer(),
             "PaginatedPeopleResponse" to PaginatedPeopleResponse.serializer(),
@@ -204,10 +221,15 @@ class ContractManifestTest {
             "PersonResponse" to PersonResponse.serializer(),
             "PlaybackStateResponse" to PlaybackStateResponse.serializer(),
             "PlaybackUpdateRequest" to PlaybackUpdateRequest.serializer(),
+            "PreferenceAppliedResponse" to PreferenceAppliedResponse.serializer(),
+            "PreferencesResponse" to PreferencesResponse.serializer(),
+            "PreferenceValueResponse" to PreferenceValueResponse.serializer(),
             "ReadyRequest" to ReadyRequest.serializer(),
+            "RenameDeviceRequest" to RenameDeviceRequest.serializer(),
             "SearchResponse" to SearchResponse.serializer(),
             "Season" to Season.serializer(),
             "SeasonDetail" to SeasonDetail.serializer(),
+            "SessionResponse" to SessionResponse.serializer(),
             "Show" to Show.serializer(),
             "ShowDetail" to ShowDetail.serializer(),
             "ShowMetadata" to ShowMetadata.serializer(),
@@ -223,8 +245,11 @@ class ContractManifestTest {
             "Trailer" to Trailer.serializer(),
             "TrickplayFrame" to TrickplayFrame.serializer(),
             "TrickplayManifestResponse" to TrickplayManifestResponse.serializer(),
+            "UpdatePreferenceRequest" to UpdatePreferenceRequest.serializer(),
+            "UpdateProfileRequest" to UpdateProfileRequest.serializer(),
             "User" to User.serializer(),
-            "UserProfile" to UserProfile.serializer()
+            "UserProfile" to UserProfile.serializer(),
+            "UserStatsResponse" to UserStatsResponse.serializer()
         )
         assertEquals(serializers.keys, manifestDtos.keys)
 
@@ -493,8 +518,42 @@ class ContractManifestTest {
         )
         assertEquals("api/v1/genres", DiscoveryBreadthEndpoint.Genres.concretePath())
         assertEquals("api/v1/people", DiscoveryBreadthEndpoint.People.concretePath())
+        assertEquals(
+            "api/v1/me/preferences/playback.default_volume",
+            AccountEndpoint.SetPreference.concretePath("playback.default_volume")
+        )
+        assertEquals(
+            "api/v1/me/preferences/playback%2Fdefault%20volume",
+            AccountEndpoint.SetPreference.concretePath("playback/default volume")
+        )
+        assertEquals(
+            "api/v1/me/preferences/playback%2Fdefault%20volume",
+            AccountEndpoint.ResetPreference.concretePath("playback/default volume")
+        )
+        assertEquals(
+            "api/v1/me/devices/device%2F1",
+            AccountEndpoint.RenameOwnDevice.concretePath("device/1")
+        )
+        assertEquals(
+            "api/v1/me/devices/device%2F1/merge",
+            AccountEndpoint.MergeOwnDevice.concretePath("device/1")
+        )
+        assertEquals(
+            "api/v1/me/devices/device%2F1/revoke",
+            AccountEndpoint.RevokeOwnDevice.concretePath("device/1")
+        )
+        assertEquals(
+            "api/v1/me/sessions/session%2F1",
+            AccountEndpoint.RevokeOwnSession.concretePath("session/1")
+        )
 
         assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
+        assertRejected { AccountEndpoint.UpdateProfile.concretePath("extra") }
+        assertRejected { AccountEndpoint.ChangePassword.concretePath("extra") }
+        assertRejected { AccountEndpoint.Preferences.concretePath("extra") }
+        assertRejected { AccountEndpoint.OwnDevices.concretePath("extra") }
+        assertRejected { AccountEndpoint.OwnSessions.concretePath("extra") }
+        assertRejected { AccountEndpoint.OwnStats.concretePath("extra") }
         assertRejected { MarinerEndpoint.Downloads.concretePath("extra") }
         assertRejected { MarinerEndpoint.ListParties.concretePath("extra") }
         assertRejected { MarinerEndpoint.CreateParty.concretePath("extra") }
@@ -577,7 +636,13 @@ class ContractManifestTest {
             DiscoveryBreadthEndpoint.Genre,
             DiscoveryBreadthEndpoint.GenreItems,
             DiscoveryBreadthEndpoint.Person,
-            DiscoveryBreadthEndpoint.PersonCredits
+            DiscoveryBreadthEndpoint.PersonCredits,
+            AccountEndpoint.SetPreference,
+            AccountEndpoint.ResetPreference,
+            AccountEndpoint.RenameOwnDevice,
+            AccountEndpoint.MergeOwnDevice,
+            AccountEndpoint.RevokeOwnDevice,
+            AccountEndpoint.RevokeOwnSession
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->

@@ -42,7 +42,8 @@ class AppViewModel @Inject constructor(
                     context.getString(R.string.common_maintenanceFailed)
                 } else {
                     null
-                }
+                },
+                noticeMessage = if (showNotice) notice?.let(::signedInNoticeMessage) else null
             )
             !restoreFinished -> AppUiState.Restoring
             else -> AppUiState.SignedOut(
@@ -99,6 +100,7 @@ class AppViewModel @Inject constructor(
 
     fun clearNotice() {
         noticeVisible.value = false
+        sessionGateway.clearNotice()
     }
 
     fun clearMaintenanceNotice() {
@@ -115,6 +117,15 @@ class AppViewModel @Inject constructor(
         SessionNotice.SessionExpired -> context.getString(R.string.login_sessionExpired)
         SessionNotice.SessionNotSaved -> context.getString(R.string.login_sessionNotSaved)
         SessionNotice.SessionRestoreFailed -> context.getString(R.string.login_sessionRestoreFailed)
+        SessionNotice.SignOutClearFailed -> context.getString(R.string.login_signOutClearFailed)
+    }
+
+    private fun signedInNoticeMessage(notice: SessionNotice): String = when (notice) {
+        SessionNotice.SessionNotSaved -> context.getString(R.string.account_storageNotSaved)
+        SessionNotice.SessionRestoreFailed -> context.getString(
+            R.string.account_storageRefreshFailed
+        )
+        SessionNotice.SessionExpired -> context.getString(R.string.login_sessionExpired)
         SessionNotice.SignOutClearFailed -> context.getString(R.string.login_signOutClearFailed)
     }
 }

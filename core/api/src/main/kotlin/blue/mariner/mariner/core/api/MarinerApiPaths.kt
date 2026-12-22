@@ -60,6 +60,17 @@ internal object MarinerApiPaths {
     const val PEOPLE = "api/v1/people"
     const val PERSON = "api/v1/people/{id}"
     const val PERSON_CREDITS = "api/v1/people/{id}/credits"
+    const val ME_PROFILE = "api/v1/me/profile"
+    const val ME_PASSWORD = "api/v1/me/password"
+    const val ME_PREFERENCES = "api/v1/me/preferences"
+    const val ME_PREFERENCE = "api/v1/me/preferences/{key}"
+    const val ME_DEVICES = "api/v1/me/devices"
+    const val ME_DEVICE = "api/v1/me/devices/{id}"
+    const val ME_DEVICE_MERGE = "api/v1/me/devices/{id}/merge"
+    const val ME_DEVICE_REVOKE = "api/v1/me/devices/{id}/revoke"
+    const val ME_SESSIONS = "api/v1/me/sessions"
+    const val ME_SESSION = "api/v1/me/sessions/{id}"
+    const val ME_STATS = "api/v1/me/stats"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -170,4 +181,14 @@ internal object MarinerApiPaths {
     fun person(id: String): String = "api/v1/people/${MarinerPathSegment.encode(id)}"
 
     fun personCredits(id: String): String = "${person(id)}/credits"
+
+    fun preference(key: String): String = "api/v1/me/preferences/${MarinerPathSegment.encode(key)}"
+
+    fun device(id: String): String = "api/v1/me/devices/${MarinerPathSegment.encode(id)}"
+
+    fun deviceMerge(id: String): String = "${device(id)}/merge"
+
+    fun deviceRevoke(id: String): String = "${device(id)}/revoke"
+
+    fun session(id: String): String = "api/v1/me/sessions/${MarinerPathSegment.encode(id)}"
 }

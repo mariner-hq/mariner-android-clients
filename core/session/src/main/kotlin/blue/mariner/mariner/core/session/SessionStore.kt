@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
+import blue.mariner.mariner.core.api.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -96,6 +97,7 @@ class SessionStore(
                 activeIdentity = start.operation
                 try {
                     persistence.write(refreshed)
+                    noticeState.value = null
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
@@ -183,6 +185,7 @@ class SessionStore(
             state.value = null
             activeClient = null
             activeIdentity = null
+            noticeState.value = null
             try {
                 persistence.clear()
             } catch (cancellation: CancellationException) {
@@ -208,6 +211,56 @@ class SessionStore(
             }
         }
         clearError?.let { throw SessionStorageException(it) }
+    }
+
+    /**
+     * Applies a fresh profile returned by update-profile or auth/me to the
+     * active session and persists it. The caller supplies the profile id it
+     * captured before the request so a late response after sign-out or an
+     * account switch is rejected. A persistence failure keeps the refreshed
+     * in-memory session usable and exposes the secure-storage notice.
+     */
+    suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
+        mutation.withLock {
+            val active = state.value ?: return@withLock false
+            if (active.profileId != expectedProfileId) return@withLock false
+            applyProfileLocked(active, profile)
+        }
+
+    /**
+     * Applies a captured profile update only when the active session still
+     * matches [fence]'s server, account and profile identity under the store
+     * mutex, so a late response from another server or account is rejected.
+     */
+    suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean =
+        mutation.withLock {
+            val active = state.value ?: return@withLock false
+            if (active.serverUrl != fence.serverUrl) return@withLock false
+            if (active.userId != fence.userId) return@withLock false
+            if (active.profileId != fence.profileId) return@withLock false
+            applyProfileLocked(active, profile)
+        }
+
+    /** Clears an acknowledged session notice without changing the session. */
+    fun clearNotice() {
+        noticeState.value = null
+    }
+
+    private suspend fun applyProfileLocked(active: Session, profile: UserProfile): Boolean {
+        if (active.profileId.isNotEmpty() && active.profileId != profile.id) {
+            return false
+        }
+        val updated = active.updatedWith(profile)
+        state.value = updated
+        try {
+            persistence.write(updated)
+            noticeState.value = null
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            noticeState.value = SessionNotice.SessionNotSaved
+        }
+        return true
     }
 
     /** Clears persisted and active state after a session-scoped 401 response. */

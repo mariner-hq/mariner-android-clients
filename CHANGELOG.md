@@ -98,6 +98,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   empty-sort default parity, add-to-collection copy fix and DTO source
   compatibility tests. Favorites filter/sort, People role/sort controls, grid
   views and remote artwork/headshots remain deferred parity items.
+- Milestone 8 account and onboarding: verified account/profile/password/
+  preferences/devices/sessions/stats contract (82 endpoints / 86 DTOs against
+  OpenAPI 0.4.3), additive persisted session profile fields and atomic
+  server/account/profile fencing, Account profile card/edit, change-password,
+  watch stats and monthly chart, own devices rename/merge/revoke, own sessions
+  revoke with current-session protection, Home Account entry, signed-in
+  storage notice banner, and modal five-step Welcome Tour with first-run
+  preference completion/retry and manual replay.
+- M8 review hardening: profile display-name precedence across login/restore/
+  me/restart, visible persistence-failure notices with clearing, per-operation
+  concurrent device/session mutation and refresh fences, modal tour Back and
+  underlying-block semantics, device/session reloads after password/rename/
+  merge, localized 30-second relative activity ticker and sub-hour duration
+  formats, locale-fresh formatting, IME Next/Done and 8-character password
+  validation, and robust wrong-password 401 probing via auth/me. Preferences
+  settings UI, theme selector/runtime, avatar picker and remote avatar
+  transport remain deferred M8 scope items.
 
 ## [0.1.0] - 2026-12-21
 

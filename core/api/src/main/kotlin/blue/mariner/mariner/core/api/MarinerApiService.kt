@@ -6,6 +6,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -297,4 +298,53 @@ internal interface MarinerApiService {
         @Query("offset") offset: Long?,
         @Query("limit") limit: Long?
     ): Response<PaginatedLibraryEntries>
+
+    @PUT(MarinerApiPaths.ME_PROFILE)
+    suspend fun updateProfile(@Body request: UpdateProfileRequest): Response<UserProfile>
+
+    @PUT(MarinerApiPaths.ME_PASSWORD)
+    suspend fun changePassword(
+        @Body request: ChangePasswordRequest
+    ): Response<ChangePasswordResponse>
+
+    @GET(MarinerApiPaths.ME_PREFERENCES)
+    suspend fun preferences(): Response<PreferencesResponse>
+
+    @PUT(MarinerApiPaths.ME_PREFERENCE)
+    suspend fun setPreference(
+        @Path("key", encoded = true) key: String,
+        @Body request: UpdatePreferenceRequest
+    ): Response<PreferenceAppliedResponse>
+
+    @DELETE(MarinerApiPaths.ME_PREFERENCE)
+    suspend fun resetPreference(
+        @Path("key", encoded = true) key: String
+    ): Response<PreferenceAppliedResponse>
+
+    @GET(MarinerApiPaths.ME_DEVICES)
+    suspend fun ownDevices(): Response<List<DeviceResponse>>
+
+    @PATCH(MarinerApiPaths.ME_DEVICE)
+    suspend fun renameOwnDevice(
+        @Path("id", encoded = true) id: String,
+        @Body request: RenameDeviceRequest
+    ): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.ME_DEVICE_MERGE)
+    suspend fun mergeOwnDevice(
+        @Path("id", encoded = true) id: String,
+        @Body request: MergeDeviceRequest
+    ): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.ME_DEVICE_REVOKE)
+    suspend fun revokeOwnDevice(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.ME_SESSIONS)
+    suspend fun ownSessions(): Response<List<SessionResponse>>
+
+    @DELETE(MarinerApiPaths.ME_SESSION)
+    suspend fun revokeOwnSession(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.ME_STATS)
+    suspend fun ownStats(): Response<UserStatsResponse>
 }

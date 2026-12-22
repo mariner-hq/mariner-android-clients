@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import blue.mariner.mariner.account.AccountRoute
 import blue.mariner.mariner.collections.AddToCollectionRoute
 import blue.mariner.mariner.collections.CollectionDetailRoute
 import blue.mariner.mariner.collections.CollectionTargetKind
@@ -49,6 +50,7 @@ fun DiscoveryRoot(
     onSignOut: () -> Unit,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
+    onReplayTour: () -> Unit = {},
     navigationViewModel: DiscoveryNavigationViewModel = hiltViewModel(),
     viewerEventsViewModel: ViewerEventsShellViewModel = hiltViewModel()
 ) {
@@ -138,6 +140,9 @@ fun DiscoveryRoot(
                     },
                     onOpenPeople = {
                         navigationViewModel.navigate(DiscoveryDestination.People)
+                    },
+                    onOpenAccount = {
+                        navigationViewModel.navigate(DiscoveryDestination.Account)
                     },
                     maintenanceNotice = maintenanceNotice,
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice
@@ -385,6 +390,10 @@ fun DiscoveryRoot(
                     onOpenShow = { showId ->
                         navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
                     }
+                )
+                DiscoveryDestination.Account -> AccountRoute(
+                    onBack = { navigationViewModel.back() },
+                    onReplayTour = onReplayTour
                 )
             }
         }

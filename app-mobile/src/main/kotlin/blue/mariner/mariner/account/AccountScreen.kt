@@ -1,0 +1,168 @@
+package blue.mariner.mariner.account
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerTopBar
+
+/** Account route binding the view model, lifecycle refresh and manual tour replay. */
+@Composable
+fun AccountRoute(
+    onBack: () -> Unit,
+    onReplayTour: () -> Unit = {},
+    viewModel: AccountViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onForeground()
+                Lifecycle.Event.ON_STOP -> viewModel.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        viewModel.onVisible()
+        viewModel.onForeground()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onHidden()
+            viewModel.onBackground()
+        }
+    }
+    AccountScreen(
+        state = state,
+        onBack = onBack,
+        onRefresh = viewModel::refresh,
+        onRetryStats = viewModel::retryStats,
+        onRetryDevices = viewModel::retryDevices,
+        onRetrySessions = viewModel::retrySessions,
+        onDisplayNameChange = viewModel::onDisplayNameChange,
+        onSaveProfile = viewModel::saveProfile,
+        onCancelEditProfile = viewModel::resetEditProfile,
+        onCurrentPasswordChange = viewModel::onCurrentPasswordChange,
+        onNewPasswordChange = viewModel::onNewPasswordChange,
+        onChangePassword = viewModel::changePassword,
+        onRenameDevice = viewModel::renameDevice,
+        onMergeDevice = viewModel::mergeDevice,
+        onRevokeDevice = viewModel::revokeDevice,
+        onRevokeSession = viewModel::revokeSession,
+        onReplayTour = onReplayTour
+    )
+}
+
+/** Full account screen with independently loaded and mutated sections. */
+@Composable
+fun AccountScreen(
+    state: AccountUiState,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit = {},
+    onRetryStats: () -> Unit = {},
+    onRetryDevices: () -> Unit = {},
+    onRetrySessions: () -> Unit = {},
+    onDisplayNameChange: (String) -> Unit = {},
+    onSaveProfile: () -> Unit = {},
+    onCancelEditProfile: () -> Unit = {},
+    onCurrentPasswordChange: (String) -> Unit = {},
+    onNewPasswordChange: (String) -> Unit = {},
+    onChangePassword: () -> Unit = {},
+    onRenameDevice: (String, String?) -> Unit = { _, _ -> },
+    onMergeDevice: (String, String) -> Unit = { _, _ -> },
+    onRevokeDevice: (String) -> Unit = {},
+    onRevokeSession: (String) -> Unit = {},
+    onReplayTour: () -> Unit = {}
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+    ) {
+        MarinerTopBar(
+            title = stringResource(R.string.account_title),
+            backContentDescription = stringResource(R.string.common_back),
+            onBack = onBack,
+            actionText = stringResource(R.string.account_refresh),
+            onAction = onRefresh
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(MarinerSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
+        ) {
+            state.profile?.let { profile ->
+                AccountProfileCard(profile = profile)
+            }
+            AccountStatsCard(
+                stats = state.stats,
+                isLoading = state.statsLoading,
+                error = state.statsError,
+                onRetry = onRetryStats
+            )
+            AccountEditProfileCard(
+                displayName = state.editDisplayName,
+                isSaving = state.isSavingProfile,
+                error = state.profileError,
+                notice = state.profileNotice,
+                onDisplayNameChange = onDisplayNameChange,
+                onSave = onSaveProfile,
+                onCancel = onCancelEditProfile
+            )
+            AccountChangePasswordCard(
+                password = state.password,
+                isChanging = state.isChangingPassword,
+                error = state.passwordError,
+                notice = state.passwordNotice,
+                onCurrentPasswordChange = onCurrentPasswordChange,
+                onNewPasswordChange = onNewPasswordChange,
+                onChangePassword = onChangePassword
+            )
+            AccountDevicesCard(
+                state = state,
+                onRetry = onRetryDevices,
+                onRename = onRenameDevice,
+                onMerge = onMergeDevice,
+                onRevoke = onRevokeDevice
+            )
+            AccountSessionsCard(
+                state = state,
+                onRetry = onRetrySessions,
+                onRevoke = onRevokeSession
+            )
+            AccountSectionCard(title = stringResource(R.string.account_helpTitle)) {
+                val replayDescription = stringResource(R.string.account_helpReplayDescription)
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.account_helpReplay),
+                    onClick = onReplayTour,
+                    modifier = Modifier.semantics {
+                        contentDescription = replayDescription
+                    }
+                )
+            }
+        }
+    }
+}

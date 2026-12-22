@@ -3,6 +3,7 @@ package blue.mariner.mariner
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
@@ -193,6 +194,32 @@ class AppViewModelTest {
         )
     }
 
+    @Test
+    fun `signed in storage notices are surfaced acknowledged and replaced`() = runTest {
+        val gateway = FakeSessionGateway()
+        gateway.sessionState.value = session()
+        gateway.noticeState.value = SessionNotice.SessionNotSaved
+
+        val viewModel = AppViewModel(gateway, context, coordinator(gateway))
+
+        val signedIn = viewModel.uiState.value as AppUiState.SignedIn
+        assertEquals(context.getString(R.string.account_storageNotSaved), signedIn.noticeMessage)
+        assertEquals(0, gateway.clearNoticeCalls)
+
+        viewModel.clearNotice()
+        val cleared = viewModel.uiState.value as AppUiState.SignedIn
+        assertTrue(cleared.noticeMessage == null)
+        assertEquals(1, gateway.clearNoticeCalls)
+        assertTrue(gateway.noticeState.value == null)
+
+        gateway.noticeState.value = SessionNotice.SessionRestoreFailed
+        val refreshed = viewModel.uiState.value as AppUiState.SignedIn
+        assertEquals(
+            context.getString(R.string.account_storageRefreshFailed),
+            refreshed.noticeMessage
+        )
+    }
+
     private fun coordinator(gateway: SessionGateway): SessionLifecycleCoordinator =
         SessionLifecycleCoordinator(gateway, RecordingOfflineHooks(), LocalPlaybackAccess())
 
@@ -251,6 +278,7 @@ class AppViewModelTest {
 
         var restoreCalls = 0
         var signOutCalls = 0
+        var clearNoticeCalls = 0
         var restoreHandler: suspend () -> Unit = {}
         var signOutError: SessionStorageException? = null
 
@@ -277,6 +305,16 @@ class AppViewModelTest {
         override suspend fun handleUnauthorized() {
             sessionState.value = null
             noticeState.value = SessionNotice.SessionExpired
+        }
+
+        override suspend fun applyProfile(
+            profile: UserProfile,
+            expectedProfileId: String
+        ): Boolean = false
+
+        override fun clearNotice() {
+            clearNoticeCalls += 1
+            noticeState.value = null
         }
     }
 }

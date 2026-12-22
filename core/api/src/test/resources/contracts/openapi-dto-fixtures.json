@@ -12,17 +12,21 @@
   "AuthResponse": {
     "token": "session-token",
     "user": {
+      "created_at": 1704067200,
       "display_name": "Alex",
       "id": "user-1",
       "is_admin": true,
       "profile": {
         "avatar_key": "1",
+        "created_at": 1704067200,
         "display_name": "Alex",
         "id": "profile-1",
         "kind": "standard",
         "max_content_rating": "PG-13",
-        "theme_id": "mariner-dark"
+        "theme_id": "mariner-dark",
+        "updated_at": 1704067300
       },
+      "updated_at": 1704067300,
       "username": "alex"
     }
   },
@@ -76,6 +80,13 @@
     "name": "Jordan Actor",
     "person_id": "person-1"
   },
+  "ChangePasswordRequest": {
+    "current_password": "correct horse battery staple",
+    "new_password": "new correct horse battery staple"
+  },
+  "ChangePasswordResponse": {
+    "status": "password_changed"
+  },
   "ChatRequest": {
     "body": "Hello there",
     "kind": "text"
@@ -110,6 +121,22 @@
     "job": "Director",
     "name": "Sam Director",
     "person_id": "person-2"
+  },
+  "DeviceResponse": {
+    "active_session_count": 1,
+    "browser": "Chrome",
+    "display_name": null,
+    "first_seen_at": 1704067200,
+    "id": "device-1",
+    "kind": "web",
+    "label": "Chrome on macOS",
+    "last_seen_at": 1704067500,
+    "model": null,
+    "name": "Living Room TV",
+    "platform": "macOS",
+    "session_count": 2,
+    "user_id": "user-1",
+    "username": null
   },
   "DownloadCodecResponse": {
     "container": "mp4",
@@ -554,6 +581,13 @@
     "name": "Movies",
     "type": "movie"
   },
+  "MergeDeviceRequest": {
+    "target_id": "device-2"
+  },
+  "MonthlyStatResponse": {
+    "month": "2026-12",
+    "watched_seconds": 7200
+  },
   "PaginatedLibraryEntries": {
     "items": [
       {
@@ -850,8 +884,43 @@
     "duration_seconds": 100.0,
     "position_seconds": 50.0
   },
+  "PreferenceAppliedResponse": {
+    "applied": true,
+    "key": "playback.default_volume",
+    "source": "profile",
+    "value": 70
+  },
+  "PreferenceValueResponse": {
+    "hidden": false,
+    "key": "playback.default_volume",
+    "kind": "int",
+    "max": 100,
+    "min": 0,
+    "options": [],
+    "section": "playback",
+    "source": "default",
+    "value": 70
+  },
+  "PreferencesResponse": {
+    "preferences": [
+      {
+        "hidden": false,
+        "key": "playback.default_volume",
+        "kind": "int",
+        "max": 100,
+        "min": 0,
+        "options": [],
+        "section": "playback",
+        "source": "default",
+        "value": 70
+      }
+    ]
+  },
   "ReadyRequest": {
     "ready": true
+  },
+  "RenameDeviceRequest": {
+    "name": "Living Room TV"
   },
   "SearchResponse": {
     "items": [
@@ -964,6 +1033,21 @@
         "url": "https://www.youtube.com/watch?v=abc123"
       }
     ]
+  },
+  "SessionResponse": {
+    "browser": "Chrome",
+    "created_at": 1704067200,
+    "device_id": "device-1",
+    "device_label": "Chrome on macOS",
+    "device_name": "Living Room TV",
+    "display_name": "Alex",
+    "expires_at": 1704326400,
+    "id": "session-1",
+    "is_current": true,
+    "last_seen_at": 1704067500,
+    "platform": "macOS",
+    "user_id": "user-1",
+    "username": "alex"
   },
   "Show": {
     "backdrop_url": "/api/v1/shows/show-1/images/backdrop",
@@ -1302,26 +1386,50 @@
     "tile_columns": 5,
     "tile_rows": 2
   },
+  "UpdatePreferenceRequest": {
+    "value": 70
+  },
+  "UpdateProfileRequest": {
+    "avatar_key": "4",
+    "display_name": "Alex"
+  },
   "User": {
+    "created_at": 1704067200,
     "display_name": "Alex",
     "id": "user-1",
     "is_admin": true,
     "profile": {
       "avatar_key": "1",
+      "created_at": 1704067200,
       "display_name": "Alex",
       "id": "profile-1",
       "kind": "standard",
       "max_content_rating": "PG-13",
-      "theme_id": "mariner-dark"
+      "theme_id": "mariner-dark",
+      "updated_at": 1704067300
     },
+    "updated_at": 1704067300,
     "username": "alex"
   },
   "UserProfile": {
     "avatar_key": "1",
+    "created_at": 1704067200,
     "display_name": "Alex",
     "id": "profile-1",
     "kind": "standard",
     "max_content_rating": "PG-13",
-    "theme_id": "mariner-dark"
+    "theme_id": "mariner-dark",
+    "updated_at": 1704067300
+  },
+  "UserStatsResponse": {
+    "monthly": [
+      {
+        "month": "2026-12",
+        "watched_seconds": 7200
+      }
+    ],
+    "total_completed_items": 3,
+    "total_plays": 4,
+    "total_watched_seconds": 7200
   }
 }

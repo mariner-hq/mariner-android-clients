@@ -467,5 +467,5 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.ControlParty,
         MarinerEndpoint.PartyEvents,
         MarinerEndpoint.Events
-    ) + DiscoveryBreadthEndpoints.all
+    ) + DiscoveryBreadthEndpoints.all + AccountEndpoints.all
 }
