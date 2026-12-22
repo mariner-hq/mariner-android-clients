@@ -205,13 +205,25 @@
   Home `hasLibraries` empty states, global signed-in notice visibility/
   dismissal, Account Back/sign-out confirmation and focus restoration, Home/
   Browse/Detail/Search/Season focus fallback/D-pad/remote-key/RTL/large-font
-  semantics, playback Activity/config recreation and composition disposal,
+  semantics, TV Home lazy shelf/card composed semantics (only composed shelves
+  and cards appear in the semantics tree; network GET counts are not asserted),
+  duplicate row/card key disambiguation with raw recent-row keys preserved,
+  initial focus handoff from loading, keyed focus restoration across reorder
+  and saveable-state recreation, same-shelf fallback when a focused card is
+  removed and first-card fallback when its shelf disappears, top-navigation/
+  refresh focus retention through background updates, removed pending-target
+  invalidation, queued rapid D-pad moves into uncomposed shelves, horizontal
+  same-shelf moves preserving vertical scroll with clipped large text, RTL
+  horizontal traversal across offscreen cards, playback Activity/config
+  recreation and composition disposal,
   background/foreground Loading/Ready/Paused/Failed/Ended anchors and final-
   save rules, HLS response validation/cleanup, 503 retry exhaustion,
   unexpected playlist status, forward `seekableEndMs` reanchor, zero/NaN/
   negative duration reanchor and unknown-duration progress suppression, no-HDR
   default, deterministic waits without wall-clock sleeps and six-locale TV
-  string parity. Deferred TV surfaces are not tested because unimplemented.
+  string parity. Deferred TV surfaces are not tested because unimplemented;
+  physical-device remote focus and bounded poster request evidence remain
+  manual sign-off checks in `docs/release.md`.
 - M11 discovery-polish tests cover shared filter/sort draft validation and 422
   recovery (Browse/Favorites/Person credits reset to filter-free default
   sorts), account-fenced genre/library/person-search/person-name lookups with
@@ -235,10 +247,11 @@
   malformed safety, bounded transient retry/backoff/Retry-After floor/
   exhaustion, atomic namespace configure/concurrent load slot accounting,
   RemoteImage retryRevision/lifecycle resume, mobile/TV artwork/avatar path
-  mappers and season/cast/crew/party/account rendering, lazy avatar picker
-  composition and TV overlapping Back ordering, typed image endpoint path/
-  status contract coverage, six-locale mobile/TV string parity and RTL/
-  large-font/TV focus tests.
+  mappers and season/cast/crew/party/account rendering, lazy TV Home
+  composition semantics for composed cards without asserting network GET
+  counts, lazy avatar picker composition and TV overlapping Back ordering,
+  typed image endpoint path/status contract coverage, six-locale mobile/TV
+  string parity and RTL/large-font/TV focus tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

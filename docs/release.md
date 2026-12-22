@@ -137,6 +137,13 @@ lazy avatar picker focus and Back ordering).
 Simulator and debug checks do not prove signing, store processing, TV remote
 behavior or device playback; manual checks remain release requirements.
 
+TV Home manual checks apply across Android TV, Google TV and Fire TV:
+rapid D-pad/center/Back on the lazy shelves returns focus to the same shelf
+or card by identity after opening an item and pressing Back (including
+reorder and Activity recreation), horizontal same-shelf moves preserve
+vertical position, and poster requests stay bounded to composed shelves
+and cards as they enter view while scrolling.
+
 ## Crash triage and rollback
 
 1. Collect the crash report, affected build, version code, Android/TV OS and

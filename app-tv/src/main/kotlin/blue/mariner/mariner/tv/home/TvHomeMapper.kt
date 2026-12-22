@@ -41,8 +41,8 @@ class TvHomeMapper @Inject constructor(
                 title = context.getString(R.string.tvHome_favorites),
                 cards = response.favorites.mapNotNull(::mediaCard)
             )?.let(::add)
-            response.recentlyAdded.forEachIndexed { index, libraryRow ->
-                recentlyAddedRow(libraryRow, index)?.let(::add)
+            response.recentlyAdded.forEach { libraryRow ->
+                recentlyAddedRow(libraryRow)?.let(::add)
             }
         }
         return TvHomeContentUi(
@@ -56,11 +56,11 @@ class TvHomeMapper @Inject constructor(
         return TvHomeRowUi(key = key, title = title, cards = cards)
     }
 
-    private fun recentlyAddedRow(libraryRow: HomeLibraryRow, index: Int): TvHomeRowUi? {
+    private fun recentlyAddedRow(libraryRow: HomeLibraryRow): TvHomeRowUi? {
         val cards = libraryRow.recentlyAdded.mapNotNull(::featuredCard)
         if (cards.isEmpty()) return null
         return TvHomeRowUi(
-            key = "recent-${libraryRow.library.id}-$index",
+            key = "recent-${libraryRow.library.id}",
             title = discoveryMapper.libraryTitle(libraryRow.library.name),
             eyebrow = context.getString(R.string.tvHome_recentlyAdded),
             cards = cards

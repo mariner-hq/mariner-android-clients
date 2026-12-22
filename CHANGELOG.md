@@ -242,6 +242,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `client_session_id`; the server may reuse a session ID); per-attempt reader
   IDs and account-fenced cleanup keep stale or delayed stop requests from
   affecting replacement readers or another account.
+- TV Home shelves and cards load lazily, keep your place after Back or Activity
+  recreation, and handle rapid D-pad moves and long shelves smoothly.
 
 ## [0.1.0] - 2026-12-21
 

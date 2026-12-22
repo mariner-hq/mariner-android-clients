@@ -2,6 +2,7 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.HomeLibraryRow
 import blue.mariner.mariner.core.api.HomeResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
@@ -11,6 +12,7 @@ import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeViewModel
+import blue.mariner.mariner.tv.home.buildTvHomeShelves
 import java.net.ConnectException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -49,7 +51,7 @@ class TvHomeViewModelTest {
         }
         val loaded = state.state as TvHomeState.Loaded
         assertEquals(
-            listOf("featured", "continue", "up-next", "favorites", "recent-lib-movies-0"),
+            listOf("featured", "continue", "up-next", "favorites", "recent-lib-movies"),
             loaded.content.rows.map { it.key }
         )
         assertEquals("The Show", loaded.content.rows.first().cards.single().title)
@@ -58,6 +60,41 @@ class TvHomeViewModelTest {
         assertEquals("30% watched", continueCard.metadata)
         assertEquals("Movies", loaded.content.rows.last().title)
         assertEquals("Recently added", loaded.content.rows.last().eyebrow)
+    }
+
+    @Test
+    fun `duplicate recent library rows keep raw keys and shelves disambiguate them`() = runTest {
+        val gateway = FakeTvGateway()
+        val duplicateLibrary = sampleTvLibrary(id = "lib-dup", name = "Dup", type = "movie")
+        gateway.homeHandler = {
+            HomeResponse(
+                recentlyAdded = listOf(
+                    HomeLibraryRow(
+                        library = duplicateLibrary,
+                        recentlyAdded = listOf(
+                            sampleTvMediaEntry(id = "item-r1", title = "One")
+                        )
+                    ),
+                    HomeLibraryRow(
+                        library = duplicateLibrary,
+                        recentlyAdded = listOf(
+                            sampleTvMediaEntry(id = "item-r2", title = "Two")
+                        )
+                    )
+                )
+            )
+        }
+        val viewModel = createViewModel(gateway)
+        val state = viewModel.uiState.awaitTvState { it.state is TvHomeState.Loaded }
+        val rows = (state.state as TvHomeState.Loaded).content.rows
+        assertEquals(
+            listOf("recent-lib-dup", "recent-lib-dup"),
+            rows.map { it.key }
+        )
+        assertEquals(
+            listOf("recent-lib-dup", "recent-lib-dup#2"),
+            buildTvHomeShelves(rows).map { it.key }
+        )
     }
 
     @Test
