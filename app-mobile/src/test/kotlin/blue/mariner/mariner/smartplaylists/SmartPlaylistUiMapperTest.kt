@@ -35,6 +35,10 @@ class SmartPlaylistUiMapperTest {
         assertEquals("User rating", labels.metricLabels["user_rating"])
         assertEquals("Popularity", labels.metricLabels["popularity"])
         assertEquals("Critic rating", labels.metricLabels["critic_rating"])
+        assertEquals(
+            context.getString(R.string.smartPlaylists_ruleUnknownValue),
+            labels.unknownValue
+        )
         assertTrue(labels.fieldLabels.values.all { it.isNotBlank() })
         assertTrue(labels.operatorLabels.values.all { it.isNotBlank() })
         assertTrue(labels.sortLabels.values.all { it.isNotBlank() })
@@ -46,16 +50,26 @@ class SmartPlaylistUiMapperTest {
             """{"kind":"clause","field":"genre","operator":"in","value":{"type":"text_list","value":["g1","missing"]}}"""
         )
         val response = sampleSmartPlaylist(name = "Dramas", rules = rules)
-        val ui = mapper.smartPlaylist(response)
-        assertEquals("Dramas", ui.name)
-        assertTrue(ui.autoUpdating)
-        assertTrue(ui.summary.contains("g1"))
+        val unresolved = mapper.smartPlaylist(response)
+        assertEquals("Dramas", unresolved.name)
+        assertTrue(unresolved.autoUpdating)
+        assertTrue(unresolved.summary.contains("Genre is one of"))
+        assertTrue(unresolved.summary.contains("Unknown value"))
+        assertTrue(!unresolved.summary.contains("g1"))
+        assertTrue(!unresolved.summary.contains("missing"))
+        val resolved = mapper.smartPlaylist(
+            response,
+            SmartPlaylistLookupNames(genreNames = mapOf("g1" to "Drama"))
+        )
+        assertTrue(resolved.summary.contains("Drama, Unknown value"))
+        assertTrue(!resolved.summary.contains("g1"))
         val header = mapper.header(
             response,
             SmartPlaylistLookupNames(genreNames = mapOf("g1" to "Drama"))
         )
         assertEquals("Dramas", header.name)
-        assertTrue(header.summary.contains("Drama, missing"))
+        assertTrue(header.summary.contains("Drama, Unknown value"))
+        assertTrue(!header.summary.contains("missing"))
         assertEquals(
             context.getString(R.string.smartPlaylists_autoUpdatingNote),
             header.autoUpdatingNote
@@ -87,7 +101,26 @@ class SmartPlaylistUiMapperTest {
         )
         assertTrue(mapper.contentRatingChoices().any { it.id == "PG-13" })
         assertEquals(listOf("tmdb", "tvdb", "rt"), mapper.providerChoices("rt").map { it.id })
-        assertTrue(mapper.metricChoices(null).any { it.id == "critic_rating" })
+        assertEquals(
+            listOf("user_rating"),
+            mapper.metricChoices("tmdb", "user_rating").map { it.id }
+        )
+        assertEquals(
+            listOf("popularity"),
+            mapper.metricChoices("tvdb", "popularity").map { it.id }
+        )
+        assertEquals(
+            listOf("popularity", "critic_rating"),
+            mapper.metricChoices("tvdb", "critic_rating").map { it.id }
+        )
+        assertEquals(
+            context.getString(R.string.smartPlaylists_ruleMetricCriticRating),
+            mapper.metricChoices("tvdb", "critic_rating").last().label
+        )
+        assertEquals(
+            listOf("legacy"),
+            mapper.metricChoices("unknown", "legacy").map { it.id }
+        )
         assertTrue(mapper.sortFieldChoices().any { it.id == "release_date" })
         assertTrue(mapper.fieldChoices().any { it.id == "provider_score" })
         assertTrue(

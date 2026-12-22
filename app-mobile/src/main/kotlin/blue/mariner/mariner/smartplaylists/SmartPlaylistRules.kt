@@ -216,6 +216,29 @@ data class SmartPlaylistProviderScore(
     val threshold: Double?
 )
 
+/**
+ * Verified provider-to-metric support: TMDb persists `user_rating` and TVDb
+ * persists its relevance `score` as `popularity`; any other pairing matches
+ * nothing. Unfamiliar stored metrics stay available as a legacy option.
+ */
+object SmartPlaylistProviderScoreMetrics {
+    private val supportedByProvider: Map<String, List<String>> = mapOf(
+        "tmdb" to listOf(SmartPlaylistScoreMetric.UserRating.wire),
+        "tvdb" to listOf(SmartPlaylistScoreMetric.Popularity.wire)
+    )
+
+    fun supported(provider: String): List<String> = supportedByProvider[provider].orEmpty()
+
+    fun defaultMetric(provider: String, current: String): String =
+        supported(provider).firstOrNull() ?: current
+
+    fun options(provider: String, current: String?): List<String> {
+        val base = supported(provider)
+        val legacy = current?.trim()?.takeIf { it.isNotEmpty() && it !in base }
+        return if (legacy != null) base + legacy else base
+    }
+}
+
 sealed interface SmartPlaylistRuleValue {
     data class Empty(val kind: SmartPlaylistValueKind) : SmartPlaylistRuleValue
 

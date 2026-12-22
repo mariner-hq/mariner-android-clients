@@ -67,7 +67,19 @@ fun SmartPlaylistDraft.withListToggle(nodeId: String, value: String): SmartPlayl
     }
 
 fun SmartPlaylistDraft.withProvider(nodeId: String, provider: String): SmartPlaylistDraft =
-    withProviderScore(nodeId) { it.copy(provider = provider) }
+    withProviderScore(nodeId) { score ->
+        if (score.provider == provider) {
+            score
+        } else {
+            score.copy(
+                provider = provider,
+                metric = SmartPlaylistProviderScoreMetrics.defaultMetric(
+                    provider,
+                    score.metric
+                )
+            )
+        }
+    }
 
 fun SmartPlaylistDraft.withMetric(nodeId: String, metric: String): SmartPlaylistDraft =
     withProviderScore(nodeId) { it.copy(metric = metric) }

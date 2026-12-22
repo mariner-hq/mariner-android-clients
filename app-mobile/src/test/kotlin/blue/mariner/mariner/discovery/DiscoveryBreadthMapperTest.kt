@@ -50,7 +50,7 @@ class DiscoveryBreadthMapperTest {
                 updatedAt = 2
             )
         )
-        assertEquals("Open Holiday Movies", unknown.label)
+        assertEquals("Holiday Movies", unknown.label)
         assertTrue(unknown.hasArtwork)
     }
 

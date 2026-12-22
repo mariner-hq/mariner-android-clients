@@ -110,15 +110,25 @@ class MarinerApiClient(
         execute(UnauthorizedContext.Session) { service.browseFavorites(request) }
     )
 
-    /** `GET /api/v1/collections` -- viewer collections with item counts (200). */
+    /**
+     * `GET /api/v1/collections` -- viewer collections with item counts (200).
+     * At most one membership probe (`containsItemId` or `containsShowId`) may
+     * be supplied; the server rejects both together with 422.
+     */
     suspend fun collections(
         containsItemId: String? = null,
         containsShowId: String? = null
-    ): List<CollectionResponse> = requireBody(
-        execute(UnauthorizedContext.Session) {
-            service.collections(containsItemId, containsShowId)
+    ): List<CollectionResponse> {
+        require(containsItemId == null || containsShowId == null) {
+            "collections accepts at most one membership probe: " +
+                "containsItemId or containsShowId, not both"
         }
-    )
+        return requireBody(
+            execute(UnauthorizedContext.Session) {
+                service.collections(containsItemId, containsShowId)
+            }
+        )
+    }
 
     /** `POST /api/v1/collections` -- creates a collection (201). */
     suspend fun createCollection(request: CollectionRequest): CollectionResponse = requireBody(

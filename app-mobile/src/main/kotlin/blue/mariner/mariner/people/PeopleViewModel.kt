@@ -127,7 +127,12 @@ class PeopleViewModel @Inject constructor(
         }
         if (previous != null) {
             mutableState.value = PeopleUiState(
-                state = previous.copy(isRefreshing = true, refreshError = null)
+                state = previous.copy(
+                    isRefreshing = true,
+                    refreshError = null,
+                    isLoadingMore = false,
+                    loadMoreError = null
+                )
             )
         } else {
             mutableState.value = PeopleUiState(state = PeopleState.Loading)
@@ -155,10 +160,13 @@ class PeopleViewModel @Inject constructor(
                         mutableState.value = PeopleUiState(state = PeopleState.Loading)
                     }
                     previous != null -> {
+                        val latest = mutableState.value.state as? PeopleState.Loaded ?: previous
                         mutableState.value = PeopleUiState(
-                            state = previous.copy(
+                            state = latest.copy(
                                 isRefreshing = false,
-                                refreshError = context.getString(R.string.people_refreshFailed)
+                                refreshError = context.getString(R.string.people_refreshFailed),
+                                isLoadingMore = false,
+                                loadMoreError = null
                             )
                         )
                     }

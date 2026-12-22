@@ -17,13 +17,16 @@ import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleSmartPlaylist
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,7 +76,7 @@ class SmartPlaylistEditorViewModelTest {
         assertEquals(0L, request.offset)
         assertEquals(1L, request.limit)
         assertNull(request.filter)
-        assertEquals(listOf("title_asc"), request.sorts)
+        assertTrue(request.sorts.isNullOrEmpty())
         assertTrue(breadth.genresCalls.isNotEmpty())
         assertTrue(breadth.librariesCalls.isNotEmpty())
     }
@@ -147,7 +150,8 @@ class SmartPlaylistEditorViewModelTest {
         val compiled = edited.compiledRules.toString()
         assertTrue(compiled.contains("Dune"))
         assertTrue(compiled.contains("\"or\""))
-        assertEquals(listOf("title_asc"), edited.sorts)
+        assertTrue(edited.sortRows.isEmpty())
+        assertTrue(edited.sorts.isEmpty())
 
         // Multiple quick edits canceled superseded previews; only one new request ran.
         advanceUntilIdle()
@@ -187,6 +191,13 @@ class SmartPlaylistEditorViewModelTest {
         )
         viewModel.updateClauseField(firstClauseId, SmartPlaylistRuleField.ProviderScore)
         viewModel.updateProvider(firstClauseId, "tvdb")
+        assertEquals(
+            SmartPlaylistProviderScore("tvdb", "popularity", null),
+            (
+                findClause(viewModel.uiState.value.draft!!, firstClauseId)!!.value as
+                    SmartPlaylistRuleValue.ProviderScore
+                ).score
+        )
         viewModel.updateMetric(firstClauseId, "popularity")
         viewModel.onProviderThresholdChange(firstClauseId, "75")
         assertEquals(
@@ -312,7 +323,7 @@ class SmartPlaylistEditorViewModelTest {
             val savedCall = breadth.saveSmartPlaylistCalls.single()
             assertNull(savedCall.id)
             assertEquals("New playlist", savedCall.request.name)
-            assertEquals(listOf("title_asc"), savedCall.request.sorts)
+            assertTrue(savedCall.request.sorts.isEmpty())
             assertNull(savedCall.request.rules)
             assertTrue(viewModel.uiState.value.saved)
             assertFalse(viewModel.uiState.value.saving)
@@ -425,6 +436,216 @@ class SmartPlaylistEditorViewModelTest {
         assertTrue(fresh.uiState.value.loading)
         assertTrue(fresh.uiState.value.lookups.genres.isEmpty())
     }
+
+    @Test
+    fun `person search clears stale results and ignores stale failures across queries`() =
+        runEditorTest {
+            val breadth = FakeDiscoveryBreadthGateway()
+            val discovery = FakeDiscoveryGateway()
+            discovery.browseHandler = { PaginatedLibraryEntries(total = 0, offset = 0, limit = 1) }
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            discovery.searchHandler = { query, _, _, _ ->
+                when (query) {
+                    "jo" -> SearchResponse(
+                        people = listOf(samplePerson(id = "p1", name = "John")),
+                        total = 1,
+                        offset = 0,
+                        limit = 8,
+                        suggestion = query
+                    )
+                    "stale" -> {
+                        started.complete(Unit)
+                        withContext(NonCancellable) { gate.await() }
+                        throw MarinerError.Server(500, "raw")
+                    }
+                    "ja" -> SearchResponse(
+                        people = listOf(samplePerson(id = "p2", name = "Jane")),
+                        total = 1,
+                        offset = 0,
+                        limit = 8,
+                        suggestion = query
+                    )
+                    "err" -> throw MarinerError.Server(500, "raw")
+                    else -> SearchResponse(suggestion = query)
+                }
+            }
+            val viewModel = createViewModel(breadth, discovery)
+            viewModel.load(null, "Draft")
+            advanceUntilIdle()
+
+            viewModel.onPersonQueryChange("jo")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(SmartPlaylistChoiceUi("p1", "John")),
+                viewModel.uiState.value.lookups.personResults
+            )
+            assertEquals("jo", viewModel.uiState.value.lookups.personResultsQuery)
+
+            viewModel.onPersonQueryChange("stale")
+            advanceUntilIdle()
+            assertTrue(started.isCompleted)
+            assertTrue(viewModel.uiState.value.lookups.personResults.isEmpty())
+            assertTrue(viewModel.uiState.value.lookups.searchLoading)
+
+            viewModel.onPersonQueryChange("ja")
+            assertTrue(viewModel.uiState.value.lookups.personResults.isEmpty())
+            advanceUntilIdle()
+            assertEquals(
+                listOf(SmartPlaylistChoiceUi("p2", "Jane")),
+                viewModel.uiState.value.lookups.personResults
+            )
+            assertEquals("ja", viewModel.uiState.value.lookups.personResultsQuery)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                listOf(SmartPlaylistChoiceUi("p2", "Jane")),
+                viewModel.uiState.value.lookups.personResults
+            )
+            assertEquals("ja", viewModel.uiState.value.lookups.personResultsQuery)
+            assertNull(viewModel.uiState.value.lookups.searchError)
+
+            viewModel.onPersonQueryChange("err")
+            assertTrue(viewModel.uiState.value.lookups.personResults.isEmpty())
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.lookups.personResults.isEmpty())
+            assertEquals("", viewModel.uiState.value.lookups.personResultsQuery)
+            assertEquals(
+                context.getString(R.string.smartPlaylists_rulePersonSearchFailed),
+                viewModel.uiState.value.lookups.searchError
+            )
+        }
+
+    @Test
+    fun `saving blocks draft edits and loading another playlist cancels an in-flight save`() =
+        runEditorTest {
+            val breadth = FakeDiscoveryBreadthGateway()
+            val discovery = FakeDiscoveryGateway()
+            discovery.browseHandler = { PaginatedLibraryEntries(total = 0, offset = 0, limit = 1) }
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            var finished = false
+            breadth.createSmartPlaylistHandler = { request ->
+                started.complete(Unit)
+                gate.await()
+                finished = true
+                sampleSmartPlaylist(id = "new", name = request.name, request = request)
+            }
+            val viewModel = createViewModel(breadth, discovery)
+            viewModel.load(null, "Draft")
+            advanceUntilIdle()
+            viewModel.onNameChange("Original")
+            val draftBefore = viewModel.uiState.value.draft!!
+            viewModel.save()
+            started.await()
+            assertTrue(viewModel.uiState.value.saving)
+
+            viewModel.onNameChange("Edited")
+            viewModel.addClause(draftBefore.root.id)
+            viewModel.addSort()
+            assertEquals("Original", viewModel.uiState.value.name)
+            assertEquals(draftBefore, viewModel.uiState.value.draft)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(finished)
+            assertTrue(viewModel.uiState.value.saved)
+            assertFalse(viewModel.uiState.value.saving)
+            assertEquals("Original", breadth.saveSmartPlaylistCalls.single().request.name)
+
+            val secondGate = CompletableDeferred<Unit>()
+            val secondStarted = CompletableDeferred<Unit>()
+            var secondFinished = false
+            breadth.createSmartPlaylistHandler = { request ->
+                secondStarted.complete(Unit)
+                secondGate.await()
+                secondFinished = true
+                sampleSmartPlaylist(id = "cancelled", name = request.name, request = request)
+            }
+            val second = createViewModel(breadth, discovery)
+            second.load(null, "First")
+            advanceUntilIdle()
+            second.onNameChange("Second")
+            second.save()
+            secondStarted.await()
+            second.load(null, "Replacement")
+            advanceUntilIdle()
+            assertFalse(second.uiState.value.saving)
+            assertEquals("Replacement", second.uiState.value.name)
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(secondFinished)
+            assertFalse(second.uiState.value.saved)
+        }
+
+    @Test
+    fun `stale lookup 401 after account switch does not expire the new account`() = runEditorTest {
+        val breadth = FakeDiscoveryBreadthGateway()
+        val discovery = FakeDiscoveryGateway()
+        discovery.browseHandler = { PaginatedLibraryEntries(total = 0, offset = 0, limit = 1) }
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        breadth.genresHandler = {
+            started.complete(Unit)
+            withContext(NonCancellable) { gate.await() }
+            throw MarinerError.Unauthorized()
+        }
+        val session = FakeSessionGateway()
+        val viewModel = createViewModel(breadth, discovery, session = session)
+        viewModel.load(null, "Draft")
+        advanceUntilIdle()
+        started.await()
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(0, session.unauthorizedCalls)
+        assertNotNull(session.sessionState.value)
+        assertNull(viewModel.uiState.value.draft)
+    }
+
+    @Test
+    fun `stale person name 401 after account switch does not expire the new account`() =
+        runEditorTest {
+            val rules = Json.parseToJsonElement(
+                """{"kind":"clause","field":"person","operator":"in","value":{"type":"text_list","value":["person-1"]}}"""
+            )
+            val breadth = FakeDiscoveryBreadthGateway()
+            breadth.smartPlaylistHandler = { id ->
+                sampleSmartPlaylist(id = id, name = "Starring", rules = rules)
+            }
+            breadth.genresHandler = { emptyList() }
+            breadth.librariesHandler = { emptyList() }
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            val finished = CompletableDeferred<Unit>()
+            breadth.personHandler = {
+                started.complete(Unit)
+                try {
+                    withContext(NonCancellable) { gate.await() }
+                    throw MarinerError.Unauthorized()
+                } finally {
+                    finished.complete(Unit)
+                }
+            }
+            val discovery = FakeDiscoveryGateway()
+            discovery.browseHandler =
+                { PaginatedLibraryEntries(total = 0, offset = 0, limit = 1) }
+            val session = FakeSessionGateway()
+            val viewModel = createViewModel(breadth, discovery, session = session)
+            viewModel.load("p1", "Starring")
+            advanceUntilIdle()
+            started.await()
+            session.sessionState.value = testSession(userId = "user-2", username = "other")
+            advanceUntilIdle()
+            gate.complete(Unit)
+            finished.await()
+            advanceUntilIdle()
+            assertEquals(0, session.unauthorizedCalls)
+            assertNotNull(session.sessionState.value)
+            assertNull(viewModel.uiState.value.draft)
+        }
 
     private fun runEditorTest(block: suspend TestScope.() -> Unit) {
         runTest {

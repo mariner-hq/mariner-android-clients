@@ -272,6 +272,102 @@ class FavoritesViewModelTest {
         assertEquals(FavoritesState.Loading, viewModel.uiState.value.state)
     }
 
+    @Test
+    fun `removing a favorite shifts pagination so load more does not skip an item`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val serverItems = (1..21).map { index ->
+            MediaItem(id = "item-$index", title = "Item $index")
+        }.toMutableList()
+        gateway.favoritesHandler = { offset, limit ->
+            val start = (offset ?: 0L).toInt()
+            val size = (limit ?: 20L).toInt()
+            PaginatedMediaItems(
+                items = serverItems.drop(start).take(size),
+                total = serverItems.size.toLong(),
+                offset = offset ?: 0L,
+                limit = limit ?: 20L
+            )
+        }
+        gateway.removeFavoriteHandler = { id ->
+            serverItems.removeAll { it.id == id }
+        }
+        val viewModel = createViewModel(gateway)
+        viewModel.load()
+        val initial = viewModel.uiState.awaitState {
+            (it.state as? FavoritesState.Loaded)?.entries?.size == 20
+        }
+        val page = initial.state as FavoritesState.Loaded
+        assertTrue(page.hasMore)
+        assertEquals(20, page.nextOffset)
+
+        viewModel.removeFavorite("item-1")
+        val afterRemove = viewModel.uiState.awaitState {
+            val loaded = it.state as? FavoritesState.Loaded
+            loaded != null && loaded.entries.size == 19 && it.busyItemIds.isEmpty()
+        }
+        val shifted = afterRemove.state as FavoritesState.Loaded
+        assertEquals(20L, shifted.total)
+        assertEquals(19, shifted.nextOffset)
+        assertTrue(shifted.hasMore)
+
+        viewModel.loadMore()
+        val loadedAll = viewModel.uiState.awaitState {
+            (it.state as? FavoritesState.Loaded)?.hasMore == false
+        }
+        val all = loadedAll.state as FavoritesState.Loaded
+        assertEquals(19L, gateway.favoriteCalls.last().offset)
+        assertEquals((2..21).map { "item-$it" }, all.entries.map { it.id })
+        assertEquals(20L, all.total)
+        assertFalse(all.hasMore)
+    }
+
+    @Test
+    fun `refresh failure while load more is in flight clears loading flags`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val loadMoreStarted = CompletableDeferred<Unit>()
+        val loadMoreGate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.favoritesHandler = { offset, _ ->
+            calls += 1
+            when {
+                calls == 1 -> PaginatedMediaItems(
+                    items = listOf(MediaItem(id = "a", title = "Arrival")),
+                    total = 3,
+                    offset = 0,
+                    limit = 0
+                )
+                calls == 2 -> {
+                    loadMoreStarted.complete(Unit)
+                    loadMoreGate.await()
+                    PaginatedMediaItems()
+                }
+                else -> {
+                    assertTrue(offset == 0L)
+                    throw MarinerError.Server(500, "raw")
+                }
+            }
+        }
+        val viewModel = createViewModel(gateway)
+        viewModel.load()
+        viewModel.uiState.awaitState {
+            (it.state as? FavoritesState.Loaded)?.hasMore == true
+        }
+        viewModel.loadMore()
+        loadMoreStarted.await()
+        assertTrue((viewModel.uiState.value.state as FavoritesState.Loaded).isLoadingMore)
+
+        viewModel.refresh()
+        val failed = viewModel.uiState.awaitState {
+            (it.state as? FavoritesState.Loaded)?.refreshError != null
+        }
+        val loaded = failed.state as FavoritesState.Loaded
+        assertFalse(loaded.isRefreshing)
+        assertFalse(loaded.isLoadingMore)
+        assertNull(loaded.loadMoreError)
+        assertEquals(listOf("a"), loaded.entries.map { it.id })
+        loadMoreGate.complete(Unit)
+    }
+
     private fun createViewModel(
         gateway: FakeDiscoveryBreadthGateway,
         session: FakeSessionGateway = FakeSessionGateway()

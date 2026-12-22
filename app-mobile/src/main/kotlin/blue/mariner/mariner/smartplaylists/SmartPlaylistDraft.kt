@@ -320,18 +320,8 @@ data class SmartPlaylistDraft(
 
         private fun compileRoot(rules: JsonElement?): JsonElement? = compile(parseRoot(rules))
 
-        private fun parseSortRows(raw: String?): List<SmartPlaylistSortRow> {
-            val tokens = parseSortTokens(raw)
-            if (tokens.isEmpty()) {
-                return listOf(
-                    SmartPlaylistSortRow(
-                        field = SmartPlaylistSortField.Title,
-                        direction = SmartPlaylistSortDirection.Asc
-                    )
-                )
-            }
-            return tokens.mapNotNull(SmartPlaylistSortRow::parse)
-        }
+        private fun parseSortRows(raw: String?): List<SmartPlaylistSortRow> =
+            parseSortTokens(raw).mapNotNull(SmartPlaylistSortRow::parse)
 
         private fun parseRoot(rules: JsonElement?): SmartPlaylistRuleNode {
             if (rules == null || rules is JsonNull) {

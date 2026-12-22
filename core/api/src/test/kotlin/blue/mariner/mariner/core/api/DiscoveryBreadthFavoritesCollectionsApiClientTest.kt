@@ -111,16 +111,18 @@ class DiscoveryBreadthFavoritesCollectionsApiClientTest {
     }
 
     @Test
-    fun `collections list sends optional membership probes and decodes counts`() = runTest {
+    fun `collections list sends one optional membership probe and decodes counts`() = runTest {
         MockWebServer().use { server ->
-            repeat(4) { server.enqueue(jsonResponse(200, "[${fixture("CollectionResponse")}]")) }
+            repeat(3) { server.enqueue(jsonResponse(200, "[${fixture("CollectionResponse")}]")) }
             server.start()
             val client = client(server)
 
             val all = client.collections()
             val byItem = client.collections(containsItemId = "item-1")
             val byShow = client.collections(containsShowId = "show-1")
-            val both = client.collections(containsItemId = "item-1", containsShowId = "show-1")
+            val both = runCatching {
+                client.collections(containsItemId = "item-1", containsShowId = "show-1")
+            }.exceptionOrNull()
 
             assertEquals("/api/v1/collections", server.takeRequest().target)
             assertEquals(
@@ -131,11 +133,10 @@ class DiscoveryBreadthFavoritesCollectionsApiClientTest {
                 "/api/v1/collections?contains_show_id=show-1",
                 server.takeRequest().target
             )
-            assertEquals(
-                "/api/v1/collections?contains_item_id=item-1&contains_show_id=show-1",
-                server.takeRequest().target
-            )
-            listOf(all, byItem, byShow, both).forEach { collections ->
+            assertTrue(both is IllegalArgumentException)
+            assertTrue(both?.message.orEmpty().contains("not both"))
+            assertEquals(3, server.requestCount)
+            listOf(all, byItem, byShow).forEach { collections ->
                 val collection = collections.single()
                 assertEquals("collection-1", collection.id)
                 assertEquals("Favorites 2026", collection.name)
@@ -312,9 +313,7 @@ class DiscoveryBreadthFavoritesCollectionsApiClientTest {
             )
             assertEquals(
                 MarinerError.Server(422, "one target only", "unprocessable_entity"),
-                runCatching {
-                    client.collections(containsItemId = "item-1", containsShowId = "show-1")
-                }.exceptionOrNull()
+                runCatching { client.collections() }.exceptionOrNull()
             )
         }
     }

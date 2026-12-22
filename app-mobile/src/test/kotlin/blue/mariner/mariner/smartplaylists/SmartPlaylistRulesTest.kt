@@ -103,8 +103,29 @@ class SmartPlaylistRulesTest {
             assertEquals(spec.second, field.spec.control)
         }
         assertEquals(
-            listOf("movie", "tv", "music", "other"),
-            listOf("movie", "tv", "music", "other")
+            listOf(
+                "title",
+                "kind",
+                "genre",
+                "year",
+                "rating",
+                "mariner_score",
+                "runtime",
+                "added",
+                "release_date",
+                "added_within_days",
+                "content_rating",
+                "library",
+                "person",
+                "company",
+                "network",
+                "original_language",
+                "country",
+                "provider_score",
+                "watched",
+                "unmatched"
+            ),
+            SmartPlaylistRuleField.entries.map { it.wire }
         )
         assertEquals(
             listOf("user_rating", "critic_rating", "popularity"),
@@ -281,7 +302,8 @@ class SmartPlaylistRulesTest {
         assertNull(empty.compiledRules)
         assertNull(empty.previewRules)
         assertNull(empty.requestRules())
-        assertEquals(listOf("title_asc"), empty.sorts)
+        assertTrue(empty.sortRows.isEmpty())
+        assertTrue(empty.sorts.isEmpty())
         val root = empty.rootGroup!!
         assertEquals(
             SmartPlaylistConjunction.And,
@@ -430,9 +452,11 @@ class SmartPlaylistRulesTest {
     }
 
     @Test
-    fun `sort tokens parse aliases unknown tokens and default title ascending`() {
-        assertEquals(listOf("title_asc"), SmartPlaylistDraft(rules = null, sorts = null).sorts)
-        assertEquals(listOf("title_asc"), SmartPlaylistDraft(rules = null, sorts = " , ").sorts)
+    fun `sort tokens parse aliases unknown tokens and preserve empty default sorts`() {
+        val defaultDraft = SmartPlaylistDraft(rules = null, sorts = null)
+        assertTrue(defaultDraft.sortRows.isEmpty())
+        assertTrue(defaultDraft.sorts.isEmpty())
+        assertTrue(SmartPlaylistDraft(rules = null, sorts = " , ").sortRows.isEmpty())
         val row = SmartPlaylistSortRow.parse("mariner_popularity_desc")!!
         assertEquals(SmartPlaylistSortField.Popularity, row.field)
         assertEquals(SmartPlaylistSortDirection.Desc, row.direction)
@@ -453,12 +477,10 @@ class SmartPlaylistRulesTest {
         assertEquals("future_sort", unfamiliar.token)
         val draft = SmartPlaylistDraft(rules = null, sorts = null)
         assertEquals(draft, draft.removeSort("missing"))
-        val emptySorts = draft.removeSort(draft.sortRows.single().id)
-        assertTrue(emptySorts.sorts.isEmpty())
-        assertEquals(listOf("title_asc"), emptySorts.addSort().sorts)
+        assertTrue(draft.addSort().sorts == listOf("title_asc"))
         assertEquals(
             listOf("title_asc", "added_desc"),
-            emptySorts.addSort()
+            draft.addSort()
                 .addSort(SmartPlaylistSortField.Added, SmartPlaylistSortDirection.Desc)
                 .sorts
         )
@@ -491,9 +513,9 @@ class SmartPlaylistRulesTest {
         )
         val summary = SmartPlaylistRuleSummary.summary(rules, labels, lookups)
         assertTrue(summary.contains("Title contains Arrival"))
-        assertTrue(summary.contains("Genre is one of Drama, g2"))
+        assertTrue(summary.contains("Genre is one of Drama, Unknown value"))
         assertTrue(summary.contains("Library is none of Cinema"))
-        assertTrue(summary.contains("Person is one of Jane Doe, p2"))
+        assertTrue(summary.contains("Person is one of Jane Doe, Unknown value"))
         assertTrue(summary.contains("Kind is one of Movies, TV shows"))
         assertTrue(summary.contains("Watched"))
         assertTrue(summary.contains("or"))
@@ -614,8 +636,14 @@ class SmartPlaylistRulesTest {
         val asProvider = toggled.updateClause(initialClauseId) {
             it.withField(SmartPlaylistRuleField.ProviderScore)
         }
-        val provider = asProvider.withProvider(initialClauseId, "tvdb")
-            .withMetric(initialClauseId, "popularity")
+        val switchedProvider = asProvider.withProvider(initialClauseId, "tvdb")
+        assertEquals(
+            SmartPlaylistRuleValue.ProviderScore(
+                SmartPlaylistProviderScore("tvdb", "popularity", null)
+            ),
+            findClause(switchedProvider, initialClauseId)?.value
+        )
+        val provider = switchedProvider
             .withProviderThreshold(initialClauseId, "90")
         assertEquals(
             SmartPlaylistRuleValue.ProviderScore(
@@ -625,6 +653,68 @@ class SmartPlaylistRulesTest {
         )
         assertNotNull(rootId)
         assertTrue(provider.compiledRules != null)
+    }
+
+    @Test
+    fun `provider metric support resets on provider change and preserves legacy metrics`() {
+        assertEquals(listOf("user_rating"), SmartPlaylistProviderScoreMetrics.supported("tmdb"))
+        assertEquals(listOf("popularity"), SmartPlaylistProviderScoreMetrics.supported("tvdb"))
+        assertEquals(
+            "popularity",
+            SmartPlaylistProviderScoreMetrics.defaultMetric("tvdb", "user_rating")
+        )
+        assertEquals(
+            "user_rating",
+            SmartPlaylistProviderScoreMetrics.defaultMetric("tmdb", "popularity")
+        )
+        assertEquals(
+            "critic_rating",
+            SmartPlaylistProviderScoreMetrics.defaultMetric("legacy", "critic_rating")
+        )
+        assertEquals(
+            listOf("popularity", "user_rating"),
+            SmartPlaylistProviderScoreMetrics.options("tvdb", "user_rating")
+        )
+        assertEquals(
+            listOf("popularity", "critic_rating"),
+            SmartPlaylistProviderScoreMetrics.options("tvdb", "critic_rating")
+        )
+        assertEquals(
+            listOf("legacy_metric"),
+            SmartPlaylistProviderScoreMetrics.options("unknown", "legacy_metric")
+        )
+        assertEquals(
+            emptyList<String>(),
+            SmartPlaylistProviderScoreMetrics.options("unknown", null)
+        )
+
+        val draft = SmartPlaylistDraft()
+        val clauseId = findFirstClauseId(draft.root)!!
+        val provider = draft.updateClause(clauseId) {
+            it.withField(SmartPlaylistRuleField.ProviderScore)
+        }
+        val switched = provider.withProvider(clauseId, "tvdb")
+        assertEquals(
+            SmartPlaylistRuleValue.ProviderScore(
+                SmartPlaylistProviderScore("tvdb", "popularity", null)
+            ),
+            findClause(switched, clauseId)?.value
+        )
+        // Preserve an unfamiliar stored metric when editing unrelated provider state.
+        val legacy = provider.updateClause(clauseId) {
+            it.copy(
+                value = SmartPlaylistRuleValue.ProviderScore(
+                    SmartPlaylistProviderScore("tvdb", "critic_rating", 50.0)
+                )
+            )
+        }
+        assertEquals(legacy, legacy.withProvider(clauseId, "tvdb"))
+        assertEquals(
+            SmartPlaylistRuleValue.ProviderScore(
+                SmartPlaylistProviderScore("tvdb", "critic_rating", 60.0)
+            ),
+            findClause(legacy.withProviderThreshold(clauseId, "60"), clauseId)?.value
+        )
     }
 
     private fun sampleLabels(): SmartPlaylistSummaryLabels = SmartPlaylistSummaryLabels(
@@ -670,7 +760,8 @@ class SmartPlaylistRulesTest {
         sortLabels = mapOf(
             SmartPlaylistSortField.Title to "Title",
             SmartPlaylistSortField.Added to "Date added"
-        )
+        ),
+        unknownValue = "Unknown value"
     )
 
     private fun findFirstClauseId(node: SmartPlaylistRuleNode): String? =

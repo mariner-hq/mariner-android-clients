@@ -219,6 +219,131 @@ class CollectionDetailViewModelTest {
         assertEquals("", freshViewModel.uiState.value.collectionId)
     }
 
+    @Test
+    fun `removing a collection entry shifts pagination so load more does not skip an item`() =
+        runTest {
+            val gateway = FakeDiscoveryBreadthGateway()
+            val serverItems = (1..21).map { index ->
+                sampleMediaEntry(id = "item-$index", title = "Item $index")
+            }.toMutableList()
+            gateway.collectionHandler = { id ->
+                sampleCollection(id = id, name = "Weekend", itemCount = serverItems.size.toLong())
+            }
+            gateway.collectionItemsHandler = { _, offset, limit ->
+                val start = (offset ?: 0L).toInt()
+                val size = (limit ?: 20L).toInt()
+                PaginatedLibraryEntries(
+                    items = serverItems.drop(start).take(size),
+                    total = serverItems.size.toLong(),
+                    offset = offset ?: 0L,
+                    limit = limit ?: 20L
+                )
+            }
+            gateway.removeCollectionItemHandler = { _, itemId ->
+                serverItems.removeAll { it.item?.id == itemId }
+            }
+            val viewModel = createViewModel(gateway)
+            viewModel.load("collection-1", "Weekend")
+            val initial = viewModel.uiState.awaitState {
+                (it.state as? CollectionDetailState.Loaded)?.entries?.size == 20
+            }
+            val page = initial.state as CollectionDetailState.Loaded
+            assertTrue(page.hasMore)
+            assertEquals(20, page.nextOffset)
+
+            viewModel.removeEntry(page.entries.first())
+            val afterRemove = viewModel.uiState.awaitState {
+                val loaded = it.state as? CollectionDetailState.Loaded
+                loaded != null && loaded.entries.size == 19 && it.removingEntryIds.isEmpty()
+            }
+            val shifted = afterRemove.state as CollectionDetailState.Loaded
+            assertEquals(20L, shifted.total)
+            assertEquals(19, shifted.nextOffset)
+            assertTrue(shifted.hasMore)
+
+            viewModel.loadMore()
+            val loadedAll = viewModel.uiState.awaitState {
+                (it.state as? CollectionDetailState.Loaded)?.hasMore == false
+            }
+            val all = loadedAll.state as CollectionDetailState.Loaded
+            assertEquals(19L, gateway.collectionItemsCalls.last().offset)
+            assertEquals((2..21).map { "item-$it" }, all.entries.map { it.id })
+            assertEquals(20L, all.total)
+            assertFalse(all.hasMore)
+        }
+
+    @Test
+    fun `refresh failure while load more is in flight clears loading flags`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        gateway.collectionHandler = { id -> sampleCollection(id = id, name = "Weekend") }
+        val loadMoreStarted = CompletableDeferred<Unit>()
+        val loadMoreGate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.collectionItemsHandler = { _, offset, _ ->
+            calls += 1
+            when {
+                calls == 1 -> PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "m1")),
+                    total = 3,
+                    offset = 0,
+                    limit = 0
+                )
+                calls == 2 -> {
+                    loadMoreStarted.complete(Unit)
+                    loadMoreGate.await()
+                    PaginatedLibraryEntries()
+                }
+                else -> {
+                    assertTrue(offset == 0L)
+                    throw MarinerError.Server(500, "raw")
+                }
+            }
+        }
+        val viewModel = createViewModel(gateway)
+        viewModel.load("collection-1", "Weekend")
+        viewModel.uiState.awaitState {
+            (it.state as? CollectionDetailState.Loaded)?.hasMore == true
+        }
+        viewModel.loadMore()
+        loadMoreStarted.await()
+        assertTrue(
+            (viewModel.uiState.value.state as CollectionDetailState.Loaded).isLoadingMore
+        )
+
+        viewModel.refresh()
+        val failed = viewModel.uiState.awaitState {
+            (it.state as? CollectionDetailState.Loaded)?.refreshError != null
+        }
+        val loaded = failed.state as CollectionDetailState.Loaded
+        assertFalse(loaded.isRefreshing)
+        assertFalse(loaded.isLoadingMore)
+        assertNull(loaded.loadMoreError)
+        assertEquals(listOf("m1"), loaded.entries.map { it.id })
+        loadMoreGate.complete(Unit)
+    }
+
+    @Test
+    fun `route entry refreshes a retained loaded collection`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        var calls = 0
+        gateway.collectionHandler = { id ->
+            calls += 1
+            sampleCollection(id = id, name = "Weekend", itemCount = calls.toLong())
+        }
+        gateway.collectionItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
+        val viewModel = createViewModel(gateway)
+        viewModel.onRouteEntered("collection-1", "Weekend")
+        viewModel.uiState.awaitState { it.state is CollectionDetailState.Loaded }
+        assertEquals(1, gateway.collectionCalls.size)
+
+        viewModel.onRouteEntered("collection-1", "Weekend")
+        viewModel.uiState.awaitState {
+            (it.state as? CollectionDetailState.Loaded)?.isRefreshing == false && calls == 2
+        }
+        assertEquals(2, gateway.collectionCalls.size)
+        assertEquals(2, gateway.collectionItemsCalls.size)
+    }
+
     private fun createViewModel(
         gateway: FakeDiscoveryBreadthGateway,
         session: FakeSessionGateway = FakeSessionGateway()

@@ -23,7 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -56,21 +59,26 @@ internal fun SmartPlaylistMenuButton(
     options: List<SmartPlaylistChoiceUi>,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     label: String? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val description = label?.let {
+        stringResource(R.string.smartPlaylists_ruleFieldValueFormat, it, currentText)
+    }
     Box(modifier = modifier) {
         MarinerSecondaryButton(
             text = currentText,
             onClick = { expanded = true },
-            modifier = if (label != null) {
-                Modifier.semantics { contentDescription = label }
+            enabled = enabled,
+            modifier = if (description != null) {
+                Modifier.semantics { contentDescription = description }
             } else {
                 Modifier
             }
         )
         DropdownMenu(
-            expanded = expanded,
+            expanded = expanded && enabled,
             onDismissRequest = { expanded = false }
         ) {
             options.forEach { option ->
@@ -103,6 +111,7 @@ internal fun SmartPlaylistRuleNodeEditor(
     personQuery: String,
     mapper: SmartPlaylistUiMapper,
     actions: SmartPlaylistRuleEditorActions,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     when (val kind = node.kind) {
@@ -114,6 +123,7 @@ internal fun SmartPlaylistRuleNodeEditor(
             personQuery = personQuery,
             mapper = mapper,
             actions = actions,
+            enabled = enabled,
             modifier = modifier
         )
         is SmartPlaylistRuleNode.Kind.Group -> SmartPlaylistGroupEditor(
@@ -126,10 +136,12 @@ internal fun SmartPlaylistRuleNodeEditor(
             personQuery = personQuery,
             mapper = mapper,
             actions = actions,
+            enabled = enabled,
             modifier = modifier
         )
         is SmartPlaylistRuleNode.Kind.Opaque -> OpaqueRuleRow(
             index = index,
+            enabled = enabled,
             onRemove = { actions.onRemoveNode(node.id) },
             modifier = modifier
         )
@@ -148,6 +160,7 @@ private fun SmartPlaylistGroupEditor(
     personQuery: String,
     mapper: SmartPlaylistUiMapper,
     actions: SmartPlaylistRuleEditorActions,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val canAddNestedGroup = depth < SmartPlaylistDraft.MAXIMUM_GROUP_DEPTH
@@ -176,17 +189,28 @@ private fun SmartPlaylistGroupEditor(
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                if (group.conjunction == SmartPlaylistConjunction.And) {
+                val andSelected = group.conjunction == SmartPlaylistConjunction.And
+                if (andSelected) {
                     MarinerPrimaryButton(
                         text = stringResource(R.string.smartPlaylists_ruleGroupAnd),
                         onClick = {
                             actions.onSetConjunction(nodeId, SmartPlaylistConjunction.And)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = true
                         }
                     )
                     MarinerSecondaryButton(
                         text = stringResource(R.string.smartPlaylists_ruleGroupOr),
                         onClick = {
                             actions.onSetConjunction(nodeId, SmartPlaylistConjunction.Or)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = false
                         }
                     )
                 } else {
@@ -194,12 +218,22 @@ private fun SmartPlaylistGroupEditor(
                         text = stringResource(R.string.smartPlaylists_ruleGroupAnd),
                         onClick = {
                             actions.onSetConjunction(nodeId, SmartPlaylistConjunction.And)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = false
                         }
                     )
                     MarinerPrimaryButton(
                         text = stringResource(R.string.smartPlaylists_ruleGroupOr),
                         onClick = {
                             actions.onSetConjunction(nodeId, SmartPlaylistConjunction.Or)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = true
                         }
                     )
                 }
@@ -211,6 +245,7 @@ private fun SmartPlaylistGroupEditor(
                     MarinerSecondaryButton(
                         text = stringResource(R.string.common_delete),
                         onClick = { actions.onRemoveNode(nodeId) },
+                        enabled = enabled,
                         destructive = true,
                         modifier = Modifier.semantics {
                             contentDescription = removeDescription
@@ -234,7 +269,8 @@ private fun SmartPlaylistGroupEditor(
                         lookups = lookups,
                         personQuery = personQuery,
                         mapper = mapper,
-                        actions = actions
+                        actions = actions,
+                        enabled = enabled
                     )
                 }
             }
@@ -245,12 +281,13 @@ private fun SmartPlaylistGroupEditor(
             ) {
                 MarinerSecondaryButton(
                     text = stringResource(R.string.smartPlaylists_addClause),
-                    onClick = { actions.onAddClause(nodeId) }
+                    onClick = { actions.onAddClause(nodeId) },
+                    enabled = enabled
                 )
                 MarinerSecondaryButton(
                     text = stringResource(R.string.smartPlaylists_addGroup),
                     onClick = { actions.onAddGroup(nodeId) },
-                    enabled = canAddNestedGroup
+                    enabled = enabled && canAddNestedGroup
                 )
             }
             if (!canAddNestedGroup) {
@@ -274,6 +311,7 @@ private fun SmartPlaylistClauseEditor(
     personQuery: String,
     mapper: SmartPlaylistUiMapper,
     actions: SmartPlaylistRuleEditorActions,
+    enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val labels = mapper.labels()
@@ -303,6 +341,7 @@ private fun SmartPlaylistClauseEditor(
                             actions.onUpdateField(nodeId, field)
                         }
                     },
+                    enabled = enabled,
                     label = stringResource(R.string.smartPlaylists_ruleFieldLabel)
                 )
                 if (clause.field.spec.operators.isNotEmpty()) {
@@ -319,6 +358,7 @@ private fun SmartPlaylistClauseEditor(
                                 actions.onUpdateOperator(nodeId, operator)
                             }
                         },
+                        enabled = enabled,
                         label = stringResource(R.string.smartPlaylists_ruleOperatorLabel)
                     )
                 }
@@ -329,6 +369,7 @@ private fun SmartPlaylistClauseEditor(
                 MarinerSecondaryButton(
                     text = stringResource(R.string.common_delete),
                     onClick = { actions.onRemoveNode(nodeId) },
+                    enabled = enabled,
                     destructive = true,
                     modifier = Modifier.semantics {
                         contentDescription = removeDescription
@@ -341,14 +382,20 @@ private fun SmartPlaylistClauseEditor(
                 lookups = lookups,
                 personQuery = personQuery,
                 mapper = mapper,
-                actions = actions
+                actions = actions,
+                enabled = enabled
             )
         }
     }
 }
 
 @Composable
-private fun OpaqueRuleRow(index: Int, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+private fun OpaqueRuleRow(
+    index: Int,
+    enabled: Boolean,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val removeDescription = stringResource(R.string.smartPlaylists_removeRuleDescription, index)
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -372,6 +419,7 @@ private fun OpaqueRuleRow(index: Int, onRemove: () -> Unit, modifier: Modifier =
             MarinerSecondaryButton(
                 text = stringResource(R.string.common_delete),
                 onClick = onRemove,
+                enabled = enabled,
                 destructive = true,
                 modifier = Modifier.semantics { contentDescription = removeDescription }
             )

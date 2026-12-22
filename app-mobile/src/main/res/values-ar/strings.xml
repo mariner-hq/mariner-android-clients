@@ -7,7 +7,7 @@
     <string name="addToCollection_couldNotLoad">تعذر تحميل المجموعات</string>
     <string name="addToCollection_createAndAdd">إنشاء وإضافة</string>
     <string name="addToCollection_createFailed">تعذر إنشاء المجموعة. حاول مرة أخرى.</string>
-    <string name="addToCollection_emptyMessage">أنشئ مجموعة أدناه لإضافة هذا العنوان.</string>
+    <string name="addToCollection_emptyMessage">أنشئ مجموعة أعلاه لإضافة هذا العنوان.</string>
     <string name="addToCollection_emptyTitle">لا توجد مجموعات بعد</string>
     <string name="addToCollection_inCollection">✓ في المجموعة</string>
     <string name="addToCollection_loading">جارٍ تحميل المجموعات</string>
@@ -263,6 +263,7 @@
     <string name="genres_animation">رسوم متحركة</string>
     <string name="genres_anime">أنمي</string>
     <string name="genres_biography">سيرة ذاتية</string>
+    <string name="genres_children">محتوى الأطفال</string>
     <string name="genres_comedy">كوميديا</string>
     <string name="genres_couldNotLoad">تعذر تحميل الأنواع</string>
     <string name="genres_crime">جريمة</string>
@@ -283,12 +284,14 @@
     <string name="genres_family">عائلي</string>
     <string name="genres_fantasy">فانتازيا</string>
     <string name="genres_filmNoir">فيلم نوار</string>
+    <string name="genres_gameShow">برنامج مسابقات</string>
     <string name="genres_history">تاريخ</string>
     <string name="genres_horror">رعب</string>
     <string name="genres_itemCount">العناوين: %1$d</string>
     <string name="genres_kids">أطفال</string>
     <string name="genres_loading">جارٍ تحميل الأنواع</string>
     <string name="genres_loadingAccessibility">جارٍ تحميل الأنواع</string>
+    <string name="genres_miniSeries">مسلسل قصير</string>
     <string name="genres_music">موسيقى</string>
     <string name="genres_musical">موسيقي</string>
     <string name="genres_mystery">غموض</string>
@@ -304,6 +307,7 @@
     <string name="genres_scienceFiction">خيال علمي</string>
     <string name="genres_soap">مسلسل درامي</string>
     <string name="genres_sport">رياضة</string>
+    <string name="genres_suspense">تشويق</string>
     <string name="genres_talk">حوار</string>
     <string name="genres_thriller">إثارة</string>
     <string name="genres_title">الأنواع</string>
@@ -687,6 +691,7 @@
     <string name="smartPlaylists_ruleProviderTmdb">TMDB</string>
     <string name="smartPlaylists_ruleProviderTvdb">TVDB</string>
     <string name="smartPlaylists_ruleTrue">نعم</string>
+    <string name="smartPlaylists_ruleUnknownValue">قيمة غير معروفة</string>
     <string name="smartPlaylists_ruleUnsupported">قاعدة غير مدعومة. تبقى كما حُفظت ما لم تزلتها.</string>
     <string name="smartPlaylists_ruleValueLabel">القيمة</string>
     <string name="smartPlaylists_ruleValuePlaceholder">أدخل قيمة</string>

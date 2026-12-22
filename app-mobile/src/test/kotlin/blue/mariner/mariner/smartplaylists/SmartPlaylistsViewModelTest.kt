@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.discovery.sampleGenre
+import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleSmartPlaylist
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -63,6 +66,54 @@ class SmartPlaylistsViewModelTest {
         viewModel.uiState.awaitState { it.state is SmartPlaylistsState.Loading }
         assertEquals(1, session.unauthorizedCalls)
     }
+
+    @Test
+    fun `list summaries resolve genre library and person names with neutral placeholders`() =
+        runTest {
+            val rules = Json.parseToJsonElement(
+                """{"kind":"group","conjunction":"and","children":[
+                    {"kind":"clause","field":"genre","operator":"in","value":{"type":"text_list","value":["g1","missing-genre"]}},
+                    {"kind":"clause","field":"library","operator":"in","value":{"type":"text_list","value":["lib1"]}},
+                    {"kind":"clause","field":"person","operator":"in","value":{"type":"text_list","value":["person-1","missing-person"]}}
+                ]}"""
+            )
+            val gateway = FakeDiscoveryBreadthGateway()
+            gateway.smartPlaylistsHandler = {
+                listOf(sampleSmartPlaylist(id = "p1", name = "Picked", rules = rules))
+            }
+            gateway.genresHandler = {
+                listOf(sampleGenre(id = "g1", key = "drama", name = "Drama"))
+            }
+            gateway.librariesHandler = {
+                listOf(MediaLibrary(id = "lib1", name = "Cinema", type = "movie", itemCount = 4))
+            }
+            gateway.personHandler = { id ->
+                if (id == "person-1") {
+                    samplePerson(id = id, name = "Jane Doe")
+                } else {
+                    throw MarinerError.Server(404, "missing")
+                }
+            }
+            val viewModel = createListViewModel(gateway)
+            viewModel.load()
+            val loaded = viewModel.uiState.awaitState {
+                val state = it.state as? SmartPlaylistsState.Loaded
+                state != null && state.playlists.single().summary.contains("Jane Doe")
+            }
+            val summary = (loaded.state as SmartPlaylistsState.Loaded).playlists.single().summary
+            assertTrue(summary.contains(context.getString(R.string.genres_drama)))
+            assertTrue(summary.contains("Cinema"))
+            assertTrue(summary.contains("Jane Doe"))
+            assertTrue(
+                summary.contains(context.getString(R.string.smartPlaylists_ruleUnknownValue))
+            )
+            listOf("g1", "lib1", "person-1", "missing-genre", "missing-person").forEach { raw ->
+                assertFalse("summary leaked $raw: $summary", summary.contains(raw))
+            }
+            assertTrue(gateway.genresCalls.isNotEmpty())
+            assertTrue(gateway.librariesCalls.isNotEmpty())
+            assertEquals(listOf("person-1", "missing-person"), gateway.personCalls.toList())
+        }
 
     @Test
     fun `rename preserves rules and sorts while updating row with busy fencing`() = runTest {

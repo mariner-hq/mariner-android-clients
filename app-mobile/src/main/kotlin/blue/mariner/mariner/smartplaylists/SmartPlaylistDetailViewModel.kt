@@ -86,6 +86,22 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         startFirstPage(resetContent = true)
     }
 
+    /** Loads the route once, or refreshes a retained loaded playlist on return. */
+    fun onRouteEntered(playlistId: String, name: String) {
+        if (playlistId.isBlank()) return
+        if (playlistId != currentId) {
+            load(playlistId, name)
+            return
+        }
+        when (val state = mutableState.value.state) {
+            is SmartPlaylistDetailState.Loaded -> if (!state.isRefreshing) {
+                startFirstPage(resetContent = false)
+            }
+            is SmartPlaylistDetailState.Error -> startFirstPage(resetContent = true)
+            SmartPlaylistDetailState.Loading -> Unit
+        }
+    }
+
     fun retry() {
         if (currentId == null) return
         startFirstPage(resetContent = true)
@@ -97,7 +113,8 @@ class SmartPlaylistDetailViewModel @Inject constructor(
     }
 
     fun onForeground() {
-        if (currentId != null && mutableState.value.state is SmartPlaylistDetailState.Loaded) {
+        val loaded = mutableState.value.state as? SmartPlaylistDetailState.Loaded ?: return
+        if (currentId != null && !loaded.isRefreshing) {
             startFirstPage(resetContent = false)
         }
     }
@@ -272,12 +289,16 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                     }
                     previous != null -> {
                         mutableState.update { state ->
+                            val latest = state.state as? SmartPlaylistDetailState.Loaded
+                                ?: previous
                             state.copy(
-                                state = previous.copy(
+                                state = latest.copy(
                                     isRefreshing = false,
                                     refreshError = context.getString(
                                         R.string.smartPlaylists_detailRefreshFailed
-                                    )
+                                    ),
+                                    isLoadingMore = false,
+                                    loadMoreError = null
                                 )
                             )
                         }
@@ -300,56 +321,21 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         val lookupOp = ++lookupGeneration
         val account = currentAccount()
         lookupJob = viewModelScope.launch {
-            try {
-                val genres = breadthGateway.genres()
-                if (!isCurrentLookup(lookupOp, operation, account)) return@launch
-                val genreChoices = mapper.genreChoices(genres)
-                val libraryChoices = try {
-                    mapper.libraryChoices(breadthGateway.libraries())
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (error: MarinerError) {
-                    if (error is MarinerError.Unauthorized) {
-                        handleUnauthorizedOnce()
-                        return@launch
-                    }
-                    emptyList()
-                }
-                if (!isCurrentLookup(lookupOp, operation, account)) return@launch
-                val personIds = SmartPlaylistRuleSummary.personIds(playlist.rules)
-                val personNames = HashMap<String, String>()
-                for (id in personIds) {
-                    if (!isCurrentLookup(lookupOp, operation, account)) return@launch
-                    try {
-                        val person = breadthGateway.person(id)
-                        personNames[id] = mapper.personChoice(person).label
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (error: MarinerError) {
-                        if (error is MarinerError.Unauthorized) {
-                            handleUnauthorizedOnce()
-                            return@launch
-                        }
-                    }
-                }
-                if (!isCurrentLookup(lookupOp, operation, account)) return@launch
-                lookups = SmartPlaylistLookupNames(
-                    genreNames = genreChoices.associate { it.id to it.label },
-                    libraryNames = libraryChoices.associate { it.id to it.label },
-                    personNames = personNames
-                )
-                val header = rawPlaylist?.let { mapper.header(it, lookups) }
-                if (header != null) {
-                    mutableState.update { state ->
-                        val loaded = state.state as? SmartPlaylistDetailState.Loaded
-                            ?: return@update state
-                        state.copy(state = loaded.copy(header = header))
-                    }
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (error is MarinerError.Unauthorized) handleUnauthorizedOnce()
+            val resolved = resolveSmartPlaylistLookupNames(
+                breadthGateway = breadthGateway,
+                mapper = mapper,
+                rules = listOf(playlist.rules),
+                existing = lookups,
+                isCurrent = { isCurrentLookup(lookupOp, operation, account) },
+                onUnauthorized = ::handleUnauthorizedOnce
+            ) ?: return@launch
+            lookups = resolved
+            if (!isCurrentLookup(lookupOp, operation, account)) return@launch
+            val header = rawPlaylist?.let { mapper.header(it, lookups) } ?: return@launch
+            mutableState.update { state ->
+                val loaded = state.state as? SmartPlaylistDetailState.Loaded
+                    ?: return@update state
+                state.copy(state = loaded.copy(header = header))
             }
         }
     }

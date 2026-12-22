@@ -8,12 +8,12 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class BrowseRequest(
     val scope: BrowseScope,
-    val filter: JsonElement? = null,
     val sorts: List<String>? = null,
     @SerialName("cursor")
     val cursor: String? = null,
     @SerialName("offset")
     val offset: Long? = null,
     @SerialName("limit")
-    val limit: Long? = null
+    val limit: Long? = null,
+    val filter: JsonElement? = null
 )

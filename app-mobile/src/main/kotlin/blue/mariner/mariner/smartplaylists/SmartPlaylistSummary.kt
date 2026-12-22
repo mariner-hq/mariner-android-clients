@@ -33,7 +33,8 @@ data class SmartPlaylistSummaryLabels(
     val kindLabels: Map<String, String>,
     val providerLabels: Map<String, String>,
     val metricLabels: Map<String, String>,
-    val sortLabels: Map<SmartPlaylistSortField, String>
+    val sortLabels: Map<SmartPlaylistSortField, String>,
+    val unknownValue: String
 ) {
     fun fieldLabel(field: SmartPlaylistRuleField): String = fieldLabels[field] ?: field.wire
 
@@ -196,9 +197,9 @@ object SmartPlaylistRuleSummary {
         lookups: SmartPlaylistLookupNames,
         labels: SmartPlaylistSummaryLabels
     ): String = when (field) {
-        SmartPlaylistRuleField.Genre -> lookups.genreNames[value] ?: value
-        SmartPlaylistRuleField.Library -> lookups.libraryNames[value] ?: value
-        SmartPlaylistRuleField.Person -> lookups.personNames[value] ?: value
+        SmartPlaylistRuleField.Genre -> lookups.genreNames[value] ?: labels.unknownValue
+        SmartPlaylistRuleField.Library -> lookups.libraryNames[value] ?: labels.unknownValue
+        SmartPlaylistRuleField.Person -> lookups.personNames[value] ?: labels.unknownValue
         SmartPlaylistRuleField.Kind -> labels.kindLabel(value)
         else -> value
     }

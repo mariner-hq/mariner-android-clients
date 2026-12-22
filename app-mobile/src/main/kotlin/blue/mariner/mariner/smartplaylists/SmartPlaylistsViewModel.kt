@@ -38,6 +38,7 @@ class SmartPlaylistsViewModel @Inject constructor(
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
     private var generation: Long = 0L
+    private var lookups = SmartPlaylistLookupNames()
     private var loadJob: Job? = null
     private var mutationJob: Job? = null
     private var unauthorizedHandled = false
@@ -82,7 +83,7 @@ class SmartPlaylistsViewModel @Inject constructor(
                 )
                 val updated = breadthGateway.updateSmartPlaylist(playlistId, request)
                 if (!isCurrent(operation, account)) return@launch
-                val mapped = mapper.smartPlaylist(updated)
+                val mapped = mapper.smartPlaylist(updated, lookups)
                 mutableState.update { state ->
                     val loaded = state.state as? SmartPlaylistsState.Loaded
                     state.copy(
@@ -133,6 +134,7 @@ class SmartPlaylistsViewModel @Inject constructor(
 
     private fun startLoad(resetContent: Boolean) {
         val operation = ++generation
+        val account = currentAccount()
         loadJob?.cancel()
         val previous = if (resetContent) {
             null
@@ -149,16 +151,26 @@ class SmartPlaylistsViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             try {
                 val playlists = breadthGateway.smartPlaylists()
-                if (operation != generation) return@launch
+                if (!isCurrent(operation, account)) return@launch
+                val resolved = resolveSmartPlaylistLookupNames(
+                    breadthGateway = breadthGateway,
+                    mapper = mapper,
+                    rules = playlists.map { it.rules },
+                    existing = lookups,
+                    isCurrent = { isCurrent(operation, account) },
+                    onUnauthorized = ::handleUnauthorizedOnce
+                ) ?: return@launch
+                if (!isCurrent(operation, account)) return@launch
+                lookups = resolved
                 mutableState.value = SmartPlaylistsUiState(
                     state = SmartPlaylistsState.Loaded(
-                        playlists = playlists.map(mapper::smartPlaylist)
+                        playlists = playlists.map { mapper.smartPlaylist(it, lookups) }
                     )
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent(operation, account)) return@launch
                 when {
                     error is MarinerError.Unauthorized -> {
                         handleUnauthorizedOnce()
@@ -167,8 +179,10 @@ class SmartPlaylistsViewModel @Inject constructor(
                         )
                     }
                     previous != null -> {
+                        val latest = mutableState.value.state as? SmartPlaylistsState.Loaded
+                            ?: previous
                         mutableState.value = SmartPlaylistsUiState(
-                            state = previous.copy(
+                            state = latest.copy(
                                 isRefreshing = false,
                                 refreshError = context.getString(
                                     R.string.smartPlaylists_refreshFailed
@@ -217,6 +231,7 @@ class SmartPlaylistsViewModel @Inject constructor(
         mutationJob?.cancel()
         loadJob = null
         mutationJob = null
+        lookups = SmartPlaylistLookupNames()
         unauthorizedHandled = false
         mutableState.value = SmartPlaylistsUiState()
     }

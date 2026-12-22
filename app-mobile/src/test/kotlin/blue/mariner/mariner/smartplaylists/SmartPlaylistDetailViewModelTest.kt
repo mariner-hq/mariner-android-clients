@@ -17,7 +17,10 @@ import blue.mariner.mariner.discovery.sampleMediaEntry
 import blue.mariner.mariner.discovery.sampleSmartPlaylist
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,11 +113,17 @@ class SmartPlaylistDetailViewModelTest {
         viewModel.load("p1", "Starring")
         val loaded = viewModel.uiState.awaitState {
             val state = it.state as? SmartPlaylistDetailState.Loaded
-            state != null && state.header.summary.contains("person-1")
+            state != null &&
+                state.header.summary.contains(
+                    context.getString(R.string.smartPlaylists_ruleUnknownValue)
+                ) &&
+                gateway.personCalls.contains("person-1")
         }
-        assertEquals(
-            "Starring",
-            (loaded.state as SmartPlaylistDetailState.Loaded).header.name
+        val summary = (loaded.state as SmartPlaylistDetailState.Loaded).header.summary
+        assertEquals("Starring", loaded.title)
+        assertFalse(summary.contains("person-1"))
+        assertTrue(
+            summary.contains(context.getString(R.string.smartPlaylists_ruleUnknownValue))
         )
     }
 
@@ -186,6 +195,103 @@ class SmartPlaylistDetailViewModelTest {
         session.sessionState.value = testSession(userId = "user-2", username = "other")
         viewModel.uiState.awaitState { it.playlistId.isBlank() }
         assertEquals(SmartPlaylistDetailState.Loading, viewModel.uiState.value.state)
+    }
+
+    @Test
+    fun `route entry loads once then refreshes a retained loaded playlist`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        gateway.smartPlaylistHandler = { id -> sampleSmartPlaylist(id = id, name = "Dramas") }
+        gateway.smartPlaylistItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
+        val viewModel = createViewModel(gateway)
+        viewModel.onRouteEntered("p1", "Route")
+        viewModel.uiState.awaitState { it.state is SmartPlaylistDetailState.Loaded }
+        assertEquals(listOf("p1"), gateway.smartPlaylistCalls)
+        assertEquals(1, gateway.smartPlaylistItemsCalls.size)
+
+        viewModel.onRouteEntered("p1", "Route")
+        viewModel.uiState.awaitState {
+            (it.state as? SmartPlaylistDetailState.Loaded)?.isRefreshing == false &&
+                gateway.smartPlaylistCalls.size == 2
+        }
+        assertEquals(2, gateway.smartPlaylistCalls.size)
+        assertEquals(2, gateway.smartPlaylistItemsCalls.size)
+    }
+
+    @Test
+    fun `failing refresh clears an in-flight load more flag`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        gateway.smartPlaylistHandler = { id -> sampleSmartPlaylist(id = id, name = "Dramas") }
+        val loadMoreStarted = CompletableDeferred<Unit>()
+        val loadMoreGate = CompletableDeferred<Unit>()
+        var itemCalls = 0
+        gateway.smartPlaylistItemsHandler = { _, offset, _ ->
+            itemCalls += 1
+            when {
+                itemCalls == 1 -> PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "m1")),
+                    total = 3,
+                    offset = 0,
+                    limit = 0
+                )
+                itemCalls == 2 -> {
+                    loadMoreStarted.complete(Unit)
+                    loadMoreGate.await()
+                    PaginatedLibraryEntries()
+                }
+                else -> throw MarinerError.Server(500, "raw")
+            }
+        }
+        val viewModel = createViewModel(gateway)
+        viewModel.load("p1", "Dramas")
+        viewModel.uiState.awaitState {
+            (it.state as? SmartPlaylistDetailState.Loaded)?.hasMore == true
+        }
+        viewModel.loadMore()
+        loadMoreStarted.await()
+        assertTrue(
+            (viewModel.uiState.value.state as SmartPlaylistDetailState.Loaded).isLoadingMore
+        )
+        viewModel.refresh()
+        val failed = viewModel.uiState.awaitState {
+            (it.state as? SmartPlaylistDetailState.Loaded)?.refreshError != null
+        }
+        val loaded = failed.state as SmartPlaylistDetailState.Loaded
+        assertFalse(loaded.isRefreshing)
+        assertFalse(loaded.isLoadingMore)
+        assertTrue(loaded.loadMoreError == null)
+        assertEquals(listOf("m1"), loaded.entries.map { it.id })
+        loadMoreGate.complete(Unit)
+    }
+
+    @Test
+    fun `stale lookup 401 after account switch does not expire the new account`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        gateway.smartPlaylistHandler = { id -> sampleSmartPlaylist(id = id, name = "Dramas") }
+        gateway.smartPlaylistItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        gateway.genresHandler = {
+            started.complete(Unit)
+            try {
+                withContext(NonCancellable) { gate.await() }
+                throw MarinerError.Unauthorized()
+            } finally {
+                finished.complete(Unit)
+            }
+        }
+        val session = FakeSessionGateway()
+        val viewModel = createViewModel(gateway, session)
+        viewModel.load("p1", "Dramas")
+        viewModel.uiState.awaitState { it.state is SmartPlaylistDetailState.Loaded }
+        started.await()
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewModel.uiState.awaitState { it.playlistId.isBlank() }
+        gate.complete(Unit)
+        finished.await()
+        Thread.sleep(10)
+        assertEquals(0, session.unauthorizedCalls)
+        assertTrue(session.sessionState.value != null)
     }
 
     private fun createViewModel(

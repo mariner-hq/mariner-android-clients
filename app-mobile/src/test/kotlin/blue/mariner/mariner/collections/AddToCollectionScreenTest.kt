@@ -62,6 +62,31 @@ class AddToCollectionScreenTest {
     }
 
     @Test
+    fun `empty state copy points to the create form above`() {
+        composeRule.setContent {
+            MarinerTheme {
+                AddToCollectionScreen(
+                    state = AddToCollectionUiState(
+                        target = CollectionTarget(CollectionTargetKind.Item, "item-1", "Arrival"),
+                        state = AddToCollectionState.Loaded(collections = emptyList())
+                    ),
+                    fallbackTitle = "Arrival",
+                    onBack = {},
+                    onRetry = {},
+                    onNewNameChange = {},
+                    onCreateAndAdd = {},
+                    onToggle = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_emptyMessage))
+            .assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.addToCollection_createAndAdd))
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun `loaded state shows membership counts actions busy and create flow`() {
         var toggled: CollectionUi? = null
         var created = 0

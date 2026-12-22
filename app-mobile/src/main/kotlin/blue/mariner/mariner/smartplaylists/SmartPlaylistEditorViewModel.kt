@@ -7,7 +7,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.SmartPlaylistRequest
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryGateway
@@ -43,6 +42,7 @@ class SmartPlaylistEditorViewModel @Inject constructor(
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
     private var generation: Long = 0L
+    private var draftVersion: Long = 0L
     private var previewGeneration: Long = 0L
     private var searchGeneration: Long = 0L
     private var namesGeneration: Long = 0L
@@ -72,11 +72,15 @@ class SmartPlaylistEditorViewModel @Inject constructor(
         if (request == currentRequest && mutableState.value.draft != null) return
         currentRequest = request
         val operation = ++generation
+        val account = currentAccount()
+        draftVersion += 1
         loadJob?.cancel()
         lookupJob?.cancel()
         previewJob?.cancel()
         namesJob?.cancel()
         searchJob?.cancel()
+        saveJob?.cancel()
+        saveJob = null
         if (playlistId == null) {
             mutableState.value = SmartPlaylistEditorUiState(
                 playlistId = null,
@@ -97,7 +101,7 @@ class SmartPlaylistEditorViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             try {
                 val playlist = breadthGateway.smartPlaylist(playlistId)
-                if (operation != generation) return@launch
+                if (operation != generation || currentAccount() != account) return@launch
                 val draft = mapper.draft(playlist)
                 mutableState.update { state ->
                     state.copy(
@@ -114,7 +118,7 @@ class SmartPlaylistEditorViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (operation != generation || currentAccount() != account) return@launch
                 if (error is MarinerError.Unauthorized) {
                     handleUnauthorizedOnce()
                     mutableState.update { it.copy(loading = false) }
@@ -131,6 +135,8 @@ class SmartPlaylistEditorViewModel @Inject constructor(
     }
 
     fun onNameChange(value: String) {
+        if (mutableState.value.saving) return
+        draftVersion += 1
         mutableState.update { it.copy(name = value, saveError = null) }
     }
 
@@ -176,76 +182,69 @@ class SmartPlaylistEditorViewModel @Inject constructor(
     fun removeSort(id: String) = updateDraft { it.removeSort(id) }
 
     fun onPersonQueryChange(query: String) {
+        if (mutableState.value.saving) return
+        val trimmed = query.trim()
         mutableState.update { state ->
             state.copy(
                 personQuery = query,
-                lookups = state.lookups.copy(searchError = null)
+                lookups = state.lookups.copy(
+                    personResults = emptyList(),
+                    personResultsQuery = "",
+                    searchLoading = false,
+                    searchError = null
+                )
             )
         }
         searchJob?.cancel()
-        val trimmed = query.trim()
         val operation = ++searchGeneration
-        if (trimmed.length < 2) {
-            mutableState.update { state ->
-                state.copy(
-                    lookups = state.lookups.copy(
-                        personResults = emptyList(),
-                        searchLoading = false,
-                        searchError = null
-                    )
-                )
-            }
-            return
-        }
+        if (trimmed.length < 2) return
         mutableState.update { state ->
             state.copy(lookups = state.lookups.copy(searchLoading = true, searchError = null))
         }
         val account = currentAccount()
+        val failureMessage = context.getString(R.string.smartPlaylists_rulePersonSearchFailed)
         searchJob = viewModelScope.launch {
-            try {
-                delay(SEARCH_DEBOUNCE_MS)
-                if (operation != searchGeneration || currentAccount() != account) return@launch
-                val response = discoveryGateway.search(
-                    query = trimmed,
-                    type = null,
-                    offset = 0,
-                    limit = 8
-                )
-                if (operation != searchGeneration || currentAccount() != account) return@launch
-                val choices = response.people.map(mapper::personChoice)
+            val result = searchSmartPlaylistPeople(
+                discoveryGateway = discoveryGateway,
+                mapper = mapper,
+                query = trimmed,
+                debounceMillis = SEARCH_DEBOUNCE_MS,
+                failureMessage = failureMessage,
+                isCurrent = { operation == searchGeneration && currentAccount() == account }
+            ) ?: return@launch
+            if (result.unauthorized) {
+                handleUnauthorizedOnce()
+                clearPersonSearchResults()
+            } else if (result.errorMessage != null) {
+                clearPersonSearchResults(error = result.errorMessage)
+            } else {
+                val choices = result.results
                 mutableState.update { state ->
                     val names = state.lookups.personNames + choices.associate { it.id to it.label }
                     state.copy(
                         lookups = state.lookups.copy(
                             personResults = choices,
+                            personResultsQuery = trimmed,
                             personNames = names,
                             searchLoading = false,
                             searchError = null
                         )
                     )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != searchGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    mutableState.update { state ->
-                        state.copy(lookups = state.lookups.copy(searchLoading = false))
-                    }
-                } else {
-                    mutableState.update { state ->
-                        state.copy(
-                            lookups = state.lookups.copy(
-                                searchLoading = false,
-                                searchError = context.getString(
-                                    R.string.smartPlaylists_rulePersonSearchFailed
-                                )
-                            )
-                        )
-                    }
-                }
             }
+        }
+    }
+
+    private fun clearPersonSearchResults(error: String? = null) {
+        mutableState.update { state ->
+            state.copy(
+                lookups = state.lookups.copy(
+                    personResults = emptyList(),
+                    personResultsQuery = "",
+                    searchLoading = false,
+                    searchError = error
+                )
+            )
         }
     }
 
@@ -260,51 +259,57 @@ class SmartPlaylistEditorViewModel @Inject constructor(
         val trimmed = state.name.trim()
         if (trimmed.isEmpty() || state.saving) return
         val operation = generation
+        val identity = draftVersion
+        val playlistId = state.playlistId
         val account = currentAccount()
         mutableState.update { it.copy(saving = true, saveError = null) }
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
-            try {
-                val request = SmartPlaylistRequest(
-                    name = trimmed,
-                    rules = draft.requestRules(),
-                    sorts = draft.sorts
-                )
-                val playlistId = state.playlistId
-                if (playlistId != null) {
-                    breadthGateway.updateSmartPlaylist(playlistId, request)
-                } else {
-                    breadthGateway.createSmartPlaylist(request)
+            val outcome = saveSmartPlaylistDraft(
+                breadthGateway = breadthGateway,
+                playlistId = playlistId,
+                draft = draft,
+                name = trimmed,
+                invalidMessage = context.getString(R.string.smartPlaylists_saveInvalid),
+                fallbackMessage = context.getString(R.string.smartPlaylists_saveFailed),
+                networkMessage = errorMessages::discoveryMessage
+            )
+            if (!isCurrentSave(operation, identity, playlistId, account)) return@launch
+            when (outcome) {
+                SmartPlaylistSaveOutcome.Saved -> {
+                    mutableState.update {
+                        it.copy(saving = false, saveError = null, saved = true)
+                    }
+                    changeSignal.notifyChanged()
                 }
-                if (operation != generation || currentAccount() != account) return@launch
-                mutableState.update {
-                    it.copy(saving = false, saveError = null, saved = true)
-                }
-                changeSignal.notifyChanged()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation || currentAccount() != account) return@launch
-                if (error is MarinerError.Unauthorized) {
+                SmartPlaylistSaveOutcome.Unauthorized -> {
                     handleUnauthorizedOnce()
                     mutableState.update { it.copy(saving = false) }
-                } else {
-                    val message = when {
-                        error is MarinerError.Server && error.statusCode == 422 ->
-                            context.getString(R.string.smartPlaylists_saveInvalid)
-                        error is MarinerError.Network -> errorMessages.discoveryMessage(error)
-                        else -> context.getString(R.string.smartPlaylists_saveFailed)
-                    }
-                    mutableState.update { it.copy(saving = false, saveError = message) }
+                }
+                is SmartPlaylistSaveOutcome.Failed -> {
+                    mutableState.update { it.copy(saving = false, saveError = outcome.message) }
                 }
             }
         }
     }
 
+    private fun isCurrentSave(
+        operation: Long,
+        identity: Long,
+        playlistId: String?,
+        account: AccountIdentity?
+    ): Boolean = operation == generation &&
+        identity == draftVersion &&
+        mutableState.value.playlistId == playlistId &&
+        currentAccount() == account
+
     private fun updateDraft(transform: (SmartPlaylistDraft) -> SmartPlaylistDraft) {
-        val current = mutableState.value.draft ?: return
+        val state = mutableState.value
+        if (state.saving) return
+        val current = state.draft ?: return
         val updated = transform(current)
         if (updated == current) return
+        draftVersion += 1
         mutableState.update { it.copy(draft = updated, saveError = null) }
         ensurePersonNames()
         schedulePreview()
@@ -363,51 +368,21 @@ class SmartPlaylistEditorViewModel @Inject constructor(
             )
         }
         lookupJob = viewModelScope.launch {
-            try {
-                val genres = breadthGateway.genres()
-                if (operation != generation || currentAccount() != account) return@launch
-                mutableState.update { state ->
-                    state.copy(
-                        lookups = state.lookups.copy(
-                            genres = mapper.genreChoices(genres),
-                            genresLoading = false
-                        )
+            val result = loadSmartPlaylistEditorLookups(
+                breadthGateway = breadthGateway,
+                mapper = mapper,
+                isCurrent = { operation == generation && currentAccount() == account }
+            ) ?: return@launch
+            if (result.unauthorized) handleUnauthorizedOnce()
+            mutableState.update { state ->
+                state.copy(
+                    lookups = state.lookups.copy(
+                        genres = result.genreChoices ?: state.lookups.genres,
+                        libraries = result.libraryChoices ?: state.lookups.libraries,
+                        genresLoading = false,
+                        librariesLoading = false
                     )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    return@launch
-                }
-                mutableState.update { state ->
-                    state.copy(lookups = state.lookups.copy(genresLoading = false))
-                }
-            }
-            try {
-                val libraries = breadthGateway.libraries()
-                if (operation != generation || currentAccount() != account) return@launch
-                mutableState.update { state ->
-                    state.copy(
-                        lookups = state.lookups.copy(
-                            libraries = mapper.libraryChoices(libraries),
-                            librariesLoading = false
-                        )
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    return@launch
-                }
-                mutableState.update { state ->
-                    state.copy(lookups = state.lookups.copy(librariesLoading = false))
-                }
+                )
             }
         }
     }
@@ -431,6 +406,12 @@ class SmartPlaylistEditorViewModel @Inject constructor(
                 }
                 try {
                     val person = breadthGateway.person(id)
+                    if (namesOperation != namesGeneration ||
+                        operation != generation ||
+                        currentAccount() != account
+                    ) {
+                        return@launch
+                    }
                     val choice = mapper.personChoice(person)
                     mutableState.update { state ->
                         state.copy(
@@ -442,6 +423,12 @@ class SmartPlaylistEditorViewModel @Inject constructor(
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: MarinerError) {
+                    if (namesOperation != namesGeneration ||
+                        operation != generation ||
+                        currentAccount() != account
+                    ) {
+                        return@launch
+                    }
                     if (error is MarinerError.Unauthorized) {
                         handleUnauthorizedOnce()
                         return@launch
@@ -456,6 +443,7 @@ class SmartPlaylistEditorViewModel @Inject constructor(
 
     private fun resetForSessionChange() {
         generation += 1
+        draftVersion += 1
         previewGeneration += 1
         searchGeneration += 1
         namesGeneration += 1

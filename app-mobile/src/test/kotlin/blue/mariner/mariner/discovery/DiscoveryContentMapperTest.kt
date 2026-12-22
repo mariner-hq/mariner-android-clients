@@ -20,10 +20,10 @@ class DiscoveryContentMapperTest {
     private val mapper = DiscoveryContentMapper(context)
 
     @Test
-    fun `fallback genre labels title case unknown and open keys safely`() {
+    fun `fallback genre labels match web rules for open provider names and casing`() {
         val labels = GenreLabels(context)
         assertEquals(
-            "Space Opera",
+            "Raw Server Name",
             labels.label(Genre(id = "g", key = "space_opera", name = "raw server name"))
         )
         assertEquals(
@@ -32,8 +32,36 @@ class DiscoveryContentMapperTest {
         )
         assertEquals("Open Format", labels.label(key = null, name = "open_format"))
         assertEquals(
+            "Shoegaze",
+            labels.label(Genre(id = "g", key = "open_shoegaze", name = "Shoegaze"))
+        )
+        assertEquals(
+            "Neo-noir",
+            labels.label(Genre(id = "g", key = "open_neo_noir", name = "neo-noir"))
+        )
+        assertEquals(
+            "حركة",
+            labels.label(Genre(id = "g", key = "open_1a2b3c4d5e6f7788", name = "حركة"))
+        )
+        assertEquals(
+            "HBO",
+            labels.label(Genre(id = "g", key = "open_hbo", name = "HBO"))
+        )
+        assertEquals(
+            "TV Movie",
+            labels.label(Genre(id = "g", key = "open_tv_movie", name = "tv movie"))
+        )
+        assertEquals(
+            "Science Fiction",
+            labels.label(Genre(id = "g", key = "open_scifi", name = "Science Fiction"))
+        )
+        assertEquals(
             context.getString(R.string.genres_unknown),
             labels.label(key = " ", name = null)
+        )
+        assertEquals(
+            context.getString(R.string.genres_unknown),
+            labels.label(key = "open_1a2b3c4d5e6f7788", name = null)
         )
     }
 

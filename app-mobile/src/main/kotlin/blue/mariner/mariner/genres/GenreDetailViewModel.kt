@@ -194,12 +194,15 @@ class GenreDetailViewModel @Inject constructor(
                     }
                     previous != null -> {
                         mutableState.update { state ->
+                            val latest = state.state as? GenreDetailState.Loaded ?: previous
                             state.copy(
-                                state = previous.copy(
+                                state = latest.copy(
                                     isRefreshing = false,
                                     refreshError = context.getString(
                                         R.string.genres_detailRefreshFailed
-                                    )
+                                    ),
+                                    isLoadingMore = false,
+                                    loadMoreError = null
                                 )
                             )
                         }

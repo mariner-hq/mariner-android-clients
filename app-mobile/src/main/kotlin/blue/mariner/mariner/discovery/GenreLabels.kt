@@ -15,9 +15,10 @@ class GenreLabels @Inject constructor(@ApplicationContext private val context: C
     fun label(genre: GenreResponse): String = label(genre.key, genre.name)
 
     fun label(key: String?, name: String? = null): String {
-        val labelRes = CANONICAL_KEYS[normalize(key)]
+        val normalizedKey = normalize(key)
+        val labelRes = CANONICAL_KEYS[normalizedKey]
         if (labelRes != null) return context.getString(labelRes)
-        return fallbackTitleCase(key, name)
+        return fallbackLabel(normalizedKey, key, name)
     }
 
     private fun normalize(key: String?): String? = key
@@ -29,23 +30,42 @@ class GenreLabels @Inject constructor(@ApplicationContext private val context: C
         ?.trim('_')
         ?.takeIf { it.isNotEmpty() }
 
-    private fun fallbackTitleCase(key: String?, name: String?): String {
-        val source = key.cleaned() ?: name.cleaned()
-            ?: return context.getString(R.string.genres_unknown)
-        val locale = uiLocale()
-        val words = source.split(Regex("[_\\-\\s]+"))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        if (words.isEmpty()) return context.getString(R.string.genres_unknown)
-        return words.joinToString(" ") { word ->
-            val lower = word.lowercase(locale)
-            lower.replaceFirstChar { it.titlecase(locale) }
+    private fun fallbackLabel(normalizedKey: String?, rawKey: String?, name: String?): String {
+        val providerName = name.cleaned()
+        if (normalizedKey != null && normalizedKey.startsWith("open_")) {
+            val source = providerName ?: return context.getString(R.string.genres_unknown)
+            return displayFallback(source)
         }
+        providerName?.let { name ->
+            if (normalizedKey == null) {
+                val words = name.split(Regex("[_\\-\\s]+"))
+                    .filter(String::isNotEmpty)
+                    .joinToString(" ")
+                return displayFallback(words)
+            }
+            return displayFallback(name)
+        }
+        val source = rawKey.cleaned()?.let { raw ->
+            raw.split(Regex("[_\\-\\s]+")).filter(String::isNotEmpty).joinToString(" ")
+        } ?: return context.getString(R.string.genres_unknown)
+        return displayFallback(source)
     }
 
-    private fun uiLocale(): Locale {
-        val locales = context.resources.configuration.locales
-        return if (locales.size() > 0) locales[0] else Locale.getDefault()
+    /** Matches Web `genreLabel`: only all-lowercase labels get title-cased. */
+    private fun displayFallback(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return context.getString(R.string.genres_unknown)
+        if (trimmed != trimmed.lowercase(Locale.ROOT)) return trimmed
+        return trimmed.split(Regex("\\s+"))
+            .filter(String::isNotEmpty)
+            .joinToString(" ") { word ->
+                if (word.lowercase(Locale.ROOT) == "tv") {
+                    "TV"
+                } else {
+                    word.lowercase(Locale.ROOT)
+                        .replaceFirstChar { it.titlecase(Locale.ROOT) }
+                }
+            }
     }
 
     private fun String?.cleaned(): String? = this?.trim()?.takeIf(String::isNotEmpty)
@@ -86,7 +106,11 @@ class GenreLabels @Inject constructor(@ApplicationContext private val context: C
             "tv_movie" to R.string.genres_tvMovie,
             "war" to R.string.genres_war,
             "war_politics" to R.string.genres_warPolitics,
-            "western" to R.string.genres_western
+            "western" to R.string.genres_western,
+            "suspense" to R.string.genres_suspense,
+            "mini_series" to R.string.genres_miniSeries,
+            "children" to R.string.genres_children,
+            "game_show" to R.string.genres_gameShow
         )
     }
 }

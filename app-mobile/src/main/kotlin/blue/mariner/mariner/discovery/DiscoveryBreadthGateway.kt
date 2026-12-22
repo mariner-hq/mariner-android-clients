@@ -27,6 +27,10 @@ interface DiscoveryBreadthGateway {
 
     suspend fun browseFavorites(request: BrowseRequest): PaginatedMediaItems
 
+    /**
+     * Lists collections, optionally probing membership for one target.
+     * Supplying both [containsItemId] and [containsShowId] is rejected.
+     */
     suspend fun collections(
         containsItemId: String? = null,
         containsShowId: String? = null

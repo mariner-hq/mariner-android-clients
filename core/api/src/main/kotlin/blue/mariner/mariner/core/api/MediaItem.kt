@@ -24,9 +24,9 @@ data class MediaItem(
     val seasonNumber: Int? = null,
     @SerialName("show_title")
     val showTitle: String? = null,
+    val favorited: Boolean = false,
     @SerialName("album_id")
     val albumId: String? = null,
     @SerialName("missing_since")
-    val missingSince: Long? = null,
-    val favorited: Boolean = false
+    val missingSince: Long? = null
 )

@@ -7,7 +7,7 @@
     <string name="addToCollection_couldNotLoad">Sammlungen konnten nicht geladen werden</string>
     <string name="addToCollection_createAndAdd">Erstellen und hinzufügen</string>
     <string name="addToCollection_createFailed">Die Sammlung konnte nicht erstellt werden. Versuchen Sie es erneut.</string>
-    <string name="addToCollection_emptyMessage">Erstellen Sie unten eine Sammlung, um diesen Titel hinzuzufügen.</string>
+    <string name="addToCollection_emptyMessage">Erstellen Sie oben eine Sammlung, um diesen Titel hinzuzufügen.</string>
     <string name="addToCollection_emptyTitle">Noch keine Sammlungen</string>
     <string name="addToCollection_inCollection">✓ In der Sammlung</string>
     <string name="addToCollection_loading">Sammlungen werden geladen</string>
@@ -263,6 +263,7 @@
     <string name="genres_animation">Animation</string>
     <string name="genres_anime">Anime</string>
     <string name="genres_biography">Biografie</string>
+    <string name="genres_children">Kinderprogramme</string>
     <string name="genres_comedy">Komödie</string>
     <string name="genres_couldNotLoad">Genres konnten nicht geladen werden</string>
     <string name="genres_crime">Krimi</string>
@@ -283,12 +284,14 @@
     <string name="genres_family">Familie</string>
     <string name="genres_fantasy">Fantasy</string>
     <string name="genres_filmNoir">Film noir</string>
+    <string name="genres_gameShow">Spielshow</string>
     <string name="genres_history">Geschichte</string>
     <string name="genres_horror">Horror</string>
     <string name="genres_itemCount">Titel: %1$d</string>
     <string name="genres_kids">Kinder</string>
     <string name="genres_loading">Genres werden geladen</string>
     <string name="genres_loadingAccessibility">Genres werden geladen</string>
+    <string name="genres_miniSeries">Miniserie</string>
     <string name="genres_music">Musik</string>
     <string name="genres_musical">Musical</string>
     <string name="genres_mystery">Mystery</string>
@@ -304,6 +307,7 @@
     <string name="genres_scienceFiction">Science-Fiction</string>
     <string name="genres_soap">Soap</string>
     <string name="genres_sport">Sport</string>
+    <string name="genres_suspense">Spannung</string>
     <string name="genres_talk">Talk</string>
     <string name="genres_thriller">Thriller</string>
     <string name="genres_title">Genres</string>
@@ -687,6 +691,7 @@
     <string name="smartPlaylists_ruleProviderTmdb">TMDB</string>
     <string name="smartPlaylists_ruleProviderTvdb">TVDB</string>
     <string name="smartPlaylists_ruleTrue">Ja</string>
+    <string name="smartPlaylists_ruleUnknownValue">Unbekannter Wert</string>
     <string name="smartPlaylists_ruleUnsupported">Nicht unterstützte Regel. Sie bleibt wie gespeichert, bis Sie sie entfernen.</string>
     <string name="smartPlaylists_ruleValueLabel">Wert</string>
     <string name="smartPlaylists_ruleValuePlaceholder">Wert eingeben</string>

@@ -269,6 +269,50 @@ class PeopleViewModelTest {
         assertEquals(PersonDetailPresentation.Loading, viewModel.uiState.value.presentation)
     }
 
+    @Test
+    fun `refresh failure while load more is in flight clears loading flags`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val loadMoreStarted = CompletableDeferred<Unit>()
+        val loadMoreGate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.peopleHandler = { _, _, _, _, _ ->
+            calls += 1
+            when {
+                calls == 1 -> PaginatedPeopleResponse(
+                    people = listOf(samplePerson(id = "p1")),
+                    total = 3,
+                    offset = 0,
+                    limit = 0
+                )
+                calls == 2 -> {
+                    loadMoreStarted.complete(Unit)
+                    loadMoreGate.await()
+                    PaginatedPeopleResponse()
+                }
+                else -> throw MarinerError.Server(500, "raw")
+            }
+        }
+        val viewModel = createPeopleViewModel(gateway)
+        viewModel.load()
+        viewModel.uiState.awaitState {
+            (it.state as? PeopleState.Loaded)?.hasMore == true
+        }
+        viewModel.loadMore()
+        loadMoreStarted.await()
+        assertTrue((viewModel.uiState.value.state as PeopleState.Loaded).isLoadingMore)
+
+        viewModel.refresh()
+        val failed = viewModel.uiState.awaitState {
+            (it.state as? PeopleState.Loaded)?.refreshError != null
+        }
+        val loaded = failed.state as PeopleState.Loaded
+        assertFalse(loaded.isRefreshing)
+        assertFalse(loaded.isLoadingMore)
+        assertNull(loaded.loadMoreError)
+        assertEquals(listOf("p1"), loaded.people.map { it.id })
+        loadMoreGate.complete(Unit)
+    }
+
     private fun createPeopleViewModel(
         gateway: FakeDiscoveryBreadthGateway,
         session: FakeSessionGateway = FakeSessionGateway()

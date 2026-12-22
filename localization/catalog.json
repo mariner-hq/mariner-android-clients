@@ -257,7 +257,11 @@
           "detailRefreshFailed": "Could not refresh this genre. Check the connection and try again.",
           "detailLoadMoreFailed": "Could not load more titles. Check the connection and try again.",
           "detailEndOfList": "All titles loaded",
-          "openDescription": "Open %1$s"
+          "openDescription": "Open %1$s",
+          "suspense": "Suspense",
+          "miniSeries": "Mini-Series",
+          "children": "Children",
+          "gameShow": "Game Show"
         },
         "playback": {
           "title": "Playback",
@@ -647,7 +651,7 @@
           "loadingAccessibility": "Loading collections",
           "couldNotLoad": "Could not load collections",
           "emptyTitle": "No collections yet",
-          "emptyMessage": "Create a collection below to add this title.",
+          "emptyMessage": "Create a collection above to add this title.",
           "newNameLabel": "New collection name",
           "createAndAdd": "Create and add",
           "createFailed": "Could not create the collection. Try again.",
@@ -830,7 +834,8 @@
           "editDescription": "Edit %1$s",
           "renameDescription": "Rename %1$s",
           "deleteDescription": "Delete %1$s",
-          "ruleListSelected": "Selected values"
+          "ruleListSelected": "Selected values",
+          "ruleUnknownValue": "Unknown value"
         }
       }
     },
@@ -1066,7 +1071,11 @@
           "detailRefreshFailed": "تعذر تحديث هذا النوع. تحقق من الاتصال وحاول مرة أخرى.",
           "detailLoadMoreFailed": "تعذر تحميل المزيد من العناوين. تحقق من الاتصال وحاول مرة أخرى.",
           "detailEndOfList": "تم تحميل كل العناوين",
-          "openDescription": "فتح %1$s"
+          "openDescription": "فتح %1$s",
+          "suspense": "تشويق",
+          "miniSeries": "مسلسل قصير",
+          "children": "محتوى الأطفال",
+          "gameShow": "برنامج مسابقات"
         },
         "playback": {
           "title": "التشغيل",
@@ -1456,7 +1465,7 @@
           "loadingAccessibility": "جارٍ تحميل المجموعات",
           "couldNotLoad": "تعذر تحميل المجموعات",
           "emptyTitle": "لا توجد مجموعات بعد",
-          "emptyMessage": "أنشئ مجموعة أدناه لإضافة هذا العنوان.",
+          "emptyMessage": "أنشئ مجموعة أعلاه لإضافة هذا العنوان.",
           "newNameLabel": "اسم المجموعة الجديدة",
           "createAndAdd": "إنشاء وإضافة",
           "createFailed": "تعذر إنشاء المجموعة. حاول مرة أخرى.",
@@ -1639,7 +1648,8 @@
           "editDescription": "تعديل %1$s",
           "renameDescription": "إعادة تسمية %1$s",
           "deleteDescription": "حذف %1$s",
-          "ruleListSelected": "القيم المحددة"
+          "ruleListSelected": "القيم المحددة",
+          "ruleUnknownValue": "قيمة غير معروفة"
         }
       }
     },
@@ -1875,7 +1885,11 @@
           "detailRefreshFailed": "Dieses Genre konnte nicht aktualisiert werden. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
           "detailLoadMoreFailed": "Weitere Titel konnten nicht geladen werden. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
           "detailEndOfList": "Alle Titel geladen",
-          "openDescription": "%1$s öffnen"
+          "openDescription": "%1$s öffnen",
+          "suspense": "Spannung",
+          "miniSeries": "Miniserie",
+          "children": "Kinderprogramme",
+          "gameShow": "Spielshow"
         },
         "playback": {
           "title": "Wiedergabe",
@@ -2265,7 +2279,7 @@
           "loadingAccessibility": "Sammlungen werden geladen",
           "couldNotLoad": "Sammlungen konnten nicht geladen werden",
           "emptyTitle": "Noch keine Sammlungen",
-          "emptyMessage": "Erstellen Sie unten eine Sammlung, um diesen Titel hinzuzufügen.",
+          "emptyMessage": "Erstellen Sie oben eine Sammlung, um diesen Titel hinzuzufügen.",
           "newNameLabel": "Name der neuen Sammlung",
           "createAndAdd": "Erstellen und hinzufügen",
           "createFailed": "Die Sammlung konnte nicht erstellt werden. Versuchen Sie es erneut.",
@@ -2448,7 +2462,8 @@
           "editDescription": "%1$s bearbeiten",
           "renameDescription": "%1$s umbenennen",
           "deleteDescription": "%1$s löschen",
-          "ruleListSelected": "Ausgewählte Werte"
+          "ruleListSelected": "Ausgewählte Werte",
+          "ruleUnknownValue": "Unbekannter Wert"
         }
       }
     },
@@ -2684,7 +2699,11 @@
           "detailRefreshFailed": "No se pudo actualizar este género. Comprueba la conexión e inténtalo de nuevo.",
           "detailLoadMoreFailed": "No se pudieron cargar más títulos. Comprueba la conexión e inténtalo de nuevo.",
           "detailEndOfList": "Todos los títulos cargados",
-          "openDescription": "Abrir %1$s"
+          "openDescription": "Abrir %1$s",
+          "suspense": "Intriga",
+          "miniSeries": "Miniserie",
+          "children": "Contenido infantil",
+          "gameShow": "Programa de concursos"
         },
         "playback": {
           "title": "Reproducción",
@@ -3074,7 +3093,7 @@
           "loadingAccessibility": "Cargando colecciones",
           "couldNotLoad": "No se pudieron cargar las colecciones",
           "emptyTitle": "Aún no hay colecciones",
-          "emptyMessage": "Crea una colección abajo para añadir este título.",
+          "emptyMessage": "Crea una colección arriba para añadir este título.",
           "newNameLabel": "Nombre de la nueva colección",
           "createAndAdd": "Crear y añadir",
           "createFailed": "No se pudo crear la colección. Inténtalo de nuevo.",
@@ -3257,7 +3276,8 @@
           "editDescription": "Editar %1$s",
           "renameDescription": "Cambiar nombre de %1$s",
           "deleteDescription": "Eliminar %1$s",
-          "ruleListSelected": "Valores seleccionados"
+          "ruleListSelected": "Valores seleccionados",
+          "ruleUnknownValue": "Valor desconocido"
         }
       }
     },
@@ -3493,7 +3513,11 @@
           "detailRefreshFailed": "Impossible d’actualiser ce genre. Vérifiez la connexion et réessayez.",
           "detailLoadMoreFailed": "Impossible de charger plus de titres. Vérifiez la connexion et réessayez.",
           "detailEndOfList": "Tous les titres sont chargés",
-          "openDescription": "Ouvrir %1$s"
+          "openDescription": "Ouvrir %1$s",
+          "suspense": "Intrigue",
+          "miniSeries": "Mini-série",
+          "children": "Programmes jeunesse",
+          "gameShow": "Jeu télévisé"
         },
         "playback": {
           "title": "Lecture",
@@ -3883,7 +3907,7 @@
           "loadingAccessibility": "Chargement des collections",
           "couldNotLoad": "Impossible de charger les collections",
           "emptyTitle": "Aucune collection pour le moment",
-          "emptyMessage": "Créez une collection ci-dessous pour ajouter ce titre.",
+          "emptyMessage": "Créez une collection ci-dessus pour ajouter ce titre.",
           "newNameLabel": "Nom de la nouvelle collection",
           "createAndAdd": "Créer et ajouter",
           "createFailed": "Impossible de créer la collection. Réessayez.",
@@ -4066,7 +4090,8 @@
           "editDescription": "Modifier %1$s",
           "renameDescription": "Renommer %1$s",
           "deleteDescription": "Supprimer %1$s",
-          "ruleListSelected": "Valeurs sélectionnées"
+          "ruleListSelected": "Valeurs sélectionnées",
+          "ruleUnknownValue": "Valeur inconnue"
         }
       }
     },
@@ -4302,7 +4327,11 @@
           "detailRefreshFailed": "Não foi possível atualizar este gênero. Verifique a conexão e tente novamente.",
           "detailLoadMoreFailed": "Não foi possível carregar mais títulos. Verifique a conexão e tente novamente.",
           "detailEndOfList": "Todos os títulos carregados",
-          "openDescription": "Abrir %1$s"
+          "openDescription": "Abrir %1$s",
+          "suspense": "Tensão",
+          "miniSeries": "Minissérie",
+          "children": "Conteúdo infantil",
+          "gameShow": "Programa de competição"
         },
         "playback": {
           "title": "Reprodução",
@@ -4692,7 +4721,7 @@
           "loadingAccessibility": "Carregando coleções",
           "couldNotLoad": "Não foi possível carregar as coleções",
           "emptyTitle": "Ainda não há coleções",
-          "emptyMessage": "Crie uma coleção abaixo para adicionar este título.",
+          "emptyMessage": "Crie uma coleção acima para adicionar este título.",
           "newNameLabel": "Nome da nova coleção",
           "createAndAdd": "Criar e adicionar",
           "createFailed": "Não foi possível criar a coleção. Tente novamente.",
@@ -4875,7 +4904,8 @@
           "editDescription": "Editar %1$s",
           "renameDescription": "Renomear %1$s",
           "deleteDescription": "Excluir %1$s",
-          "ruleListSelected": "Valores selecionados"
+          "ruleListSelected": "Valores selecionados",
+          "ruleUnknownValue": "Valor desconhecido"
         }
       }
     }

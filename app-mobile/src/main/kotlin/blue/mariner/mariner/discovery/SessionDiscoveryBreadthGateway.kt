@@ -44,8 +44,14 @@ class SessionDiscoveryBreadthGateway(private val sessionGateway: SessionGateway)
     override suspend fun collections(
         containsItemId: String?,
         containsShowId: String?
-    ): List<CollectionResponse> = fenced { client ->
-        client.collections(containsItemId, containsShowId)
+    ): List<CollectionResponse> {
+        require(containsItemId == null || containsShowId == null) {
+            "collections accepts at most one membership probe: " +
+                "containsItemId or containsShowId, not both"
+        }
+        return fenced { client ->
+            client.collections(containsItemId, containsShowId)
+        }
     }
 
     override suspend fun createCollection(name: String): CollectionResponse = fenced { client ->

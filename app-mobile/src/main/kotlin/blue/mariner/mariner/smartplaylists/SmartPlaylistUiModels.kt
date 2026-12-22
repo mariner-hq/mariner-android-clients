@@ -85,6 +85,7 @@ data class SmartPlaylistEditorLookups(
     val genres: List<SmartPlaylistChoiceUi> = emptyList(),
     val libraries: List<SmartPlaylistChoiceUi> = emptyList(),
     val personResults: List<SmartPlaylistChoiceUi> = emptyList(),
+    val personResultsQuery: String = "",
     val personNames: Map<String, String> = emptyMap(),
     val genresLoading: Boolean = false,
     val librariesLoading: Boolean = false,

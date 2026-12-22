@@ -33,7 +33,8 @@ internal fun SmartPlaylistValueEditor(
     lookups: SmartPlaylistEditorLookups,
     personQuery: String,
     mapper: SmartPlaylistUiMapper,
-    actions: SmartPlaylistRuleEditorActions
+    actions: SmartPlaylistRuleEditorActions,
+    enabled: Boolean
 ) {
     when (clause.field.spec.control) {
         SmartPlaylistFieldControl.Text -> {
@@ -43,6 +44,7 @@ internal fun SmartPlaylistValueEditor(
                 onValueChange = { actions.onTextChange(nodeId, it) },
                 label = stringResource(R.string.smartPlaylists_ruleValueLabel),
                 placeholder = stringResource(R.string.smartPlaylists_ruleValuePlaceholder),
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -51,13 +53,18 @@ internal fun SmartPlaylistValueEditor(
             clause = clause,
             nodeId = nodeId,
             decimal = clause.field.spec.control == SmartPlaylistFieldControl.Float,
+            enabled = enabled,
             onValueChange = { actions.onNumberChange(nodeId, it) }
         )
         SmartPlaylistFieldControl.Bool -> {
-            val enabled = (clause.value as? SmartPlaylistRuleValue.Bool)?.value ?: false
+            val boolValue = (clause.value as? SmartPlaylistRuleValue.Bool)?.value ?: false
             val labels = mapper.labels()
             val valueText = stringResource(
-                if (enabled) R.string.smartPlaylists_ruleTrue else R.string.smartPlaylists_ruleFalse
+                if (boolValue) {
+                    R.string.smartPlaylists_ruleTrue
+                } else {
+                    R.string.smartPlaylists_ruleFalse
+                }
             )
             val description = stringResource(
                 R.string.smartPlaylists_ruleFieldValueFormat,
@@ -66,7 +73,8 @@ internal fun SmartPlaylistValueEditor(
             )
             MarinerSecondaryButton(
                 text = valueText,
-                onClick = { actions.onBoolChange(nodeId, !enabled) },
+                onClick = { actions.onBoolChange(nodeId, !boolValue) },
+                enabled = enabled,
                 modifier = Modifier.semantics { contentDescription = description }
             )
         }
@@ -80,6 +88,7 @@ internal fun SmartPlaylistValueEditor(
                     placeholder = stringResource(
                         R.string.smartPlaylists_rulePersonSearchPlaceholder
                     ),
+                    enabled = enabled,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (lookups.searchLoading) {
@@ -97,11 +106,14 @@ internal fun SmartPlaylistValueEditor(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
+                val currentResults = personQuery.trim().let { query ->
+                    if (lookups.personResultsQuery == query) lookups.personResults else emptyList()
+                }
                 if (
                     !lookups.searchLoading &&
                     lookups.searchError == null &&
                     personQuery.trim().length >= 2 &&
-                    lookups.personResults.isEmpty()
+                    currentResults.isEmpty()
                 ) {
                     Text(
                         text = stringResource(R.string.smartPlaylists_rulePersonSearchEmpty),
@@ -123,7 +135,9 @@ internal fun SmartPlaylistValueEditor(
                 clause = clause,
                 nodeId = nodeId,
                 lookups = lookups,
+                personQuery = personQuery,
                 mapper = mapper,
+                enabled = enabled,
                 onToggle = { value -> actions.onToggleListValue(nodeId, value) }
             )
         }
@@ -131,7 +145,8 @@ internal fun SmartPlaylistValueEditor(
             clause = clause,
             nodeId = nodeId,
             mapper = mapper,
-            actions = actions
+            actions = actions,
+            enabled = enabled
         )
     }
 }
@@ -141,6 +156,7 @@ private fun RuleNumericField(
     clause: SmartPlaylistRuleClause,
     nodeId: String,
     decimal: Boolean,
+    enabled: Boolean,
     onValueChange: (String) -> Unit
 ) {
     val initial = when (val value = clause.value) {
@@ -158,6 +174,7 @@ private fun RuleNumericField(
         label = stringResource(R.string.smartPlaylists_ruleValueLabel),
         placeholder = stringResource(R.string.smartPlaylists_ruleValuePlaceholder),
         keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -168,11 +185,13 @@ private fun ListValueEditor(
     clause: SmartPlaylistRuleClause,
     nodeId: String,
     lookups: SmartPlaylistEditorLookups,
+    personQuery: String,
     mapper: SmartPlaylistUiMapper,
+    enabled: Boolean,
     onToggle: (String) -> Unit
 ) {
     val selected = (clause.value as? SmartPlaylistRuleValue.TextList)?.values.orEmpty()
-    val options = listOptions(clause.field, lookups, mapper)
+    val options = listOptions(clause.field, lookups, personQuery, mapper)
     val selectedChoices = selected.map { value ->
         SmartPlaylistChoiceUi(value, listValueLabel(clause.field, value, lookups, mapper))
     }
@@ -205,6 +224,7 @@ private fun ListValueEditor(
                     MarinerSecondaryButton(
                         text = choice.label,
                         onClick = { onToggle(choice.id) },
+                        enabled = enabled,
                         destructive = true,
                         modifier = Modifier.semantics {
                             contentDescription = removeDescription
@@ -223,7 +243,8 @@ private fun ListValueEditor(
                 remaining.forEach { option ->
                     MarinerSecondaryButton(
                         text = option.label,
-                        onClick = { onToggle(option.id) }
+                        onClick = { onToggle(option.id) },
+                        enabled = enabled
                     )
                 }
             }
@@ -234,13 +255,20 @@ private fun ListValueEditor(
 private fun listOptions(
     field: SmartPlaylistRuleField,
     lookups: SmartPlaylistEditorLookups,
+    personQuery: String,
     mapper: SmartPlaylistUiMapper
 ): List<SmartPlaylistChoiceUi> = when (field) {
     SmartPlaylistRuleField.Kind -> mapper.kindChoices()
     SmartPlaylistRuleField.Genre -> lookups.genres
     SmartPlaylistRuleField.ContentRating -> mapper.contentRatingChoices()
     SmartPlaylistRuleField.Library -> lookups.libraries
-    SmartPlaylistRuleField.Person -> lookups.personResults
+    SmartPlaylistRuleField.Person -> if (
+        lookups.personResultsQuery == personQuery.trim()
+    ) {
+        lookups.personResults
+    } else {
+        emptyList()
+    }
     else -> emptyList()
 }
 
@@ -251,10 +279,11 @@ private fun listValueLabel(
     mapper: SmartPlaylistUiMapper
 ): String = when (field) {
     SmartPlaylistRuleField.Kind -> mapper.kindLabel(value)
-    SmartPlaylistRuleField.Genre -> lookups.genres.firstOrNull { it.id == value }?.label ?: value
+    SmartPlaylistRuleField.Genre ->
+        lookups.genres.firstOrNull { it.id == value }?.label ?: mapper.unknownValueLabel()
     SmartPlaylistRuleField.Library ->
-        lookups.libraries.firstOrNull { it.id == value }?.label ?: value
-    SmartPlaylistRuleField.Person -> lookups.personNames[value] ?: value
+        lookups.libraries.firstOrNull { it.id == value }?.label ?: mapper.unknownValueLabel()
+    SmartPlaylistRuleField.Person -> lookups.personNames[value] ?: mapper.unknownValueLabel()
     else -> value
 }
 
@@ -264,7 +293,8 @@ private fun ProviderScoreEditor(
     clause: SmartPlaylistRuleClause,
     nodeId: String,
     mapper: SmartPlaylistUiMapper,
-    actions: SmartPlaylistRuleEditorActions
+    actions: SmartPlaylistRuleEditorActions,
+    enabled: Boolean
 ) {
     val score = (clause.value as? SmartPlaylistRuleValue.ProviderScore)?.score
         ?: SmartPlaylistProviderScore("tmdb", "user_rating", null)
@@ -284,12 +314,14 @@ private fun ProviderScoreEditor(
                 currentText = labels.providerLabel(score.provider),
                 options = mapper.providerChoices(score.provider),
                 onSelect = { actions.onProviderChange(nodeId, it) },
+                enabled = enabled,
                 label = stringResource(R.string.smartPlaylists_ruleProviderLabel)
             )
             SmartPlaylistMenuButton(
                 currentText = labels.metricLabel(score.metric),
-                options = mapper.metricChoices(score.metric),
+                options = mapper.metricChoices(score.provider, score.metric),
                 onSelect = { actions.onMetricChange(nodeId, it) },
+                enabled = enabled,
                 label = stringResource(R.string.smartPlaylists_ruleMetricLabel)
             )
         }
@@ -302,6 +334,7 @@ private fun ProviderScoreEditor(
             label = stringResource(R.string.smartPlaylists_ruleValueLabel),
             placeholder = stringResource(R.string.smartPlaylists_ruleValuePlaceholder),
             keyboardType = KeyboardType.Decimal,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth()
         )
     }

@@ -56,7 +56,8 @@ class SmartPlaylistUiMapper @Inject constructor(
         ),
         sortLabels = SmartPlaylistSortField.entries.associateWith { field ->
             context.getString(sortLabelRes(field))
-        }
+        },
+        unknownValue = context.getString(R.string.smartPlaylists_ruleUnknownValue)
     )
 
     fun summary(
@@ -64,10 +65,13 @@ class SmartPlaylistUiMapper @Inject constructor(
         lookups: SmartPlaylistLookupNames = SmartPlaylistLookupNames()
     ): String = SmartPlaylistRuleSummary.summary(rules, labels(), lookups)
 
-    fun smartPlaylist(response: SmartPlaylistResponse): SmartPlaylistUi = SmartPlaylistUi(
+    fun smartPlaylist(
+        response: SmartPlaylistResponse,
+        lookups: SmartPlaylistLookupNames = SmartPlaylistLookupNames()
+    ): SmartPlaylistUi = SmartPlaylistUi(
         id = response.id,
         name = response.name.trim().ifEmpty { context.getString(R.string.smartPlaylists_title) },
-        summary = summary(response.rules),
+        summary = summary(response.rules, lookups),
         autoUpdating = true
     )
 
@@ -133,18 +137,10 @@ class SmartPlaylistUiMapper @Inject constructor(
         }
     }
 
-    fun metricChoices(current: String?): List<SmartPlaylistChoiceUi> {
+    fun metricChoices(provider: String, current: String?): List<SmartPlaylistChoiceUi> {
         val labels = labels()
-        val base = listOf(
-            SmartPlaylistChoiceUi("user_rating", labels.metricLabel("user_rating")),
-            SmartPlaylistChoiceUi("critic_rating", labels.metricLabel("critic_rating")),
-            SmartPlaylistChoiceUi("popularity", labels.metricLabel("popularity"))
-        )
-        val unknown = current?.takeIf { it.isNotBlank() && base.none { item -> item.id == it } }
-        return if (unknown != null) {
-            base + SmartPlaylistChoiceUi(unknown, labels.metricLabel(unknown))
-        } else {
-            base
+        return SmartPlaylistProviderScoreMetrics.options(provider, current).map { metric ->
+            SmartPlaylistChoiceUi(metric, labels.metricLabel(metric))
         }
     }
 
@@ -170,6 +166,8 @@ class SmartPlaylistUiMapper @Inject constructor(
     fun sortLabel(field: SmartPlaylistSortField): String = labels().sortLabel(field)
 
     fun kindLabel(value: String): String = labels().kindLabel(value)
+
+    fun unknownValueLabel(): String = labels().unknownValue
 
     fun fieldLabelRes(field: SmartPlaylistRuleField): Int = when (field) {
         SmartPlaylistRuleField.Title -> R.string.smartPlaylists_ruleFieldTitle

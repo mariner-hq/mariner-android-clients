@@ -195,8 +195,10 @@ class CollectionsViewModel @Inject constructor(
                         )
                     }
                     previous != null -> {
+                        val latest = mutableState.value.state as? CollectionsState.Loaded
+                            ?: previous
                         mutableState.value = CollectionsUiState(
-                            state = previous.copy(
+                            state = latest.copy(
                                 isRefreshing = false,
                                 refreshError = context.getString(R.string.collections_refreshFailed)
                             )

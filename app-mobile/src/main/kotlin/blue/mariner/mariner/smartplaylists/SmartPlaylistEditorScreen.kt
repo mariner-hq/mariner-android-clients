@@ -1,5 +1,6 @@
 package blue.mariner.mariner.smartplaylists
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
@@ -62,11 +64,14 @@ fun SmartPlaylistEditorRoute(
     LaunchedEffect(state.saved) {
         if (state.saved) onSaved()
     }
+    BackHandler(enabled = state.saving) {
+        // Keep the editor route in place while the saved snapshot is in flight.
+    }
     SmartPlaylistEditorScreen(
         state = state,
         mapper = mapper,
         isNew = playlistId == null,
-        onBack = onBack,
+        onBack = { if (!state.saving) onBack() },
         onRetry = { viewModel.load(playlistId, name) },
         onNameChange = viewModel::onNameChange,
         onAddClause = viewModel::addClause,
@@ -289,7 +294,8 @@ private fun EditorContent(
             lookups = state.lookups,
             personQuery = state.personQuery,
             mapper = mapper,
-            actions = actions
+            actions = actions,
+            enabled = !state.saving
         )
         state.saveError?.let { message ->
             Text(
@@ -357,6 +363,7 @@ private fun EditorSortSection(
                                 onUpdateSortField(row.id, selected)
                             }
                         },
+                        enabled = enabled,
                         label = stringResource(R.string.smartPlaylists_sortFieldLabel)
                     )
                     val directionLabel = stringResource(
@@ -376,6 +383,7 @@ private fun EditorSortSection(
                         enabled = enabled,
                         modifier = Modifier.semantics {
                             contentDescription = directionDescription
+                            stateDescription = directionLabel
                         }
                     )
                 } else {

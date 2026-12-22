@@ -169,6 +169,57 @@ class GenresViewModelTest {
         assertEquals(2, loads)
     }
 
+    @Test
+    fun `genre detail refresh failure while load more is in flight clears loading flags`() =
+        runTest {
+            val gateway = FakeDiscoveryBreadthGateway()
+            gateway.genreHandler = { id -> sampleGenre(id = id) }
+            val loadMoreStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val loadMoreGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var calls = 0
+            gateway.genreItemsHandler = { _, offset, _ ->
+                calls += 1
+                when {
+                    calls == 1 -> PaginatedLibraryEntries(
+                        items = listOf(sampleMediaEntry(id = "m1")),
+                        total = 3,
+                        offset = 0,
+                        limit = 0
+                    )
+                    calls == 2 -> {
+                        loadMoreStarted.complete(Unit)
+                        loadMoreGate.await()
+                        PaginatedLibraryEntries()
+                    }
+                    else -> {
+                        assertTrue(offset == 0L)
+                        throw MarinerError.Server(500, "raw")
+                    }
+                }
+            }
+            val viewModel = createGenreDetailViewModel(gateway)
+            viewModel.load("g1", "Drama")
+            viewModel.uiState.awaitState {
+                (it.state as? GenreDetailState.Loaded)?.hasMore == true
+            }
+            viewModel.loadMore()
+            loadMoreStarted.await()
+            assertTrue(
+                (viewModel.uiState.value.state as GenreDetailState.Loaded).isLoadingMore
+            )
+
+            viewModel.refresh()
+            val failed = viewModel.uiState.awaitState {
+                (it.state as? GenreDetailState.Loaded)?.refreshError != null
+            }
+            val loaded = failed.state as GenreDetailState.Loaded
+            assertEquals(false, loaded.isRefreshing)
+            assertEquals(false, loaded.isLoadingMore)
+            assertEquals(null, loaded.loadMoreError)
+            assertEquals(listOf("m1"), loaded.entries.map { it.id })
+            loadMoreGate.complete(Unit)
+        }
+
     private fun createViewModel(
         gateway: FakeDiscoveryBreadthGateway,
         session: FakeSessionGateway = FakeSessionGateway()

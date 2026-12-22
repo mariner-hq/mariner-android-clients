@@ -389,6 +389,20 @@ class SessionDiscoveryBreadthGatewayTest {
         }
     }
 
+    @Test
+    fun `collections rejects both membership probes before sending a request`() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val gateway = gatewayFor(server)
+            val error = runCatching {
+                gateway.collections(containsItemId = "item-1", containsShowId = "show-1")
+            }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertTrue(error?.message.orEmpty().contains("not both"))
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     private fun gatewayFor(server: MockWebServer): SessionDiscoveryBreadthGateway {
         val client = MarinerApiClient(
             baseUrl = server.url("/").toString().trimEnd('/'),

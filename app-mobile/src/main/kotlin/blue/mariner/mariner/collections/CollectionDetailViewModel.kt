@@ -72,6 +72,22 @@ class CollectionDetailViewModel @Inject constructor(
         startFirstPage(resetContent = true)
     }
 
+    /** Loads the route once, or refreshes a retained loaded collection on return. */
+    fun onRouteEntered(collectionId: String, name: String) {
+        if (collectionId.isBlank()) return
+        if (collectionId != currentId) {
+            load(collectionId, name)
+            return
+        }
+        when (val state = mutableState.value.state) {
+            is CollectionDetailState.Loaded -> if (!state.isRefreshing) {
+                startFirstPage(resetContent = false)
+            }
+            is CollectionDetailState.Error -> startFirstPage(resetContent = true)
+            CollectionDetailState.Loading -> Unit
+        }
+    }
+
     fun retry() {
         if (currentId == null) return
         startFirstPage(resetContent = true)
@@ -84,7 +100,8 @@ class CollectionDetailViewModel @Inject constructor(
 
     /** Refreshes a loaded collection when the screen returns to the foreground. */
     fun onForeground() {
-        if (currentId != null && mutableState.value.state is CollectionDetailState.Loaded) {
+        val loaded = mutableState.value.state as? CollectionDetailState.Loaded ?: return
+        if (currentId != null && !loaded.isRefreshing) {
             startFirstPage(resetContent = false)
         }
     }
@@ -171,13 +188,25 @@ class CollectionDetailViewModel @Inject constructor(
                         it.id == entry.id && it.kind == entry.kind
                     }
                     val removed = loaded.entries.size != remaining.size
+                    val total = if (removed) {
+                        (loaded.total - 1).coerceAtLeast(0)
+                    } else {
+                        loaded.total
+                    }
+                    val nextOffset = if (removed) {
+                        (loaded.nextOffset - 1).coerceAtLeast(0)
+                    } else {
+                        loaded.nextOffset
+                    }
                     state.copy(
                         state = loaded.copy(
                             entries = remaining,
-                            total = if (removed) {
-                                (loaded.total - 1).coerceAtLeast(0)
+                            total = total,
+                            nextOffset = nextOffset,
+                            hasMore = if (removed) {
+                                nextOffset.toLong() < total
                             } else {
-                                loaded.total
+                                loaded.hasMore
                             }
                         ),
                         removingEntryIds = state.removingEntryIds - entry.id,
@@ -327,12 +356,16 @@ class CollectionDetailViewModel @Inject constructor(
                     }
                     previous != null -> {
                         mutableState.update { state ->
+                            val latest = state.state as? CollectionDetailState.Loaded
+                                ?: previous
                             state.copy(
-                                state = previous.copy(
+                                state = latest.copy(
                                     isRefreshing = false,
                                     refreshError = context.getString(
                                         R.string.collections_detailRefreshFailed
-                                    )
+                                    ),
+                                    isLoadingMore = false,
+                                    loadMoreError = null
                                 )
                             )
                         }

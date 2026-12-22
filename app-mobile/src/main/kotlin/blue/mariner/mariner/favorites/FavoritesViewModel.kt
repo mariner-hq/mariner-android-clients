@@ -142,13 +142,25 @@ class FavoritesViewModel @Inject constructor(
                     val latest = state.state as? FavoritesState.Loaded ?: return@update state
                     val remaining = latest.entries.filterNot { it.id == itemId }
                     val removed = latest.entries.size != remaining.size
+                    val total = if (removed) {
+                        (latest.total - 1).coerceAtLeast(0)
+                    } else {
+                        latest.total
+                    }
+                    val nextOffset = if (removed) {
+                        (latest.nextOffset - 1).coerceAtLeast(0)
+                    } else {
+                        latest.nextOffset
+                    }
                     state.copy(
                         state = latest.copy(
                             entries = remaining,
-                            total = if (removed) {
-                                (latest.total - 1).coerceAtLeast(0)
+                            total = total,
+                            nextOffset = nextOffset,
+                            hasMore = if (removed) {
+                                nextOffset.toLong() < total
                             } else {
-                                latest.total
+                                latest.hasMore
                             }
                         ),
                         busyItemIds = state.busyItemIds - itemId,
@@ -233,10 +245,13 @@ class FavoritesViewModel @Inject constructor(
                     mutableState.value = FavoritesUiState(state = FavoritesState.Loading)
                 } else if (previous != null) {
                     mutableState.update {
+                        val latest = it.state as? FavoritesState.Loaded ?: previous
                         it.copy(
-                            state = previous.copy(
+                            state = latest.copy(
                                 isRefreshing = false,
-                                refreshError = context.getString(R.string.favorites_refreshFailed)
+                                refreshError = context.getString(R.string.favorites_refreshFailed),
+                                isLoadingMore = false,
+                                loadMoreError = null
                             )
                         )
                     }
