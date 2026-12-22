@@ -70,9 +70,13 @@
   reader cleanup and fresh reader IDs even when a server session ID is reused,
   stale or delayed DELETE isolation, single-slot reconciliation retrying a
   scoped DELETE before extra transcode starts with fallback for failed or
-  unknown starts and late responses, bounded reconciliation, gated
-  reconciliation abort with temporary reader cleanup, cleared/evicted/newer
-  pending token fencing, stale 401 isolation, real SessionStore
+  unknown starts and late responses, bounded reconciliation budget, gated
+  reconciliation abort with temporary reader cleanup, overlapping supersession
+  excluding claimed entries even across Busy retries, late original start
+  preserving independently owned temporary cleanup, cleared/evicted/newer
+  pending token fencing with bounded detached cleanup retry, reusable close
+  versus terminal disposal that bounds request lifetime while keeping final
+  progress and DELETE alive, stale 401 isolation, real SessionStore
   switch/expiry/logout/same-user-relogin cleanup fencing without anonymous or
   replacement deletes, parked subtitle overlay timing at non-zero anchors and
   parked seeks, replay-from-zero, item-ID validation, delivered-

@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
+import kotlinx.coroutines.cancel
 
 /** User transport, lifecycle and teardown intents for the playback controller. */
 internal fun PlaybackSessionController.togglePlayPause() {
@@ -161,4 +162,9 @@ internal fun PlaybackSessionController.dispose() {
         closed = true
         finishPlayback(resetState = false)
     }
+    // Terminal disposal bounds any in-flight start request lifetime and drops
+    // recovery bookkeeping, while cleanupScope stays alive so the final
+    // progress save and active-reader DELETE scheduled above can finish.
+    requestScope.cancel()
+    resources.clearPendingRecovery()
 }

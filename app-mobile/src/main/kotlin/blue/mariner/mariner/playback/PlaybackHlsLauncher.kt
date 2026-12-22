@@ -31,8 +31,6 @@ internal class PlaybackHlsLauncher(
     private val resources: PlaybackSessionResources,
     private val requestScope: CoroutineScope
 ) {
-    private data class ReconciledReader(val clientSessionId: String, val token: Long)
-
     private sealed interface StartOutcome {
         data class Started(val start: PlaybackHlsSessionStart) : StartOutcome
 
@@ -125,9 +123,7 @@ internal class PlaybackHlsLauncher(
                     }
                 }
             } finally {
-                reconciled.forEach {
-                    resources.schedulePendingCleanup(it.clientSessionId, it.token)
-                }
+                reconciled.forEach { resources.schedulePendingCleanup(it) }
             }
         }
     }
@@ -217,73 +213,100 @@ internal class PlaybackHlsLauncher(
         var completed = false
         try {
             for (entry in pending) {
-                if (!isCurrent()) break
-                if (!resources.isPendingTokenCurrent(entry.clientSessionId, entry.token)) {
-                    continue
-                }
-                val knownSessionId = entry.sessionId
-                val knownCleanup = entry.cleanup
-                if (knownSessionId != null && knownCleanup != null) {
-                    val remaining = remainingMs(deadlineNanos)
-                    if (remaining <= 0L) break
-                    val outcome = attemptHlsCleanup(
-                        cleanup = knownCleanup,
-                        sessionId = knownSessionId,
-                        clientSessionId = entry.clientSessionId,
-                        timeoutMs = minOf(
-                            timing.hlsDeleteTimeoutMs.coerceAtLeast(1L),
-                            remaining
+                if (!isCurrent() || remainingMs(deadlineNanos) <= 0L) break
+                val claimToken = resources.claimPending(
+                    entry.clientSessionId,
+                    entry.token
+                ) ?: continue
+                var claimOpen = true
+                try {
+                    val knownSessionId = entry.sessionId
+                    val knownCleanup = entry.cleanup
+                    if (knownSessionId != null && knownCleanup != null) {
+                        val remaining = remainingMs(deadlineNanos)
+                        if (remaining <= 0L) break
+                        val outcome = attemptHlsCleanup(
+                            cleanup = knownCleanup,
+                            sessionId = knownSessionId,
+                            clientSessionId = entry.clientSessionId,
+                            timeoutMs = minOf(
+                                timing.hlsDeleteTimeoutMs.coerceAtLeast(1L),
+                                remaining
+                            )
                         )
-                    )
-                    when (outcome) {
-                        HlsCleanupOutcome.Settled -> {
-                            resources.dropPending(entry.clientSessionId, entry.token)
+                        when (outcome) {
+                            HlsCleanupOutcome.Settled -> {
+                                resources.dropPending(entry.clientSessionId, claimToken)
+                                claimOpen = false
+                                continue
+                            }
+                            HlsCleanupOutcome.Revoked -> {
+                                resources.dropPending(entry.clientSessionId, claimToken)
+                                claimOpen = false
+                                if (!isCurrent()) {
+                                    throw PlaybackAttemptException.Superseded()
+                                }
+                                throw MarinerError.Unauthorized()
+                            }
+                            HlsCleanupOutcome.Failed -> Unit
+                        }
+                        if (!isCurrent()) break
+                        if (!resources.isPendingTokenCurrent(
+                                entry.clientSessionId,
+                                claimToken
+                            )
+                        ) {
+                            claimOpen = false
                             continue
                         }
-                        HlsCleanupOutcome.Revoked -> {
-                            resources.dropPending(entry.clientSessionId, entry.token)
-                            throw MarinerError.Unauthorized()
-                        }
-                        HlsCleanupOutcome.Failed -> Unit
                     }
+                    val remaining = remainingMs(deadlineNanos)
+                    if (remaining <= 0L) break
                     if (!isCurrent()) break
-                    if (!resources.isPendingTokenCurrent(entry.clientSessionId, entry.token)) {
+                    val deferred = launchStartRequest(
+                        itemId = itemId,
+                        startSeconds = startSeconds,
+                        clientSessionId = entry.clientSessionId,
+                        subtitleTrackId = subtitleTrackId,
+                        hdr = hdr
+                    )
+                    val start = try {
+                        awaitStartWithTimeout(deferred, remaining)
+                    } catch (error: MarinerError) {
+                        if (error is MarinerError.Unauthorized) {
+                            resources.dropPending(entry.clientSessionId, claimToken)
+                            claimOpen = false
+                            if (!isCurrent()) {
+                                throw PlaybackAttemptException.Superseded()
+                            }
+                            throw error
+                        }
+                        // Other typed failures keep this pending entry for a later start.
+                        if (!isCurrent()) {
+                            throw PlaybackAttemptException.Superseded()
+                        }
                         continue
                     }
-                }
-                val remaining = remainingMs(deadlineNanos)
-                if (remaining <= 0L) break
-                val deferred = launchStartRequest(
-                    itemId = itemId,
-                    startSeconds = startSeconds,
-                    clientSessionId = entry.clientSessionId,
-                    subtitleTrackId = subtitleTrackId,
-                    hdr = hdr
-                )
-                val start = try {
-                    awaitStartWithTimeout(deferred, remaining)
-                } catch (error: MarinerError) {
-                    if (error is MarinerError.Unauthorized) {
-                        resources.dropPending(entry.clientSessionId, entry.token)
-                        throw error
+                    when {
+                        start == null -> {
+                            resources.releasePendingClaim(entry.clientSessionId, claimToken)
+                            claimOpen = false
+                            watchLateStart(entry.clientSessionId, claimToken, deferred)
+                            if (!isCurrent()) break
+                        }
+                        else -> {
+                            reconciled += resources.registerReconciledReader(
+                                entry.clientSessionId,
+                                claimToken,
+                                start
+                            )
+                            claimOpen = false
+                            if (!isCurrent()) break
+                        }
                     }
-                    // Other typed failures keep this pending entry for a later start.
-                    continue
-                }
-                when {
-                    start == null -> {
-                        watchLateStart(entry.clientSessionId, entry.token, deferred)
-                    }
-                    resources.updateReconciled(entry.clientSessionId, entry.token, start) -> {
-                        reconciled += ReconciledReader(entry.clientSessionId, entry.token)
-                    }
-                    else -> {
-                        resources.markLateStart(
-                            clientSessionId = entry.clientSessionId,
-                            token = entry.token,
-                            sessionId = start.response.sessionId,
-                            cleanup = start.cleanup
-                        )
+                } finally {
+                    if (claimOpen) {
+                        resources.releasePendingClaim(entry.clientSessionId, claimToken)
                     }
                 }
             }
@@ -291,9 +314,7 @@ internal class PlaybackHlsLauncher(
             return reconciled
         } finally {
             if (!completed) {
-                reconciled.forEach {
-                    resources.schedulePendingCleanup(it.clientSessionId, it.token)
-                }
+                reconciled.forEach { resources.schedulePendingCleanup(it) }
             }
         }
     }

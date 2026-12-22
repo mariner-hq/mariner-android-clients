@@ -1,6 +1,7 @@
 package blue.mariner.mariner.playback
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.HlsSessionResponse
@@ -10,7 +11,9 @@ import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -30,6 +33,14 @@ class PlaybackHlsCleanupTest {
     private fun sequentialClientIds(): PlaybackClientSessionIdProvider {
         var next = 0
         return PlaybackClientSessionIdProvider { "client-${++next}" }
+    }
+
+    private suspend fun disposePlaybackViewModel(viewModel: PlaybackViewModel) {
+        val method = PlaybackViewModel::class.java.getDeclaredMethod("onCleared")
+        method.isAccessible = true
+        method.invoke(viewModel)
+        viewModel.viewModelScope.cancel()
+        viewModel.viewModelScope.coroutineContext[Job]?.join()
     }
 
     private fun hlsResponse(
@@ -409,6 +420,90 @@ class PlaybackHlsCleanupTest {
         assertTrue(gateway.endHlsRequests.isEmpty())
         assertEquals("owner-A", gateway.rejectedHlsCleanups.single().owner)
         assertEquals(listOf("owner-A"), gateway.hlsOwnerAcquisitions)
+    }
+
+    @Test
+    fun `terminal dispose cancels in flight start request without preparing`() = runTest {
+        val gateway = hlsGateway()
+        val startEntered = CompletableDeferred<Unit>()
+        val startCancelled = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<Unit>()
+        gateway.startHlsHandler = { request ->
+            startEntered.complete(Unit)
+            try {
+                never.await()
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                startCancelled.complete(Unit)
+                throw cancellation
+            }
+            hlsResponse(request, sessionId = "late")
+        }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 10_000L)
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds(),
+            timing = timing
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { startEntered.isCompleted }
+
+        disposePlaybackViewModel(viewModel)
+        awaitCondition { startCancelled.isCompleted }
+
+        assertTrue(engine.prepares.isEmpty())
+        assertTrue(gateway.endHlsRequests.isEmpty())
+    }
+
+    @Test
+    fun `terminal dispose keeps final progress and active delete alive`() = runTest {
+        val gateway = hlsGateway()
+        val deleteEntered = CompletableDeferred<Unit>()
+        val releaseDelete = CompletableDeferred<Unit>()
+        val deleteFinished = CompletableDeferred<Unit>()
+        val updateEntered = CompletableDeferred<Unit>()
+        val releaseUpdate = CompletableDeferred<Unit>()
+        val updateFinished = CompletableDeferred<Unit>()
+        gateway.endHlsHandler = { _, _ ->
+            deleteEntered.complete(Unit)
+            releaseDelete.await()
+            deleteFinished.complete(Unit)
+        }
+        gateway.updateHandler = { itemId, request ->
+            updateEntered.complete(Unit)
+            releaseUpdate.await()
+            updateFinished.complete(Unit)
+            samplePlaybackState(
+                itemId = itemId,
+                positionSeconds = request.positionSeconds,
+                durationSeconds = request.durationSeconds
+            )
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientIds()
+        )
+        viewModel.load("item-1", "Adaptive")
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        engine.positionMs = 42_000L
+
+        disposePlaybackViewModel(viewModel)
+        awaitCondition { deleteEntered.isCompleted && updateEntered.isCompleted }
+        releaseDelete.complete(Unit)
+        releaseUpdate.complete(Unit)
+        awaitCondition { deleteFinished.isCompleted && updateFinished.isCompleted }
+
+        assertEquals(1, engine.releaseCount)
+        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
+        assertEquals(52.0, gateway.updateRequests.single().second.positionSeconds, 0.0)
     }
 
     @Test

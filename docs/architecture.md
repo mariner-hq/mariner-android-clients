@@ -210,18 +210,27 @@ expiry, sign-out or same-user re-login skips cleanup instead of sending an
 anonymous DELETE or borrowing replacement credentials. Failed or timed-out
 cleanups and starts whose response never arrived stay in a bounded
 unresolved-reader set. Before a later HLS start within one bounded
-reconciliation budget, a known session retries its scoped DELETE first; failed
-or unknown entries fall back to using the old client id only to detach the
-stranded server reader on the new request shape, then the fresh playback
-reader attaches and the temporary old reader is deleted, so single-slot
-replacement recovers without reusing an ambiguous id. A 404 or 401 cleanup
-response resolves or drops the reader without retry, while ambiguous
-timeouts, network failures and late responses are treated as possibly still
-live and are never reused for a new playback reader. Unknown or late starts
-are fenced by their original pending token, so cleared, evicted or newer
-pending generations are never recreated or replaced, and superseded attempts
-abort after reconciliation and clean temporary readers before starting any
-fresh reader.
+reconciliation budget, each unresolved entry is atomically claimed under a new
+token before suspending. Claimed entries are excluded from overlapping
+reconcilers even across Busy retries, claims are released on failure or
+cancellation, and superseded attempts recheck the generation after awaits. A
+known session retries its scoped DELETE first; failed or unknown entries fall
+back to using the old client id only to detach the stranded server reader on
+the new request shape, then the fresh playback reader attaches and the
+temporary old reader is deleted, so single-slot replacement recovers without
+reusing an ambiguous id. Temporary reader cleanup is owned independently of
+its pending recovery record, so replacement or eviction cannot lose it. A 404
+or 401 cleanup response resolves or drops the reader without retry, while
+ambiguous timeouts, network failures and late responses are treated as
+possibly still live and are never reused for a new playback reader. Unknown
+or late starts are fenced by their original pending token, so cleared, evicted
+or newer pending generations are never recreated or replaced; detached late
+cleanups use a bounded retry without recreating stale ownership, and
+superseded attempts abort after reconciliation and clean temporary readers
+before starting any fresh reader. Reusable close keeps late-start cleanup
+alive, while terminal ViewModel disposal bounds in-flight request lifetime and
+releases recovery bookkeeping without cancelling pending final progress saves
+or active-reader DELETEs.
 Manual physical-device playback checks remain in `core/playback/README.md`;
 release sign-off checks, including stale HLS DELETE, rapid pause/resume,
 multiple-reader and account-change cases, are in `docs/release.md`.

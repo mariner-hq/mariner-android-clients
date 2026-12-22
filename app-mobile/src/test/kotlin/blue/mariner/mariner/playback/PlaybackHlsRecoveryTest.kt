@@ -4,14 +4,29 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPlan
+import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -142,6 +157,39 @@ class PlaybackHlsRecoveryTest {
                 server.end(sessionId, clientSessionId)
             }
         }
+
+    private fun hlsPlan(): PlaybackPlan =
+        PlaybackPlan(mode = PlaybackMode.Hls, reason = PlaybackReason.ProbePending)
+
+    private fun hlsHarness(
+        gateway: FakePlaybackGateway,
+        scope: CoroutineScope,
+        timing: PlaybackTiming = testPlaybackTiming
+    ): Pair<PlaybackSessionResources, PlaybackHlsLauncher> {
+        val resources = PlaybackSessionResources(
+            engine = FakePlaybackEngine(),
+            clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
+            cleanupScope = scope,
+            timing = timing
+        )
+        val launcher = PlaybackHlsLauncher(
+            gateway = gateway,
+            timing = timing,
+            resources = resources,
+            requestScope = scope
+        )
+        return resources to launcher
+    }
+
+    private fun directResponse(request: HlsStartRequest, sessionId: String): HlsSessionResponse =
+        HlsSessionResponse(
+            sessionId = sessionId,
+            masterPlaylistUrl = "/api/v1/hls/$sessionId/master.m3u8",
+            activeTiers = listOf("720p"),
+            durationSeconds = 300.0,
+            startSeconds = request.startSeconds ?: 0.0,
+            deliveredMode = "sdr_tone_mapped"
+        )
 
     @Test
     fun `single slot failed delete reconciles on immediate reanchor`() = runTest {
@@ -337,6 +385,68 @@ class PlaybackHlsRecoveryTest {
         awaitCondition { server.readers("session-1") == setOf("client-2") }
         assertEquals(setOf("session-1"), server.sessionIds())
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
+        val oldDeletesBeforeLate = gateway.endHlsRequests.count {
+            it.sessionId == "session-1" && it.clientSessionId == "client-1"
+        }
+
+        releaseFirst.complete(Unit)
+        awaitCondition {
+            gateway.endHlsRequests.count {
+                it.sessionId == "session-1" && it.clientSessionId == "client-1"
+            } > oldDeletesBeforeLate
+        }
+        assertEquals(setOf("session-1"), server.sessionIds())
+        assertEquals(setOf("client-2"), server.readers("session-1"))
+        assertTrue(viewModel.uiState.value.isPlaying)
+        viewModel.close()
+        awaitCondition { server.sessionIds().isEmpty() }
+    }
+
+    @Test
+    fun `late original start after reconciliation keeps temporary reader cleanup`() = runTest {
+        val server = SingleSlotServer()
+        val gateway = recoveryGateway(server)
+        val firstCreated = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val freshGated = CompletableDeferred<Unit>()
+        val releaseFresh = CompletableDeferred<Unit>()
+        val startIndex = AtomicInteger(0)
+        gateway.startHlsHandler = { request ->
+            when (startIndex.incrementAndGet()) {
+                1 -> {
+                    val response = server.start(request)
+                    firstCreated.complete(Unit)
+                    releaseFirst.await()
+                    response
+                }
+                2 -> server.start(request)
+                3 -> {
+                    val response = server.start(request)
+                    freshGated.complete(Unit)
+                    releaseFresh.await()
+                    response
+                }
+                else -> server.start(request)
+            }
+        }
+        val engine = FakePlaybackEngine()
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
+        val viewModel = createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            engine = engine,
+            clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
+            timing = timing
+        )
+        viewModel.load("item-1", "Adaptive A")
+        awaitCondition { firstCreated.isCompleted }
+        viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+        assertEquals("session-1", server.activeSlotSession())
+        assertEquals(setOf("client-1"), server.readers("session-1"))
+
+        viewModel.load("item-2", "Adaptive B")
+        awaitCondition { freshGated.isCompleted }
+        assertEquals(setOf("client-1", "client-2"), server.readers("session-2"))
 
         releaseFirst.complete(Unit)
         awaitCondition {
@@ -344,11 +454,26 @@ class PlaybackHlsRecoveryTest {
                 it.sessionId == "session-1" && it.clientSessionId == "client-1"
             }
         }
-        assertEquals(setOf("session-1"), server.sessionIds())
-        assertEquals(setOf("client-2"), server.readers("session-1"))
-        assertTrue(viewModel.uiState.value.isPlaying)
+        assertEquals("session-2", server.activeSlotSession())
+        assertEquals(setOf("client-1", "client-2"), server.readers("session-2"))
+
+        releaseFresh.complete(Unit)
+        awaitCondition { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState {
+            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-2"
+        }
+        awaitCondition(timeoutMs = 2_000L) {
+            gateway.endHlsRequests.any {
+                it.sessionId == "session-2" && it.clientSessionId == "client-1"
+            }
+        }
+        assertEquals(setOf("client-2"), server.readers("session-2"))
+
         viewModel.close()
         awaitCondition { server.sessionIds().isEmpty() }
+        assertTrue(server.readers("session-2").isEmpty())
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
     }
 
     @Test
@@ -540,6 +665,217 @@ class PlaybackHlsRecoveryTest {
         val cleanup = PlaybackHlsCleanup { _, _ -> }
         resources.markLateStart("client-fenced", staleToken, "stale-session", cleanup)
         assertTrue(resources.isPendingTokenCurrent("client-fenced", freshToken))
+    }
+
+    @Test
+    fun `overlapping start excludes claimed reconciliation even across busy retries`() = runTest {
+        val gateway = FakePlaybackGateway()
+        val reconcileEntered = CompletableDeferred<Unit>()
+        val releaseReconcile = CompletableDeferred<Unit>()
+        val oldStarts = AtomicInteger(0)
+        gateway.startHlsHandler = { request ->
+            when (request.clientSessionId) {
+                "client-1" -> {
+                    oldStarts.incrementAndGet()
+                    reconcileEntered.complete(Unit)
+                    releaseReconcile.await()
+                    directResponse(request, "old-temp-session")
+                }
+                "client-3" -> {
+                    val call = gateway.startHlsRequests.count {
+                        it.clientSessionId == "client-3"
+                    }
+                    if (call == 1) throw MarinerError.Server(503)
+                    directResponse(request, "fresh-session")
+                }
+                else -> directResponse(request, "unexpected-session")
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val timing = testPlaybackTiming.copy(hlsStartRetryDelaysMs = listOf(25L))
+            val (resources, launcher) = hlsHarness(gateway, scope, timing)
+            val oldToken = resources.markStartInFlight("client-1")
+            resources.markStartUnknown("client-1", oldToken)
+            val currentB = AtomicBoolean(true)
+            val first = scope.async {
+                try {
+                    launcher.startSession(
+                        itemId = "item-b",
+                        startSeconds = 0.0,
+                        clientSessionId = "client-2",
+                        hlsPlan = hlsPlan(),
+                        subtitleTrackId = null,
+                        isCurrent = { currentB.get() }
+                    )
+                } catch (_: PlaybackAttemptException.Superseded) {
+                    null
+                }
+            }
+            awaitCondition { reconcileEntered.isCompleted }
+
+            val second = scope.async {
+                launcher.startSession(
+                    itemId = "item-c",
+                    startSeconds = 0.0,
+                    clientSessionId = "client-3",
+                    hlsPlan = hlsPlan(),
+                    subtitleTrackId = null,
+                    isCurrent = { true }
+                )
+            }
+            awaitCondition {
+                gateway.startHlsRequests.count { it.clientSessionId == "client-3" } == 2
+            }
+            assertEquals(1, oldStarts.get())
+            assertEquals(
+                listOf("client-1", "client-3", "client-3"),
+                gateway.startHlsRequests.map { it.clientSessionId }
+            )
+
+            currentB.set(false)
+            releaseReconcile.complete(Unit)
+            assertNull(first.await())
+            assertEquals("fresh-session", second.await().response.sessionId)
+            awaitCondition {
+                gateway.endHlsRequests.any {
+                    it.sessionId == "old-temp-session" &&
+                        it.clientSessionId == "client-1"
+                }
+            }
+            assertTrue(
+                gateway.startHlsRequests.none { it.clientSessionId == "client-2" }
+            )
+            awaitCondition {
+                resources.pendingForRecovery(includeInFlight = true)
+                    .none { it.clientSessionId == "client-1" }
+            }
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `reconciliation budget bounds multiple pending entries`() = runTest {
+        val gateway = FakePlaybackGateway()
+        val oldHanging = CompletableDeferred<Unit>()
+        gateway.startHlsHandler = { request ->
+            when (request.clientSessionId) {
+                "client-1" -> {
+                    oldHanging.await()
+                    directResponse(request, "late-old-session")
+                }
+                "fresh" -> directResponse(request, "fresh-session")
+                else -> directResponse(request, "other-session")
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 120L)
+            val (resources, launcher) = hlsHarness(gateway, scope, timing)
+            val firstToken = resources.markStartInFlight("client-1")
+            resources.markStartUnknown("client-1", firstToken)
+            val secondToken = resources.markStartInFlight("client-2")
+            resources.markStartUnknown("client-2", secondToken)
+
+            val started = withContext(Dispatchers.Default) {
+                withTimeout(2_000L) {
+                    launcher.startSession(
+                        itemId = "item-new",
+                        startSeconds = 0.0,
+                        clientSessionId = "fresh",
+                        hlsPlan = hlsPlan(),
+                        subtitleTrackId = null,
+                        isCurrent = { true }
+                    )
+                }
+            }
+            assertEquals("fresh-session", started.response.sessionId)
+            assertEquals(
+                listOf("client-1", "fresh"),
+                gateway.startHlsRequests.map { it.clientSessionId }
+            )
+            assertFalse(resources.isPendingTokenCurrent("client-1", firstToken))
+            assertTrue(resources.isPendingTokenCurrent("client-2", secondToken))
+
+            oldHanging.complete(Unit)
+            awaitCondition {
+                gateway.endHlsRequests.any {
+                    it.sessionId == "late-old-session" &&
+                        it.clientSessionId == "client-1"
+                }
+            }
+            assertTrue(resources.isPendingTokenCurrent("client-2", secondToken))
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `late starts for cleared and evicted tokens clean with bounded retry`() = runTest {
+        val gateway = FakePlaybackGateway()
+        var clearedCalls = 0
+        gateway.endHlsHandler = { _, _ ->
+            clearedCalls += 1
+            throw MarinerError.Server(500)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val resources = PlaybackSessionResources(
+                engine = FakePlaybackEngine(),
+                clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
+                cleanupScope = scope,
+                timing = testPlaybackTiming
+            )
+            val clearedToken = resources.markStartInFlight("client-cleared")
+            resources.markStartUnknown("client-cleared", clearedToken)
+            resources.clearPendingRecovery()
+            resources.markLateStart(
+                clientSessionId = "client-cleared",
+                token = clearedToken,
+                sessionId = "cleared-session",
+                cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->
+                    gateway.endHlsSession(sessionId, clientSessionId)
+                }
+            )
+            awaitCondition { clearedCalls == 2 }
+            withContext(Dispatchers.Default) { delay(50L) }
+            assertEquals(2, clearedCalls)
+            assertFalse(resources.isPendingTokenCurrent("client-cleared", clearedToken))
+            assertTrue(
+                resources.pendingForRecovery(includeInFlight = true)
+                    .none { it.clientSessionId == "client-cleared" }
+            )
+
+            var evictedCalls = 0
+            gateway.endHlsHandler = { _, _ ->
+                evictedCalls += 1
+                if (evictedCalls == 1) throw MarinerError.Server(500)
+            }
+            val evictedToken = resources.markStartInFlight("client-evicted")
+            resources.markStartUnknown("client-evicted", evictedToken)
+            repeat(4) { index -> resources.markStartInFlight("client-fill-$index") }
+            resources.markLateStart(
+                clientSessionId = "client-evicted",
+                token = evictedToken,
+                sessionId = "evicted-session",
+                cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->
+                    gateway.endHlsSession(sessionId, clientSessionId)
+                }
+            )
+            awaitCondition { evictedCalls == 2 }
+            assertFalse(resources.isPendingTokenCurrent("client-evicted", evictedToken))
+            assertTrue(
+                resources.pendingForRecovery(includeInFlight = true)
+                    .none { it.clientSessionId == "client-evicted" }
+            )
+            assertEquals(
+                2,
+                gateway.endHlsRequests.count { it.clientSessionId == "client-evicted" }
+            )
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
     }
 
     @Test

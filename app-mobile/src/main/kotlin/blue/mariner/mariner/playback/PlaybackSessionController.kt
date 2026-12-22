@@ -50,6 +50,7 @@ internal class PlaybackSessionController(
     val playbackEngine: PlaybackEngine get() = engine
     internal val machine = PlaybackStateMachine()
     internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val requestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     internal var preferences: PlaybackPreferences =
         preferencesSource.playbackPreferences.value.normalized()
@@ -69,7 +70,7 @@ internal class PlaybackSessionController(
         gateway = playbackGateway,
         timing = timing,
         resources = resources,
-        requestScope = cleanupScope
+        requestScope = requestScope
     )
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
