@@ -1,14 +1,11 @@
 package blue.mariner.mariner.tv.navigation
 
-import android.os.Bundle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.ViewModelStoreOwner as createDestinationOwner
-import blue.mariner.mariner.core.design.DestinationSavedStateOwner
-import blue.mariner.mariner.core.design.DestinationScopeStore
+import blue.mariner.mariner.core.navigation.DestinationScopeStore
+import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,17 +28,12 @@ class TvNavigationViewModel @Inject constructor(
 
     private var observedAccount: TvAccountIdentity? =
         sessionGateway.session.value?.let(TvAccountIdentity::from)
-    private val destinationScopes = DestinationScopeStore<DestinationScope>(
-        restoredState = consumeRestoredDestinationStates(),
-        createScope = ::DestinationScope,
-        saveScope = DestinationScope::saveState,
-        clearScope = DestinationScope::clear
+    private val destinationScopes: DestinationScopes = DestinationScopeStore(
+        savedStateHandle = savedStateHandle,
+        savedStateKey = DESTINATION_STATES_KEY
     )
 
     init {
-        savedStateHandle.setSavedStateProvider(DESTINATION_STATES_KEY) {
-            destinationScopes.saveState()
-        }
         viewModelScope.launch {
             sessionGateway.session.collect { session ->
                 val account = session?.let(TvAccountIdentity::from)
@@ -78,7 +70,7 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     fun ownerFor(destinationKey: String): ViewModelStoreOwner =
-        destinationScopes.getOrCreate(destinationKey).owner
+        destinationScopes.ownerFor(destinationKey)
 
     fun retainDestinations(activeKeys: Set<String>) {
         destinationScopes.retain(activeKeys)
@@ -89,13 +81,8 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     private fun clearDestinationStores() {
-        destinationScopes.clearAll()
+        destinationScopes.clear()
     }
-
-    private fun consumeRestoredDestinationStates(): Bundle? =
-        savedStateHandle.get<Bundle>(DESTINATION_STATES_KEY)?.also {
-            savedStateHandle.remove<Bundle>(DESTINATION_STATES_KEY)
-        }
 
     private fun update(next: TvNavigationState) {
         mutableState.value = next
@@ -155,23 +142,6 @@ class TvNavigationViewModel @Inject constructor(
         URLDecoder.decode(value, "UTF-8")
     } catch (_: IllegalArgumentException) {
         value
-    }
-
-    private class DestinationScope(restoredState: Bundle?) {
-        private val savedStateOwner = DestinationSavedStateOwner(restoredState)
-        private val viewModelStore = ViewModelStore()
-        val owner: ViewModelStoreOwner = createDestinationOwner(viewModelStore, savedStateOwner)
-
-        init {
-            savedStateOwner.onOwnerAttached()
-        }
-
-        fun saveState(): Bundle = savedStateOwner.saveState()
-
-        fun clear() {
-            viewModelStore.clear()
-            savedStateOwner.clear()
-        }
     }
 
     private companion object {
