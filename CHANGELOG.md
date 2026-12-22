@@ -193,6 +193,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Collections overview and SmartPlaylist list rows have no poster paths;
   offline Downloads rows have no poster metadata; People grid remains
   unexposed.
+- Installed-path Robolectric shell smoke tests launching the real mobile and TV
+  `MainActivity` instances through production Hilt DI, `hiltViewModel` lookup,
+  a deterministic MockWebServer fixture and a test-only AndroidKeyStore
+  provider for encrypted persisted-session restore.
+
+### Fixed
+
+- Signed-in mobile and TV Home and destination routes now receive
+  saved-state-aware per-destination ViewModel owners, restoring production
+  `hiltViewModel` lookup across navigation and recreation.
+- Session publication now exposes the active client and credential state
+  atomically with the session flow, preventing immediate collectors from
+  observing a session without its client or triggering false expiry.
+- Backgrounded mobile solo HLS playback now detaches its reader, keeps parked
+  position/duration and subtitle choice, and rebuilds a fresh session at the
+  retained position on explicit Play; per-attempt reader IDs and account-fenced
+  cleanup keep stale or delayed stop requests from affecting replacement
+  readers or another account.
 
 ## [0.1.0] - 2026-12-21
 

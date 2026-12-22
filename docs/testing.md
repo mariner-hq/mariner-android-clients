@@ -22,15 +22,35 @@
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
-  fencing and address preferences. AndroidKeyStore is not available under
-  Robolectric, so the production factory tests inject the AES-GCM cipher seam
-  while the Keystore implementation stays guarded by ADR-003.
+  fencing and address preferences. `SessionStorePublicationTest` covers
+  one-owner publication: immediate collectors see a session with its
+  authenticated client, credentials and theme-boot client; immediate
+  validation from restore or sign-in does not false-expire; same-owner
+  profile and `auth/me` metadata refreshes stay visible; account switch fences
+  the retained client at publication; sign-out and expiry clear the retained
+  client before published signed-out state; and cancelled restore or sign-in
+  keep the prior owner and credentials. Robolectric has no device
+  AndroidKeyStore; production factory tests cover the injected AES-GCM cipher
+  seam, while installed-path shell smoke tests install the test-only in-memory
+  `TestAndroidKeyStore` JCA provider so the production encrypted session path
+  runs unchanged without an auth bypass. The real `AndroidKeystoreSessionCipher`
+  remains guarded by ADR-003 and device sign-off.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
-  headers, destination ViewModel state retention across configuration
-  changes, back stack/reset on sign-out/account switch, trailer links and
-  accessibility semantics.
+  headers, shared `DestinationScopeStore` creation extras, isolated handles,
+  saved-state round trips with uncomposed entries, popped or cleared state
+  removal, and mobile/TV saved-state-aware destination owner retention across
+  configuration changes, back stack/reset on sign-out/account switch, trailer
+  links and accessibility semantics.
+- Installed-path Robolectric shell smoke tests launch the real mobile and TV
+  `MainActivity` instances with production Hilt DI and `hiltViewModel` lookups
+  over shared `ShellFixtureServer`/`ShellWireFixtures` MockWebServer fixtures.
+  They cover sign-in to Home, encrypted persisted-session restore through the
+  test-only `TestAndroidKeyStore` provider, item detail/back and Activity
+  recreation on compact phone and TV viewports, with no unexpected requests and
+  protected-request auth assertions; emulator instrumentation remains a
+  separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
@@ -40,7 +60,10 @@
   and OkHttp data-source scoping/Range/redirect behavior, API playback
   endpoints/HLS status/DTO defaults, ViewModel/controller direct/HLS planning,
   resume anchors, playlist polling/timeout, 503 retry, fallback once, unknown
-  HLS duration suppression, far-forward reanchor, background/Loading parking,
+  HLS duration suppression, far-forward reanchor, solo HLS background detach
+  and explicit Play recovery at the retained position (playing, paused,
+  startup and parked seek), direct/local background resume, attempt-specific
+  reader cleanup, stale or delayed DELETE isolation, account switch fencing,
   replay-from-zero, 401 cleanup, item-ID validation, delivered-mode/error
   mapping, player screen states and accessibility/RTL/large-font layouts.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3 migration

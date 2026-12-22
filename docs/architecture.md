@@ -18,8 +18,9 @@ core/
   offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, OfflineStoragePaths,
                WorkManager sync boundary
   design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
-               MarinerRadius, Port Light assets
-  testing      Shared test rules and dispatchers
+               MarinerRadius, Port Light assets, shared DestinationScopeStore
+  testing      Shared test fixtures (MockWebServer shell server), test-only
+               AndroidKeyStore JCA provider, rules and dispatchers
 build-logic/   mariner.android.application and mariner.android.library convention plugins
 localization/  catalog.json source for generated app string resources
 scripts/       verification, ADR guards, contract manifest and localization generators
@@ -158,9 +159,14 @@ presence is tracked so missing-art labels are not shown for existing art.
 Interactive controls respect 48dp targets,
 accessibility semantics, large font scale and RTL.
 
-M2 Discovery adds an auth-safe navigation shell with back-stack persistence,
-Activity/ViewModel-owned destination stores retained across configuration
-changes and cleared on sign-out/account switch. Home exposes Libraries and
+M2 Discovery adds an auth-safe navigation shell with back-stack persistence
+and saved-state-aware per-destination view-model owners managed by the shared
+`DestinationScopeStore` (`DestinationScopes`) in `core:design`. Owners survive
+configuration and Activity recreation, restore pending destination state after
+a saved-state round trip, and clear both scope and saved state when a route is
+popped or on sign-out/account switch, so production `hiltViewModel` lookups for
+signed-in Home and destination routes receive the required saved-state creation
+extras. Home exposes Libraries and
 card/search destinations. Browse lists library entries with server
 cursor/offset paging and dedupe; Item, Show and Season detail render verified
 metadata, credits, genres and seasons/episodes; Season keeps loaded metadata
@@ -181,14 +187,23 @@ every request and redirect hop so Media3 playlists/segments never carry
 bearer/device tokens cross-origin or outside the configured mount; static
 header delivery is limited to local/tests. The app playback route opens from
 Item detail with `PlaybackGateway`/`PlaybackEngine` seams, Media3 surface and
-controls, direct/HLS planning, resume position, unique `client_session_id`,
-60-second playlist-readiness polling with bounded 503 retry, far-forward and
-backward HLS reanchoring, direct `start_seconds` resume anchor, progress sync
-with no fabricated duration when the HLS window duration is unknown, explicit
-direct-to-HLS fallback once, background/Loading parking, replay-from-zero,
-immediate 401 session routing, safe error/status mapping, delivered-mode
-notice and item-ID validation. Manual physical-device playback checks remain
-in `core/playback/README.md` and `docs/testing.md`.
+controls, direct/HLS planning, resume position, per-attempt
+`client_session_id`, 60-second playlist-readiness polling with bounded 503
+retry, far-forward and backward HLS reanchoring, direct `start_seconds` resume
+anchor, progress sync with no fabricated duration when the HLS window duration
+is unknown, explicit direct-to-HLS fallback once, replay-from-zero, immediate
+401 session routing, safe error/status mapping, delivered-mode notice and
+item-ID validation. Backgrounding a solo HLS playback stops its active reader,
+final-saves, keeps absolute position, duration and subtitle choice, and parks
+the player paused; foreground keeps that parked presentation, and explicit Play
+starts a fresh HLS reader at the retained position (direct and local sources
+keep their source across background pause). Reader cleanup is scoped to the
+attempt that created it using its per-attempt `client_session_id` and account
+fence, so delayed or superseded starts, stale DELETE requests, repeated stops
+and account switches cannot end a replacement reader or act with another
+account's client. Manual physical-device playback checks remain in
+`core/playback/README.md`; release sign-off checks, including stale HLS
+DELETE, attempt scale and account changes, are in `docs/release.md`.
 
 ## Offline storage
 
@@ -237,7 +252,8 @@ HLS with the verified `subtitle_track_id`. Subtitle management (search,
 preview, download, delete) is reachable from playback/ItemDetail, refreshes
 active playback through a scoped change signal and keeps 401 expiry fenced by
 account/item/operation identity. Playback lifecycle ownership survives
-management navigation; backgrounding pauses/final-saves and ends HLS.
+management navigation; backgrounding pauses/final-saves and detaches solo HLS
+for explicit Play recovery.
 Trickplay polls manifest/sprite self-heal with bounded attempts, validates
 content type/bytes/dimensions and crops cached tiles without blocking
 playback; markers poll with background pause/resume; next-up enforces
@@ -394,7 +410,8 @@ posture remain). Encrypted session persistence/restore, remembered server
 address, sign-out and typed session/storage notices match mobile, with a
 dismissible signed-in notice banner above every signed-in TV route rather than
 Account-only. Activity-scoped `TvNavigationViewModel` retains the back stack
-with per-destination ViewModel store owners and SaveableStateHolder; TV surfaces
+with shared saved-state-aware per-destination owners (`DestinationScopeStore`)
+and SaveableStateHolder; TV surfaces
 cover Login, Home rows (Featured/Continue Watching/Up Next/Favorites/Recently
 Added and libraries empty-state distinction), Libraries/Browse with paging,
 Item/Show/Season detail (missing-item play disabled), paged Search with
@@ -498,24 +515,33 @@ core-to-core per ADR-001, noted for future neutralization); mobile/TV theme
 repository/loader/built-in copy duplication remains maintainability debt for a
 future shared theme module.
 
-`core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
-the address and credentials through `MarinerApiClient.login`, persists the
-session using Android Keystore AES-GCM ciphertext in DataStore, remembers the
-last successful server address as non-secret DataStore state, and exposes the
-authenticated client for Home. `restore()` loads the cached session
-optimistically, validates once with `GET /api/v1/auth/me`, clears on a 401 with
-a typed `SessionNotice.SessionExpired`, and keeps the cached session usable
-when the server is unreachable. Typed notices distinguish `SessionExpired`,
-`SessionNotSaved`, `SessionRestoreFailed` and `SignOutClearFailed`.
-`signOut()` clears local state before a best-effort server logout and writes a
-non-secret pending-clear marker so a failed clear cannot resurrect the old
-account offline; `handleUnauthorized()` owns contextual expiry. Authenticated
-clients consult live session state so retained clients stop attaching headers
-after sign-out, expiry or account switch. Async callbacks are fenced by a
-monotonic generation so late work cannot resurrect a signed-out session.
-`SessionModule` in `app-mobile` and `TvModule` in `app-tv` provide the
-production persistence, preferences, store and gateway singletons for their
-respective app shells.
+`core:session` owns the signed-in lifecycle. `SessionStore` keeps one
+`ActiveSession` owner snapshot containing the session metadata, authenticated
+client and generation identity; the `session` StateFlow, credentials,
+`authenticatedClient()`, `themeBootClient()` and per-client credential lookup
+all derive from that snapshot. Publication is atomic: immediate `session`
+collectors observe a session together with its client and credentials,
+same-owner `auth/me` and profile refreshes stay visible, while account changes
+stay fenced so clients from an earlier owner return no credentials. Sign-out
+and expiry clear the retained client before publishing signed-out state, and
+cancelled restore or sign-in keep the prior owner. `SessionStore.signIn`
+validates the address and credentials through `MarinerApiClient.login`,
+persists the session using Android Keystore AES-GCM ciphertext in DataStore,
+remembers the last successful server address as non-secret DataStore state,
+and exposes the authenticated client for Home. `restore()` loads the cached
+session optimistically, validates once with `GET /api/v1/auth/me`, clears on a
+401 with a typed `SessionNotice.SessionExpired`, and keeps the cached session
+usable when the server is unreachable. Typed notices distinguish
+`SessionExpired`, `SessionNotSaved`, `SessionRestoreFailed` and
+`SignOutClearFailed`. `signOut()` clears local state before a best-effort
+server logout and writes a non-secret pending-clear marker so a failed clear
+cannot resurrect the old account offline; `handleUnauthorized()` owns
+contextual expiry. Async callbacks are fenced by a monotonic generation so
+late work cannot resurrect a signed-out session. `SessionModule` in
+`app-mobile` and `TvModule` in `app-tv` provide the production persistence,
+preferences, store and gateway singletons for their respective app shells;
+installed-path Robolectric shell tests run those production graphs with
+encrypted session persistence.
 
 ## Placeholder identifiers
 
