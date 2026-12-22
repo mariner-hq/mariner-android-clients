@@ -6,7 +6,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.io.IOException
@@ -25,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackMarkersPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 

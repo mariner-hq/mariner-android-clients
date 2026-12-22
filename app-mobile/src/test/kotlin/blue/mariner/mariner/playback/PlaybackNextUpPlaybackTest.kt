@@ -7,7 +7,6 @@ import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.io.IOException
@@ -28,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackNextUpPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 

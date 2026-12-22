@@ -19,7 +19,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.FakeDiscoveryGateway
 import blue.mariner.mariner.discovery.FakeSessionGateway
@@ -43,7 +42,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackExtrasNavigationViewModelTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @Test
     fun `subtitle management destination round trips through saved state`() = runTest {
@@ -109,7 +108,7 @@ class PlaybackExtrasNavigationViewModelTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackExtrasNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -245,6 +244,7 @@ class PlaybackExtrasNavigationTest {
             navigation.uiState.value.backStack
         )
         composeRule.onNodeWithText("Playback: Episode Two").assertIsDisplayed()
+        playbackViewModel.close()
     }
 
     @Composable

@@ -7,7 +7,6 @@ import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
@@ -26,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackViewModelTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -70,6 +69,7 @@ class PlaybackViewModelTest {
         assertTrue(ready.isPlaying)
         engine.emit(PlaybackEngineEvent.Playing)
         assertTrue(viewModel.uiState.value.isPlaying)
+        viewModel.close()
     }
 
     @Test
@@ -107,6 +107,8 @@ class PlaybackViewModelTest {
                 PlaybackReason.ProbePending,
                 second.uiState.value.reason
             )
+            viewModel.close()
+            second.close()
         }
 
     @Test
@@ -176,6 +178,7 @@ class PlaybackViewModelTest {
         assertEquals(300_000L, viewModel.uiState.value.durationMs)
         awaitCondition { gateway.updateRequests.size == 1 }
         assertEquals(130.5, gateway.updateRequests.single().second.positionSeconds, 0.001)
+        viewModel.close()
     }
 
     @Test
@@ -361,6 +364,7 @@ class PlaybackViewModelTest {
         ticker.tick()
         awaitCondition { viewModel.uiState.value.positionMs == 15_000L }
         assertEquals(2, gateway.updateRequests.size)
+        viewModel.close()
     }
 
     @Test
@@ -435,6 +439,7 @@ class PlaybackViewModelTest {
             awaitCondition { gateway.endHlsRequests.size == 1 }
             assertEquals("fallback-session", gateway.endHlsRequests.single().sessionId)
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
+            viewModel.close()
         }
 
     @Test
@@ -502,6 +507,7 @@ class PlaybackViewModelTest {
         assertTrue(engine.prepares.isEmpty())
         assertEquals(0, engine.releaseCount)
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
+        viewModel.close()
     }
 
     @Test
@@ -530,6 +536,7 @@ class PlaybackViewModelTest {
         assertEquals(1, session.unauthorizedCalls)
         assertNull(session.session.value)
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
+        viewModel.close()
     }
 
     @Test
@@ -560,6 +567,7 @@ class PlaybackViewModelTest {
         assertNull(session.session.value)
         assertEquals(1, engine.releaseCount)
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
+        viewModel.close()
     }
 
     @Test
@@ -586,6 +594,7 @@ class PlaybackViewModelTest {
         viewModel.onForeground()
         assertFalse(viewModel.uiState.value.isPlaying)
         assertEquals(0, engine.playCalls)
+        viewModel.close()
     }
 
     @Test
@@ -614,6 +623,7 @@ class PlaybackViewModelTest {
         assertEquals(listOf("item-new"), gateway.directRequests)
         assertEquals(1, engine.prepares.size)
         assertEquals("New", viewModel.uiState.value.title)
+        viewModel.close()
     }
 
     @Test
@@ -657,6 +667,7 @@ class PlaybackViewModelTest {
         assertEquals("", viewModel.uiState.value.itemId)
         assertEquals(0, session.unauthorizedCalls)
         assertEquals(1, gateway.updateRequests.size)
+        viewModel.close()
     }
 
     @Test
@@ -697,6 +708,8 @@ class PlaybackViewModelTest {
         signOutSession.sessionState.value = null
         awaitCondition { signOutEngine.releaseCount == 1 }
         assertEquals(PlaybackUiPhase.Idle, signOutViewModel.uiState.value.phase)
+        viewModel.close()
+        signOutViewModel.close()
     }
 
     @Test
@@ -722,6 +735,7 @@ class PlaybackViewModelTest {
         viewModel.retry()
         awaitCondition { engine.prepares.size == 1 }
         assertEquals(2, gateway.technicalInfoRequests.size)
+        viewModel.close()
     }
 
     @Test
@@ -738,5 +752,6 @@ class PlaybackViewModelTest {
         assertEquals(context.getString(R.string.errors_requestFailed), message)
         assertFalse(message.contains("raw server prose"))
         assertEquals(0, engine.prepares.size)
+        viewModel.close()
     }
 }

@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -30,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackLocalPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -124,6 +123,8 @@ class PlaybackLocalPlaybackTest {
             awaitCondition { absentEngine.prepares.size == 1 }
             assertEquals(0L, absentEngine.prepares.single().startPositionMs)
             assertTrue(absentGateway.playbackStateRequests.isEmpty())
+            completed.close()
+            absent.close()
         } finally {
             file.delete()
         }
@@ -253,6 +254,7 @@ class PlaybackLocalPlaybackTest {
             assertTrue(secondGateway.technicalInfoRequests.isEmpty())
             assertTrue(secondGateway.directRequests.isEmpty())
             assertTrue(second.uiState.value.isLocal)
+            second.close()
         } finally {
             file.delete()
         }
@@ -307,6 +309,8 @@ class PlaybackLocalPlaybackTest {
                 assertEquals(listOf("item-2"), deletedGateway.technicalInfoRequests)
                 assertEquals(1, deletedGateway.reconcileLocalCopiesCalls)
                 assertFalse(deleted.uiState.value.isLocal)
+                expired.close()
+                deleted.close()
             } finally {
                 file.delete()
             }
@@ -325,6 +329,7 @@ class PlaybackLocalPlaybackTest {
         assertEquals(listOf("item-1"), gateway.localCopyRequests)
         assertEquals(listOf("item-1"), gateway.technicalInfoRequests)
         assertEquals(0, gateway.reconcileLocalCopiesCalls)
+        viewModel.close()
     }
 
     @Test
@@ -351,6 +356,7 @@ class PlaybackLocalPlaybackTest {
             awaitCondition { engine.releaseCount == 1 }
             assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
             assertFalse(viewModel.uiState.value.isLocal)
+            viewModel.close()
 
             val purgeEngine = FakePlaybackEngine()
             val purgeGateway = FakePlaybackGateway()
@@ -380,6 +386,7 @@ class PlaybackLocalPlaybackTest {
             )
             assertFalse(failed.isLocal)
             assertTrue(purgeGateway.technicalInfoRequests.isEmpty())
+            purgeViewModel.close()
         } finally {
             file.delete()
         }

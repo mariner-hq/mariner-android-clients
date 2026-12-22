@@ -6,7 +6,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import kotlinx.coroutines.CompletableDeferred
@@ -26,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackHardeningTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -115,6 +114,7 @@ class PlaybackHardeningTest {
         assertEquals(30.0, gateway.updateRequests.single().second.positionSeconds, 0.0)
         assertEquals(300.0, gateway.updateRequests.single().second.durationSeconds, 0.0)
         assertEquals(300_000L, viewModel.uiState.value.durationMs)
+        viewModel.close()
     }
 
     @Test
@@ -141,6 +141,7 @@ class PlaybackHardeningTest {
         )
         assertEquals(1, gateway.startHlsRequests.size)
         assertEquals(PlaybackMode.Hls, engine.prepares.single().request.source.mode)
+        viewModel.close()
     }
 
     @Test
@@ -172,6 +173,7 @@ class PlaybackHardeningTest {
             awaitCondition { gateway.endHlsRequests.size == 1 }
             assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
+            viewModel.close()
         }
 
     @Test
@@ -236,6 +238,7 @@ class PlaybackHardeningTest {
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         assertEquals("New", viewModel.uiState.value.title)
         assertEquals(1, gateway.startHlsRequests.size)
+        viewModel.close()
     }
 
     @Test
@@ -259,6 +262,7 @@ class PlaybackHardeningTest {
         assertNull(session.session.value)
         assertTrue(engine.prepares.isEmpty())
         awaitCondition { viewModel.uiState.value.phase == PlaybackUiPhase.Idle }
+        viewModel.close()
     }
 
     @Test
@@ -312,6 +316,7 @@ class PlaybackHardeningTest {
         assertEquals(250.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         assertEquals("client-session-3", gateway.startHlsRequests.last().clientSessionId)
         awaitCondition { gateway.endHlsRequests.size == 2 }
+        viewModel.close()
     }
 
     @Test
@@ -341,6 +346,7 @@ class PlaybackHardeningTest {
         viewModel.onForeground()
         assertFalse(viewModel.uiState.value.isPlaying)
         assertEquals(0, engine.playCalls)
+        viewModel.close()
     }
 
     @Test
@@ -362,6 +368,7 @@ class PlaybackHardeningTest {
         assertFalse(viewModel.uiState.value.isPlaying)
         assertEquals(0, engine.playCalls)
         assertTrue(gateway.updateRequests.isEmpty())
+        viewModel.close()
     }
 
     @Test
@@ -390,6 +397,7 @@ class PlaybackHardeningTest {
         assertEquals(3, gateway.startHlsRequests.size)
         assertEquals(1, gateway.hlsPlaylistStatusRequests.size)
         assertEquals(PlaybackMode.Hls, viewModel.uiState.value.mode)
+        viewModel.close()
     }
 
     @Test
@@ -411,6 +419,7 @@ class PlaybackHardeningTest {
         assertEquals(3, gateway.startHlsRequests.size)
         assertTrue(gateway.hlsPlaylistStatusRequests.isEmpty())
         assertTrue(engine.prepares.isEmpty())
+        viewModel.close()
     }
 
     @Test
@@ -456,6 +465,7 @@ class PlaybackHardeningTest {
         assertEquals(PlaybackMode.Direct, engine.prepares.single().request.source.mode)
         assertEquals("item-new", viewModel.uiState.value.itemId)
         assertFalse(viewModel.uiState.value.phase is PlaybackUiPhase.Failed)
+        viewModel.close()
     }
 
     @Test
@@ -475,6 +485,7 @@ class PlaybackHardeningTest {
         awaitCondition { gateway.endHlsRequests.size == 1 }
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         assertTrue(engine.prepares.isEmpty())
+        viewModel.close()
     }
 
     @Test
@@ -495,6 +506,7 @@ class PlaybackHardeningTest {
         assertEquals(1, engine.prepares.size)
         awaitCondition { gateway.endHlsRequests.size == 1 }
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        viewModel.close()
     }
 
     @Test
@@ -549,6 +561,7 @@ class PlaybackHardeningTest {
             val finalSave = gateway.updateRequests.single().second
             assertEquals(100.0, finalSave.positionSeconds, 0.0)
             assertEquals(100.0, finalSave.durationSeconds, 0.0)
+            viewModel.close()
         }
 
     @Test
@@ -590,6 +603,7 @@ class PlaybackHardeningTest {
         assertTrue(state.hdrRequested)
         assertEquals("sdr_tone_mapped", state.deliveredMode)
         assertTrue(isToneMappedFallback(state))
+        viewModel.close()
     }
 
     @Test
@@ -616,6 +630,7 @@ class PlaybackHardeningTest {
                 context.getString(messageResource),
                 (failed.phase as PlaybackUiPhase.Failed).message
             )
+            viewModel.close()
         }
     }
 
@@ -649,6 +664,7 @@ class PlaybackHardeningTest {
         assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
         deleteGate.complete(Unit)
         awaitCondition { viewModel.uiState.value.phase == PlaybackUiPhase.Idle }
+        viewModel.close()
     }
 
     @Test
@@ -671,6 +687,7 @@ class PlaybackHardeningTest {
         engine.emit(PlaybackEngineEvent.Paused)
         withContext(Dispatchers.Default) { delay(40L) }
         assertEquals(1, gateway.updateRequests.size)
+        viewModel.close()
     }
 
     @Test
@@ -693,5 +710,6 @@ class PlaybackHardeningTest {
         assertEquals(0L, engine.prepares.single().startPositionMs)
         assertNull(gateway.directStartSeconds.single())
         assertFalse(engine.prepares.single().request.source.url.contains("start_seconds"))
+        viewModel.close()
     }
 }

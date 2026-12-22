@@ -16,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.FakeDiscoveryGateway
 import blue.mariner.mariner.discovery.FakeSessionGateway
@@ -40,7 +39,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class PlaybackNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @Test
     fun `playback destination persists fields and round trips through saved state`() = runTest {
@@ -82,7 +81,7 @@ class PlaybackNavigationTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackRouteNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -190,7 +189,7 @@ class PlaybackRouteNavigationTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackStateRetentionTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -245,6 +244,7 @@ class PlaybackStateRetentionTest {
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
             awaitCondition { gateway.updateRequests.isNotEmpty() }
             assertEquals(20.0, gateway.updateRequests.single().second.positionSeconds, 0.0)
+            playbackViewModel.close()
         }
 
     @Test
@@ -283,5 +283,6 @@ class PlaybackStateRetentionTest {
         org.junit.Assert.assertNotSame(owner, newOwner)
         assertEquals(1, engine.releaseCount)
         assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
+        playbackViewModel.close()
     }
 }

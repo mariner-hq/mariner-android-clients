@@ -10,7 +10,6 @@ import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -38,7 +37,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackPreferencesBehaviorTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -306,6 +305,7 @@ class PlaybackPreferencesBehaviorTest {
             withContext(Dispatchers.Default) { delay(20L) }
             assertTrue(recorder.events.isEmpty())
             recorder.close()
+            viewModel.close()
         }
 
     @Test
@@ -680,6 +680,10 @@ class PlaybackPreferencesBehaviorTest {
             awaitCondition { nearEndEngine.prepares.size == 1 }
             assertEquals(85_000L, nearEndEngine.prepares.single().startPositionMs)
             assertNull(nearEndPrefs.uiState.value.resumePrompt)
+            resumePrefs.close()
+            restartPrefs.close()
+            shortPrefs.close()
+            nearEndPrefs.close()
         }
 
     @Test
@@ -757,6 +761,7 @@ class PlaybackPreferencesBehaviorTest {
         assertNull(cancelled.first.uiState.value.resumePrompt)
         assertEquals(PlaybackUiPhase.Idle, cancelled.first.uiState.value.phase)
         assertTrue(cancelled.second.prepares.isEmpty())
+        cancelled.first.close()
 
         val closed = promptViewModel()
         closed.first.close()
@@ -777,12 +782,14 @@ class PlaybackPreferencesBehaviorTest {
         backgrounded.first.resumeFromPrompt()
         awaitCondition { backgrounded.second.prepares.size == 1 }
         assertEquals(45_000L, backgrounded.second.prepares.single().startPositionMs)
+        backgrounded.first.close()
 
         val session = FakeSessionGateway()
         val auth = promptViewModel(session)
         session.sessionState.value = null
         auth.first.uiState.awaitState { it.resumePrompt == null }
         assertTrue(auth.second.prepares.isEmpty())
+        auth.first.close()
     }
 
     @Test
@@ -1312,7 +1319,7 @@ class PlaybackPreferencesBehaviorTest {
         assertEquals(0.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
 
         viewModel.retry()
-        awaitCondition { gateway.startHlsRequests.size == 2 }
+        awaitCondition { engine.prepares.size == 2 && gateway.startHlsRequests.size == 2 }
         assertEquals(45.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -1349,7 +1356,7 @@ class PlaybackPreferencesBehaviorTest {
         assertEquals(2, gateway.startHlsRequests.size)
 
         viewModel.retry()
-        awaitCondition { gateway.startHlsRequests.size == 3 }
+        awaitCondition { engine.prepares.size == 2 && gateway.startHlsRequests.size == 3 }
         assertEquals(90.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }

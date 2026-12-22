@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
@@ -30,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackBackgroundRecoveryTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -407,7 +406,8 @@ class PlaybackBackgroundRecoveryTest {
         viewModel.selectSubtitle("pgs-1")
         engine.emit(PlaybackEngineEvent.Ready)
         awaitCondition {
-            gateway.startHlsRequests.size == 2 &&
+            engine.prepares.size == 2 &&
+                gateway.startHlsRequests.size == 2 &&
                 gateway.startHlsRequests.last().subtitleTrackId == "pgs-1"
         }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -495,6 +495,7 @@ class PlaybackBackgroundRecoveryTest {
         assertEquals(1, gateway.endHlsRequests.size)
         assertEquals(1, engine.releaseCount)
         assertEquals(1, engine.prepares.size)
+        viewModel.close()
     }
 
     @Test

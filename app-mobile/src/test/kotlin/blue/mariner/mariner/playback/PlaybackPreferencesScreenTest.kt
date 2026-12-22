@@ -21,7 +21,6 @@ import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w600dp-h1600dp")
 class PlaybackPreferencesScreenTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -278,6 +277,7 @@ class PlaybackPreferencesScreenTest {
             events
         )
         assertTrue(viewModel.uiState.value.extras.nextUp == null)
+        viewModel.close()
     }
 
     @Test

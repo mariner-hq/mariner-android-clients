@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import android.view.View
+import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
@@ -28,13 +29,22 @@ import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 
 internal data class HlsStartRequest(
     val itemId: String,
@@ -646,7 +656,7 @@ internal fun createPlaybackViewModel(
     }
 ): PlaybackViewModel {
     val source = preferencesSource ?: FakePlaybackPreferencesSource(preferences)
-    return PlaybackViewModel(
+    val viewModel = PlaybackViewModel(
         playbackGateway = gateway,
         sessionGateway = session,
         engine = engine,
@@ -661,6 +671,8 @@ internal fun createPlaybackViewModel(
         countdownSleeper = countdownSleeper,
         context = context
     )
+    PlaybackTestRegistry.register(viewModel)
+    return viewModel
 }
 
 internal class FakePlaybackPreferencesSource(initial: PlaybackPreferences = PlaybackPreferences()) :
@@ -695,4 +707,65 @@ internal class PlaybackTestFixturesTest {
         assertEquals(1_500L, engine.currentPositionMs())
         assertEquals(1, engine.pauseCalls)
     }
+}
+
+/**
+ * Installs the unconfined main dispatcher for playback tests and disposes every
+ * ViewModel created during the test before resetting Main. Disposing and
+ * joining the ViewModel scope here keeps background polling that hops through
+ * Dispatchers.Default from resuming onto a reset main dispatcher.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlaybackTestRule : TestWatcher() {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val viewModels = mutableListOf<PlaybackViewModel>()
+
+    override fun starting(description: Description) {
+        PlaybackTestRegistry.begin(this)
+        Dispatchers.setMain(dispatcher)
+    }
+
+    internal fun register(viewModel: PlaybackViewModel) {
+        viewModels += viewModel
+    }
+
+    override fun finished(description: Description) {
+        try {
+            runBlocking {
+                viewModels.asReversed().forEach { viewModel ->
+                    viewModel.close()
+                    viewModel.disposeForTest()
+                }
+            }
+        } finally {
+            PlaybackTestRegistry.end(this)
+            Dispatchers.resetMain()
+        }
+    }
+}
+
+internal object PlaybackTestRegistry {
+    private val current = ThreadLocal<PlaybackTestRule?>()
+
+    fun begin(rule: PlaybackTestRule) {
+        current.set(rule)
+    }
+
+    fun end(rule: PlaybackTestRule) {
+        if (current.get() === rule) {
+            current.remove()
+        }
+    }
+
+    fun register(viewModel: PlaybackViewModel) {
+        current.get()?.register(viewModel)
+    }
+}
+
+private suspend fun PlaybackViewModel.disposeForTest() {
+    val method = PlaybackViewModel::class.java.getDeclaredMethod("onCleared")
+    method.isAccessible = true
+    method.invoke(this)
+    viewModelScope.cancel()
+    viewModelScope.coroutineContext[Job]?.join()
 }

@@ -6,7 +6,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
@@ -29,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackSubtitlePlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -515,7 +514,9 @@ Reanchor cue
         assertEquals("pgs-2", pending.extras.selectedSubtitleId)
 
         engine.emit(PlaybackEngineEvent.Ready)
-        awaitCondition { gateway.startHlsRequests.size == 2 }
+        awaitCondition {
+            engine.prepares.size == 2 && gateway.startHlsRequests.size == 2
+        }
         assertEquals("pgs-2", gateway.startHlsRequests.last().subtitleTrackId)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState {
