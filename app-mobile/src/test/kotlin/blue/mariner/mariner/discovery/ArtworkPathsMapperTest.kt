@@ -134,6 +134,25 @@ class ArtworkPathsMapperTest {
                 it.label == context.getString(R.string.detail_contentRating)
             }.isRating
         )
+        val showWithSeasons = mapper.showDetail(
+            ShowDetail(
+                show = ShowMetadata(id = "s1", libraryId = "lib-1", title = "Show"),
+                seasons = listOf(
+                    Season(
+                        id = "season-1",
+                        showId = "s1",
+                        seasonNumber = 1,
+                        name = "Season One",
+                        posterUrl = " /season-row-poster.webp ",
+                        backdropUrl = "/season-row-backdrop.webp"
+                    )
+                )
+            )
+        )
+        val seasonRow = showWithSeasons.seasons.single()
+        assertEquals("/season-row-poster.webp", seasonRow.posterPath)
+        assertEquals("/season-row-backdrop.webp", seasonRow.backdropPath)
+        assertEquals("/season-row-poster.webp", seasonRow.artworkPath)
 
         val seasonDetail = mapper.seasonDetail(
             SeasonDetail(

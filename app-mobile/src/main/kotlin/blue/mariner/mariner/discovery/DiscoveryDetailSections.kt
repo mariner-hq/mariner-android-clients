@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
@@ -31,6 +34,7 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.people.PersonInitialsAvatar
 
 @Composable
 internal fun DetailLoadingState(
@@ -192,7 +196,17 @@ internal fun DetailCreditsSection(title: String, credits: List<CreditUi>) {
     ) {
         DetailSectionTitle(title)
         credits.forEach { credit ->
-            MarinerListRow(title = credit.name, subtitle = credit.role)
+            MarinerListRow(
+                title = credit.name,
+                subtitle = credit.role,
+                leadingContent = {
+                    PersonInitialsAvatar(
+                        initials = initialsFor(credit.name),
+                        headshotPath = credit.headshotPath,
+                        modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                    )
+                }
+            )
         }
     }
 }
@@ -246,8 +260,32 @@ internal fun DetailSeasonsSection(
             MarinerListRow(
                 title = season.title,
                 subtitle = season.subtitle,
-                onClick = { onOpenSeason(season.id) }
+                onClick = { onOpenSeason(season.id) },
+                leadingContent = { SeasonRowArtwork(path = season.artworkPath) }
             )
         }
+    }
+}
+
+@Composable
+private fun SeasonRowArtwork(path: String?) {
+    Surface(
+        modifier = Modifier
+            .width(MarinerSpacing.minTouchTarget * 1.5f)
+            .aspectRatio(16f / 9f)
+            .clearAndSetSemantics {},
+        shape = RoundedCornerShape(MarinerRadius.small),
+        color = MarinerPalette.MaritimeInner,
+        border = BorderStroke(
+            width = MarinerSpacing.xs / 2,
+            color = MarinerPalette.OutlineVariant
+        )
+    ) {
+        MarinerRemoteImage(
+            path = path,
+            contentDescription = null,
+            rendition = MarinerImageRendition.Card,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

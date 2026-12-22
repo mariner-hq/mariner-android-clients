@@ -33,10 +33,11 @@ internal fun AccountViewModel.applyAccountThemeState() {
         visible = available,
         loading = themeState.catalogLoading && themeState.catalog.isEmpty(),
         options = themeState.catalog.map { summary ->
+            val (name, description) = themeOptionCopy(context, summary)
             AccountThemeOptionUi(
                 id = summary.id,
-                name = summary.name.trim(),
-                description = summary.description?.trim()?.takeIf(String::isNotEmpty)
+                name = name,
+                description = description
             )
         },
         selectedThemeId = selected,

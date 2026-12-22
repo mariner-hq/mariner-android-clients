@@ -8,7 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
+import blue.mariner.mariner.core.api.CastMember
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.Season
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerImageResult
@@ -258,6 +260,57 @@ class TvArtworkIntegrationTest {
         }
         assertTrue(requests.contains("/show-backdrop.webp"))
         assertTrue(!requests.contains("/show-poster.webp"))
+    }
+
+    @Test
+    fun `show detail season rows and credits render remote artwork`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val mapper = TvDiscoveryMapper(context)
+        val base = sampleTvShowDetail()
+        val show = mapper.showDetail(
+            base.copy(
+                seasons = listOf(
+                    Season(
+                        id = "season-1",
+                        showId = "show-1",
+                        seasonNumber = 1,
+                        name = "Season One",
+                        posterUrl = "/season-row-poster.webp",
+                        backdropUrl = "/season-row-backdrop.webp"
+                    )
+                ),
+                cast = listOf(
+                    CastMember(
+                        id = "c1",
+                        personId = "p1",
+                        name = "Lead Actor",
+                        characterName = "Role",
+                        headshotUrl = "/people/p1/images/headshot"
+                    )
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvShowDetailScreen(
+                    state = TvShowDetailState.Loaded(show),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/season-row-poster.webp") != null &&
+                shared.cachedImage(
+                    "/people/p1/images/headshot",
+                    MarinerImageRendition.Avatar
+                ) != null
+        }
+        assertTrue(requests.contains("/season-row-poster.webp"))
+        assertTrue(requests.contains("/people/p1/images/headshot"))
+        composeRule.onNodeWithText("Season One").assertIsDisplayed()
     }
 
     @Test

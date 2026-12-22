@@ -58,8 +58,8 @@ internal fun DownloadItemCard(
                 verticalAlignment = Alignment.Top
             ) {
                 BreadthArtworkPlaceholder(
-                    hasArtwork = !item.posterPath.isNullOrBlank(),
-                    artworkPath = item.posterPath,
+                    hasArtwork = false,
+                    artworkPath = null,
                     modifier = Modifier.size(
                         width = MarinerSpacing.minTouchTarget,
                         height = MarinerSpacing.minTouchTarget * 1.5f

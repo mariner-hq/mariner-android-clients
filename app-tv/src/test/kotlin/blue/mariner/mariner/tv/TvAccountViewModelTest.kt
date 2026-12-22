@@ -237,4 +237,52 @@ class TvAccountViewModelTest {
         assertEquals("38", state.profile?.avatarKey)
         assertTrue(state.isAvatarPickerOpen)
     }
+
+    @Test
+    fun `builtin theme copy is localized while uploads and unknown builtins keep server text`() =
+        runTest {
+            val themeStore = FakeTvThemeStore(
+                TvThemeState(bootSettled = true, engineEnabled = true)
+            )
+            val viewModel = createViewModel(themeStore = themeStore)
+            viewModel.onVisible()
+            themeStore.publish(
+                TvThemeState(
+                    bootSettled = true,
+                    engineEnabled = true,
+                    catalog = listOf(
+                        ThemeSummaryResponse(
+                            "midnight-cinema",
+                            "Server Midnight Name",
+                            "Server midnight description",
+                            "builtin",
+                            false
+                        ),
+                        ThemeSummaryResponse(
+                            "unknown-builtin",
+                            "Mystery",
+                            "Server mystery",
+                            "builtin",
+                            false
+                        ),
+                        ThemeSummaryResponse("paper", "Paper", "Warm paper", "upload", false)
+                    )
+                )
+            )
+            val loaded = viewModel.uiState.awaitTvState {
+                it.theme.visible && it.theme.options.size == 3
+            }
+            assertEquals(
+                context.getString(R.string.builtinThemes_midnightCinemaName),
+                loaded.theme.options[0].name
+            )
+            assertEquals(
+                context.getString(R.string.builtinThemes_midnightCinemaDescription),
+                loaded.theme.options[0].description
+            )
+            assertEquals("Mystery", loaded.theme.options[1].name)
+            assertEquals("Server mystery", loaded.theme.options[1].description)
+            assertEquals("Paper", loaded.theme.options[2].name)
+            assertEquals("Warm paper", loaded.theme.options[2].description)
+        }
 }

@@ -168,7 +168,10 @@ private fun ShowDetailLoaded(
                             .focusRequester(requester)
                             .onFocusChanged {
                                 if (it.isFocused) focusedSeasonId = season.id
-                            }
+                            },
+                        showArtwork = true,
+                        artworkPath = season.artworkPath,
+                        artworkDescription = null
                     )
                 }
             }

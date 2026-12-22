@@ -33,8 +33,18 @@ data class TvCreditUi(
     val headshotPath: String? = null
 )
 
-/** One season row in show detail. */
-data class TvSeasonUi(val id: String, val title: String, val subtitle: String? = null)
+/** One season row in show detail with its verified poster/backdrop artwork. */
+data class TvSeasonUi(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = posterPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: backdropPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** One episode row in season detail. */
 data class TvEpisodeUi(

@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +19,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Placeholder state exposed to [MarinerRemoteImage]'s placeholder slot. */
 enum class MarinerImagePlaceholderKind {
@@ -38,7 +43,9 @@ data class MarinerImagePlaceholderState(
  * `core:api`; this composable owns only lifecycle, placeholder states and
  * rendering. Loading, missing, unsupported content types and failures all use
  * the placeholder slot; the default slot draws Port Light and exposes
- * [contentDescription] for accessibility.
+ * [contentDescription] for accessibility. Bumping [retryRevision] or resuming
+ * the host lifecycle while a placeholder is shown retries unavailable artwork
+ * through the loader's bounded transient retry path.
  *
  * Usage from an app worker:
  * ```
@@ -61,14 +68,29 @@ fun MarinerRemoteImage(
     rendition: MarinerImageRendition = MarinerImageRendition.Card,
     loader: MarinerImageLoader = MarinerImageLoader.Shared,
     contentScale: ContentScale = ContentScale.Crop,
-    placeholder: (@Composable BoxScope.(MarinerImagePlaceholderState) -> Unit)? = null
+    placeholder: (@Composable BoxScope.(MarinerImagePlaceholderState) -> Unit)? = null,
+    retryRevision: Int = 0
 ) {
     val pathKey = path?.trim().orEmpty()
     val namespace = loader.namespace
     var slot by remember(pathKey, rendition, loader, namespace) {
         mutableStateOf(initialSlot(loader, pathKey, rendition))
     }
-    LaunchedEffect(pathKey, rendition, loader, namespace) {
+    var resumeRevision by remember(pathKey, rendition, loader, namespace) {
+        mutableStateOf(0)
+    }
+    val currentSlot by rememberUpdatedState(slot)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pathKey, rendition, loader, namespace) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && currentSlot is ImageSlot.Placeholder) {
+                resumeRevision += 1
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(pathKey, rendition, loader, namespace, retryRevision, resumeRevision) {
         val initial = initialSlot(loader, pathKey, rendition)
         slot = initial
         if (initial is ImageSlot.Placeholder) return@LaunchedEffect

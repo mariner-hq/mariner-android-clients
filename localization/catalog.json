@@ -2,6 +2,7 @@
   "app_sections": {
     "app-mobile": [
       "app",
+      "builtinThemes",
       "common",
       "errors",
       "home",
@@ -25,6 +26,7 @@
     ],
     "app-tv": [
       "app",
+      "builtinThemes",
       "tvCommon",
       "tvErrors",
       "tvLogin",
@@ -44,6 +46,26 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner Dark",
+          "marinerDarkDescription": "The default dark-first Mariner appearance.",
+          "marinerLightName": "Mariner Light",
+          "marinerLightDescription": "The Mariner palette on a calm light canvas.",
+          "kidName": "Kid",
+          "kidDescription": "Warm cream, orange and teal.",
+          "highContrastName": "High Contrast",
+          "highContrastDescription": "Bright text and sea glass on black.",
+          "turtleName": "Turtle",
+          "turtleDescription": "Warm, low-blue-light sepia.",
+          "midnightCinemaName": "Midnight Cinema",
+          "midnightCinemaDescription": "Deep navy and warm gold.",
+          "vaporwaveName": "Vaporwave",
+          "vaporwaveDescription": "Neon pink and cyan on deep violet.",
+          "forestName": "Forest",
+          "forestDescription": "Deep evergreen with an emerald accent.",
+          "paperName": "Paper",
+          "paperDescription": "Warm ink on cream paper."
         },
         "common": {
           "tryAgain": "Try again",
@@ -1412,6 +1434,26 @@
         "app": {
           "name": "Mariner"
         },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner الداكن",
+          "marinerDarkDescription": "المظهر الافتراضي بألوان داكنة مريحة للعين.",
+          "marinerLightName": "Mariner الفاتح",
+          "marinerLightDescription": "ألوان Mariner على خلفية فاتحة وهادئة.",
+          "kidName": "عالم الأطفال",
+          "kidDescription": "درجات كريمية دافئة مع البرتقالي والفيروزي.",
+          "highContrastName": "تباين عالٍ",
+          "highContrastDescription": "نص ساطع ولمسات فيروزية على خلفية سوداء.",
+          "turtleName": "السلحفاة",
+          "turtleDescription": "درجات بنية دافئة تقلّل الضوء الأزرق.",
+          "midnightCinemaName": "سينما منتصف الليل",
+          "midnightCinemaDescription": "أزرق ليلي عميق مع لمسات ذهبية دافئة.",
+          "vaporwaveName": "أضواء النيون",
+          "vaporwaveDescription": "وردي وسماوي متوهجان على خلفية بنفسجية داكنة.",
+          "forestName": "الغابة",
+          "forestDescription": "أخضر داكن تتخلله لمسات زمردية.",
+          "paperName": "ورق وحبر",
+          "paperDescription": "ألوان الحبر الدافئة على خلفية بلون الورق الكريمي."
+        },
         "common": {
           "tryAgain": "إعادة المحاولة",
           "loading": "جارٍ التحميل",
@@ -2778,6 +2820,26 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner Dunkel",
+          "marinerDarkDescription": "Das dunkle Standarddesign von Mariner.",
+          "marinerLightName": "Mariner Hell",
+          "marinerLightDescription": "Die Farben von Mariner auf einem dezenten, hellen Hintergrund.",
+          "kidName": "Kinderwelt",
+          "kidDescription": "Warmes Cremeweiß mit Orange und Petrol.",
+          "highContrastName": "Hoher Kontrast",
+          "highContrastDescription": "Helle Schrift und türkise Akzente auf Schwarz.",
+          "turtleName": "Schildkröte",
+          "turtleDescription": "Warme Sepiatöne mit wenig Blaulicht.",
+          "midnightCinemaName": "Mitternachtskino",
+          "midnightCinemaDescription": "Tiefes Marineblau mit warmen Goldtönen.",
+          "vaporwaveName": "Neonlicht",
+          "vaporwaveDescription": "Neonpink und Cyan auf dunklem Violett.",
+          "forestName": "Wald",
+          "forestDescription": "Dunkles Tannengrün mit smaragdgrünen Akzenten.",
+          "paperName": "Papier",
+          "paperDescription": "Warme Tintenfarben auf cremefarbenem Papier."
         },
         "common": {
           "tryAgain": "Erneut versuchen",
@@ -4146,6 +4208,26 @@
         "app": {
           "name": "Mariner"
         },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner oscuro",
+          "marinerDarkDescription": "El tema oscuro predeterminado de Mariner.",
+          "marinerLightName": "Mariner claro",
+          "marinerLightDescription": "Los colores de Mariner sobre un fondo claro y suave.",
+          "kidName": "Infantil",
+          "kidDescription": "Tonos cálidos de crema, naranja y verde azulado.",
+          "highContrastName": "Alto contraste",
+          "highContrastDescription": "Texto luminoso y detalles turquesa sobre fondo negro.",
+          "turtleName": "Tortuga",
+          "turtleDescription": "Tonos sepia cálidos para reducir la luz azul.",
+          "midnightCinemaName": "Cine de medianoche",
+          "midnightCinemaDescription": "Azul marino intenso con toques dorados.",
+          "vaporwaveName": "Neón",
+          "vaporwaveDescription": "Rosa y cian fluorescentes sobre violeta oscuro.",
+          "forestName": "Bosque",
+          "forestDescription": "Verde pino oscuro con detalles en verde esmeralda.",
+          "paperName": "Papel",
+          "paperDescription": "Tinta de tonos cálidos sobre papel de color crema."
+        },
         "common": {
           "tryAgain": "Reintentar",
           "loading": "Cargando",
@@ -5513,6 +5595,26 @@
         "app": {
           "name": "Mariner"
         },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner sombre",
+          "marinerDarkDescription": "Le thème sombre par défaut de Mariner.",
+          "marinerLightName": "Mariner clair",
+          "marinerLightDescription": "Les couleurs de Mariner sur un fond clair et doux.",
+          "kidName": "Enfants",
+          "kidDescription": "Des tons crème, orange et bleu canard.",
+          "highContrastName": "Contraste élevé",
+          "highContrastDescription": "Texte lumineux et touches turquoise sur fond noir.",
+          "turtleName": "Tortue",
+          "turtleDescription": "Des tons sépia chaleureux pour limiter la lumière bleue.",
+          "midnightCinemaName": "Cinéma de minuit",
+          "midnightCinemaDescription": "Du bleu nuit rehaussé de touches dorées.",
+          "vaporwaveName": "Néons",
+          "vaporwaveDescription": "Du rose et du cyan fluo sur un fond violet profond.",
+          "forestName": "Forêt",
+          "forestDescription": "Un vert sapin profond aux accents émeraude.",
+          "paperName": "Papier",
+          "paperDescription": "Une encre aux tons chauds sur du papier crème."
+        },
         "common": {
           "tryAgain": "Réessayer",
           "loading": "Chargement",
@@ -6879,6 +6981,26 @@
       "values": {
         "app": {
           "name": "Mariner"
+        },
+        "builtinThemes": {
+          "marinerDarkName": "Mariner escuro",
+          "marinerDarkDescription": "O tema escuro padrão do Mariner.",
+          "marinerLightName": "Mariner claro",
+          "marinerLightDescription": "As cores do Mariner sobre um fundo claro e suave.",
+          "kidName": "Infantil",
+          "kidDescription": "Tons de creme, laranja e verde-azulado.",
+          "highContrastName": "Alto contraste",
+          "highContrastDescription": "Texto claro e detalhes em turquesa sobre fundo preto.",
+          "turtleName": "Tartaruga",
+          "turtleDescription": "Tons quentes de sépia para reduzir a luz azul.",
+          "midnightCinemaName": "Cinema à meia-noite",
+          "midnightCinemaDescription": "Azul-marinho intenso com detalhes dourados.",
+          "vaporwaveName": "Luzes de neon",
+          "vaporwaveDescription": "Rosa e ciano neon sobre um fundo violeta escuro.",
+          "forestName": "Floresta",
+          "forestDescription": "Verde profundo com toques de esmeralda.",
+          "paperName": "Papel",
+          "paperDescription": "Tinta em tons quentes sobre papel creme."
         },
         "common": {
           "tryAgain": "Tentar novamente",

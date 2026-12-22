@@ -49,6 +49,58 @@ class TvThemeLocalizationTest {
         }
     }
 
+    @Test
+    fun `builtin theme copy exists for both shells in all six locales`() {
+        val root = repositoryRoot()
+        val catalog = JSONObject(File(root, "localization/catalog.json").readText())
+        val locales = catalog.getJSONArray("locales")
+        val expected = listOf(
+            "marinerDarkName",
+            "marinerDarkDescription",
+            "marinerLightName",
+            "marinerLightDescription",
+            "kidName",
+            "kidDescription",
+            "highContrastName",
+            "highContrastDescription",
+            "turtleName",
+            "turtleDescription",
+            "midnightCinemaName",
+            "midnightCinemaDescription",
+            "vaporwaveName",
+            "vaporwaveDescription",
+            "forestName",
+            "forestDescription",
+            "paperName",
+            "paperDescription"
+        )
+        for (index in 0 until locales.length()) {
+            val locale = locales.getJSONObject(index)
+            val code = locale.getString("code")
+            val themes = locale.getJSONObject("values").getJSONObject("builtinThemes")
+            for (key in expected) {
+                assertTrue("$code.builtinThemes.$key blank", themes.getString(key).isNotBlank())
+            }
+        }
+        val directories = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-pt"
+        )
+        for (directory in directories) {
+            for (app in listOf("app-mobile", "app-tv")) {
+                val xml = File(root, "$app/src/main/res/$directory/strings.xml").readText()
+                for (key in expected) {
+                    val name = "builtinThemes_$key"
+                    assertTrue("$app $directory missing $name", xml.contains(name))
+                }
+            }
+        }
+    }
+
     private fun repositoryRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

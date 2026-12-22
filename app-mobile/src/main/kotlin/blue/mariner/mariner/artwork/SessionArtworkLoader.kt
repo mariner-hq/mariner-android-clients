@@ -69,8 +69,7 @@ class SessionArtworkLoader(
         activeAccount = account
         configured = true
         if (account == null) {
-            loader.setFetcher(null)
-            loader.setNamespace(null)
+            loader.configure(namespace = null, fetcher = null)
             return
         }
         val namespace = "${account.serverUrl}|${account.userId}"

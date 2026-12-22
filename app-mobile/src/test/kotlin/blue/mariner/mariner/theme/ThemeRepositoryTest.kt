@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.account.AccountFakeSessionGateway
 import blue.mariner.mariner.account.accountSession
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
@@ -386,8 +387,7 @@ class ThemeRepositoryTest {
         gateway.bootHandler = { sampleThemePayload(customPublic) }
         session.sessionState.value = accountSession(userId = "user-2")
         awaitThemeCondition {
-            repository.state.value.resolvedThemeId == "public-light" ||
-                repository.state.value.resolvedThemeId == "public-light"
+            repository.state.value.resolvedThemeId == "public-light"
         }
         assertEquals("public-light", MarinerThemeRuntime.current.id)
     }
@@ -438,4 +438,82 @@ class ThemeRepositoryTest {
         awaitThemeCondition { repository.state.value.bootSettled }
         assertEquals("mariner-light", repository.state.value.resolvedThemeId)
     }
+
+    @Test
+    fun `background between selection save and boot refresh re-fetches on foreground`() = runTest {
+        val paper = sampleTheme(
+            id = "paper",
+            name = "Paper",
+            background = "#faf7f2",
+            accent = "#b45309"
+        )
+        val bootStart = CompletableDeferred<Unit>()
+        val bootGate = CompletableDeferred<Unit>()
+        var bootCalls = 0
+        gateway.bootHandler = {
+            bootCalls += 1
+            if (bootCalls == 1) {
+                sampleThemePayload(sampleTheme(id = "mariner-dark", scheme = "dark"))
+            } else {
+                bootStart.complete(Unit)
+                bootGate.await()
+                sampleThemePayload(paper)
+            }
+        }
+        gateway.themesHandler = { listOf(sampleThemeSummary("paper", "Paper")) }
+        gateway.setThemeHandler = { themeId ->
+            UserProfile(
+                id = "profile-1",
+                displayName = "Alex",
+                kind = "standard",
+                themeId = themeId
+            )
+        }
+        val repository = repository()
+        repository.start()
+        repository.awaitReady()
+        repository.onRestoreCompleted(signedIn = true)
+        awaitThemeCondition { repository.state.value.bootSettled }
+        repository.loadCatalog()
+        awaitThemeCondition { repository.state.value.catalog.size == 1 }
+
+        repository.selectTheme("paper")
+        awaitThemeCondition { bootStart.isCompleted }
+        repository.onBackground()
+        assertFalse(repository.state.value.bootLoading)
+        assertFalse(repository.state.value.selectingTheme)
+
+        gateway.bootHandler = { sampleThemePayload(paper) }
+        repository.onForeground()
+        awaitThemeCondition { repository.state.value.resolvedThemeId == "paper" }
+        assertEquals("paper", MarinerThemeRuntime.current.id)
+        assertEquals("#faf7f2", MarinerThemeRuntime.current.tokenValue("background"))
+        assertTrue(gateway.bootCalls >= 3)
+        assertEquals("paper", cache.stored?.theme?.id)
+    }
+
+    @Test
+    fun `expired session anonymous boot routes auth me expiry and never caches anonymous theme`() =
+        runTest {
+            val session = AccountFakeSessionGateway(accountSession())
+            val anonymous = sampleTheme(
+                id = "public-server",
+                name = "Public Server",
+                background = "#eef2ff"
+            )
+            session.validateSessionHandler = { throw MarinerError.Unauthorized() }
+            gateway.bootHandler = { sampleThemePayload(anonymous) }
+            val repository = repository(session)
+            repository.start()
+            repository.awaitReady()
+            repository.onRestoreCompleted(signedIn = true)
+            awaitThemeCondition { session.unauthorizedCalls == 1 }
+            awaitThemeCondition { repository.state.value.bootSettled }
+
+            assertNull(session.sessionState.value)
+            assertNull(cache.stored)
+            assertNull(repository.cacheOwner)
+            assertEquals(1, session.unauthorizedCalls)
+            assertEquals("public-server", repository.state.value.resolvedThemeId)
+        }
 }

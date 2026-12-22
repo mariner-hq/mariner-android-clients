@@ -249,7 +249,9 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         return TvSeasonUi(
             id = season.id,
             title = title,
-            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator)
+            subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
+            posterPath = season.posterUrl.path(),
+            backdropPath = season.backdropUrl.path()
         )
     }
 

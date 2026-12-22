@@ -259,6 +259,19 @@ class SessionStore(
             applyProfileLocked(active, profile)
         }
 
+    /**
+     * Validates the active bearer with the authenticated `GET /api/v1/auth/me`
+     * endpoint. Callers use this before optional-auth theme boot because the
+     * server treats an expired or revoked bearer as anonymous and still
+     * answers the boot script with 200; only an authenticated call can expose
+     * expiry. Throws [MarinerError.Unauthorized] for an expired session.
+     */
+    suspend fun validateSession() {
+        val client = activeClient ?: throw MarinerError.Unauthorized()
+        if (state.value == null) throw MarinerError.Unauthorized()
+        client.me()
+    }
+
     /** Clears an acknowledged session notice without changing the session. */
     fun clearNotice() {
         noticeState.value = null

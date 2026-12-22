@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +52,12 @@ internal fun TvAccountAvatarPicker(
     val selectedLabel = stringResource(R.string.tvAccount_avatarSelected)
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val choices = remember { listOf<String?>(null) + TvAvatarCatalog.keys }
+    val rows = remember { choices.chunked(AVATAR_COLUMNS) }
+    val selectedRow = remember(selectedKey) {
+        val index = choices.indexOf(selectedKey).takeIf { it >= 0 } ?: 0
+        index / AVATAR_COLUMNS
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedRow)
     LaunchedEffect(selectedKey) {
         val focusKey = selectedKey ?: CLEAR_FOCUS_KEY
         requesters[focusKey]?.requestFocus()
@@ -90,39 +99,47 @@ internal fun TvAccountAvatarPicker(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
-        choices.chunked(AVATAR_COLUMNS).forEach { rowChoices ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalAlignment = Alignment.Top
-            ) {
-                rowChoices.forEach { key ->
-                    val focusKey = key ?: CLEAR_FOCUS_KEY
-                    val label = avatarLabel(key)
-                    val selected = selectedKey == key
-                    val requester = remember(focusKey) { FocusRequester() }
-                    SideEffect { requesters[focusKey] = requester }
-                    AvatarChoice(
-                        label = label,
-                        selectedLabel = selectedLabel,
-                        selected = selected,
-                        enabled = !busy,
-                        onClick = { onSelect(key) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(requester)
-                    ) {
-                        TvAccountAvatarImage(
-                            initials = initials,
-                            avatarKey = key,
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = MarinerSpacing.minTouchTarget * 7),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            itemsIndexed(rows, key = { index, _ -> "avatar-row-$index" }) { _, rowChoices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    rowChoices.forEach { key ->
+                        val focusKey = key ?: CLEAR_FOCUS_KEY
+                        val label = avatarLabel(key)
+                        val selected = selectedKey == key
+                        val requester = remember(focusKey) { FocusRequester() }
+                        SideEffect { requesters[focusKey] = requester }
+                        AvatarChoice(
+                            label = label,
+                            selectedLabel = selectedLabel,
+                            selected = selected,
+                            enabled = !busy,
+                            onClick = { onSelect(key) },
                             modifier = Modifier
-                                .size(MarinerSpacing.minTouchTarget)
-                                .clearAndSetSemantics {}
-                        )
+                                .weight(1f)
+                                .focusRequester(requester)
+                        ) {
+                            TvAccountAvatarImage(
+                                initials = initials,
+                                avatarKey = key,
+                                modifier = Modifier
+                                    .size(MarinerSpacing.minTouchTarget)
+                                    .clearAndSetSemantics {}
+                            )
+                        }
                     }
-                }
-                repeat(AVATAR_COLUMNS - rowChoices.size) {
-                    Box(modifier = Modifier.weight(1f))
+                    repeat(AVATAR_COLUMNS - rowChoices.size) {
+                        Box(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

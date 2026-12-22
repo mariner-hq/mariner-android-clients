@@ -6,9 +6,11 @@ import kotlinx.serialization.Serializable
 /**
  * Semantic layout roles carried by a resolved theme package.
  *
- * Android parses and exposes every role additively; layout application on
- * Android is documented as a later integration concern, while the defaults
- * mirror the server contract and Apple client.
+ * Android parses, validates and exposes every role additively so the contract
+ * stays pinned and future server layouts are observable, but it intentionally
+ * does not apply these layout roles to screen chrome, navigation, card shape,
+ * focus, motion or typography yet. That application is deferred and documented
+ * as a platform gap; defaults mirror the server contract and Apple client.
  */
 @Serializable
 data class ThemeLayout(

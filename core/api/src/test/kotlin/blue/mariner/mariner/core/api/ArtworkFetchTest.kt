@@ -46,6 +46,46 @@ class ArtworkFetchTest {
     }
 
     @Test
+    fun `typed image serving endpoints resolve item show season and person paths`() = runTest {
+        MockWebServer().use { server ->
+            val paths = listOf(
+                "/api/v1/items/item-1/images/poster",
+                "/api/v1/shows/show-1/images/backdrop",
+                "/api/v1/seasons/season-1/images/poster",
+                "/api/v1/people/person-1/images/headshot"
+            )
+            paths.forEachIndexed { index, _ ->
+                server.enqueue(imageResponse(byteArrayOf(index.toByte()), "image/webp"))
+            }
+            server.start()
+            val client = client(server.url("/").toString())
+
+            val item = client.fetchArtwork(
+                "/" + ArtworkEndpoint.ItemImage.concretePath("item-1", "poster")
+            )
+            val show = client.fetchArtwork(
+                "/" + ArtworkEndpoint.ShowImage.concretePath("show-1", "backdrop")
+            )
+            val season = client.fetchArtwork(
+                "/" + ArtworkEndpoint.SeasonImage.concretePath("season-1", "poster")
+            )
+            val person = client.fetchArtwork(
+                "/" + ArtworkEndpoint.PersonImage.concretePath("person-1", "headshot")
+            )
+
+            assertTrue(item is ArtworkFetchResult.Success)
+            assertTrue(show is ArtworkFetchResult.Success)
+            assertTrue(season is ArtworkFetchResult.Success)
+            assertTrue(person is ArtworkFetchResult.Success)
+            paths.forEach { expected ->
+                val request = server.takeRequest(5, TimeUnit.SECONDS)
+                assertEquals(expected, request?.target)
+                assertEquals("image/*", request?.headers?.get("Accept"))
+            }
+        }
+    }
+
+    @Test
     fun `absolute same origin urls keep scoped headers and avatar paths work`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(imageResponse(byteArrayOf(9), "image/webp"))

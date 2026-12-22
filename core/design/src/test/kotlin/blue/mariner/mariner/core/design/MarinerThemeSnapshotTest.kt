@@ -225,4 +225,42 @@ class MarinerThemeSnapshotTest {
             unknownScheme.tokens["background"]
         )
     }
+
+    @Test
+    fun `layout roles and capabilities are parsed exposed and preserved`() {
+        val layout = ThemeLayout(
+            nav = "tiles",
+            navSet = "kid",
+            targets = "large",
+            density = "spacious",
+            content = "boxed",
+            hero = "none",
+            cards = "landscape",
+            motion = "reduced",
+            chrome = "flat",
+            focus = "bold",
+            typeScale = "large"
+        )
+        val snapshot = MarinerThemeSnapshot.from(
+            ResolvedTheme(
+                id = "layout-probe",
+                name = "Layout Probe",
+                layout = layout,
+                capabilities = ThemeCapabilities(showRatingText = false)
+            )
+        )
+        assertEquals("tiles", snapshot.layout.nav)
+        assertEquals("kid", snapshot.layout.navSet)
+        assertEquals("large", snapshot.layout.targets)
+        assertEquals("spacious", snapshot.layout.density)
+        assertEquals("boxed", snapshot.layout.content)
+        assertEquals("none", snapshot.layout.hero)
+        assertEquals("landscape", snapshot.layout.cards)
+        assertEquals("reduced", snapshot.layout.motion)
+        assertEquals("flat", snapshot.layout.chrome)
+        assertEquals("bold", snapshot.layout.focus)
+        assertEquals("large", snapshot.layout.typeScale)
+        assertFalse(snapshot.capabilities.showRatingText)
+        assertFalse(snapshot.showRatingText)
+    }
 }

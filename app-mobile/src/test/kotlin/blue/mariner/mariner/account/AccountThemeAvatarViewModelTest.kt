@@ -216,4 +216,51 @@ class AccountThemeAvatarViewModelTest {
         assertEquals(1, session.unauthorizedCalls)
         assertNull(session.session.value)
     }
+
+    @Test
+    fun `builtin theme copy is localized while uploads and unknown builtins keep server text`() =
+        runTest {
+            val themeStore = FakeThemeStore()
+            val session = AccountFakeSessionGateway(accountSession())
+            val viewModel = createViewModel(session = session, themeStore = themeStore)
+            viewModel.onVisible()
+            themeStore.publish(
+                ThemeState(
+                    bootSettled = true,
+                    engineEnabled = true,
+                    catalog = listOf(
+                        ThemeSummaryResponse(
+                            "mariner-dark",
+                            "Server Dark Name",
+                            "Server dark description",
+                            "builtin",
+                            false
+                        ),
+                        ThemeSummaryResponse(
+                            "unknown-builtin",
+                            "Mystery",
+                            "Server mystery",
+                            "builtin",
+                            false
+                        ),
+                        ThemeSummaryResponse("paper", "Paper", "Warm paper", "upload", false)
+                    )
+                )
+            )
+            val loaded = viewModel.uiState.awaitState {
+                it.theme.visible && it.theme.options.size == 3
+            }
+            assertEquals(
+                context.getString(R.string.builtinThemes_marinerDarkName),
+                loaded.theme.options[0].name
+            )
+            assertEquals(
+                context.getString(R.string.builtinThemes_marinerDarkDescription),
+                loaded.theme.options[0].description
+            )
+            assertEquals("Mystery", loaded.theme.options[1].name)
+            assertEquals("Server mystery", loaded.theme.options[1].description)
+            assertEquals("Paper", loaded.theme.options[2].name)
+            assertEquals("Warm paper", loaded.theme.options[2].description)
+        }
 }

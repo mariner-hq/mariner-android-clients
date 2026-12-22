@@ -145,12 +145,17 @@ internal class AccountFakeSessionGateway(
     var unauthorizedCalls = 0
     var applyProfileResult: Boolean? = null
     var noticeAfterApply: SessionNotice? = null
+    var validateSessionHandler: suspend () -> Unit = {}
     val applyProfileCalls = CopyOnWriteArrayList<Pair<UserProfile, String>>()
 
     override fun authenticatedClient(): MarinerApiClient? = client
 
     override suspend fun restore() {
         restoreCalls += 1
+    }
+
+    override suspend fun validateSession() {
+        validateSessionHandler()
     }
 
     override suspend fun signIn(serverAddress: String, username: String, password: String) = Unit

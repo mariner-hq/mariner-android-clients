@@ -25,6 +25,7 @@ internal fun ThemeRepository.selectThemeOperation(themeId: String?) {
     selectJob = scope.launch {
         try {
             themeGateway.setTheme(themeId)
+            if (isCurrentAccount(account, generation)) bootStale = true
             if (!isCurrentAccount(account, generation) || request != selectRequest) return@launch
             refreshBootForSelection(account, generation, request)
             if (!isCurrentAccount(account, generation) || request != selectRequest) return@launch
@@ -68,7 +69,12 @@ internal suspend fun ThemeRepository.refreshBootForSelection(
     val request = ++bootRequest
     bootJob?.cancel()
     updateState { it.copy(bootLoading = true) }
-    fetchBoot(request = request, account = account, authenticated = true)
+    fetchBoot(
+        request = request,
+        account = account,
+        authenticated = true,
+        verifySession = false
+    )
     if (!isCurrentAccount(account, generation) || selectToken != selectRequest) return
     updateState { it.copy(bootLoading = false) }
 }

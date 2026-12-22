@@ -26,6 +26,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.NavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.MarinerError
@@ -217,13 +221,13 @@ class TvAccountAvatarPickerTest {
     }
 
     @Test
-    fun `configured shared loader renders account avatar and picker previews`() {
+    fun `configured shared loader renders account avatar and picker previews lazily`() {
         val requests = CopyOnWriteArrayList<String>()
         configureShared(requests) { ArtworkFetchResult.Success(testTvPngBytes(), "image/png") }
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "12-1"),
+                    profile = profile(avatarKey = "38"),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true
@@ -232,16 +236,13 @@ class TvAccountAvatarPickerTest {
         }
         composeRule.waitUntil(5_000) {
             MarinerImageLoader.Shared.cachedImage(
-                "/avatars/12-1.webp",
+                "/avatars/38.webp",
                 MarinerImageRendition.Avatar
-            ) != null &&
-                MarinerImageLoader.Shared.cachedImage(
-                    "/avatars/38.webp",
-                    MarinerImageRendition.Avatar
-                ) != null
+            ) != null
         }
-        assertTrue(requests.contains("/avatars/12-1.webp"))
+        composeRule.waitForIdle()
         assertTrue(requests.contains("/avatars/38.webp"))
+        assertTrue(requests.size < blue.mariner.mariner.tv.account.TvAvatarCatalog.keys.size)
     }
 
     @Test
@@ -305,5 +306,67 @@ class TvAccountAvatarPickerTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
         )
         assertEquals(null, MarinerImageLoader.Shared.namespace)
+    }
+
+    @Test
+    fun `system back closes avatar picker before sign out and prevents overlapping layers`() {
+        val owner = TestBackOwner()
+        val backInput = TestBackInput()
+        owner.navigationEventDispatcher.addInput(backInput)
+        var pickerOpen by mutableStateOf(false)
+        var backs = 0
+        var signOuts = 0
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides owner
+            ) {
+                MarinerTheme {
+                    TvAccountScreen(
+                        profile = profile(avatarKey = "38"),
+                        onSignOut = { signOuts += 1 },
+                        onBack = { backs += 1 },
+                        avatarPickerOpen = pickerOpen,
+                        onOpenAvatarPicker = { pickerOpen = true },
+                        onDismissAvatarPicker = { pickerOpen = false }
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
+            .assertDoesNotExist()
+        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
+            .assertDoesNotExist()
+        assertEquals(0, backs)
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+        assertEquals(0, signOuts)
+    }
+
+    private class TestBackOwner : NavigationEventDispatcherOwner {
+        override val navigationEventDispatcher = NavigationEventDispatcher()
+    }
+
+    private class TestBackInput : NavigationEventInput() {
+        fun pressBack() {
+            dispatchOnBackCompleted()
+        }
     }
 }

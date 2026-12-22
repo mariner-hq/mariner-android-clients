@@ -71,10 +71,16 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `GET /api/v1/me/stats`, the public/optional-auth
 `GET /api/v1/locale/boot.js` boot script (an untyped JavaScript payload with
 no DTO fixture), the authenticated `GET /api/v1/themes` catalog,
-`PUT /api/v1/me/theme` profile theme selection and the public/optional-auth
+`PUT /api/v1/me/theme` profile theme selection, the public/optional-auth
 `GET /api/v1/theme/boot.js` boot script (an untyped JavaScript payload whose
 embedded `ResolvedTheme`, `ThemeLayout` and `ThemeCapabilities` DTOs are
-pinned from the server theme sources), including the
+pinned from the server theme sources) and the four typed image-serving routes
+`GET /api/v1/items/{id}/images/{kind}`,
+`GET /api/v1/shows/{id}/images/{kind}`,
+`GET /api/v1/seasons/{id}/images/{kind}` and
+`GET /api/v1/people/{id}/images/{kind}` (binary image responses documented as
+200 bytes, 302 origin redirect, 401 and 404 rather than a JSON body DTO),
+including the
 `LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
 pagination DTOs, cast/crew/company/genre/trailer summaries, person results,
 technical info probe/summary/track DTOs, playback state/update DTOs, HLS
@@ -92,7 +98,9 @@ paginated people and structured entry DTOs, M8 profile/password/preferences/
 device/session/stats request and response DTOs (preference values pass through
 as untyped JSON), and all transitive schemas.
 `PUT /api/v1/items/{item_id}/markers` is admin-only on the server and is
-intentionally not exposed by the viewer client. When a new API
+intentionally not exposed by the viewer client. The static `/avatars/{key}.webp`
+built-in avatar assets are served outside the API catalog as bundled remote
+artwork paths; only the four image-serving API routes are pinned here. When a new API
 feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures

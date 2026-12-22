@@ -75,6 +75,10 @@ internal object MarinerApiPaths {
     const val THEMES = "api/v1/themes"
     const val ME_THEME = "api/v1/me/theme"
     const val THEME_BOOT = "api/v1/theme/boot.js"
+    const val ITEM_IMAGE = "api/v1/items/{id}/images/{kind}"
+    const val SHOW_IMAGE = "api/v1/shows/{id}/images/{kind}"
+    const val SEASON_IMAGE = "api/v1/seasons/{id}/images/{kind}"
+    const val PERSON_IMAGE = "api/v1/people/{id}/images/{kind}"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 
@@ -83,6 +87,18 @@ internal object MarinerApiPaths {
     fun season(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}"
 
     fun seasonItems(id: String): String = "api/v1/seasons/${MarinerPathSegment.encode(id)}/items"
+
+    fun itemImage(id: String, kind: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/images/${MarinerPathSegment.encode(kind)}"
+
+    fun showImage(id: String, kind: String): String =
+        "api/v1/shows/${MarinerPathSegment.encode(id)}/images/${MarinerPathSegment.encode(kind)}"
+
+    fun seasonImage(id: String, kind: String): String =
+        "api/v1/seasons/${MarinerPathSegment.encode(id)}/images/${MarinerPathSegment.encode(kind)}"
+
+    fun personImage(id: String, kind: String): String =
+        "api/v1/people/${MarinerPathSegment.encode(id)}/images/${MarinerPathSegment.encode(kind)}"
 
     fun technicalInfo(id: String): String =
         "api/v1/items/${MarinerPathSegment.encode(id)}/technical-info"

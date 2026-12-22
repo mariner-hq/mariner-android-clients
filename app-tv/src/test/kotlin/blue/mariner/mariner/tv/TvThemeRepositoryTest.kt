@@ -476,4 +476,78 @@ class TvThemeRepositoryTest {
         awaitTvCondition { repository.state.value.bootSettled }
         assertEquals("mariner-light", repository.state.value.resolvedThemeId)
     }
+
+    @Test
+    fun `background between selection save and boot refresh re-fetches on foreground`() = runTest {
+        val session = FakeTvSessionGateway(initialSession = testTvSession())
+        val paper = sampleTvTheme(
+            id = "paper",
+            name = "Paper",
+            background = "#faf7f2",
+            accent = "#b45309"
+        )
+        val bootStart = CompletableDeferred<Unit>()
+        val bootGate = CompletableDeferred<Unit>()
+        var bootCalls = 0
+        gateway.bootHandler = {
+            bootCalls += 1
+            if (bootCalls == 1) {
+                sampleTvThemePayload(sampleTvTheme(id = "mariner-dark", scheme = "dark"))
+            } else {
+                bootStart.complete(Unit)
+                bootGate.await()
+                sampleTvThemePayload(paper)
+            }
+        }
+        gateway.themesHandler = { listOf(sampleTvThemeSummary("paper", "Paper")) }
+        gateway.setThemeHandler = { themeId ->
+            sampleTvProfile(themeId = themeId)
+        }
+        val repository = repository(session)
+        repository.start()
+        repository.awaitReady()
+        repository.onRestoreCompleted(signedIn = true)
+        awaitTvCondition { repository.state.value.bootSettled }
+        repository.loadCatalog()
+        awaitTvCondition { repository.state.value.catalog.size == 1 }
+
+        repository.selectTheme("paper")
+        awaitTvCondition { bootStart.isCompleted }
+        repository.onBackground()
+        assertFalse(repository.state.value.bootLoading)
+        assertFalse(repository.state.value.selectingTheme)
+
+        gateway.bootHandler = { sampleTvThemePayload(paper) }
+        repository.onForeground()
+        awaitTvCondition { repository.state.value.resolvedThemeId == "paper" }
+        assertEquals("paper", MarinerThemeRuntime.current.id)
+        assertEquals("#faf7f2", MarinerThemeRuntime.current.tokenValue("background"))
+        assertTrue(gateway.bootCalls >= 3)
+        assertEquals("paper", cache.stored?.theme?.id)
+    }
+
+    @Test
+    fun `expired session anonymous boot routes auth me expiry and never caches anonymous theme`() =
+        runTest {
+            val session = FakeTvSessionGateway(initialSession = testTvSession())
+            val anonymous = sampleTvTheme(
+                id = "public-server",
+                name = "Public Server",
+                background = "#eef2ff"
+            )
+            session.validateSessionHandler = { throw MarinerError.Unauthorized() }
+            gateway.bootHandler = { sampleTvThemePayload(anonymous) }
+            val repository = repository(session)
+            repository.start()
+            repository.awaitReady()
+            repository.onRestoreCompleted(signedIn = true)
+            awaitTvCondition { session.unauthorizedCalls == 1 }
+            awaitTvCondition { repository.state.value.bootSettled }
+
+            assertNull(session.sessionState.value)
+            assertNull(cache.stored)
+            assertNull(repository.cacheOwner)
+            assertEquals(1, session.unauthorizedCalls)
+            assertEquals("public-server", repository.state.value.resolvedThemeId)
+        }
 }

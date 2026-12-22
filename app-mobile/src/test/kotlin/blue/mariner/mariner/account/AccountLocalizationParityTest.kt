@@ -48,6 +48,35 @@ class AccountLocalizationParityTest {
         }
     }
 
+    @Test
+    fun `builtin theme names and descriptions exist in all locales for both apps`() {
+        val root = repositoryRoot()
+        val catalogText = File(root, "localization/catalog.json").readText()
+        val catalog = Json.parseToJsonElement(catalogText).jsonObject
+        val locales = catalog.getValue("locales").jsonArray
+        val expectedKeys = builtinThemeIds.flatMap { id ->
+            listOf("${id}Name", "${id}Description")
+        }
+        for (locale in locales) {
+            val code = locale.jsonObject.getValue("code").jsonPrimitive.content
+            val themes = locale.jsonObject.getValue("values").jsonObject
+                .getValue("builtinThemes").jsonObject
+            for (key in expectedKeys) {
+                val value = themes[key]?.jsonPrimitive?.content
+                assertTrue("$code.builtinThemes.$key missing or blank", !value.isNullOrBlank())
+            }
+        }
+        for (directory in localeDirectories) {
+            for (app in listOf("app-mobile", "app-tv")) {
+                val xml = File(root, "$app/src/main/res/$directory/strings.xml").readText()
+                for (key in expectedKeys) {
+                    val name = "builtinThemes_$key"
+                    assertTrue("$app $directory missing $name", xml.contains("name=\"$name\""))
+                }
+            }
+        }
+    }
+
     private fun repositoryRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
@@ -59,6 +88,25 @@ class AccountLocalizationParityTest {
     }
 
     private companion object {
+        val localeDirectories = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-pt"
+        )
+        val builtinThemeIds = listOf(
+            "marinerDark",
+            "marinerLight",
+            "kid",
+            "highContrast",
+            "turtle",
+            "midnightCinema",
+            "vaporwave",
+            "forest",
+            "paper"
+        )
         val requireKeys = listOf(
             "appearance",
             "serverDefaultTheme",

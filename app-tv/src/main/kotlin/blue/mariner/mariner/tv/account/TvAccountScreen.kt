@@ -57,18 +57,19 @@ fun TvAccountScreen(
     var avatarWasOpen by remember { mutableStateOf(false) }
     val handleBack: () -> Unit = {
         when {
-            confirmSignOut -> confirmSignOut = false
             avatarPickerOpen -> onDismissAvatarPicker()
+            confirmSignOut -> confirmSignOut = false
             else -> onBack()
         }
     }
-    BackHandler(enabled = confirmSignOut && !avatarPickerOpen) {
-        confirmSignOut = false
+    BackHandler(enabled = avatarPickerOpen || confirmSignOut) {
+        when {
+            avatarPickerOpen -> onDismissAvatarPicker()
+            confirmSignOut -> confirmSignOut = false
+        }
     }
-    BackHandler(enabled = avatarPickerOpen && !confirmSignOut) {
-        onDismissAvatarPicker()
-    }
-    LaunchedEffect(confirmSignOut) {
+    LaunchedEffect(confirmSignOut, avatarPickerOpen) {
+        if (avatarPickerOpen) return@LaunchedEffect
         if (confirmSignOut) {
             stayFocus.requestFocus()
         } else {
@@ -78,6 +79,7 @@ fun TvAccountScreen(
     LaunchedEffect(avatarPickerOpen) {
         if (avatarPickerOpen) {
             avatarWasOpen = true
+            confirmSignOut = false
         } else if (avatarWasOpen) {
             avatarWasOpen = false
             changeAvatarFocus.requestFocus()
@@ -195,42 +197,46 @@ fun TvAccountScreen(
                 onSelectTheme = onSelectTheme,
                 onRetryCatalog = onRetryThemeCatalog
             )
-            if (confirmSignOut) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    MarinerSectionHeader(title = stringResource(R.string.tvAccount_signOutTitle))
-                    Text(
-                        text = stringResource(R.string.tvAccount_signOutMessage),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                    Row(
+            if (!avatarPickerOpen) {
+                if (confirmSignOut) {
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                     ) {
-                        TvActionButton(
-                            text = stringResource(R.string.tvAccount_staySignedIn),
-                            onClick = { confirmSignOut = false },
-                            modifier = Modifier.focusRequester(stayFocus),
-                            primary = false
+                        MarinerSectionHeader(
+                            title = stringResource(R.string.tvAccount_signOutTitle)
                         )
-                        TvActionButton(
-                            text = stringResource(R.string.tvCommon_signOut),
-                            onClick = onSignOut,
-                            onClickLabel = stringResource(R.string.tvCommon_signOut)
+                        Text(
+                            text = stringResource(R.string.tvAccount_signOutMessage),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.OnSurfaceVariant
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+                        ) {
+                            TvActionButton(
+                                text = stringResource(R.string.tvAccount_staySignedIn),
+                                onClick = { confirmSignOut = false },
+                                modifier = Modifier.focusRequester(stayFocus),
+                                primary = false
+                            )
+                            TvActionButton(
+                                text = stringResource(R.string.tvCommon_signOut),
+                                onClick = onSignOut,
+                                onClickLabel = stringResource(R.string.tvCommon_signOut)
+                            )
+                        }
                     }
+                } else {
+                    TvActionButton(
+                        text = stringResource(R.string.tvCommon_signOut),
+                        onClick = { confirmSignOut = true },
+                        modifier = Modifier.focusRequester(signOutFocus),
+                        primary = false,
+                        onClickLabel = stringResource(R.string.tvCommon_signOut)
+                    )
                 }
-            } else {
-                TvActionButton(
-                    text = stringResource(R.string.tvCommon_signOut),
-                    onClick = { confirmSignOut = true },
-                    modifier = Modifier.focusRequester(signOutFocus),
-                    primary = false,
-                    onClickLabel = stringResource(R.string.tvCommon_signOut)
-                )
             }
         }
     }

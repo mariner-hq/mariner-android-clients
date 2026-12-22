@@ -81,6 +81,7 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     var themeBootClientHandler: (suspend () -> MarinerApiClient?)? = null
     var applyProfileResult: Boolean? = null
     var noticeAfterApply: SessionNotice? = null
+    var validateSessionHandler: suspend () -> Unit = {}
 
     var restoreHandler: suspend () -> Unit = {}
     var signInHandler: suspend (String, String, String) -> Unit = { server, username, _ ->
@@ -105,6 +106,10 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     override suspend fun restore() {
         restoreCalls += 1
         restoreHandler()
+    }
+
+    override suspend fun validateSession() {
+        validateSessionHandler()
     }
 
     override suspend fun signIn(serverAddress: String, username: String, password: String) {

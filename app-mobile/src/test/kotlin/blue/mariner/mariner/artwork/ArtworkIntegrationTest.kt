@@ -626,8 +626,7 @@ class ArtworkIntegrationTest {
                                         R.string.downloads_statusReady
                                     ),
                                     canDelete = true,
-                                    canPlayLocal = true,
-                                    posterPath = null
+                                    canPlayLocal = true
                                 )
                             )
                         )

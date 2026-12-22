@@ -110,10 +110,7 @@ class AccountThemeAvatarSessionTest {
             val error = runCatching { gateway.setTheme("paper") }.exceptionOrNull()
             assertEquals(MarinerError.Unauthorized(), error)
             assertTrue(session.applyProfileCalls.isEmpty())
-            assertEquals(
-                "paper",
-                session.applyProfileCalls.firstOrNull()?.first?.themeId ?: "paper"
-            )
+            assertNull(session.sessionState.value?.themeId)
         }
     }
 

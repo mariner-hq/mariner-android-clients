@@ -10,7 +10,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -70,13 +69,14 @@ class AccountAvatarUiTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.account_avatarUseInitials)
         )
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         assertEquals(listOf<String?>(null), selected)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.account_avatarOptionFormat, 1)
-        ).performScrollTo().performClick()
+        )
+            .assertIsDisplayed()
+            .performClick()
         assertEquals(listOf<String?>(null, "1"), selected)
     }
 
@@ -106,7 +106,7 @@ class AccountAvatarUiTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.account_avatarPortraitZaina)
         )
-            .performScrollTo()
+            .assertIsDisplayed()
             .assertIsNotEnabled()
         composeRule.waitUntil(5_000) {
             composeRule.onNodeWithText(context.getString(R.string.common_loading))
@@ -174,11 +174,37 @@ class AccountAvatarUiTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.account_avatarPortraitNour)
         )
-            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_close))
-            .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `avatar picker composes lazily and does not fetch every avatar up front`() {
+        val requests = CopyOnWriteArrayList<String>()
+        MarinerImageLoader.Shared.configure("avatar-lazy") { path, _ ->
+            requests += path
+            ArtworkFetchResult.Success(pngBytes(), "image/png")
+        }
+        composeRule.setContent {
+            MarinerTheme {
+                AccountAvatarPickerDialog(
+                    profile = accountProfileUi(context).copy(
+                        avatarKey = "38",
+                        initials = ""
+                    ),
+                    busy = false,
+                    error = null,
+                    onSelect = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) { requests.contains("/avatars/38.webp") }
+        composeRule.waitForIdle()
+        assertTrue(requests.size < AvatarCatalog.keys.size)
+        assertTrue(requests.contains("/avatars/38.webp"))
+        composeRule.onNodeWithText("?").assertDoesNotExist()
     }
 
     private fun pngBytes(): ByteArray {

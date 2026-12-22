@@ -79,6 +79,35 @@ class SessionStoreTest {
         }
 
     @Test
+    fun `validate session calls authenticated me and reports expired credentials`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, loginJson(user = userJson())))
+            server.enqueue(jsonResponse(200, userJson()))
+            server.enqueue(
+                jsonResponse(
+                    401,
+                    """{"code":"unauthorized","message":"authentication required"}"""
+                )
+            )
+            server.start()
+            val store = SessionStore(
+                InMemorySessionPersistence(),
+                InMemoryServerAddressPreferences()
+            )
+            store.signIn(serverAddress(server), "alex", "secret")
+            assertEquals("/api/v1/auth/login", server.takeRequest().target)
+
+            store.validateSession()
+            val meRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", meRequest.target)
+            assertEquals("Bearer session-token", meRequest.headers["Authorization"])
+
+            val error = runCatching { store.validateSession() }.exceptionOrNull()
+            assertEquals(MarinerError.Unauthorized(), error)
+        }
+    }
+
+    @Test
     fun `sign in rejects invalid address and empty input without network`() = runTest {
         MockWebServer().use { server ->
             server.start()

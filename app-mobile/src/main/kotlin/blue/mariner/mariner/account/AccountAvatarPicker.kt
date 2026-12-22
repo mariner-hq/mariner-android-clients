@@ -4,20 +4,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,7 +91,6 @@ private fun AvatarFallback(initials: String) {
 }
 
 /** Built-in avatar grid with initials fallback matching the shipped Web/Apple artwork. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountAvatarPickerDialog(
     profile: AccountProfileUi?,
@@ -102,8 +99,7 @@ internal fun AccountAvatarPickerDialog(
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val displayName = profile?.displayName.orEmpty()
-    val initials = profile?.initials?.takeIf(String::isNotBlank) ?: "?"
+    val initials = profile?.initials?.takeIf(String::isNotBlank).orEmpty()
     val selectedKey = AvatarCatalog.normalizedKey(profile?.avatarKey)
     val selectedLabel = stringResource(R.string.account_avatarSelected)
     val loadingLabel = stringResource(R.string.common_loading)
@@ -115,13 +111,15 @@ internal fun AccountAvatarPickerDialog(
         )
     ) {
         Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = MarinerSpacing.minTouchTarget * 12),
             shape = RoundedCornerShape(MarinerRadius.large),
             color = MarinerPalette.SurfaceContainerLow
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(MarinerSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
@@ -140,25 +138,33 @@ internal fun AccountAvatarPickerDialog(
                     AccountLoadingRow(text = loadingLabel, description = loadingLabel)
                 }
                 error?.let { AccountStatusText(text = it, isError = true) }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                LazyVerticalGrid(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .selectableGroup(),
+                    columns = GridCells.Adaptive(
+                        minSize = MarinerSpacing.minTouchTarget * 1.35f
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                 ) {
-                    AvatarChoice(
-                        label = stringResource(R.string.account_avatarUseInitials),
-                        selectedLabel = selectedLabel,
-                        selected = selectedKey == null,
-                        enabled = !busy,
-                        onClick = { onSelect(null) }
-                    ) {
-                        AccountAvatarImage(
-                            initials = initials,
-                            avatarKey = null,
-                            modifier = Modifier.size(MarinerSpacing.minTouchTarget)
-                        )
+                    item(key = CLEAR_AVATAR_KEY) {
+                        AvatarChoice(
+                            label = stringResource(R.string.account_avatarUseInitials),
+                            selectedLabel = selectedLabel,
+                            selected = selectedKey == null,
+                            enabled = !busy,
+                            onClick = { onSelect(null) }
+                        ) {
+                            AccountAvatarImage(
+                                initials = initials,
+                                avatarKey = null,
+                                modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                            )
+                        }
                     }
-                    AvatarCatalog.keys.forEach { key ->
+                    items(AvatarCatalog.keys, key = { key -> key }) { key ->
                         val label = avatarLabel(key)
                         AvatarChoice(
                             label = label,
@@ -197,7 +203,7 @@ private fun AvatarChoice(
 ) {
     Column(
         modifier = Modifier
-            .width(MarinerSpacing.minTouchTarget * 1.35f)
+            .fillMaxWidth()
             .heightIn(min = MarinerSpacing.minTouchTarget)
             .clip(RoundedCornerShape(MarinerRadius.medium))
             .selectable(
@@ -225,6 +231,8 @@ private fun AvatarChoice(
         )
     }
 }
+
+private const val CLEAR_AVATAR_KEY = "__clear__"
 
 @Composable
 private fun avatarLabel(key: String?): String {

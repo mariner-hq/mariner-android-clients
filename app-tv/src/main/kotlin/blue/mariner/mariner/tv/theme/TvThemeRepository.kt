@@ -63,6 +63,7 @@ class TvThemeRepository(
     internal var catalogJob: Job? = null
     internal var selectJob: Job? = null
     internal var lastBootFailed = false
+    internal var bootStale = false
 
     override fun start() {
         if (started) return
@@ -96,7 +97,7 @@ class TvThemeRepository(
     override fun onForeground() {
         foreground = true
         if (!restoreCompleted) return
-        if (!mutableState.value.bootSettled || lastBootFailed) {
+        if (!mutableState.value.bootSettled || lastBootFailed || bootStale) {
             launchBoot()
             return
         }
@@ -162,6 +163,7 @@ class TvThemeRepository(
         foreground = true
         unauthorizedRouted = false
         lastBootFailed = false
+        bootStale = false
         pendingCatalog = false
         bootJob?.cancel()
         catalogJob?.cancel()
@@ -199,6 +201,7 @@ class TvThemeRepository(
         accountGeneration += 1L
         unauthorizedRouted = false
         lastBootFailed = false
+        bootStale = false
         if (account == null) {
             resetForSignedOut()
             if (foreground) launchBoot()
@@ -215,6 +218,8 @@ class TvThemeRepository(
     }
 
     internal fun clearCacheAndResetRuntime() {
+        lastBootFailed = false
+        bootStale = false
         bootRequest += 1L
         catalogRequest += 1L
         selectRequest += 1L
@@ -305,46 +310,54 @@ class TvThemeRepository(
         val authenticated = account != null
         updateState { it.copy(bootLoading = true) }
         bootJob = scope.launch {
-            val outcome = fetchBoot(request, account, authenticated)
-            if (outcome != null) bootJob = null
+            fetchBoot(request, account, authenticated)
         }
     }
 
     internal suspend fun fetchBoot(
         request: Long,
         account: TvAccountIdentity?,
-        authenticated: Boolean
-    ): Unit? {
-        return try {
+        authenticated: Boolean,
+        verifySession: Boolean = true
+    ) {
+        try {
+            if (request != bootRequest) return
+            if (authenticated && verifySession) {
+                sessionGateway.validateSession()
+                if (request != bootRequest) return
+                val current = sessionGateway.session.value?.let(TvAccountIdentity::from)
+                if (current != account) return
+            }
             val payload = themeGateway.themeBoot()
-            if (request != bootRequest) return null
+            if (request != bootRequest) return
             val currentAccount = sessionGateway.session.value?.let(TvAccountIdentity::from)
-            if (authenticated && currentAccount != account) return null
-            if (!authenticated && currentAccount != null) return null
+            if (authenticated && currentAccount != account) return
+            if (!authenticated && currentAccount != null) return
             if (payload != null) {
                 applyPayload(payload, cache = authenticated)
             } else {
                 settleBoot()
             }
             lastBootFailed = false
-            null
+            bootStale = false
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            if (request != bootRequest) return null
+            if (request != bootRequest) return
             if (error is MarinerError.Unauthorized && authenticated && account != null) {
+                // Defensive only: the boot script is OptionalAuthUser and
+                // returns 200 anonymous for expired credentials. Session
+                // validation above is the auth/me expiry signal.
                 updateState { it.copy(bootLoading = false) }
                 routeUnauthorized(account, accountGeneration)
-                return null
+                return
             }
             lastBootFailed = true
             settleBoot()
-            null
         } catch (_: Exception) {
-            if (request != bootRequest) return null
+            if (request != bootRequest) return
             lastBootFailed = true
             settleBoot()
-            null
         }
     }
 
