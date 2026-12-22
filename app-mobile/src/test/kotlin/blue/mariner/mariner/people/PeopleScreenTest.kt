@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -203,6 +206,47 @@ class PeopleScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.people_detailNoCreditsMessage))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.people_detailEndOfList))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w640dp-h360dp", fontScale = 1.5f)
+    fun `arabic rtl landscape large font keeps people controls and first result reachable`() {
+        composeRule.setContent {
+            MarinerTheme {
+                PeopleScreen(
+                    state = PeopleUiState(
+                        state = PeopleState.Loaded(
+                            people = listOf(
+                                PeopleItemUi(
+                                    id = "p1",
+                                    name = "Jane Doe",
+                                    initials = "JD",
+                                    creditCount = 1,
+                                    creditCountLabel = context.getString(
+                                        R.string.people_creditCount,
+                                        1L
+                                    )
+                                )
+                            ),
+                            total = 1
+                        )
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenPerson = { _, _ -> }
+                )
+            }
+        }
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText(context.getString(R.string.people_sortCredits)))
+        composeRule.onNodeWithText(context.getString(R.string.people_sortCredits))
+            .assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Jane Doe"))
+        composeRule.onNodeWithText("Jane Doe").assertIsDisplayed()
     }
 
     @Test

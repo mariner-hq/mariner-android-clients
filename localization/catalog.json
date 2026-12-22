@@ -60,7 +60,8 @@
           "maintenanceFailed": "Some offline download data could not be updated. Try again from Downloads.",
           "maintenancePendingSignedOut": "Some offline download data could not be cleaned up on this device. Try again or dismiss this notice.",
           "save": "Save",
-          "delete": "Delete"
+          "delete": "Delete",
+          "close": "Close"
         },
         "login": {
           "title": "Sign in to Mariner",
@@ -127,7 +128,8 @@
           "tlsHint": "The server's security certificate could not be verified. Check the address or install a trusted certificate.",
           "invalidCredentialsFallback": "The username or password was not accepted. Check your details and try again.",
           "requestFailed": "The request could not be completed. Please try again.",
-          "rateLimited": "Too many attempts. Please wait a moment and try again."
+          "rateLimited": "Too many attempts. Please wait a moment and try again.",
+          "invalidQuery": "These filters or sort options are not valid. Adjust them and try again."
         },
         "browse": {
           "loading": "Loading library",
@@ -140,7 +142,40 @@
           "refreshFailed": "Could not refresh this library. Check the connection and try again.",
           "loadMoreFailed": "Could not load more items. Check the connection and try again.",
           "endOfLibrary": "All items loaded",
-          "showCount": "Shows: %1$d"
+          "showCount": "Shows: %1$d",
+          "filters": "Filters",
+          "filtersWithCount": "Filters: %1$d",
+          "sort": "Sort",
+          "sortPrimary": "Primary sort",
+          "sortThenBy": "Then by",
+          "sortFieldLabel": "Sort field",
+          "sortAscending": "Ascending",
+          "sortDescending": "Descending",
+          "toggleSortDirectionDescription": "Change direction for %1$s",
+          "sortAddTiebreaker": "Add tiebreaker",
+          "sortReset": "Reset to default",
+          "sortUnknownToken": "Unsupported sort: %1$s",
+          "removeSortDescription": "Remove sort %1$s",
+          "apply": "Apply",
+          "clearAll": "Clear all",
+          "appliedFilterCount": "Applied filters: %1$d",
+          "removeFilterDescription": "Remove filter %1$s",
+          "gridView": "Grid view",
+          "listView": "List view",
+          "controlValueFormat": "%1$s: %2$s",
+          "noMatchesTitle": "No matches",
+          "noMatchesMessage": "No titles match these filters. Clear or adjust them to see more.",
+          "validationIncomplete": "Complete or remove the %1$s filter.",
+          "validationUnsupportedOperator": "The chosen operator is not supported for %1$s.",
+          "validationInvalidValue": "The value for %1$s is not valid.",
+          "validationProviderScore": "Choose a provider, metric and threshold between 0 and 100.",
+          "validationListTooLong": "%1$s has too many values.",
+          "validationGroupTooDeep": "Filters are nested too deeply.",
+          "validationGroupTooWide": "This filter group has too many rules.",
+          "openDescription": "Open %1$s",
+          "clearFilters": "Clear filters",
+          "lookupFailed": "Could not load filter options. Check the connection and try again.",
+          "validationUnsupportedRule": "This filter contains an unsupported rule. Remove it and try again."
         },
         "detail": {
           "itemTitle": "Item details",
@@ -606,7 +641,9 @@
           "goForward10": "Go forward 10 seconds",
           "couldNotPlay": "Could not play this party",
           "conflict": "This party changed or is unavailable right now. Refresh and try again.",
-          "alreadyMember": "You're already in this party."
+          "alreadyMember": "You're already in this party.",
+          "startingParty": "Starting party…",
+          "startingPartyFor": "Starting a watch party for %1$s"
         },
         "favorites": {
           "title": "Favorites",
@@ -624,7 +661,9 @@
           "removing": "Removing",
           "removeDescription": "Remove %1$s from favorites",
           "removeFailed": "Could not remove this favorite. Try again.",
-          "openDescription": "Open %1$s"
+          "openDescription": "Open %1$s",
+          "noMatchesTitle": "No favorites match these filters",
+          "noMatchesMessage": "Clear or adjust the filters to see more favorites."
         },
         "collections": {
           "title": "Collections",
@@ -713,7 +752,24 @@
           "detailNoCreditsMessage": "No visible credits are listed for this person.",
           "detailCreditsLoadMoreFailed": "Could not load more credits. Check the connection and try again.",
           "detailEndOfList": "All credits loaded",
-          "detailCreditsRetry": "Try again"
+          "detailCreditsRetry": "Try again",
+          "sortCredits": "Most credited",
+          "sortName": "Name",
+          "sortRecent": "Recently credited",
+          "sortLabel": "Sort people",
+          "directionLabel": "Direction",
+          "directionAsc": "Ascending",
+          "directionDesc": "Descending",
+          "recentDirectionNote": "Recently credited always sorts newest first.",
+          "roleFilterLabel": "Roles",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "Comma-separated roles, for example actor, director, writer.",
+          "applyRoles": "Apply roles",
+          "clearRoles": "Clear roles",
+          "noMatchesTitle": "No people match these roles",
+          "noMatchesMessage": "Clear or adjust the roles to see more people.",
+          "detailNoMatchesTitle": "No credits match these filters",
+          "detailNoMatchesMessage": "Clear or adjust the filters to see more credits."
         },
         "smartPlaylists": {
           "title": "Smart playlists",
@@ -1333,7 +1389,8 @@
           "maintenanceFailed": "تعذر تحديث بعض بيانات التنزيل دون اتصال. حاول مرة أخرى من التنزيلات.",
           "maintenancePendingSignedOut": "تعذر تنظيف بعض بيانات التنزيل دون اتصال على هذا الجهاز. حاول مرة أخرى أو تجاهل هذا الإشعار.",
           "save": "حفظ",
-          "delete": "حذف"
+          "delete": "حذف",
+          "close": "إغلاق"
         },
         "login": {
           "title": "تسجيل الدخول إلى Mariner",
@@ -1400,7 +1457,8 @@
           "tlsHint": "تعذر التحقق من شهادة أمان الخادم. تحقق من العنوان أو ثبّت شهادة موثوقة.",
           "invalidCredentialsFallback": "لم يتم قبول اسم المستخدم أو كلمة المرور. تحقق من بياناتك وحاول مرة أخرى.",
           "requestFailed": "تعذر إكمال الطلب. يُرجى المحاولة مرة أخرى.",
-          "rateLimited": "محاولات كثيرة جدًا. يُرجى الانتظار لحظة ثم المحاولة مرة أخرى."
+          "rateLimited": "محاولات كثيرة جدًا. يُرجى الانتظار لحظة ثم المحاولة مرة أخرى.",
+          "invalidQuery": "عوامل التصفية أو خيارات الترتيب هذه غير صالحة. عدّلها وحاول مرة أخرى."
         },
         "browse": {
           "loading": "جارٍ تحميل المكتبة",
@@ -1413,7 +1471,40 @@
           "refreshFailed": "تعذر تحديث هذه المكتبة. تحقق من الاتصال وحاول مرة أخرى.",
           "loadMoreFailed": "تعذر تحميل المزيد من العناصر. تحقق من الاتصال وحاول مرة أخرى.",
           "endOfLibrary": "تم تحميل جميع العناصر",
-          "showCount": "المسلسلات: %1$d"
+          "showCount": "المسلسلات: %1$d",
+          "filters": "عوامل التصفية",
+          "filtersWithCount": "عوامل التصفية: %1$d",
+          "sort": "ترتيب",
+          "sortPrimary": "الترتيب الأساسي",
+          "sortThenBy": "ثم حسب",
+          "sortFieldLabel": "حقل الترتيب",
+          "sortAscending": "تصاعدي",
+          "sortDescending": "تنازلي",
+          "toggleSortDirectionDescription": "تغيير الاتجاه لـ %1$s",
+          "sortAddTiebreaker": "إضافة معيار ترتيب إضافي",
+          "sortReset": "إعادة التعيين إلى الافتراضي",
+          "sortUnknownToken": "ترتيب غير مدعوم: %1$s",
+          "removeSortDescription": "إزالة الترتيب %1$s",
+          "apply": "تطبيق",
+          "clearAll": "مسح الكل",
+          "appliedFilterCount": "عوامل التصفية المطبقة: %1$d",
+          "removeFilterDescription": "إزالة عامل التصفية %1$s",
+          "gridView": "عرض شبكي",
+          "listView": "عرض القائمة",
+          "controlValueFormat": "%1$s: %2$s",
+          "noMatchesTitle": "لا توجد نتائج مطابقة",
+          "noMatchesMessage": "لا توجد عناوين تطابق عوامل التصفية هذه. امسحها أو عدّلها لرؤية المزيد.",
+          "validationIncomplete": "أكمل عامل التصفية %1$s أو أزله.",
+          "validationUnsupportedOperator": "العامل المختار غير مدعوم لـ %1$s.",
+          "validationInvalidValue": "القيمة لـ %1$s غير صالحة.",
+          "validationProviderScore": "اختر مزودًا ومقياسًا وحدًا أدنى بين 0 و100.",
+          "validationListTooLong": "يحتوي %1$s على قيم كثيرة جدًا.",
+          "validationGroupTooDeep": "عوامل التصفية متداخلة بعمق كبير جدًا.",
+          "validationGroupTooWide": "تحتوي مجموعة عوامل التصفية هذه على قواعد كثيرة جدًا.",
+          "openDescription": "فتح %1$s",
+          "clearFilters": "مسح عوامل التصفية",
+          "lookupFailed": "تعذر تحميل خيارات عوامل التصفية. تحقق من الاتصال وحاول مرة أخرى.",
+          "validationUnsupportedRule": "يحتوي عامل التصفية هذا على قاعدة غير مدعومة. أزلها وحاول مرة أخرى."
         },
         "detail": {
           "itemTitle": "تفاصيل العنصر",
@@ -1879,7 +1970,9 @@
           "goForward10": "التقدّم 10 ثوانٍ",
           "couldNotPlay": "تعذّر تشغيل هذه الجلسة",
           "conflict": "تغيّرت هذه الجلسة أو لم تعد متاحة الآن. حدّث الصفحة وحاول مرة أخرى.",
-          "alreadyMember": "أنت بالفعل في هذه الجلسة."
+          "alreadyMember": "أنت بالفعل في هذه الجلسة.",
+          "startingParty": "جارٍ بدء الجلسة…",
+          "startingPartyFor": "جارٍ بدء حفلة مشاهدة لـ %1$s"
         },
         "favorites": {
           "title": "المفضلة",
@@ -1897,7 +1990,9 @@
           "removing": "جارٍ الإزالة",
           "removeDescription": "إزالة %1$s من المفضلة",
           "removeFailed": "تعذر إزالة هذا العنصر من المفضلة. حاول مرة أخرى.",
-          "openDescription": "فتح %1$s"
+          "openDescription": "فتح %1$s",
+          "noMatchesTitle": "لا توجد مفضلة تطابق عوامل التصفية هذه",
+          "noMatchesMessage": "امسح عوامل التصفية أو عدّلها لرؤية المزيد من المفضلة."
         },
         "collections": {
           "title": "المجموعات",
@@ -1986,7 +2081,24 @@
           "detailNoCreditsMessage": "لا توجد اعتمادات ظاهرة لهذا الشخص.",
           "detailCreditsLoadMoreFailed": "تعذر تحميل المزيد من الاعتمادات. تحقق من الاتصال وحاول مرة أخرى.",
           "detailEndOfList": "تم تحميل كل الاعتمادات",
-          "detailCreditsRetry": "حاول مرة أخرى"
+          "detailCreditsRetry": "حاول مرة أخرى",
+          "sortCredits": "الأكثر اعتمادًا",
+          "sortName": "الاسم",
+          "sortRecent": "أحدث الاعتمادات",
+          "sortLabel": "ترتيب الأشخاص",
+          "directionLabel": "الاتجاه",
+          "directionAsc": "تصاعدي",
+          "directionDesc": "تنازلي",
+          "recentDirectionNote": "ترتيب أحدث الاعتمادات يبدأ دائمًا بالأحدث.",
+          "roleFilterLabel": "الأدوار",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "أدوار مفصولة بفواصل، مثل actor, director, writer.",
+          "applyRoles": "تطبيق الأدوار",
+          "clearRoles": "مسح الأدوار",
+          "noMatchesTitle": "لا يوجد أشخاص يطابقون هذه الأدوار",
+          "noMatchesMessage": "امسح الأدوار أو عدّلها لرؤية المزيد من الأشخاص.",
+          "detailNoMatchesTitle": "لا توجد اعتمادات تطابق عوامل التصفية هذه",
+          "detailNoMatchesMessage": "امسح عوامل التصفية أو عدّلها لرؤية المزيد من الاعتمادات."
         },
         "smartPlaylists": {
           "title": "قوائم التشغيل الذكية",
@@ -2606,7 +2718,8 @@
           "maintenanceFailed": "Einige Offline-Downloaddaten konnten nicht aktualisiert werden. Versuche es erneut unter Downloads.",
           "maintenancePendingSignedOut": "Einige Offline-Downloaddaten konnten auf diesem Gerät nicht bereinigt werden. Versuche es erneut oder schließe diesen Hinweis.",
           "save": "Speichern",
-          "delete": "Löschen"
+          "delete": "Löschen",
+          "close": "Schließen"
         },
         "login": {
           "title": "Bei Mariner anmelden",
@@ -2673,7 +2786,8 @@
           "tlsHint": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Adresse oder installiere ein vertrauenswürdiges Zertifikat.",
           "invalidCredentialsFallback": "Benutzername oder Passwort wurde nicht akzeptiert. Prüfe deine Angaben und versuche es erneut.",
           "requestFailed": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuche es erneut.",
-          "rateLimited": "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut."
+          "rateLimited": "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
+          "invalidQuery": "Diese Filter oder Sortieroptionen sind ungültig. Passe sie an und versuche es erneut."
         },
         "browse": {
           "loading": "Bibliothek wird geladen",
@@ -2686,7 +2800,40 @@
           "refreshFailed": "Diese Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
           "loadMoreFailed": "Weitere Einträge konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
           "endOfLibrary": "Alle Einträge geladen",
-          "showCount": "Serien: %1$d"
+          "showCount": "Serien: %1$d",
+          "filters": "Filter",
+          "filtersWithCount": "Filter: %1$d",
+          "sort": "Sortieren",
+          "sortPrimary": "Hauptsortierung",
+          "sortThenBy": "Dann nach",
+          "sortFieldLabel": "Sortierfeld",
+          "sortAscending": "Aufsteigend",
+          "sortDescending": "Absteigend",
+          "toggleSortDirectionDescription": "Richtung für %1$s ändern",
+          "sortAddTiebreaker": "Weiteres Sortierkriterium hinzufügen",
+          "sortReset": "Auf Standard zurücksetzen",
+          "sortUnknownToken": "Nicht unterstützte Sortierung: %1$s",
+          "removeSortDescription": "Sortierung %1$s entfernen",
+          "apply": "Anwenden",
+          "clearAll": "Alle löschen",
+          "appliedFilterCount": "Angewendete Filter: %1$d",
+          "removeFilterDescription": "Filter %1$s entfernen",
+          "gridView": "Rasteransicht",
+          "listView": "Listenansicht",
+          "controlValueFormat": "%1$s: %2$s",
+          "noMatchesTitle": "Keine Treffer",
+          "noMatchesMessage": "Keine Titel entsprechen diesen Filtern. Lösche oder passe sie an, um mehr zu sehen.",
+          "validationIncomplete": "Vervollständige den Filter %1$s oder entferne ihn.",
+          "validationUnsupportedOperator": "Der gewählte Operator wird für %1$s nicht unterstützt.",
+          "validationInvalidValue": "Der Wert für %1$s ist ungültig.",
+          "validationProviderScore": "Wähle Anbieter, Kennzahl und Schwellenwert zwischen 0 und 100.",
+          "validationListTooLong": "%1$s hat zu viele Werte.",
+          "validationGroupTooDeep": "Filter sind zu tief verschachtelt.",
+          "validationGroupTooWide": "Diese Filtergruppe hat zu viele Regeln.",
+          "openDescription": "%1$s öffnen",
+          "clearFilters": "Filter löschen",
+          "lookupFailed": "Filteroptionen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+          "validationUnsupportedRule": "Dieser Filter enthält eine nicht unterstützte Regel. Entferne sie und versuche es erneut."
         },
         "detail": {
           "itemTitle": "Eintragsdetails",
@@ -3152,7 +3299,9 @@
           "goForward10": "10 Sekunden vor",
           "couldNotPlay": "Diese Party konnte nicht abgespielt werden",
           "conflict": "Diese Party hat sich geändert oder ist gerade nicht verfügbar. Aktualisiere und versuche es erneut.",
-          "alreadyMember": "Du bist bereits in dieser Party."
+          "alreadyMember": "Du bist bereits in dieser Party.",
+          "startingParty": "Party wird gestartet…",
+          "startingPartyFor": "Watch-Party für %1$s wird gestartet"
         },
         "favorites": {
           "title": "Favoriten",
@@ -3170,7 +3319,9 @@
           "removing": "Wird entfernt",
           "removeDescription": "%1$s aus Favoriten entfernen",
           "removeFailed": "Dieser Favorit konnte nicht entfernt werden. Versuchen Sie es erneut.",
-          "openDescription": "%1$s öffnen"
+          "openDescription": "%1$s öffnen",
+          "noMatchesTitle": "Keine Favoriten entsprechen diesen Filtern",
+          "noMatchesMessage": "Lösche oder passe die Filter an, um mehr Favoriten zu sehen."
         },
         "collections": {
           "title": "Sammlungen",
@@ -3259,7 +3410,24 @@
           "detailNoCreditsMessage": "Für diese Person sind keine sichtbaren Credits aufgeführt.",
           "detailCreditsLoadMoreFailed": "Weitere Credits konnten nicht geladen werden. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
           "detailEndOfList": "Alle Credits geladen",
-          "detailCreditsRetry": "Erneut versuchen"
+          "detailCreditsRetry": "Erneut versuchen",
+          "sortCredits": "Meiste Credits",
+          "sortName": "Name",
+          "sortRecent": "Zuletzt aufgeführt",
+          "sortLabel": "Personen sortieren",
+          "directionLabel": "Richtung",
+          "directionAsc": "Aufsteigend",
+          "directionDesc": "Absteigend",
+          "recentDirectionNote": "Zuletzt aufgeführt sortiert immer neueste zuerst.",
+          "roleFilterLabel": "Rollen",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "Kommagetrennte Rollen, zum Beispiel actor, director, writer.",
+          "applyRoles": "Rollen anwenden",
+          "clearRoles": "Rollen löschen",
+          "noMatchesTitle": "Keine Personen entsprechen diesen Rollen",
+          "noMatchesMessage": "Lösche oder passe die Rollen an, um mehr Personen zu sehen.",
+          "detailNoMatchesTitle": "Keine Credits entsprechen diesen Filtern",
+          "detailNoMatchesMessage": "Lösche oder passe die Filter an, um mehr Credits zu sehen."
         },
         "smartPlaylists": {
           "title": "Intelligente Wiedergabelisten",
@@ -3879,7 +4047,8 @@
           "maintenanceFailed": "No se pudieron actualizar algunos datos de descargas sin conexión. Inténtalo de nuevo desde Descargas.",
           "maintenancePendingSignedOut": "No se pudieron limpiar algunos datos de descargas sin conexión en este dispositivo. Inténtalo de nuevo o descarta este aviso.",
           "save": "Guardar",
-          "delete": "Eliminar"
+          "delete": "Eliminar",
+          "close": "Cerrar"
         },
         "login": {
           "title": "Iniciar sesión en Mariner",
@@ -3946,7 +4115,8 @@
           "tlsHint": "No se pudo verificar el certificado de seguridad del servidor. Comprueba la dirección o instala un certificado de confianza.",
           "invalidCredentialsFallback": "No se aceptó el nombre de usuario o la contraseña. Revisa tus datos e inténtalo de nuevo.",
           "requestFailed": "No se pudo completar la solicitud. Inténtalo de nuevo.",
-          "rateLimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo."
+          "rateLimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+          "invalidQuery": "Estos filtros u opciones de orden no son válidos. Ajústalos e inténtalo de nuevo."
         },
         "browse": {
           "loading": "Cargando biblioteca",
@@ -3959,7 +4129,40 @@
           "refreshFailed": "No se pudo actualizar esta biblioteca. Comprueba la conexión e inténtalo de nuevo.",
           "loadMoreFailed": "No se pudieron cargar más elementos. Comprueba la conexión e inténtalo de nuevo.",
           "endOfLibrary": "Todos los elementos cargados",
-          "showCount": "Series: %1$d"
+          "showCount": "Series: %1$d",
+          "filters": "Filtros",
+          "filtersWithCount": "Filtros: %1$d",
+          "sort": "Ordenar",
+          "sortPrimary": "Orden principal",
+          "sortThenBy": "Luego por",
+          "sortFieldLabel": "Campo de orden",
+          "sortAscending": "Ascendente",
+          "sortDescending": "Descendente",
+          "toggleSortDirectionDescription": "Cambiar dirección para %1$s",
+          "sortAddTiebreaker": "Añadir criterio de desempate",
+          "sortReset": "Restablecer predeterminado",
+          "sortUnknownToken": "Orden no compatible: %1$s",
+          "removeSortDescription": "Quitar orden %1$s",
+          "apply": "Aplicar",
+          "clearAll": "Borrar todo",
+          "appliedFilterCount": "Filtros aplicados: %1$d",
+          "removeFilterDescription": "Quitar filtro %1$s",
+          "gridView": "Vista de cuadrícula",
+          "listView": "Vista de lista",
+          "controlValueFormat": "%1$s: %2$s",
+          "noMatchesTitle": "Sin coincidencias",
+          "noMatchesMessage": "Ningún título coincide con estos filtros. Bórralos o ajústalos para ver más.",
+          "validationIncomplete": "Completa o quita el filtro %1$s.",
+          "validationUnsupportedOperator": "El operador elegido no es compatible con %1$s.",
+          "validationInvalidValue": "El valor de %1$s no es válido.",
+          "validationProviderScore": "Elige un proveedor, una métrica y un umbral entre 0 y 100.",
+          "validationListTooLong": "%1$s tiene demasiados valores.",
+          "validationGroupTooDeep": "Los filtros están demasiado anidados.",
+          "validationGroupTooWide": "Este grupo de filtros tiene demasiadas reglas.",
+          "openDescription": "Abrir %1$s",
+          "clearFilters": "Borrar filtros",
+          "lookupFailed": "No se pudieron cargar las opciones de filtro. Comprueba la conexión e inténtalo de nuevo.",
+          "validationUnsupportedRule": "Este filtro contiene una regla no compatible. Elimínala e inténtalo de nuevo."
         },
         "detail": {
           "itemTitle": "Detalles del elemento",
@@ -4425,7 +4628,9 @@
           "goForward10": "Avanzar 10 segundos",
           "couldNotPlay": "No se pudo reproducir esta fiesta",
           "conflict": "Esta fiesta cambió o no está disponible en este momento. Actualiza e inténtalo de nuevo.",
-          "alreadyMember": "Ya estás en esta fiesta."
+          "alreadyMember": "Ya estás en esta fiesta.",
+          "startingParty": "Iniciando fiesta…",
+          "startingPartyFor": "Iniciando una fiesta para ver %1$s"
         },
         "favorites": {
           "title": "Favoritos",
@@ -4443,7 +4648,9 @@
           "removing": "Quitando",
           "removeDescription": "Quitar %1$s de favoritos",
           "removeFailed": "No se pudo quitar este favorito. Inténtalo de nuevo.",
-          "openDescription": "Abrir %1$s"
+          "openDescription": "Abrir %1$s",
+          "noMatchesTitle": "Ningún favorito coincide con estos filtros",
+          "noMatchesMessage": "Borra o ajusta los filtros para ver más favoritos."
         },
         "collections": {
           "title": "Colecciones",
@@ -4532,7 +4739,24 @@
           "detailNoCreditsMessage": "No hay créditos visibles para esta persona.",
           "detailCreditsLoadMoreFailed": "No se pudieron cargar más créditos. Comprueba la conexión e inténtalo de nuevo.",
           "detailEndOfList": "Todos los créditos cargados",
-          "detailCreditsRetry": "Inténtalo de nuevo"
+          "detailCreditsRetry": "Inténtalo de nuevo",
+          "sortCredits": "Con más créditos",
+          "sortName": "Nombre",
+          "sortRecent": "Con créditos recientes",
+          "sortLabel": "Ordenar personas",
+          "directionLabel": "Dirección",
+          "directionAsc": "Ascendente",
+          "directionDesc": "Descendente",
+          "recentDirectionNote": "Con créditos recientes siempre ordena primero lo más nuevo.",
+          "roleFilterLabel": "Roles",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "Roles separados por comas, por ejemplo actor, director, writer.",
+          "applyRoles": "Aplicar roles",
+          "clearRoles": "Borrar roles",
+          "noMatchesTitle": "Ninguna persona coincide con estos roles",
+          "noMatchesMessage": "Borra o ajusta los roles para ver más personas.",
+          "detailNoMatchesTitle": "Ningún crédito coincide con estos filtros",
+          "detailNoMatchesMessage": "Borra o ajusta los filtros para ver más créditos."
         },
         "smartPlaylists": {
           "title": "Listas inteligentes",
@@ -5152,7 +5376,8 @@
           "maintenanceFailed": "Certaines données de téléchargement hors ligne n'ont pas pu être mises à jour. Réessayez depuis Téléchargements.",
           "maintenancePendingSignedOut": "Certaines données de téléchargement hors ligne n'ont pas pu être nettoyées sur cet appareil. Réessayez ou fermez cet avis.",
           "save": "Enregistrer",
-          "delete": "Supprimer"
+          "delete": "Supprimer",
+          "close": "Fermer"
         },
         "login": {
           "title": "Se connecter à Mariner",
@@ -5219,7 +5444,8 @@
           "tlsHint": "Le certificat de sécurité du serveur n'a pas pu être vérifié. Vérifiez l'adresse ou installez un certificat de confiance.",
           "invalidCredentialsFallback": "Le nom d'utilisateur ou le mot de passe n'a pas été accepté. Vérifiez vos informations et réessayez.",
           "requestFailed": "La demande n'a pas pu être terminée. Veuillez réessayer.",
-          "rateLimited": "Trop de tentatives. Veuillez patienter un instant et réessayer."
+          "rateLimited": "Trop de tentatives. Veuillez patienter un instant et réessayer.",
+          "invalidQuery": "Ces filtres ou options de tri ne sont pas valides. Modifiez-les et réessayez."
         },
         "browse": {
           "loading": "Chargement de la bibliothèque",
@@ -5232,7 +5458,40 @@
           "refreshFailed": "Impossible d'actualiser cette bibliothèque. Vérifiez la connexion et réessayez.",
           "loadMoreFailed": "Impossible de charger plus d'éléments. Vérifiez la connexion et réessayez.",
           "endOfLibrary": "Tous les éléments sont chargés",
-          "showCount": "Séries : %1$d"
+          "showCount": "Séries : %1$d",
+          "filters": "Filtres",
+          "filtersWithCount": "Filtres : %1$d",
+          "sort": "Trier",
+          "sortPrimary": "Tri principal",
+          "sortThenBy": "Puis par",
+          "sortFieldLabel": "Champ de tri",
+          "sortAscending": "Croissant",
+          "sortDescending": "Décroissant",
+          "toggleSortDirectionDescription": "Changer le sens pour %1$s",
+          "sortAddTiebreaker": "Ajouter un critère secondaire",
+          "sortReset": "Réinitialiser par défaut",
+          "sortUnknownToken": "Tri non pris en charge : %1$s",
+          "removeSortDescription": "Supprimer le tri %1$s",
+          "apply": "Appliquer",
+          "clearAll": "Tout effacer",
+          "appliedFilterCount": "Filtres appliqués : %1$d",
+          "removeFilterDescription": "Supprimer le filtre %1$s",
+          "gridView": "Vue grille",
+          "listView": "Vue liste",
+          "controlValueFormat": "%1$s : %2$s",
+          "noMatchesTitle": "Aucune correspondance",
+          "noMatchesMessage": "Aucun titre ne correspond à ces filtres. Effacez-les ou modifiez-les pour en voir plus.",
+          "validationIncomplete": "Complétez ou supprimez le filtre %1$s.",
+          "validationUnsupportedOperator": "L'opérateur choisi n'est pas pris en charge pour %1$s.",
+          "validationInvalidValue": "La valeur pour %1$s n'est pas valide.",
+          "validationProviderScore": "Choisissez un fournisseur, une mesure et un seuil entre 0 et 100.",
+          "validationListTooLong": "%1$s contient trop de valeurs.",
+          "validationGroupTooDeep": "Les filtres sont imbriqués trop profondément.",
+          "validationGroupTooWide": "Ce groupe de filtres contient trop de règles.",
+          "openDescription": "Ouvrir %1$s",
+          "clearFilters": "Effacer les filtres",
+          "lookupFailed": "Impossible de charger les options de filtre. Vérifiez la connexion et réessayez.",
+          "validationUnsupportedRule": "Ce filtre contient une règle non prise en charge. Supprimez-la et réessayez."
         },
         "detail": {
           "itemTitle": "Détails de l'élément",
@@ -5698,7 +5957,9 @@
           "goForward10": "Avancer de 10 secondes",
           "couldNotPlay": "Impossible de lire cette soirée",
           "conflict": "Cette soirée a changé ou n'est pas disponible pour le moment. Actualisez et réessayez.",
-          "alreadyMember": "Vous êtes déjà dans cette soirée."
+          "alreadyMember": "Vous êtes déjà dans cette soirée.",
+          "startingParty": "Lancement de la soirée…",
+          "startingPartyFor": "Démarrage d'une soirée pour %1$s"
         },
         "favorites": {
           "title": "Favoris",
@@ -5716,7 +5977,9 @@
           "removing": "Retrait",
           "removeDescription": "Retirer %1$s des favoris",
           "removeFailed": "Impossible de retirer ce favori. Réessayez.",
-          "openDescription": "Ouvrir %1$s"
+          "openDescription": "Ouvrir %1$s",
+          "noMatchesTitle": "Aucun favori ne correspond à ces filtres",
+          "noMatchesMessage": "Effacez ou modifiez les filtres pour voir plus de favoris."
         },
         "collections": {
           "title": "Collections",
@@ -5805,7 +6068,24 @@
           "detailNoCreditsMessage": "Aucun crédit visible n’est répertorié pour cette personne.",
           "detailCreditsLoadMoreFailed": "Impossible de charger plus de crédits. Vérifiez la connexion et réessayez.",
           "detailEndOfList": "Tous les crédits sont chargés",
-          "detailCreditsRetry": "Réessayer"
+          "detailCreditsRetry": "Réessayer",
+          "sortCredits": "Les plus crédités",
+          "sortName": "Nom",
+          "sortRecent": "Crédités récemment",
+          "sortLabel": "Trier les personnes",
+          "directionLabel": "Sens",
+          "directionAsc": "Croissant",
+          "directionDesc": "Décroissant",
+          "recentDirectionNote": "Les crédits récents sont toujours triés du plus récent au plus ancien.",
+          "roleFilterLabel": "Rôles",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "Rôles séparés par des virgules, par exemple actor, director, writer.",
+          "applyRoles": "Appliquer les rôles",
+          "clearRoles": "Effacer les rôles",
+          "noMatchesTitle": "Aucune personne ne correspond à ces rôles",
+          "noMatchesMessage": "Effacez ou modifiez les rôles pour voir plus de personnes.",
+          "detailNoMatchesTitle": "Aucun crédit ne correspond à ces filtres",
+          "detailNoMatchesMessage": "Effacez ou modifiez les filtres pour voir plus de crédits."
         },
         "smartPlaylists": {
           "title": "Listes intelligentes",
@@ -6425,7 +6705,8 @@
           "maintenanceFailed": "Não foi possível atualizar alguns dados de downloads offline. Tente novamente em Downloads.",
           "maintenancePendingSignedOut": "Alguns dados de downloads offline não puderam ser limpos neste dispositivo. Tente novamente ou dispense este aviso.",
           "save": "Salvar",
-          "delete": "Excluir"
+          "delete": "Excluir",
+          "close": "Fechar"
         },
         "login": {
           "title": "Entrar no Mariner",
@@ -6492,7 +6773,8 @@
           "tlsHint": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço ou instale um certificado confiável.",
           "invalidCredentialsFallback": "O nome de usuário ou a senha não foi aceito. Verifique seus dados e tente novamente.",
           "requestFailed": "Não foi possível concluir a solicitação. Tente novamente.",
-          "rateLimited": "Muitas tentativas. Aguarde um momento e tente novamente."
+          "rateLimited": "Muitas tentativas. Aguarde um momento e tente novamente.",
+          "invalidQuery": "Estes filtros ou opções de ordenação não são válidos. Ajuste-os e tente novamente."
         },
         "browse": {
           "loading": "Carregando biblioteca",
@@ -6505,7 +6787,40 @@
           "refreshFailed": "Não foi possível atualizar esta biblioteca. Verifique a conexão e tente novamente.",
           "loadMoreFailed": "Não foi possível carregar mais itens. Verifique a conexão e tente novamente.",
           "endOfLibrary": "Todos os itens foram carregados",
-          "showCount": "Séries: %1$d"
+          "showCount": "Séries: %1$d",
+          "filters": "Filtros",
+          "filtersWithCount": "Filtros: %1$d",
+          "sort": "Ordenar",
+          "sortPrimary": "Ordenação principal",
+          "sortThenBy": "Depois por",
+          "sortFieldLabel": "Campo de ordenação",
+          "sortAscending": "Crescente",
+          "sortDescending": "Decrescente",
+          "toggleSortDirectionDescription": "Alterar direção de %1$s",
+          "sortAddTiebreaker": "Adicionar critério de desempate",
+          "sortReset": "Redefinir para o padrão",
+          "sortUnknownToken": "Ordenação não suportada: %1$s",
+          "removeSortDescription": "Remover ordenação %1$s",
+          "apply": "Aplicar",
+          "clearAll": "Limpar tudo",
+          "appliedFilterCount": "Filtros aplicados: %1$d",
+          "removeFilterDescription": "Remover filtro %1$s",
+          "gridView": "Visualização em grade",
+          "listView": "Visualização em lista",
+          "controlValueFormat": "%1$s: %2$s",
+          "noMatchesTitle": "Nenhuma correspondência",
+          "noMatchesMessage": "Nenhum título corresponde a estes filtros. Limpe-os ou ajuste-os para ver mais.",
+          "validationIncomplete": "Complete ou remova o filtro %1$s.",
+          "validationUnsupportedOperator": "O operador escolhido não é suportado para %1$s.",
+          "validationInvalidValue": "O valor de %1$s não é válido.",
+          "validationProviderScore": "Escolha um provedor, uma métrica e um limite entre 0 e 100.",
+          "validationListTooLong": "%1$s tem valores demais.",
+          "validationGroupTooDeep": "Os filtros estão aninhados profundamente demais.",
+          "validationGroupTooWide": "Este grupo de filtros tem regras demais.",
+          "openDescription": "Abrir %1$s",
+          "clearFilters": "Limpar filtros",
+          "lookupFailed": "Não foi possível carregar as opções de filtro. Verifique a conexão e tente novamente.",
+          "validationUnsupportedRule": "Este filtro contém uma regra não suportada. Remova-a e tente novamente."
         },
         "detail": {
           "itemTitle": "Detalhes do item",
@@ -6971,7 +7286,9 @@
           "goForward10": "Avançar 10 segundos",
           "couldNotPlay": "Não foi possível reproduzir esta sessão",
           "conflict": "Esta sessão mudou ou não está disponível no momento. Atualize e tente novamente.",
-          "alreadyMember": "Você já está nesta sessão."
+          "alreadyMember": "Você já está nesta sessão.",
+          "startingParty": "Iniciando sessão…",
+          "startingPartyFor": "Iniciando uma festa para assistir %1$s"
         },
         "favorites": {
           "title": "Favoritos",
@@ -6989,7 +7306,9 @@
           "removing": "Removendo",
           "removeDescription": "Remover %1$s dos favoritos",
           "removeFailed": "Não foi possível remover este favorito. Tente novamente.",
-          "openDescription": "Abrir %1$s"
+          "openDescription": "Abrir %1$s",
+          "noMatchesTitle": "Nenhum favorito corresponde a estes filtros",
+          "noMatchesMessage": "Limpe ou ajuste os filtros para ver mais favoritos."
         },
         "collections": {
           "title": "Coleções",
@@ -7078,7 +7397,24 @@
           "detailNoCreditsMessage": "Não há créditos visíveis listados para esta pessoa.",
           "detailCreditsLoadMoreFailed": "Não foi possível carregar mais créditos. Verifique a conexão e tente novamente.",
           "detailEndOfList": "Todos os créditos carregados",
-          "detailCreditsRetry": "Tentar novamente"
+          "detailCreditsRetry": "Tentar novamente",
+          "sortCredits": "Mais creditados",
+          "sortName": "Nome",
+          "sortRecent": "Creditados recentemente",
+          "sortLabel": "Ordenar pessoas",
+          "directionLabel": "Direção",
+          "directionAsc": "Crescente",
+          "directionDesc": "Decrescente",
+          "recentDirectionNote": "Creditados recentemente sempre ordena do mais novo primeiro.",
+          "roleFilterLabel": "Funções",
+          "roleFilterPlaceholder": "actor, director, writer",
+          "roleFilterGuidance": "Funções separadas por vírgulas, por exemplo actor, director, writer.",
+          "applyRoles": "Aplicar funções",
+          "clearRoles": "Limpar funções",
+          "noMatchesTitle": "Nenhuma pessoa corresponde a estas funções",
+          "noMatchesMessage": "Limpe ou ajuste as funções para ver mais pessoas.",
+          "detailNoMatchesTitle": "Nenhum crédito corresponde a estes filtros",
+          "detailNoMatchesMessage": "Limpe ou ajuste os filtros para ver mais créditos."
         },
         "smartPlaylists": {
           "title": "Listas inteligentes",

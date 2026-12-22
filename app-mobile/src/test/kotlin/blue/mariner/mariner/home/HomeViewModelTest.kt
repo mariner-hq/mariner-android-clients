@@ -497,6 +497,7 @@ class HomeViewModelTest {
         contentMapper = HomeContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
         partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery(),
+        partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
         invalidations = invalidations
     )
 

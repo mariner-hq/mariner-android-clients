@@ -131,6 +131,17 @@
   negative duration reanchor and unknown-duration progress suppression, no-HDR
   default, deterministic waits without wall-clock sleeps and six-locale TV
   string parity. Deferred TV surfaces are not tested because unimplemented.
+- M11 discovery-polish tests cover shared filter/sort draft validation and 422
+  recovery (Browse/Favorites/Person credits reset to filter-free default
+  sorts), account-fenced genre/library/person-search/person-name lookups with
+  stale 401 account switches and lookup failure retry, trimmed discovery
+  text/provider compilation with unchanged smart-playlist stored rules, opaque
+  filter rejection, People role/sort controls and scrollable RTL/large-font
+  layouts, Home invite eligibility (progress, shows, music/album, primary
+  Featured), invite error/busy clearing and accessibility semantics, favorites
+  remove-versus-load-more paging-token races in both server orderings, and
+  SessionDiscoveryBreadthGateway POST /api/v1/browse request/fencing parity;
+  localization parity covers the new strings.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.

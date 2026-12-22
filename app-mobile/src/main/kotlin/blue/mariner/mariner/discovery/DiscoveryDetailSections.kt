@@ -62,15 +62,20 @@ internal fun DetailErrorState(
     message: String,
     retryText: String,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(
+            space = MarinerSpacing.lg,
+            alignment = Alignment.CenterVertically
+        )
     ) {
+        header?.invoke()
         MarinerMessage(
             title = title,
             message = message,

@@ -27,6 +27,9 @@ import kotlinx.serialization.SerializationException
  */
 class SessionDiscoveryBreadthGateway(private val sessionGateway: SessionGateway) :
     DiscoveryBreadthGateway {
+    override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries =
+        fenced { client -> client.browse(request) }
+
     override suspend fun favorites(offset: Long?, limit: Long?): PaginatedMediaItems =
         fenced { client -> client.favorites(offset, limit) }
 

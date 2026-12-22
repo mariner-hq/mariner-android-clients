@@ -2,40 +2,43 @@ package blue.mariner.mariner.favorites
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DiscoveryActionRow
+import blue.mariner.mariner.discovery.DiscoveryFilterSheet
+import blue.mariner.mariner.discovery.DiscoveryFilterSheetActions
+import blue.mariner.mariner.discovery.DiscoveryLayout
+import blue.mariner.mariner.discovery.DiscoveryQueryBar
+import blue.mariner.mariner.discovery.DiscoveryQueryRecovery
+import blue.mariner.mariner.discovery.DiscoverySortDraft
+import blue.mariner.mariner.discovery.DiscoverySortSheet
+import blue.mariner.mariner.discovery.rememberSmartPlaylistUiMapper
+import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
+import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
+import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 
 @Composable
 fun FavoritesRoute(
@@ -52,7 +55,31 @@ fun FavoritesRoute(
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
         onOpenItem = onOpenItem,
-        onRemove = viewModel::removeFavorite
+        onRemove = viewModel::removeFavorite,
+        onOpenFilters = viewModel::openFilters,
+        onCloseFilters = viewModel::closeFilters,
+        onClearFilterSheet = viewModel::clearFilterSheet,
+        onApplyFilter = viewModel::applyFilter,
+        onClearFilters = viewModel::clearFilters,
+        onResetQuery = viewModel::resetQuery,
+        onRetryFilterLookups = viewModel::retryFilterLookups,
+        onRemoveFilterChip = viewModel::removeFilterChip,
+        onAddFilterClause = viewModel::addFilterClause,
+        onAddFilterGroup = viewModel::addFilterGroup,
+        onSetFilterConjunction = viewModel::setFilterConjunction,
+        onRemoveFilterNode = viewModel::removeFilterNode,
+        onUpdateFilterField = viewModel::updateFilterField,
+        onUpdateFilterOperator = viewModel::updateFilterOperator,
+        onFilterTextChange = viewModel::onFilterTextChange,
+        onFilterNumberChange = viewModel::onFilterNumberChange,
+        onFilterBoolChange = viewModel::onFilterBoolChange,
+        onToggleFilterListValue = viewModel::toggleFilterListValue,
+        onUpdateFilterProvider = viewModel::updateFilterProvider,
+        onUpdateFilterMetric = viewModel::updateFilterMetric,
+        onFilterThresholdChange = viewModel::onFilterThresholdChange,
+        onPersonQueryChange = viewModel::onPersonQueryChange,
+        onApplySort = viewModel::applySort,
+        onLayoutChange = viewModel::setLayout
     )
 }
 
@@ -65,8 +92,34 @@ fun FavoritesScreen(
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
     onRemove: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFilters: () -> Unit = {},
+    onCloseFilters: () -> Unit = {},
+    onClearFilterSheet: () -> Unit = {},
+    onApplyFilter: () -> Unit = {},
+    onClearFilters: () -> Unit = {},
+    onResetQuery: () -> Unit = onClearFilters,
+    onRetryFilterLookups: () -> Unit = {},
+    onRemoveFilterChip: (String) -> Unit = {},
+    onAddFilterClause: (String) -> Unit = {},
+    onAddFilterGroup: (String) -> Unit = {},
+    onSetFilterConjunction: (String, SmartPlaylistConjunction) -> Unit = { _, _ -> },
+    onRemoveFilterNode: (String) -> Unit = {},
+    onUpdateFilterField: (String, SmartPlaylistRuleField) -> Unit = { _, _ -> },
+    onUpdateFilterOperator: (String, SmartPlaylistFilterOperator) -> Unit = { _, _ -> },
+    onFilterTextChange: (String, String) -> Unit = { _, _ -> },
+    onFilterNumberChange: (String, String) -> Unit = { _, _ -> },
+    onFilterBoolChange: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFilterListValue: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterProvider: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterMetric: (String, String) -> Unit = { _, _ -> },
+    onFilterThresholdChange: (String, String) -> Unit = { _, _ -> },
+    onPersonQueryChange: (String) -> Unit = {},
+    onApplySort: (DiscoverySortDraft) -> Unit = {},
+    onLayoutChange: (DiscoveryLayout) -> Unit = {}
 ) {
+    val mapper = rememberSmartPlaylistUiMapper()
+    var showSort by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -88,21 +141,77 @@ fun FavoritesScreen(
                 onRetry = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f),
+                header = {
+                    DiscoveryQueryRecovery(
+                        query = state.query,
+                        mapper = mapper,
+                        onOpenFilters = onOpenFilters,
+                        onOpenSort = { showSort = true },
+                        onLayoutChange = onLayoutChange,
+                        onRemoveFilterChip = onRemoveFilterChip,
+                        onClearFilters = onClearFilters,
+                        onResetQuery = onResetQuery
+                    )
+                }
             )
-            is FavoritesState.Loaded -> FavoritesLoaded(
+            is FavoritesState.Loaded -> FavoritesLoadedContent(
+                state = state,
                 loaded = content,
-                busyItemIds = state.busyItemIds,
-                itemErrors = state.itemErrors,
+                mapper = mapper,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onOpenItem = onOpenItem,
                 onRemove = onRemove,
+                onOpenFilters = onOpenFilters,
+                onOpenSort = { showSort = true },
+                onLayoutChange = onLayoutChange,
+                onRemoveFilterChip = onRemoveFilterChip,
+                onClearFilters = onClearFilters,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
         }
+    }
+    state.query.filter.sheetDraft?.let { draft ->
+        DiscoveryFilterSheet(
+            draft = draft,
+            issues = state.query.filter.sheetIssues,
+            lookup = state.query.filter.lookup,
+            mapper = mapper,
+            actions = DiscoveryFilterSheetActions(
+                onDismiss = onCloseFilters,
+                onClear = onClearFilterSheet,
+                onApply = onApplyFilter,
+                onSetConjunction = onSetFilterConjunction,
+                onAddClause = onAddFilterClause,
+                onAddGroup = onAddFilterGroup,
+                onRemoveNode = onRemoveFilterNode,
+                onUpdateField = onUpdateFilterField,
+                onUpdateOperator = onUpdateFilterOperator,
+                onTextChange = onFilterTextChange,
+                onNumberChange = onFilterNumberChange,
+                onBoolChange = onFilterBoolChange,
+                onToggleListValue = onToggleFilterListValue,
+                onProviderChange = onUpdateFilterProvider,
+                onMetricChange = onUpdateFilterMetric,
+                onThresholdChange = onFilterThresholdChange,
+                onPersonQueryChange = onPersonQueryChange,
+                onRetryLookups = onRetryFilterLookups
+            )
+        )
+    }
+    if (showSort) {
+        DiscoverySortSheet(
+            sort = state.query.sort,
+            mapper = mapper,
+            onDismiss = { showSort = false },
+            onApply = { updated ->
+                showSort = false
+                onApplySort(updated)
+            }
+        )
     }
 }
 
@@ -127,14 +236,23 @@ private fun FavoritesLoading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FavoritesError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun FavoritesError(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null
+) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(
+            space = MarinerSpacing.lg,
+            alignment = Alignment.CenterVertically
+        )
     ) {
+        header?.invoke()
         MarinerMessage(
             title = stringResource(R.string.favorites_couldNotLoad),
             message = message,
@@ -145,171 +263,26 @@ private fun FavoritesError(message: String, onRetry: () -> Unit, modifier: Modif
 }
 
 @Composable
-private fun FavoritesLoaded(
-    loaded: FavoritesState.Loaded,
-    busyItemIds: Set<String>,
-    itemErrors: Map<String, String>,
-    onRefresh: () -> Unit,
-    onLoadMore: () -> Unit,
-    onOpenItem: (String) -> Unit,
-    onRemove: (String) -> Unit,
+internal fun FavoritesQueryHeader(
+    state: FavoritesUiState,
+    mapper: blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper,
+    onOpenFilters: () -> Unit,
+    onOpenSort: () -> Unit,
+    onLayoutChange: (DiscoveryLayout) -> Unit,
+    onRemoveFilterChip: (String) -> Unit,
+    onClearFilters: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (loaded.entries.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
-        Column(
-            modifier = modifier
-                .verticalScroll(rememberScrollState())
-                .padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            MarinerMessage(
-                title = stringResource(R.string.favorites_emptyTitle),
-                message = stringResource(R.string.favorites_emptyMessage)
-            )
-            FavoritesRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
-        }
-        return
-    }
-    val separator = stringResource(R.string.common_listSeparator)
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-            ) {
-                Text(
-                    text = stringResource(R.string.common_itemCount, loaded.total),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                FavoritesRefreshButton(
-                    isRefreshing = loaded.isRefreshing,
-                    onRefresh = onRefresh
-                )
-            }
-        }
-        if (loaded.isRefreshing) {
-            item {
-                val description = stringResource(R.string.favorites_loadingAccessibility)
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(MarinerSpacing.xs)
-                        .semantics { contentDescription = description },
-                    color = MarinerPalette.PortLight,
-                    trackColor = MarinerPalette.SurfaceContainerHigh
-                )
-            }
-        }
-        loaded.refreshError?.let { message ->
-            item {
-                MarinerInlineError(
-                    message = message,
-                    retryText = stringResource(R.string.common_tryAgain),
-                    onRetry = onRefresh
-                )
-            }
-        }
-        if (loaded.entries.isEmpty()) {
-            item {
-                MarinerMessage(
-                    title = stringResource(R.string.favorites_emptyTitle),
-                    message = stringResource(R.string.favorites_emptyMessage)
-                )
-            }
-        } else {
-            items(
-                items = loaded.entries,
-                key = { "favorite-${it.id}" }
-            ) { entry ->
-                val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                    .joinToString(separator)
-                    .takeIf { it.isNotEmpty() }
-                val isBusy = busyItemIds.contains(entry.id)
-                val displayTitle = entry.title.ifBlank {
-                    stringResource(R.string.detail_untitled)
-                }
-                DiscoveryActionRow(
-                    title = displayTitle,
-                    subtitle = subtitle,
-                    hasArtwork = entry.hasArtwork,
-                    openDescription = stringResource(
-                        R.string.favorites_openDescription,
-                        displayTitle
-                    ),
-                    onClick = { onOpenItem(entry.id) },
-                    actionText = stringResource(
-                        if (isBusy) R.string.favorites_removing else R.string.favorites_remove
-                    ),
-                    actionDescription = stringResource(
-                        R.string.favorites_removeDescription,
-                        displayTitle
-                    ),
-                    actionEnabled = !isBusy,
-                    onAction = { onRemove(entry.id) },
-                    errorMessage = itemErrors[entry.id]
-                )
-            }
-            item {
-                FavoritesFooter(
-                    loaded = loaded,
-                    onLoadMore = onLoadMore
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FavoritesRefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
-    val description = stringResource(R.string.favorites_refreshDescription)
-    MarinerSecondaryButton(
-        text = stringResource(R.string.favorites_refresh),
-        onClick = onRefresh,
-        enabled = !isRefreshing,
-        modifier = Modifier.semantics { contentDescription = description }
+    DiscoveryQueryBar(
+        filter = state.query.filter,
+        sort = state.query.sort,
+        layout = state.query.layout,
+        mapper = mapper,
+        onOpenFilters = onOpenFilters,
+        onOpenSort = onOpenSort,
+        onLayoutChange = onLayoutChange,
+        onRemoveFilterChip = onRemoveFilterChip,
+        onClearFilters = onClearFilters,
+        modifier = modifier
     )
-}
-
-@Composable
-private fun FavoritesFooter(loaded: FavoritesState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.favorites_endOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
 }

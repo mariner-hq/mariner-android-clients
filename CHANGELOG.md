@@ -97,7 +97,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fences, accessibility current-value/selected/radio semantics, Apple/Web
   empty-sort default parity, add-to-collection copy fix and DTO source
   compatibility tests. Favorites filter/sort, People role/sort controls, grid
-  views and remote artwork/headshots remain deferred parity items.
+  People grid views and remote artwork/headshots remain deferred parity
+  items; favorites filter/sort and People role/sort controls landed in M11.
 - Milestone 8 account and onboarding: verified account/profile/password/
   preferences/devices/sessions/stats contract (82 endpoints / 86 DTOs against
   OpenAPI 0.4.3), additive persisted session profile fields and atomic
@@ -156,6 +157,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sign-out, offline downloads, favorites/collections/genres/people/smart
   playlists, parties, remote artwork, music/album UX and interface-language
   boot remain deferred on TV.
+- Milestone 11 mobile discovery polish: shared Browse/Favorites/Person-credit
+  filter sheet, ordered sort draft and grid/list controls with active-filter
+  chips, Person-role credits via POST /api/v1/browse, 422 recovery controls
+  with default-sort reset, account-fenced filter lookups with retry, trimmed
+  discovery filter values, opaque filter rejection, People role/sort/direction
+  controls, scrollable query/controls layouts and Home watch party start
+  invitations.
+- M11 review hardening: account-fenced genre/library/person-search/person-name
+  lookups with stale 401 switch tests, Browse/Favorites/PersonDetail 422
+  recovery and reset tests, favorites remove-versus-load-more paging-token race
+  fencing for both server orderings, lookup error/retry state, Home invite
+  progress eligibility and error/busy clearing with busy/error accessibility
+  semantics, primary Featured handling, person credits empty-state footer
+  suppression, RTL/large-font tests, SessionDiscoveryBreadthGateway browse
+  body/fencing tests, localized unsupported-opaque and lookup-error strings,
+  and explicit deferred parity for People grid view, wider server filter
+  operators, music-library id exclusion and UTC-day Featured rotation.
 
 ## [0.1.0] - 2026-12-21
 

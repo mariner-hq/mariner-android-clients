@@ -25,6 +25,9 @@ class SessionDiscoveryBreadthGatewayTest {
     @Test
     fun `every breadth call throws typed unauthorized without an authenticated client`() = runTest {
         val gateway = SessionDiscoveryBreadthGateway(FakeSessionGateway(initialSession = null))
+        assertUnauthorized {
+            gateway.browse(BrowseRequest(BrowseScope(kind = "library", id = "lib-1")))
+        }
         assertUnauthorized { gateway.favorites() }
         assertUnauthorized { gateway.addFavorite("item-1") }
         assertUnauthorized { gateway.removeFavorite("item-1") }
@@ -94,6 +97,8 @@ class SessionDiscoveryBreadthGatewayTest {
                     """{"libraries":[{"id":"lib-1","name":"Movies","type":"movie","item_count":5}]}"""
                 )
             )
+            server.enqueue(json(200, """{"items":[],"total":0,"offset":0,"limit":24}"""))
+            server.enqueue(json(200, """{"items":[],"total":0,"offset":20,"limit":20}"""))
             server.start()
             val gateway = gatewayFor(server)
 
@@ -126,6 +131,25 @@ class SessionDiscoveryBreadthGatewayTest {
             )
             gateway.removeCollectionItem("collection/1", "item/1")
             val libraries = gateway.libraries()
+            val filteredBrowse = gateway.browse(
+                BrowseRequest(
+                    scope = BrowseScope(kind = "library", id = "lib-1"),
+                    sorts = listOf("rating_desc", "year_asc"),
+                    cursor = "cursor-1",
+                    limit = 24,
+                    filter = buildJsonObject { put("kind", "group") }
+                )
+            )
+            val offsetBrowse = gateway.browse(
+                BrowseRequest(
+                    scope = BrowseScope(kind = "person", id = "person-1"),
+                    sorts = listOf("title_asc"),
+                    offset = 20,
+                    limit = 20
+                )
+            )
+            assertEquals(0, filteredBrowse.total)
+            assertEquals(20L, offsetBrowse.offset)
 
             assertEquals("i1", favorites.items.single().id)
             assertEquals(1, itemCollections.size)
@@ -212,8 +236,81 @@ class SessionDiscoveryBreadthGatewayTest {
             val librariesRequest = server.takeRequest()
             assertEquals("GET", librariesRequest.method)
             assertEquals("/api/v1/home", librariesRequest.target)
+
+            val libraryBrowseRequest = server.takeRequest()
+            assertEquals("POST", libraryBrowseRequest.method)
+            assertEquals("/api/v1/browse", libraryBrowseRequest.target)
+            val libraryBrowseBody = body(libraryBrowseRequest)
+            assertTrue(libraryBrowseBody.contains("\"kind\":\"library\""))
+            assertTrue(libraryBrowseBody.contains("\"id\":\"lib-1\""))
+            assertTrue(libraryBrowseBody.contains("\"sorts\":[\"rating_desc\",\"year_asc\"]"))
+            assertTrue(libraryBrowseBody.contains("\"cursor\":\"cursor-1\""))
+            assertTrue(libraryBrowseBody.contains("\"limit\":24"))
+            assertTrue(libraryBrowseBody.contains("\"filter\""))
+            assertFalse(libraryBrowseBody.contains("\"offset\""))
+
+            val offsetBrowseRequest = server.takeRequest()
+            assertEquals("POST", offsetBrowseRequest.method)
+            assertEquals("/api/v1/browse", offsetBrowseRequest.target)
+            val offsetBrowseBody = body(offsetBrowseRequest)
+            assertTrue(offsetBrowseBody.contains("\"kind\":\"person\""))
+            assertTrue(offsetBrowseBody.contains("\"id\":\"person-1\""))
+            assertTrue(offsetBrowseBody.contains("\"sorts\":[\"title_asc\"]"))
+            assertTrue(offsetBrowseBody.contains("\"offset\":20"))
+            assertTrue(offsetBrowseBody.contains("\"limit\":20"))
+            assertFalse(offsetBrowseBody.contains("\"cursor\""))
+            assertFalse(offsetBrowseBody.contains("\"filter\""))
         }
     }
+
+    @Test
+    fun `browse and browseFavorites route 401 and fence account switches after the call`() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    json(401, """{"code":"unauthorized","message":"authentication required"}""")
+                )
+                server.enqueue(
+                    json(401, """{"code":"unauthorized","message":"authentication required"}""")
+                )
+                server.enqueue(json(200, """{"items":[],"total":0,"offset":0,"limit":20}"""))
+                server.enqueue(json(200, """{"items":[],"total":0,"offset":0,"limit":20}"""))
+                server.start()
+                val session = FakeSessionGateway()
+                val client = MarinerApiClient(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    credentials = AuthCredentialsProvider {
+                        AuthCredentials("session-token", "device-token")
+                    }
+                )
+                session.client = client
+                val gateway = SessionDiscoveryBreadthGateway(session)
+                val browse = BrowseRequest(BrowseScope(kind = "library", id = "lib-1"))
+                val browseFavorites = BrowseRequest(BrowseScope(kind = "favorites"))
+                assertUnauthorized { gateway.browse(browse) }
+                assertUnauthorized { gateway.browseFavorites(browseFavorites) }
+
+                val switchingClient = MarinerApiClient(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    credentials = AuthCredentialsProvider {
+                        AuthCredentials("session-token", "device-token")
+                    },
+                    okHttpClient = OkHttpClient.Builder()
+                        .addInterceptor { chain ->
+                            session.sessionState.value = testSession(
+                                userId = "user-2",
+                                username = "other"
+                            )
+                            chain.proceed(chain.request())
+                        }
+                        .build()
+                )
+                session.client = switchingClient
+                assertUnauthorized { gateway.browse(browse) }
+                session.sessionState.value = testSession()
+                assertUnauthorized { gateway.browseFavorites(browseFavorites) }
+            }
+        }
 
     @Test
     fun `wraps smart playlist genre and people endpoints plus typed errors`() = runTest {

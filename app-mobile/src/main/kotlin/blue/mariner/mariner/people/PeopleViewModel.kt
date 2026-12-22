@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Paginated people listing in the verified server default order. */
+/** Paginated people listing with verified sort, direction and role filters. */
 @HiltViewModel
 class PeopleViewModel @Inject constructor(
     private val breadthGateway: DiscoveryBreadthGateway,
@@ -60,11 +60,57 @@ class PeopleViewModel @Inject constructor(
 
     fun refresh() = startFirstPage(resetContent = false)
 
+    fun setSort(sort: PeopleSortOption) {
+        val current = mutableState.value.controls
+        if (current.sort == sort) return
+        mutableState.update { state ->
+            state.copy(controls = state.controls.withSort(sort))
+        }
+        reloadControls()
+    }
+
+    fun setDirection(direction: PeopleSortDirection) {
+        val current = mutableState.value.controls
+        val updated = current.withDirection(direction)
+        if (updated == current) return
+        mutableState.update { state -> state.copy(controls = updated) }
+        reloadControls()
+    }
+
+    fun onRoleInputChange(input: String) {
+        val current = mutableState.value.controls
+        if (current.roleInput == input) return
+        mutableState.update { state ->
+            state.copy(controls = state.controls.copy(roleInput = input))
+        }
+    }
+
+    fun applyRoles() {
+        val current = mutableState.value.controls
+        val updated = current.applyRoles()
+        if (updated == current) return
+        mutableState.update { state -> state.copy(controls = updated) }
+        if (updated.roleParam != current.roleParam) reloadControls()
+    }
+
+    fun clearRoles() {
+        val current = mutableState.value.controls
+        if (current.roleInput.isBlank() && current.appliedRoles.isEmpty()) return
+        val updated = current.clearRoles()
+        mutableState.update { state -> state.copy(controls = updated) }
+        if (updated.roleParam != current.roleParam) reloadControls()
+    }
+
+    private fun reloadControls() {
+        startFirstPage(resetContent = true)
+    }
+
     fun loadMore() {
         val loaded = mutableState.value.state as? PeopleState.Loaded ?: return
         if (!loaded.hasMore || loaded.isLoadingMore || loaded.isRefreshing) return
         val operation = generation
         val requestedOffset = loaded.nextOffset
+        val controls = mutableState.value.controls
         loadMoreJob?.cancel()
         mutableState.update {
             it.copy(state = loaded.copy(isLoadingMore = true, loadMoreError = null))
@@ -73,9 +119,16 @@ class PeopleViewModel @Inject constructor(
             try {
                 val page = breadthGateway.people(
                     offset = requestedOffset.toLong(),
-                    limit = PAGE_SIZE
+                    limit = PAGE_SIZE,
+                    sort = controls.sortParam,
+                    direction = controls.directionParam,
+                    role = controls.roleParam
                 )
-                if (operation != generation) return@launch
+                if (operation != generation ||
+                    controlsQueryChanged(controls)
+                ) {
+                    return@launch
+                }
                 val current = mutableState.value.state as? PeopleState.Loaded ?: return@launch
                 val upcoming = page.people.map(mapper::person)
                 val merged = appendDistinctPeople(current.people, upcoming)
@@ -99,14 +152,21 @@ class PeopleViewModel @Inject constructor(
                 if (operation != generation) return@launch
                 if (error is MarinerError.Unauthorized) {
                     handleUnauthorizedOnce()
-                    mutableState.value = PeopleUiState(state = PeopleState.Loading)
+                    mutableState.update { state ->
+                        state.copy(state = PeopleState.Loading)
+                    }
                 } else {
                     val latest = mutableState.value.state as? PeopleState.Loaded ?: return@launch
+                    val message = if (isInvalidQuery(error)) {
+                        errorMessages.discoveryListingMessage(error)
+                    } else {
+                        context.getString(R.string.people_loadMoreFailed)
+                    }
                     mutableState.update { state ->
                         state.copy(
                             state = latest.copy(
                                 isLoadingMore = false,
-                                loadMoreError = context.getString(R.string.people_loadMoreFailed)
+                                loadMoreError = message
                             )
                         )
                     }
@@ -120,36 +180,50 @@ class PeopleViewModel @Inject constructor(
         loadJob?.cancel()
         loadMoreJob?.cancel()
         loadMoreJob = null
+        val controls = mutableState.value.controls
         val previous = if (resetContent) {
             null
         } else {
             mutableState.value.state as? PeopleState.Loaded
         }
         if (previous != null) {
-            mutableState.value = PeopleUiState(
-                state = previous.copy(
-                    isRefreshing = true,
-                    refreshError = null,
-                    isLoadingMore = false,
-                    loadMoreError = null
+            mutableState.update {
+                it.copy(
+                    state = previous.copy(
+                        isRefreshing = true,
+                        refreshError = null,
+                        isLoadingMore = false,
+                        loadMoreError = null
+                    )
                 )
-            )
+            }
         } else {
-            mutableState.value = PeopleUiState(state = PeopleState.Loading)
+            mutableState.value = PeopleUiState(
+                state = PeopleState.Loading,
+                controls = controls
+            )
         }
         loadJob = viewModelScope.launch {
             try {
-                val page = breadthGateway.people(offset = 0L, limit = PAGE_SIZE)
-                if (operation != generation) return@launch
-                val pageResult = pageState(page, requestedOffset = 0)
-                mutableState.value = PeopleUiState(
-                    state = PeopleState.Loaded(
-                        people = page.people.map(mapper::person),
-                        total = page.total,
-                        nextOffset = pageResult.nextOffset,
-                        hasMore = pageResult.hasMore
-                    )
+                val page = breadthGateway.people(
+                    offset = 0L,
+                    limit = PAGE_SIZE,
+                    sort = controls.sortParam,
+                    direction = controls.directionParam,
+                    role = controls.roleParam
                 )
+                if (operation != generation || controlsQueryChanged(controls)) return@launch
+                val pageResult = pageState(page, requestedOffset = 0)
+                mutableState.update { state ->
+                    state.copy(
+                        state = PeopleState.Loaded(
+                            people = page.people.map(mapper::person),
+                            total = page.total,
+                            nextOffset = pageResult.nextOffset,
+                            hasMore = pageResult.hasMore
+                        )
+                    )
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
@@ -157,28 +231,51 @@ class PeopleViewModel @Inject constructor(
                 when {
                     error is MarinerError.Unauthorized -> {
                         handleUnauthorizedOnce()
-                        mutableState.value = PeopleUiState(state = PeopleState.Loading)
+                        mutableState.update { state ->
+                            state.copy(state = PeopleState.Loading)
+                        }
                     }
                     previous != null -> {
                         val latest = mutableState.value.state as? PeopleState.Loaded ?: previous
-                        mutableState.value = PeopleUiState(
-                            state = latest.copy(
-                                isRefreshing = false,
-                                refreshError = context.getString(R.string.people_refreshFailed),
-                                isLoadingMore = false,
-                                loadMoreError = null
+                        val message = if (isInvalidQuery(error)) {
+                            errorMessages.discoveryListingMessage(error)
+                        } else {
+                            context.getString(R.string.people_refreshFailed)
+                        }
+                        mutableState.update { state ->
+                            state.copy(
+                                state = latest.copy(
+                                    isRefreshing = false,
+                                    refreshError = message,
+                                    isLoadingMore = false,
+                                    loadMoreError = null
+                                )
                             )
-                        )
+                        }
                     }
                     else -> {
-                        mutableState.value = PeopleUiState(
-                            state = PeopleState.Error(errorMessages.discoveryMessage(error))
-                        )
+                        mutableState.update { state ->
+                            state.copy(
+                                state = PeopleState.Error(
+                                    errorMessages.discoveryListingMessage(error)
+                                )
+                            )
+                        }
                     }
                 }
             }
         }
     }
+
+    private fun controlsQueryChanged(captured: PeopleControlUi): Boolean {
+        val current = mutableState.value.controls
+        return current.sortParam != captured.sortParam ||
+            current.directionParam != captured.directionParam ||
+            current.roleParam != captured.roleParam
+    }
+
+    private fun isInvalidQuery(error: MarinerError): Boolean =
+        error is MarinerError.Server && error.statusCode == 422
 
     private fun appendDistinctPeople(
         existing: List<PeopleItemUi>,

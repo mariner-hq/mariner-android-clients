@@ -1,6 +1,9 @@
 package blue.mariner.mariner.people
 
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.discovery.DiscoveryLayout
+import blue.mariner.mariner.discovery.DiscoveryQueryUi
+import blue.mariner.mariner.discovery.DiscoverySortDraft
 
 /** One localized person row with initials avatar text. */
 data class PeopleItemUi(
@@ -29,8 +32,79 @@ sealed interface PeopleState {
     ) : PeopleState
 }
 
+/** Verified people-list sort fields and their default directions. */
+enum class PeopleSortOption(val wire: String, val defaultDirection: PeopleSortDirection) {
+    Credits("credits", PeopleSortDirection.Desc),
+    Name("name", PeopleSortDirection.Asc),
+    Recent("recent", PeopleSortDirection.Desc)
+}
+
+enum class PeopleSortDirection(val wire: String) {
+    Asc("asc"),
+    Desc("desc")
+}
+
+/** Immutable people filter/sort controls; null params omit server defaults. */
+data class PeopleControlUi(
+    val sort: PeopleSortOption = PeopleSortOption.Credits,
+    val selectedDirection: PeopleSortDirection? = null,
+    val roleInput: String = "",
+    val appliedRoles: List<String> = emptyList()
+) {
+    val effectiveDirection: PeopleSortDirection?
+        get() = if (sort == PeopleSortOption.Recent) {
+            PeopleSortDirection.Desc
+        } else {
+            selectedDirection ?: sort.defaultDirection
+        }
+
+    val directionSelectable: Boolean
+        get() = sort != PeopleSortOption.Recent
+
+    val sortParam: String?
+        get() = if (sort == PeopleSortOption.Credits) null else sort.wire
+
+    val directionParam: String?
+        get() = if (!directionSelectable) null else selectedDirection?.wire
+
+    val roleParam: String?
+        get() = appliedRoles.takeIf { it.isNotEmpty() }?.joinToString(",")
+
+    val isFiltered: Boolean
+        get() = appliedRoles.isNotEmpty()
+
+    fun withSort(next: PeopleSortOption): PeopleControlUi =
+        copy(sort = next, selectedDirection = null)
+
+    fun withDirection(next: PeopleSortDirection): PeopleControlUi {
+        if (!directionSelectable) return this
+        return copy(
+            selectedDirection = if (next == sort.defaultDirection) null else next
+        )
+    }
+
+    fun parsedRoleInput(): List<String> = roleInput
+        .split(',')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+
+    fun applyRoles(): PeopleControlUi {
+        val roles = parsedRoleInput()
+        return copy(
+            roleInput = roles.joinToString(", "),
+            appliedRoles = roles
+        )
+    }
+
+    fun clearRoles(): PeopleControlUi = copy(roleInput = "", appliedRoles = emptyList())
+}
+
 /** Immutable people screen state. */
-data class PeopleUiState(val state: PeopleState = PeopleState.Loading)
+data class PeopleUiState(
+    val state: PeopleState = PeopleState.Loading,
+    val controls: PeopleControlUi = PeopleControlUi()
+)
 
 /** Person record state independent from the credits page. */
 sealed interface PersonRecordState {
@@ -52,6 +126,8 @@ sealed interface PersonCreditsState {
         val total: Long = 0,
         val nextOffset: Int = 0,
         val hasMore: Boolean = false,
+        val offset: Long = 0,
+        val nextCursor: String? = null,
         val isLoadingMore: Boolean = false,
         val loadMoreError: String? = null
     ) : PersonCreditsState
@@ -62,8 +138,14 @@ data class PersonDetailUiState(
     val personId: String = "",
     val routeName: String = "",
     val person: PersonRecordState = PersonRecordState.Loading,
-    val credits: PersonCreditsState = PersonCreditsState.Loading
+    val credits: PersonCreditsState = PersonCreditsState.Loading,
+    val query: DiscoveryQueryUi = DiscoveryQueryUi(
+        sort = DiscoverySortDraft.titleAsc(),
+        layout = DiscoveryLayout.List
+    )
 ) {
+    val hasCreditFilters: Boolean
+        get() = query.hasActiveFilters
     val displayName: String
         get() = (person as? PersonRecordState.Loaded)?.person?.name?.takeIf(String::isNotBlank)
             ?: routeName

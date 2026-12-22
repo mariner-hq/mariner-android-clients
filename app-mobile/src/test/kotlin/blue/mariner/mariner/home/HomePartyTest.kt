@@ -1,8 +1,16 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +30,7 @@ import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.FakePartyDiscovery
+import blue.mariner.mariner.party.FakePartyGateway
 import blue.mariner.mariner.party.PartyDiscoveryState
 import blue.mariner.mariner.party.samplePartySummary
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
@@ -124,6 +133,7 @@ class HomePartyTest {
                 contentMapper = HomeContentMapper(context),
                 errorMessages = MarinerErrorMessages(context),
                 partyDiscovery = discovery,
+                partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
                 invalidations = ViewerInvalidationBus()
             )
             val spotlit = viewModel.uiState.awaitState { it.partySpotlight != null }
@@ -150,6 +160,211 @@ class HomePartyTest {
         }
 
     @Test
+    fun `party invitation shows title context busy and error and starts once`() {
+        var starts = 0
+        val invite = HomeTogetherInvite(
+            itemId = "movie-1",
+            title = "Arrival",
+            subtitle = "2016",
+            source = HomeTogetherSource.Featured
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
+                        partyInvite = invite,
+                        partyInviteError = context.getString(R.string.errors_requestFailed)
+                    ),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onStartParty = { starts += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.home_featured) + ", " + "2016"
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startPartyFor, "Arrival")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+            .performClick()
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun `busy invitation disables start and active room spotlight wins`() {
+        val invite = HomeTogetherInvite(
+            itemId = "movie-1",
+            title = "Arrival",
+            source = HomeTogetherSource.ContinueWatching
+        )
+        var showRoom by mutableStateOf(false)
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
+                        partySpotlight = if (showRoom) {
+                            samplePartySummary(state = PartyState.Lobby)
+                        } else {
+                            null
+                        },
+                        partyInvite = if (showRoom) null else invite,
+                        partyInviteBusy = !showRoom
+                    ),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onStartParty = {}
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startingPartyFor, "Arrival")
+        ).assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.party_startingParty)
+                )
+            )
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+        composeRule.onNodeWithText(context.getString(R.string.party_startingParty))
+            .assertIsDisplayed()
+        showRoom = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startPartyFor, "Arrival")
+        ).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.8f)
+    fun `arabic rtl large font keeps the home invite card reachable and announced`() {
+        var starts = 0
+        val invite = HomeTogetherInvite(
+            itemId = "movie-1",
+            title = "Arrival",
+            subtitle = "2016",
+            source = HomeTogetherSource.ContinueWatching
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
+                        partyInvite = invite,
+                        partyInviteError = context.getString(R.string.errors_requestFailed)
+                    ),
+                    onSignOut = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onStartParty = { starts += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startPartyFor, "Arrival")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, starts)
+        composeRule.onNodeWithText("Start party").assertDoesNotExist()
+    }
+
+    @Test
+    fun `starting party from home route navigates to the created lobby`() {
+        mockWebServerUse { server, base ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    """{"libraries":[{"id":"lib-1","name":"Movies","type":"movie","item_count":1}],
+                    "featured":[{"kind":"movie","item":{"id":"m1","title":"Arrival"}}],
+                    "continue_watching":[],"up_next":[],"favorites":[],"recently_added":[]}"""
+                )
+            )
+            val session = FakeSessionGateway(testSession(serverUrl = base))
+            session.client = MarinerApiClient(
+                baseUrl = base,
+                credentials = AuthCredentialsProvider {
+                    AuthCredentials("session-token", "device-token")
+                }
+            )
+            val discovery = FakePartyDiscovery(PartyDiscoveryState(hasLoaded = true))
+            val partyGateway = FakePartyGateway()
+            partyGateway.createHandler = { itemId ->
+                blue.mariner.mariner.party.samplePartyDetail(id = "party-42", itemId = itemId)
+            }
+            val viewModel = HomeViewModel(
+                sessionGateway = session,
+                context = context,
+                contentMapper = HomeContentMapper(context),
+                errorMessages = MarinerErrorMessages(context),
+                partyDiscovery = discovery,
+                partyGateway = partyGateway,
+                invalidations = ViewerInvalidationBus()
+            )
+            var openedParty: String? = null
+            composeRule.setContent {
+                MarinerTheme {
+                    HomeRoute(
+                        onSignOut = {},
+                        onOpenParty = { openedParty = it },
+                        viewModel = viewModel
+                    )
+                }
+            }
+            composeRule.waitUntil(5_000) {
+                viewModel.uiState.value.partyInvite?.itemId == "m1"
+            }
+            composeRule.onNodeWithContentDescription(
+                context.getString(R.string.party_startPartyFor, "Arrival")
+            ).performClick()
+            composeRule.waitUntil(5_000) { openedParty != null }
+            assertEquals("party-42", openedParty)
+            assertNull(viewModel.uiState.value.openPartyId)
+            assertEquals("m1", partyGateway.createRequests.single())
+        }
+    }
+
+    private fun mockWebServerUse(block: (MockWebServer, String) -> Unit) {
+        MockWebServer().use { server ->
+            server.start()
+            block(server, server.url("/").toString().trimEnd('/'))
+        }
+    }
+
+    @Test
     fun `viewer invalidation refreshes home only when visible and foreground and loaded`() =
         runTest {
             MockWebServer().use { server ->
@@ -170,6 +385,7 @@ class HomePartyTest {
                     contentMapper = HomeContentMapper(context),
                     errorMessages = MarinerErrorMessages(context),
                     partyDiscovery = FakePartyDiscovery(),
+                    partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
                     invalidations = invalidations
                 )
                 viewModel.uiState.awaitState { it.state is HomeState.Loaded }

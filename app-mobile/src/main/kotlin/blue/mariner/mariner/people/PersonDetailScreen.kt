@@ -2,14 +2,10 @@ package blue.mariner.mariner.people
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -17,25 +13,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DiscoveryActionRow
-import blue.mariner.mariner.discovery.DiscoveryEntryKind
-import blue.mariner.mariner.discovery.initialsFor
+import blue.mariner.mariner.discovery.DiscoveryFilterSheet
+import blue.mariner.mariner.discovery.DiscoveryFilterSheetActions
+import blue.mariner.mariner.discovery.DiscoveryLayout
+import blue.mariner.mariner.discovery.DiscoveryQueryRecovery
+import blue.mariner.mariner.discovery.DiscoverySortDraft
+import blue.mariner.mariner.discovery.DiscoverySortSheet
+import blue.mariner.mariner.discovery.rememberSmartPlaylistUiMapper
+import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
+import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
+import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 
 @Composable
 fun PersonDetailRoute(
@@ -60,7 +62,31 @@ fun PersonDetailRoute(
         onRetryCredits = viewModel::retryCredits,
         onLoadMoreCredits = viewModel::loadMoreCredits,
         onOpenItem = onOpenItem,
-        onOpenShow = onOpenShow
+        onOpenShow = onOpenShow,
+        onOpenFilters = viewModel::openFilters,
+        onCloseFilters = viewModel::closeFilters,
+        onClearFilterSheet = viewModel::clearFilterSheet,
+        onApplyFilter = viewModel::applyFilter,
+        onClearFilters = viewModel::clearFilters,
+        onResetQuery = viewModel::resetQuery,
+        onRetryFilterLookups = viewModel::retryFilterLookups,
+        onRemoveFilterChip = viewModel::removeFilterChip,
+        onAddFilterClause = viewModel::addFilterClause,
+        onAddFilterGroup = viewModel::addFilterGroup,
+        onSetFilterConjunction = viewModel::setFilterConjunction,
+        onRemoveFilterNode = viewModel::removeFilterNode,
+        onUpdateFilterField = viewModel::updateFilterField,
+        onUpdateFilterOperator = viewModel::updateFilterOperator,
+        onFilterTextChange = viewModel::onFilterTextChange,
+        onFilterNumberChange = viewModel::onFilterNumberChange,
+        onFilterBoolChange = viewModel::onFilterBoolChange,
+        onToggleFilterListValue = viewModel::toggleFilterListValue,
+        onUpdateFilterProvider = viewModel::updateFilterProvider,
+        onUpdateFilterMetric = viewModel::updateFilterMetric,
+        onFilterThresholdChange = viewModel::onFilterThresholdChange,
+        onPersonQueryChange = viewModel::onPersonQueryChange,
+        onApplySort = viewModel::applySort,
+        onLayoutChange = viewModel::setLayout
     )
 }
 
@@ -75,8 +101,34 @@ fun PersonDetailScreen(
     onLoadMoreCredits: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFilters: () -> Unit = {},
+    onCloseFilters: () -> Unit = {},
+    onClearFilterSheet: () -> Unit = {},
+    onApplyFilter: () -> Unit = {},
+    onClearFilters: () -> Unit = {},
+    onResetQuery: () -> Unit = onClearFilters,
+    onRetryFilterLookups: () -> Unit = {},
+    onRemoveFilterChip: (String) -> Unit = {},
+    onAddFilterClause: (String) -> Unit = {},
+    onAddFilterGroup: (String) -> Unit = {},
+    onSetFilterConjunction: (String, SmartPlaylistConjunction) -> Unit = { _, _ -> },
+    onRemoveFilterNode: (String) -> Unit = {},
+    onUpdateFilterField: (String, SmartPlaylistRuleField) -> Unit = { _, _ -> },
+    onUpdateFilterOperator: (String, SmartPlaylistFilterOperator) -> Unit = { _, _ -> },
+    onFilterTextChange: (String, String) -> Unit = { _, _ -> },
+    onFilterNumberChange: (String, String) -> Unit = { _, _ -> },
+    onFilterBoolChange: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFilterListValue: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterProvider: (String, String) -> Unit = { _, _ -> },
+    onUpdateFilterMetric: (String, String) -> Unit = { _, _ -> },
+    onFilterThresholdChange: (String, String) -> Unit = { _, _ -> },
+    onPersonQueryChange: (String) -> Unit = {},
+    onApplySort: (DiscoverySortDraft) -> Unit = {},
+    onLayoutChange: (DiscoveryLayout) -> Unit = {}
 ) {
+    val mapper = rememberSmartPlaylistUiMapper()
+    var showSort by remember { mutableStateOf(false) }
     val displayName = state.displayName.ifBlank { fallbackName }.ifBlank {
         stringResource(R.string.detail_unknownPerson)
     }
@@ -102,21 +154,79 @@ fun PersonDetailScreen(
                 onRetry = onRetryAll,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f),
+                header = {
+                    DiscoveryQueryRecovery(
+                        query = state.query,
+                        mapper = mapper,
+                        onOpenFilters = onOpenFilters,
+                        onOpenSort = { showSort = true },
+                        onLayoutChange = onLayoutChange,
+                        onRemoveFilterChip = onRemoveFilterChip,
+                        onClearFilters = onClearFilters,
+                        onResetQuery = onResetQuery
+                    )
+                }
             )
             PersonDetailPresentation.Content -> PersonDetailContent(
                 state = state,
                 displayName = displayName,
+                mapper = mapper,
                 onRetryPerson = onRetryPerson,
                 onRetryCredits = onRetryCredits,
                 onLoadMoreCredits = onLoadMoreCredits,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
+                onOpenFilters = onOpenFilters,
+                onOpenSort = { showSort = true },
+                onLayoutChange = onLayoutChange,
+                onRemoveFilterChip = onRemoveFilterChip,
+                onClearFilters = onClearFilters,
+                onResetQuery = onResetQuery,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
         }
+    }
+    state.query.filter.sheetDraft?.let { draft ->
+        DiscoveryFilterSheet(
+            draft = draft,
+            issues = state.query.filter.sheetIssues,
+            lookup = state.query.filter.lookup,
+            mapper = mapper,
+            actions = DiscoveryFilterSheetActions(
+                onDismiss = onCloseFilters,
+                onClear = onClearFilterSheet,
+                onApply = onApplyFilter,
+                onSetConjunction = onSetFilterConjunction,
+                onAddClause = onAddFilterClause,
+                onAddGroup = onAddFilterGroup,
+                onRemoveNode = onRemoveFilterNode,
+                onUpdateField = onUpdateFilterField,
+                onUpdateOperator = onUpdateFilterOperator,
+                onTextChange = onFilterTextChange,
+                onNumberChange = onFilterNumberChange,
+                onBoolChange = onFilterBoolChange,
+                onToggleListValue = onToggleFilterListValue,
+                onProviderChange = onUpdateFilterProvider,
+                onMetricChange = onUpdateFilterMetric,
+                onThresholdChange = onFilterThresholdChange,
+                onPersonQueryChange = onPersonQueryChange,
+                onRetryLookups = onRetryFilterLookups
+            )
+        )
+    }
+    if (showSort) {
+        DiscoverySortSheet(
+            sort = state.query.sort,
+            mapper = mapper,
+            onDismiss = { showSort = false },
+            onApply = { updated ->
+                showSort = false
+                onApplySort(updated)
+            }
+        )
     }
 }
 
@@ -143,205 +253,28 @@ private fun PersonDetailLoading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PersonDetailError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun PersonDetailError(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null
+) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(
+            space = MarinerSpacing.lg,
+            alignment = Alignment.CenterVertically
+        )
     ) {
+        header?.invoke()
         MarinerMessage(
             title = stringResource(R.string.people_detailCouldNotLoad),
             message = message,
             actionText = stringResource(R.string.common_tryAgain),
             onAction = onRetry
         )
-    }
-}
-
-@Composable
-private fun PersonDetailContent(
-    state: PersonDetailUiState,
-    displayName: String,
-    onRetryPerson: () -> Unit,
-    onRetryCredits: () -> Unit,
-    onLoadMoreCredits: () -> Unit,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val separator = stringResource(R.string.common_listSeparator)
-    val person = (state.person as? PersonRecordState.Loaded)?.person
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PersonInitialsAvatar(
-                    initials = person?.initials ?: initialsFor(displayName),
-                    large = true
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MarinerPalette.TextFoam
-                    )
-                    person?.let { loaded ->
-                        Text(
-                            text = loaded.creditCountLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MarinerPalette.OnSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-        (state.person as? PersonRecordState.Error)?.let { error ->
-            item {
-                MarinerInlineError(
-                    message = error.message.ifBlank {
-                        stringResource(R.string.people_detailPersonLoadFailed)
-                    },
-                    retryText = stringResource(R.string.common_tryAgain),
-                    onRetry = onRetryPerson
-                )
-            }
-        }
-        item {
-            Text(
-                text = stringResource(R.string.people_detailCreditsTitle),
-                style = MaterialTheme.typography.titleLarge,
-                color = MarinerPalette.OnSurface,
-                modifier = Modifier.semantics { heading() }
-            )
-        }
-        when (val credits = state.credits) {
-            PersonCreditsState.Loading -> item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(MarinerSpacing.md),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    MarinerLoading(
-                        contentDescription = stringResource(
-                            R.string.people_detailLoadingAccessibility
-                        )
-                    )
-                    Text(
-                        text = stringResource(R.string.people_detailLoading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                }
-            }
-            is PersonCreditsState.Error -> item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-                ) {
-                    Text(
-                        text = stringResource(R.string.people_detailCreditsCouldNotLoad),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MarinerPalette.OnSurface
-                    )
-                    MarinerInlineError(
-                        message = credits.message,
-                        retryText = stringResource(R.string.people_detailCreditsRetry),
-                        onRetry = onRetryCredits
-                    )
-                }
-            }
-            is PersonCreditsState.Loaded -> {
-                if (credits.entries.isEmpty()) {
-                    item {
-                        MarinerMessage(
-                            title = stringResource(R.string.people_detailNoCreditsTitle),
-                            message = stringResource(R.string.people_detailNoCreditsMessage)
-                        )
-                    }
-                } else {
-                    items(
-                        items = credits.entries,
-                        key = { "${it.kind.name}-${it.id}" }
-                    ) { entry ->
-                        val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                            .joinToString(separator)
-                            .takeIf { it.isNotEmpty() }
-                        val title = entry.title.ifBlank {
-                            stringResource(R.string.detail_untitled)
-                        }
-                        DiscoveryActionRow(
-                            title = title,
-                            subtitle = subtitle,
-                            hasArtwork = entry.hasArtwork,
-                            openDescription = stringResource(
-                                R.string.people_openDescription,
-                                title
-                            ),
-                            onClick = {
-                                when (entry.kind) {
-                                    DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-                                    DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                                }
-                            }
-                        )
-                    }
-                }
-                item {
-                    PersonCreditsFooter(
-                        loaded = credits,
-                        onLoadMore = onLoadMoreCredits
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PersonCreditsFooter(loaded: PersonCreditsState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.people_detailEndOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
     }
 }

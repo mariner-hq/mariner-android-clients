@@ -97,6 +97,7 @@ class PreferencesHomeRefreshTest {
                     contentMapper = HomeContentMapper(context),
                     errorMessages = MarinerErrorMessages(context),
                     partyDiscovery = FakePartyDiscovery(),
+                    partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
                     invalidations = invalidations
                 )
                 home.uiState.awaitState { it.state is HomeState.Loaded }

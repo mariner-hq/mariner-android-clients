@@ -51,7 +51,12 @@ fun PeopleRoute(
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
-        onOpenPerson = onOpenPerson
+        onOpenPerson = onOpenPerson,
+        onSortChange = viewModel::setSort,
+        onDirectionChange = viewModel::setDirection,
+        onRoleInputChange = viewModel::onRoleInputChange,
+        onApplyRoles = viewModel::applyRoles,
+        onClearRoles = viewModel::clearRoles
     )
 }
 
@@ -63,7 +68,12 @@ fun PeopleScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPerson: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSortChange: (PeopleSortOption) -> Unit = {},
+    onDirectionChange: (PeopleSortDirection) -> Unit = {},
+    onRoleInputChange: (String) -> Unit = {},
+    onApplyRoles: () -> Unit = {},
+    onClearRoles: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -76,23 +86,57 @@ fun PeopleScreen(
             onBack = onBack
         )
         when (val content = state.state) {
-            PeopleState.Loading -> PeopleLoading(
+            PeopleState.Loading -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
-            is PeopleState.Error -> PeopleError(
-                message = content.message,
-                onRetry = onRetry,
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = MarinerSpacing.sm)
+            ) {
+                PeopleFilterControls(
+                    controls = state.controls,
+                    onSortChange = onSortChange,
+                    onDirectionChange = onDirectionChange,
+                    onRoleInputChange = onRoleInputChange,
+                    onApplyRoles = onApplyRoles,
+                    onClearRoles = onClearRoles,
+                    modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
+                )
+                PeopleLoading(modifier = Modifier.fillMaxWidth())
+            }
+            is PeopleState.Error -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = MarinerSpacing.sm)
+            ) {
+                PeopleFilterControls(
+                    controls = state.controls,
+                    onSortChange = onSortChange,
+                    onDirectionChange = onDirectionChange,
+                    onRoleInputChange = onRoleInputChange,
+                    onApplyRoles = onApplyRoles,
+                    onClearRoles = onClearRoles,
+                    modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
+                )
+                PeopleError(
+                    message = content.message,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             is PeopleState.Loaded -> PeopleLoaded(
                 loaded = content,
+                controls = state.controls,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onOpenPerson = onOpenPerson,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
+                onClearRoles = onClearRoles,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -124,9 +168,7 @@ private fun PeopleLoading(modifier: Modifier = Modifier) {
 @Composable
 private fun PeopleError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
+        modifier = modifier.padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -142,9 +184,15 @@ private fun PeopleError(message: String, onRetry: () -> Unit, modifier: Modifier
 @Composable
 private fun PeopleLoaded(
     loaded: PeopleState.Loaded,
+    controls: PeopleControlUi,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPerson: (String, String) -> Unit,
+    onSortChange: (PeopleSortOption) -> Unit,
+    onDirectionChange: (PeopleSortDirection) -> Unit,
+    onRoleInputChange: (String) -> Unit,
+    onApplyRoles: () -> Unit,
+    onClearRoles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (loaded.people.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
@@ -152,17 +200,34 @@ private fun PeopleLoaded(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
                 .padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(
                 space = MarinerSpacing.md,
                 alignment = Alignment.CenterVertically
             )
         ) {
-            MarinerMessage(
-                title = stringResource(R.string.people_emptyTitle),
-                message = stringResource(R.string.people_emptyMessage)
+            PeopleFilterControls(
+                controls = controls,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
+                onClearRoles = onClearRoles,
+                modifier = Modifier.fillMaxWidth()
             )
-            PeopleRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
+            if (controls.isFiltered) {
+                MarinerMessage(
+                    title = stringResource(R.string.people_noMatchesTitle),
+                    message = stringResource(R.string.people_noMatchesMessage),
+                    actionText = stringResource(R.string.browse_clearFilters),
+                    onAction = onClearRoles
+                )
+            } else {
+                MarinerMessage(
+                    title = stringResource(R.string.people_emptyTitle),
+                    message = stringResource(R.string.people_emptyMessage)
+                )
+                PeopleRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
+            }
         }
         return
     }
@@ -171,7 +236,18 @@ private fun PeopleLoaded(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        item {
+        item(key = "people-controls") {
+            PeopleFilterControls(
+                controls = controls,
+                onSortChange = onSortChange,
+                onDirectionChange = onDirectionChange,
+                onRoleInputChange = onRoleInputChange,
+                onApplyRoles = onApplyRoles,
+                onClearRoles = onClearRoles,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item(key = "people-refresh") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -204,10 +280,19 @@ private fun PeopleLoaded(
         }
         if (loaded.people.isEmpty()) {
             item {
-                MarinerMessage(
-                    title = stringResource(R.string.people_emptyTitle),
-                    message = stringResource(R.string.people_emptyMessage)
-                )
+                if (controls.isFiltered) {
+                    MarinerMessage(
+                        title = stringResource(R.string.people_noMatchesTitle),
+                        message = stringResource(R.string.people_noMatchesMessage),
+                        actionText = stringResource(R.string.browse_clearFilters),
+                        onAction = onClearRoles
+                    )
+                } else {
+                    MarinerMessage(
+                        title = stringResource(R.string.people_emptyTitle),
+                        message = stringResource(R.string.people_emptyMessage)
+                    )
+                }
             }
         } else {
             items(
