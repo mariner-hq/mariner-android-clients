@@ -196,6 +196,86 @@ class SessionLifecycleCoordinatorTest {
         }
 
     @Test
+    fun `cancelled pre-acceptance sign out stays retryable without stuck guard`() = runTest {
+        val session = offlineTestSession(userId = "user-1")
+        val gateway = OfflineFakeSessionGateway(session)
+        val hooks = RecordingHooks()
+        val playback = LocalPlaybackAccess()
+        val releases = CopyOnWriteArrayList<String>()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.releaseSignals.collect { releases += "release" }
+        }
+        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+        coordinator.onRestoreCompleted()
+        hooks.events.clear()
+        val fence = checkNotNull(gateway.currentSignOutFence())
+        val acceptStarted = CompletableDeferred<Unit>()
+        val acceptGate = CompletableDeferred<Unit>()
+        gateway.beforeAcceptSignOut = {
+            acceptStarted.complete(Unit)
+            acceptGate.await()
+        }
+
+        val cancelled = async { coordinator.signOut(fence) }
+        acceptStarted.await()
+        cancelled.cancel()
+        cancelled.join()
+
+        assertEquals(session, gateway.sessionState.value)
+        assertEquals(0, gateway.signOutCalls)
+        assertTrue(
+            hooks.events.none {
+                it.startsWith("signOut:") || it == "restore:null"
+            }
+        )
+        testScheduler.runCurrent()
+        assertTrue(releases.isEmpty())
+
+        gateway.beforeAcceptSignOut = {}
+        assertTrue(coordinator.signOut(fence))
+
+        assertNull(gateway.sessionState.value)
+        assertEquals(1, gateway.signOutCalls)
+        assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+        testScheduler.runCurrent()
+        assertEquals(listOf("release"), releases)
+    }
+
+    @Test
+    fun `accepted sign out completes local purge and null restore after caller cancellation`() =
+        runTest {
+            val session = offlineTestSession(userId = "user-1")
+            val gateway = OfflineFakeSessionGateway(session)
+            val hooks = RecordingHooks()
+            val playback = LocalPlaybackAccess()
+            val releases = CopyOnWriteArrayList<String>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                playback.releaseSignals.collect { releases += "release" }
+            }
+            val hookStarted = CompletableDeferred<Unit>()
+            val releaseHook = CompletableDeferred<Unit>()
+            hooks.onSignOutHandler = {
+                hookStarted.complete(Unit)
+                releaseHook.await()
+            }
+            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
+            coordinator.onRestoreCompleted()
+            hooks.events.clear()
+
+            val signOutJob = launch { coordinator.signOut() }
+            hookStarted.await()
+            signOutJob.cancel()
+            releaseHook.complete(Unit)
+            signOutJob.join()
+
+            assertNull(gateway.sessionState.value)
+            assertEquals(0, gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            testScheduler.runCurrent()
+            assertEquals(listOf("release"), releases)
+        }
+
+    @Test
     fun `hook failure never crashes or leaks exception text and still signs out`() = runTest {
         val session = offlineTestSession(userId = "user-1")
         val gateway = OfflineFakeSessionGateway(session)

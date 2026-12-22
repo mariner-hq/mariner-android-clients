@@ -218,7 +218,7 @@ class ProductionShellSmokeTest {
     }
 
     @Test
-    fun `account sign out confirms local media removal and returns to login`() {
+    fun `account sign out confirms this account offline copies and returns to login`() {
         persistSignedInSession()
         launch()
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE)

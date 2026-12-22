@@ -1059,8 +1059,8 @@
           "avatarChangeDescription": "Change avatar for %1$s",
           "signOutSectionTitle": "This device",
           "signOutTitle": "Sign out of this device?",
-          "signOutMessage": "Downloaded media on this device will be removed. Your server library and downloads are not deleted.",
-          "signOutConfirm": "Sign out and remove downloads"
+          "signOutMessage": "Offline copies saved by this account on this device will be removed. Your server library and other accounts are not affected.",
+          "signOutConfirm": "Sign out and remove this account's downloads"
         },
         "onboarding": {
           "title": "Quick tour",
@@ -2450,8 +2450,8 @@
           "avatarChangeDescription": "تغيير الصورة الرمزية لـ %1$s",
           "signOutSectionTitle": "هذا الجهاز",
           "signOutTitle": "تسجيل الخروج من هذا الجهاز؟",
-          "signOutMessage": "ستتم إزالة الوسائط المنزّلة على هذا الجهاز. لن تُحذف مكتبتك وتنزيلاتك على الخادم.",
-          "signOutConfirm": "تسجيل الخروج وإزالة التنزيلات"
+          "signOutMessage": "ستتم إزالة النسخ غير المتصلة التي حُفظت لهذا الحساب على هذا الجهاز. لن تتأثر مكتبتك على الخادم ولا الحسابات الأخرى.",
+          "signOutConfirm": "تسجيل الخروج وإزالة تنزيلات هذا الحساب"
         },
         "onboarding": {
           "title": "جولة سريعة",
@@ -3841,8 +3841,8 @@
           "avatarChangeDescription": "Avatar für %1$s ändern",
           "signOutSectionTitle": "Dieses Gerät",
           "signOutTitle": "Auf diesem Gerät abmelden?",
-          "signOutMessage": "Auf diesem Gerät heruntergeladene Medien werden entfernt. Deine Bibliothek und Downloads auf dem Server werden nicht gelöscht.",
-          "signOutConfirm": "Abmelden und Downloads entfernen"
+          "signOutMessage": "Von diesem Konto auf diesem Gerät gespeicherte Offline-Kopien werden entfernt. Deine Serverbibliothek und andere Konten sind nicht betroffen.",
+          "signOutConfirm": "Abmelden und Downloads dieses Kontos entfernen"
         },
         "onboarding": {
           "title": "Kurztour",
@@ -5232,8 +5232,8 @@
           "avatarChangeDescription": "Cambiar el avatar de %1$s",
           "signOutSectionTitle": "Este dispositivo",
           "signOutTitle": "¿Cerrar sesión en este dispositivo?",
-          "signOutMessage": "Se eliminarán los medios descargados en este dispositivo. Tu biblioteca y tus descargas en el servidor no se borrarán.",
-          "signOutConfirm": "Cerrar sesión y eliminar descargas"
+          "signOutMessage": "Se eliminarán las copias sin conexión guardadas por esta cuenta en este dispositivo. Tu biblioteca del servidor y las demás cuentas no se verán afectadas.",
+          "signOutConfirm": "Cerrar sesión y eliminar las descargas de esta cuenta"
         },
         "onboarding": {
           "title": "Visita rápida",
@@ -6623,8 +6623,8 @@
           "avatarChangeDescription": "Changer l'avatar de %1$s",
           "signOutSectionTitle": "Cet appareil",
           "signOutTitle": "Se déconnecter sur cet appareil ?",
-          "signOutMessage": "Les médias téléchargés sur cet appareil seront supprimés. Votre bibliothèque et vos téléchargements sur le serveur ne seront pas supprimés.",
-          "signOutConfirm": "Se déconnecter et supprimer les téléchargements"
+          "signOutMessage": "Les copies hors ligne enregistrées par ce compte sur cet appareil seront supprimées. Votre bibliothèque sur le serveur et les autres comptes ne seront pas affectés.",
+          "signOutConfirm": "Se déconnecter et supprimer les téléchargements de ce compte"
         },
         "onboarding": {
           "title": "Visite rapide",
@@ -8014,8 +8014,8 @@
           "avatarChangeDescription": "Alterar o avatar de %1$s",
           "signOutSectionTitle": "Este dispositivo",
           "signOutTitle": "Sair deste dispositivo?",
-          "signOutMessage": "As mídias baixadas neste dispositivo serão removidas. Sua biblioteca e seus downloads no servidor não serão excluídos.",
-          "signOutConfirm": "Sair e remover downloads"
+          "signOutMessage": "As cópias offline salvas por esta conta neste dispositivo serão removidas. Sua biblioteca no servidor e as outras contas não serão afetadas.",
+          "signOutConfirm": "Sair e remover os downloads desta conta"
         },
         "onboarding": {
           "title": "Tour rápido",

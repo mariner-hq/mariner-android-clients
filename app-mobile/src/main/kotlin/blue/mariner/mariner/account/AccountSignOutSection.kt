@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -73,6 +74,7 @@ internal fun AccountSignOutSection(
 
 @Composable
 private fun AccountSignOutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val title = stringResource(R.string.account_signOutTitle)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -81,7 +83,9 @@ private fun AccountSignOutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         )
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { paneTitle = title },
             shape = RoundedCornerShape(MarinerRadius.large),
             color = MarinerPalette.SurfaceContainerHigh
         ) {
@@ -93,7 +97,7 @@ private fun AccountSignOutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
                 Text(
-                    text = stringResource(R.string.account_signOutTitle),
+                    text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.TextFoam,
                     modifier = Modifier.semantics { heading() }

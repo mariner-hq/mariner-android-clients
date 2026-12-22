@@ -5,6 +5,8 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -42,7 +44,7 @@ class AccountSignOutTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `account hosts sign out and confirmation names local media removal not server deletion`() {
+    fun `account sign out confirmation scopes offline copies to this account and device`() {
         var signOuts = 0
         setAccountContent(onSignOut = {
             signOuts += 1
@@ -54,6 +56,9 @@ class AccountSignOutTest {
         val message = context.getString(R.string.account_signOutMessage)
         val confirm = context.getString(R.string.account_signOutConfirm)
         composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(message).assertIsDisplayed()
         composeRule.onNode(hasText(confirm) and hasClickAction())
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)

@@ -100,8 +100,8 @@
     <string name="account_sessionsEmpty">Nenhuma sessão ainda.</string>
     <string name="account_sessionsLoadFailed">Não foi possível carregar as sessões. Verifique a conexão e tente novamente.</string>
     <string name="account_sessionsTitle">Sessões</string>
-    <string name="account_signOutConfirm">Sair e remover downloads</string>
-    <string name="account_signOutMessage">As mídias baixadas neste dispositivo serão removidas. Sua biblioteca e seus downloads no servidor não serão excluídos.</string>
+    <string name="account_signOutConfirm">Sair e remover os downloads desta conta</string>
+    <string name="account_signOutMessage">As cópias offline salvas por esta conta neste dispositivo serão removidas. Sua biblioteca no servidor e as outras contas não serão afetadas.</string>
     <string name="account_signOutSectionTitle">Este dispositivo</string>
     <string name="account_signOutTitle">Sair deste dispositivo?</string>
     <string name="account_statsCompleted">Títulos concluídos</string>
