@@ -163,6 +163,47 @@ class MediaRequestResolver(
         }
     }
 
+    /**
+     * Resolves an artwork path (`poster_url`, `backdrop_url`, `headshot_url`,
+     * genre `image_url`, party `poster_url` or `/avatars/{key}.webp`) or an
+     * absolute web URL and enforces the configured server scope. Malformed,
+     * non-web and out-of-scope references are rejected before any request is
+     * sent; redirect hops are stripped by the scoped HTTP client.
+     */
+    fun artworkRequest(rawUrl: String): MediaRequest {
+        val raw = rawUrl.trim()
+        if (raw.isEmpty() || raw.any { it.code < 0x20 || it.code == 0x7f || it.isWhitespace() }) {
+            throw ArtworkUrlException(ArtworkUrlRejection.Malformed)
+        }
+        if (raw.startsWith("/") && !raw.startsWith("//")) {
+            // Root-relative paths resolve inside the configured mount below.
+        } else if (SCHEME.containsMatchIn(raw) &&
+            !raw.startsWith("http://", ignoreCase = true) &&
+            !raw.startsWith("https://", ignoreCase = true)
+        ) {
+            throw ArtworkUrlException(ArtworkUrlRejection.NonWeb)
+        }
+        val pathPart = rawPathPart(raw)
+        if (!ServerScope.safePath(pathPart.ifEmpty { "/" })) {
+            throw ArtworkUrlException(ArtworkUrlRejection.Malformed)
+        }
+        val candidate = absoluteUrl(raw) ?: relativeUrl(raw)
+            ?: throw ArtworkUrlException(
+                if (SCHEME.containsMatchIn(raw) || raw.startsWith("//")) {
+                    ArtworkUrlRejection.NonWeb
+                } else {
+                    ArtworkUrlRejection.Malformed
+                }
+            )
+        if (!ServerScope.isWebUrl(candidate)) {
+            throw ArtworkUrlException(ArtworkUrlRejection.NonWeb)
+        }
+        if (!scope.contains(candidate)) {
+            throw ArtworkUrlException(ArtworkUrlRejection.OutOfScope)
+        }
+        return requestFor(candidate)
+    }
+
     private fun absoluteUrl(raw: String): HttpUrl? = when {
         raw.startsWith("//") -> "${base.scheme}:$raw".toHttpUrlOrNull()
         SCHEME.containsMatchIn(raw) -> raw.toHttpUrlOrNull()
@@ -170,6 +211,25 @@ class MediaRequestResolver(
     }
 
     private fun relativeUrl(raw: String): HttpUrl? = base.resolve(raw.trimStart('/'))
+
+    private fun rawPathPart(raw: String): String {
+        val withoutFragment = raw.substringBefore('#')
+        val schemeIndex = withoutFragment.indexOf("://")
+        val authorityStart = if (schemeIndex >= 0) {
+            schemeIndex + 3
+        } else if (withoutFragment.startsWith("//")) {
+            2
+        } else {
+            -1
+        }
+        val pathAndQuery = if (authorityStart >= 0) {
+            val slash = withoutFragment.indexOf('/', authorityStart)
+            if (slash < 0) return "/" else withoutFragment.substring(slash)
+        } else {
+            withoutFragment
+        }
+        return pathAndQuery.substringBefore('?')
+    }
 
     private companion object {
         val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -181,3 +241,13 @@ class MediaRequestResolver(
         }
     }
 }
+
+/** Internal rejection marker used by [ArtworkFetcher] to map typed outcomes. */
+internal class ArtworkUrlException(val reason: ArtworkUrlRejection) :
+    IllegalArgumentException(
+        when (reason) {
+            ArtworkUrlRejection.Malformed -> "Malformed artwork URL"
+            ArtworkUrlRejection.NonWeb -> "Artwork URL must be HTTP or HTTPS"
+            ArtworkUrlRejection.OutOfScope -> "Artwork URL is outside the configured server scope"
+        }
+    )

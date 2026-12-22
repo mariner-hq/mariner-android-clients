@@ -125,7 +125,10 @@ class ContractManifestTest {
                 "GET api/v1/me/sessions",
                 "DELETE api/v1/me/sessions/{}",
                 "GET api/v1/me/stats",
-                "GET api/v1/locale/boot.js"
+                "GET api/v1/locale/boot.js",
+                "GET api/v1/themes",
+                "PUT api/v1/me/theme",
+                "GET api/v1/theme/boot.js"
             ),
             clientEndpoints
         )
@@ -243,11 +246,16 @@ class ContractManifestTest {
             "SubtitleTrackResponse" to SubtitleTrackResponse.serializer(),
             "TechnicalInfoResponse" to TechnicalInfoResponse.serializer(),
             "TechnicalSummaryResponse" to TechnicalSummaryResponse.serializer(),
+            "ThemeCapabilities" to ThemeCapabilities.serializer(),
+            "ThemeLayout" to ThemeLayout.serializer(),
+            "ThemeSummaryResponse" to ThemeSummaryResponse.serializer(),
             "Trailer" to Trailer.serializer(),
             "TrickplayFrame" to TrickplayFrame.serializer(),
             "TrickplayManifestResponse" to TrickplayManifestResponse.serializer(),
             "UpdatePreferenceRequest" to UpdatePreferenceRequest.serializer(),
             "UpdateProfileRequest" to UpdateProfileRequest.serializer(),
+            "UpdateThemeRequest" to UpdateThemeRequest.serializer(),
+            "ResolvedTheme" to ResolvedTheme.serializer(),
             "User" to User.serializer(),
             "UserProfile" to UserProfile.serializer(),
             "UserStatsResponse" to UserStatsResponse.serializer()

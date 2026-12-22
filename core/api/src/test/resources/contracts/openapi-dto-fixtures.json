@@ -922,6 +922,33 @@
   "RenameDeviceRequest": {
     "name": "Living Room TV"
   },
+  "ResolvedTheme": {
+    "capabilities": {
+      "showRatingText": true
+    },
+    "description": "The default dark-first Mariner appearance.",
+    "id": "mariner-dark",
+    "layout": {
+      "cards": "poster",
+      "chrome": "glass",
+      "content": "wide",
+      "density": "comfortable",
+      "focus": "subtle",
+      "hero": "cinema",
+      "motion": "full",
+      "nav": "top",
+      "navSet": "full",
+      "targets": "standard",
+      "typeScale": "standard"
+    },
+    "name": "Mariner Dark",
+    "schema": 1,
+    "tokens": {
+      "background": "#131314",
+      "color-scheme": "dark",
+      "on-surface": "#e5e2e3"
+    }
+  },
   "SearchResponse": {
     "items": [
       {
@@ -1353,6 +1380,29 @@
     "video_pix_fmt": "yuv420p10le",
     "video_profile": "Main 10"
   },
+  "ThemeCapabilities": {
+    "showRatingText": true
+  },
+  "ThemeLayout": {
+    "cards": "poster",
+    "chrome": "glass",
+    "content": "wide",
+    "density": "comfortable",
+    "focus": "subtle",
+    "hero": "cinema",
+    "motion": "full",
+    "nav": "top",
+    "navSet": "full",
+    "targets": "standard",
+    "typeScale": "standard"
+  },
+  "ThemeSummaryResponse": {
+    "active": true,
+    "description": "The default dark-first Mariner appearance.",
+    "id": "mariner-dark",
+    "name": "Mariner Dark",
+    "source": "builtin"
+  },
   "Trailer": {
     "is_official": true,
     "kind": "Trailer",
@@ -1392,6 +1442,9 @@
   "UpdateProfileRequest": {
     "avatar_key": "4",
     "display_name": "Alex"
+  },
+  "UpdateThemeRequest": {
+    "theme_id": "mariner-light"
   },
   "User": {
     "created_at": 1704067200,

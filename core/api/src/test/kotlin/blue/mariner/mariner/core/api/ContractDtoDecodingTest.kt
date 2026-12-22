@@ -654,6 +654,50 @@ class ContractDtoDecodingTest {
                 assertEquals("Alex", decoded.displayName)
                 assertEquals("4", decoded.avatarKey)
             }
+            "UpdateThemeRequest" -> {
+                val decoded = MarinerJson.decodeFromString<UpdateThemeRequest>(payload)
+                assertEquals("mariner-light", decoded.themeId)
+                val cleared = MarinerJson.decodeFromString<UpdateThemeRequest>(
+                    """{"theme_id":null}"""
+                )
+                assertNull(cleared.themeId)
+            }
+            "ThemeSummaryResponse" -> {
+                val decoded = MarinerJson.decodeFromString<ThemeSummaryResponse>(payload)
+                assertEquals("mariner-dark", decoded.id)
+                assertEquals("Mariner Dark", decoded.name)
+                assertEquals("The default dark-first Mariner appearance.", decoded.description)
+                assertEquals("builtin", decoded.source)
+                assertTrue(decoded.active)
+            }
+            "ThemeCapabilities" -> {
+                val decoded = MarinerJson.decodeFromString<ThemeCapabilities>(payload)
+                assertTrue(decoded.showRatingText)
+            }
+            "ThemeLayout" -> {
+                val decoded = MarinerJson.decodeFromString<ThemeLayout>(payload)
+                assertEquals("top", decoded.nav)
+                assertEquals("full", decoded.navSet)
+                assertEquals("standard", decoded.targets)
+                assertEquals("comfortable", decoded.density)
+                assertEquals("wide", decoded.content)
+                assertEquals("cinema", decoded.hero)
+                assertEquals("poster", decoded.cards)
+                assertEquals("full", decoded.motion)
+                assertEquals("glass", decoded.chrome)
+                assertEquals("subtle", decoded.focus)
+                assertEquals("standard", decoded.typeScale)
+            }
+            "ResolvedTheme" -> {
+                val decoded = MarinerJson.decodeFromString<ResolvedTheme>(payload)
+                assertEquals(1, decoded.schema)
+                assertEquals("mariner-dark", decoded.id)
+                assertEquals("Mariner Dark", decoded.name)
+                assertEquals("The default dark-first Mariner appearance.", decoded.description)
+                assertEquals("#131314", decoded.tokens["background"])
+                assertEquals("top", decoded.layout.nav)
+                assertTrue(decoded.capabilities.showRatingText)
+            }
             "UserStatsResponse" -> {
                 val decoded = MarinerJson.decodeFromString<UserStatsResponse>(payload)
                 assertEquals(7200L, decoded.totalWatchedSeconds)

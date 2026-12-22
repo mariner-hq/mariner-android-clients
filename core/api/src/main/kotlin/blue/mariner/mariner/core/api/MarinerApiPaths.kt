@@ -72,6 +72,9 @@ internal object MarinerApiPaths {
     const val ME_SESSION = "api/v1/me/sessions/{id}"
     const val ME_STATS = "api/v1/me/stats"
     const val LOCALE_BOOT = "api/v1/locale/boot.js"
+    const val THEMES = "api/v1/themes"
+    const val ME_THEME = "api/v1/me/theme"
+    const val THEME_BOOT = "api/v1/theme/boot.js"
 
     fun item(id: String): String = "api/v1/items/${MarinerPathSegment.encode(id)}"
 

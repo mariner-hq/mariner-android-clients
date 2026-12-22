@@ -474,5 +474,5 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.PartyEvents,
         MarinerEndpoint.Events,
         MarinerEndpoint.LocaleBoot
-    ) + DiscoveryBreadthEndpoints.all + AccountEndpoints.all
+    ) + DiscoveryBreadthEndpoints.all + AccountEndpoints.all + ThemeEndpoints.all
 }
