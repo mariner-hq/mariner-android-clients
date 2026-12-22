@@ -166,8 +166,9 @@ with independent episode errors/retry; Search supports query fencing, paged
 results, people, suggestion retry and item destinations. Genre keys map to
 localized labels with safe fallback; detail screens use Port Light placeholder
 heroes and safe HTTP(S) trailer links. People detail, favorites, collections,
-genres and smart playlists landed in M7; remote artwork transport and Browse
-sort/filter parity remain deferred as listed in the M7 section.
+genres and smart playlists landed in M7; Browse/Favorites filter/sort controls
+and People role/sort controls landed in M11; remote artwork transport remains
+deferred as listed in the M7 and M11 sections.
 
 M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
 planning from verified technical info/capabilities, progress-save throttling
@@ -277,9 +278,9 @@ re-fetches/resyncs. Closing/leaving executes POST /leave through an
 application-scoped dispatcher so navigation/store clearing cannot cancel it.
 Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
-Remote artwork/avatar transport, Home start invitations, Activity shell and TV
-party surfaces remain deferred (Devices and Sessions management landed in M8
-Account).
+Remote artwork/avatar transport, Activity shell and TV party surfaces remain
+deferred; Home start invitations landed in M11 (Devices and Sessions
+management landed in M8 Account).
 
 M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
 People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
@@ -308,11 +309,10 @@ placeholder instead of raw IDs. Detail routes refresh on re-entry, removal
 adjusts pagination offsets, refresh failures clear load-more state, editor
 controls are disabled and fenced during save, stale lookup 401s stay
 account/generation fenced, and menus/toggles expose current-value and selected/
-radio semantics. Explicit M7 deferred parity: favorites filter/sort UI does not
-use `browseFavorites`/`BrowseRequest.filter` yet; People role/sort controls and
-grid views are not exposed; remote artwork/headshots and the person images
-endpoint are not implemented; smart playlists keep honest default ordering with
-no fake filters.
+radio semantics. Explicit M7 deferred parity: favorites filter/sort UI and
+People role/sort controls landed in M11; People grid views remain not exposed;
+remote artwork/headshots and the person images endpoint are not implemented;
+smart playlists keep honest default ordering with no fake filters.
 
 M8 Account and Onboarding adds profile editing, password change, watch stats,
 own devices and sessions management, preference reads/writes for onboarding,
@@ -423,6 +423,33 @@ next-up/autoplay/finish, resume ask/restart/preferences/volume, account
 management beyond sign-out, offline downloads, favorites/collections/genres/
 people/smart playlists, parties, remote artwork transport, music/album UX and
 runtime interface-language boot.
+
+M11 Mobile Discovery Polish adds shared discovery query state and UI over the
+verified server filter/sort contract: Browse, Favorites and Person credits use
+the shared recursive filter sheet, ordered sort draft and grid/list toggle;
+active filters render removable chips with localized summaries; Person credits
+use POST /api/v1/browse with person scope; 422 invalid-query responses remain
+recoverable with visible query controls and a reset action that restores the
+filter-free default-sort request; filter lookups are account/generation fenced
+before state updates or 401 expiry and surface lookup errors with retry;
+discovery text and provider/metric values are trimmed at compile/validation/
+apply time while smart-playlist stored rules stay unchanged; opaque unknown
+filter nodes are rejected with a localized unsupported message; query bars/
+chips and People controls scroll with listings and the layout toggle wraps;
+People exposes role/sort/direction controls with verified omission semantics;
+person credits omit the end-of-list footer when empty; Favorites removal
+cancels/invalidates in-flight load-more with a separate paging token so stale
+pages cannot overwrite totals/offsets; Home watch party invitations require
+known progress for continue-watching, keep server-gated missing_since/album_id
+eligibility and continue/up-next/featured priority, use only the primary
+Featured card, clear errors/busy state on reload or invite changes, and expose
+busy/error accessibility state. Explicit M11 deferred parity: People grid view
+is not exposed; discovery filters expose the shared smart-playlist operator
+subset (server-valid wider operators such as rating >, year <,
+original_language in and kind eq are not offered); Home invite cannot exclude
+music-library items without an item library id field and Featured spotlight
+does not rotate by UTC day; remote artwork/headshots and the person images
+endpoint remain deferred.
 
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the
