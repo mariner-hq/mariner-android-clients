@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.shell
 
 import android.content.Context
+import android.os.LocaleList
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -11,6 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageResult
+import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageFactory
@@ -23,6 +27,7 @@ import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -44,9 +49,10 @@ class ProductionTvShellSmokeTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
     private val previousLocale = Locale.getDefault()
+    private val previousLocaleList = LocaleList.getDefault()
     private val previousTheme = MarinerThemeRuntime.current
+    private val context: Context = ApplicationProvider.getApplicationContext()
     private val server = ShellFixtureServer().start()
     private val scenarios = mutableListOf<ActivityScenario<MainActivity>>()
 
@@ -54,8 +60,10 @@ class ProductionTvShellSmokeTest {
     fun setUp() {
         TestAndroidKeyStore.install()
         clearStoredPreferences()
+        isolateSharedImageLoader()
         MarinerThemeRuntime.reset()
         Locale.setDefault(Locale.US)
+        LocaleList.setDefault(LocaleList(Locale.US))
     }
 
     @After
@@ -72,12 +80,15 @@ class ProductionTvShellSmokeTest {
         scenarios.clear()
         attempt { clearStoredPreferences() }
         attempt { server.close() }
+        attempt { isolateSharedImageLoader() }
         attempt { TestAndroidKeyStore.uninstall() }
         attempt {
             MarinerThemeRuntime.reset()
             MarinerThemeRuntime.apply(previousTheme, cache = false)
         }
         attempt { Locale.setDefault(previousLocale) }
+        attempt { LocaleList.setDefault(previousLocaleList) }
+        attempt { verifyIsolationRestored() }
         if (failures.isNotEmpty()) {
             val first = failures.first()
             failures.drop(1).forEach(first::addSuppressed)
@@ -113,6 +124,7 @@ class ProductionTvShellSmokeTest {
 
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
         awaitSignedInText(context.getString(R.string.tvDetail_itemTitle))
+        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText("A linguist meets visitors.").assertIsDisplayed()
         assertEquals(
@@ -169,6 +181,37 @@ class ProductionTvShellSmokeTest {
             SessionStorageFactory.createServerAddressPreferences(context).clear()
             SessionStorageFactory.createThemeCachePreferences(context).clear()
         }
+    }
+
+    private fun isolateSharedImageLoader() {
+        MarinerImageLoader.Shared.configure(namespace = null, fetcher = null)
+        MarinerImageLoader.Shared.clear()
+    }
+
+    private fun verifyIsolationRestored() {
+        assertEquals("Locale default leaked across tests", previousLocale, Locale.getDefault())
+        assertEquals(
+            "LocaleList default leaked across tests",
+            previousLocaleList.toString(),
+            LocaleList.getDefault().toString()
+        )
+        assertEquals(
+            "Theme runtime leaked across tests",
+            previousTheme,
+            MarinerThemeRuntime.current
+        )
+        assertNull(
+            "Shared image loader namespace leaked across tests",
+            MarinerImageLoader.Shared.namespace
+        )
+        val imageResult = runBlocking {
+            MarinerImageLoader.Shared.load("/teardown-isolation.webp")
+        }
+        assertEquals(
+            "Shared image loader fetcher leaked across tests",
+            MarinerImageUnavailableReason.NoFetcher,
+            (imageResult as? MarinerImageResult.Unavailable)?.reason
+        )
     }
 
     private fun assertRequestContract() {

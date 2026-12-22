@@ -1,11 +1,19 @@
 package blue.mariner.mariner.core.testing
 
 import java.io.Closeable
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketHandler
+import okio.Buffer
+import okio.Socket
+import okio.buffer
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -33,6 +41,13 @@ class ShellFixtureServer : Closeable {
     private val recorded = CopyOnWriteArrayList<RequestRecord>()
     private val unexpected = CopyOnWriteArrayList<String>()
     private val missingAuth = CopyOnWriteArrayList<RequestRecord>()
+    private val streamLock = ReentrantLock()
+    private val streamOpened = streamLock.newCondition()
+    private val streamClosed = streamLock.newCondition()
+    private val openEventStreams = mutableSetOf<Socket>()
+    private var openedEventStreamCount = 0
+    private var activeEventStreamCount = 0
+    private var closing = false
 
     val requests: List<RequestRecord>
         get() = recorded.toList()
@@ -42,6 +57,30 @@ class ShellFixtureServer : Closeable {
 
     val missingAuthRequests: List<RequestRecord>
         get() = missingAuth.toList()
+
+    /** Number of authenticated viewer event streams whose SSE response opened. */
+    val eventStreamOpenCount: Int
+        get() = streamLock.withLock { openedEventStreamCount }
+
+    /**
+     * Waits until at least [minimum] authenticated viewer event streams have
+     * opened, returning false when the timeout expires or the fixture closes.
+     */
+    fun awaitEventStreamOpens(minimum: Int, timeoutMillis: Long = 10_000L): Boolean {
+        var remaining = TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        streamLock.withLock {
+            while (openedEventStreamCount < minimum) {
+                if (closing || remaining <= 0L) return false
+                remaining = try {
+                    streamOpened.awaitNanos(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            return true
+        }
+    }
 
     fun start(): ShellFixtureServer {
         mock.dispatcher = object : Dispatcher() {
@@ -67,6 +106,26 @@ class ShellFixtureServer : Closeable {
     fun protectedRequests(): List<RequestRecord> = recorded.filter { isProtectedPath(it.path) }
 
     override fun close() {
+        val openSockets = streamLock.withLock {
+            if (closing) return
+            closing = true
+            streamOpened.signalAll()
+            openEventStreams.toList()
+        }
+        openSockets.forEach { socket ->
+            runCatching { socket.cancel() }
+        }
+        streamLock.withLock {
+            var remaining = TimeUnit.SECONDS.toNanos(STREAM_CLOSE_TIMEOUT_SECONDS)
+            while (activeEventStreamCount > 0 && remaining > 0L) {
+                remaining = try {
+                    streamClosed.awaitNanos(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        }
         mock.close()
     }
 
@@ -97,7 +156,7 @@ class ShellFixtureServer : Closeable {
                 json(200, "[]")
             }
             request.method == "GET" && path == "/api/v1/events" -> authorized(request) {
-                json(404, NOT_FOUND_JSON)
+                eventStreamResponse()
             }
             request.method == "GET" && path == "/api/v1/locale/boot.js" ->
                 script(ShellWireFixtures.LOCALE_BOOT_SCRIPT)
@@ -171,6 +230,62 @@ class ShellFixtureServer : Closeable {
         )
     }
 
+    private fun eventStreamResponse(): MockResponse = MockResponse.Builder()
+        .code(200)
+        .removeHeader("Content-Length")
+        .addHeader("Content-Type", "text/event-stream")
+        .addHeader("Cache-Control", "no-cache")
+        .addHeader("Connection", "close")
+        .socketHandler(
+            object : SocketHandler {
+                override fun handle(socket: Socket) {
+                    holdEventStream(socket)
+                }
+            }
+        )
+        .build()
+
+    private fun holdEventStream(socket: Socket) {
+        val accepted = streamLock.withLock {
+            if (closing) {
+                false
+            } else {
+                activeEventStreamCount += 1
+                openEventStreams += socket
+                true
+            }
+        }
+        if (!accepted) {
+            runCatching { socket.cancel() }
+            return
+        }
+        try {
+            val sink = socket.sink.buffer()
+            sink.writeUtf8(SSE_CONNECTED_COMMENT)
+            sink.flush()
+            streamLock.withLock {
+                if (!closing) {
+                    openedEventStreamCount += 1
+                    streamOpened.signalAll()
+                }
+            }
+            val source = socket.source.buffer()
+            val scratch = Buffer()
+            while (source.read(scratch, SSE_READ_BUFFER_BYTES) != -1L) {
+                scratch.clear()
+            }
+        } catch (_: IOException) {
+            // The client canceled the stream or fixture teardown closed it.
+        } finally {
+            streamLock.withLock {
+                openEventStreams.remove(socket)
+                activeEventStreamCount -= 1
+                if (closing) streamClosed.signalAll()
+            }
+            runCatching { socket.cancel() }
+        }
+    }
+
     private fun json(code: Int, body: String): MockResponse = MockResponse.Builder()
         .code(code)
         .addHeader("Content-Type", "application/json")
@@ -186,6 +301,9 @@ class ShellFixtureServer : Closeable {
 
     private companion object {
         const val NOT_FOUND_JSON = """{"code":"not_found","message":"not found"}"""
+        const val SSE_CONNECTED_COMMENT = ": connected\n\n"
+        const val SSE_READ_BUFFER_BYTES = 256L
+        const val STREAM_CLOSE_TIMEOUT_SECONDS = 5L
         val PUBLIC_PATHS = setOf(
             "/api/v1/auth/login",
             "/api/v1/locale/boot.js",

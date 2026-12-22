@@ -1,6 +1,7 @@
 package blue.mariner.mariner.shell
 
 import android.content.Context
+import android.os.LocaleList
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollAction
@@ -20,17 +21,29 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import blue.mariner.mariner.MainActivity
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageResult
+import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.offline.DownloadWorkRuntimeRegistry
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageFactory
 import blue.mariner.mariner.core.testing.ShellFixtureServer
 import blue.mariner.mariner.core.testing.ShellWireFixtures
 import blue.mariner.mariner.core.testing.TestAndroidKeyStore
 import blue.mariner.mariner.language.AppLocaleRuntime
+import blue.mariner.mariner.language.MarinerLocaleResources
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -52,10 +65,11 @@ class ProductionShellSmokeTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
     private val previousLocale = Locale.getDefault()
+    private val previousLocaleList = LocaleList.getDefault()
     private val previousEffectiveLocale = AppLocaleRuntime.effectiveLocale
     private val previousTheme = MarinerThemeRuntime.current
+    private val context: Context = ApplicationProvider.getApplicationContext()
     private val server = ShellFixtureServer().start()
     private val scenarios = mutableListOf<ActivityScenario<MainActivity>>()
 
@@ -64,8 +78,10 @@ class ProductionShellSmokeTest {
         TestAndroidKeyStore.install()
         initializeWorkManagerForTestProcess()
         clearStoredPreferences()
+        isolateSharedImageLoader()
         MarinerThemeRuntime.reset()
         Locale.setDefault(Locale.US)
+        LocaleList.setDefault(LocaleList(Locale.US))
         AppLocaleRuntime.effectiveLocale = null
     }
 
@@ -83,6 +99,8 @@ class ProductionShellSmokeTest {
         scenarios.clear()
         attempt { clearStoredPreferences() }
         attempt { server.close() }
+        attempt { isolateSharedImageLoader() }
+        attempt { DownloadWorkRuntimeRegistry.clear() }
         attempt { TestAndroidKeyStore.uninstall() }
         attempt {
             MarinerThemeRuntime.reset()
@@ -90,6 +108,12 @@ class ProductionShellSmokeTest {
         }
         attempt { AppLocaleRuntime.effectiveLocale = previousEffectiveLocale }
         attempt { Locale.setDefault(previousLocale) }
+        attempt { LocaleList.setDefault(previousLocaleList) }
+        attempt {
+            (context.applicationContext as? MarinerLocaleResources)
+                ?.applyLocaleResources(previousLocale)
+        }
+        attempt { verifyIsolationRestored() }
         if (failures.isNotEmpty()) {
             val first = failures.first()
             failures.drop(1).forEach(first::addSuppressed)
@@ -115,6 +139,22 @@ class ProductionShellSmokeTest {
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
+        awaitEventStreamOpens(1)
+        assertNotNull(
+            "Expected the signed-in session to configure the shared artwork loader",
+            MarinerImageLoader.Shared.namespace
+        )
+        assertNotNull(
+            "Expected the production application to install a download work runtime",
+            DownloadWorkRuntimeRegistry.current()
+        )
+        val eventStreamsBeforeRecreate = server.eventStreamOpenCount
+        assertEquals(
+            "Expected one authenticated viewer event stream before recreation",
+            1,
+            eventStreamsBeforeRecreate
+        )
+        assertEquals(1, server.requestsTo("/api/v1/events").size)
 
         val login = server.requestsTo("/api/v1/auth/login").single()
         assertEquals("POST", login.method)
@@ -142,6 +182,13 @@ class ProductionShellSmokeTest {
         composeRule.waitForIdle()
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        awaitEventStreamOpens(eventStreamsBeforeRecreate + 1)
+        assertEquals(
+            "Expected one new authenticated viewer event stream after recreation",
+            eventStreamsBeforeRecreate + 1,
+            server.eventStreamOpenCount
+        )
+        assertEquals(server.eventStreamOpenCount, server.requestsTo("/api/v1/events").size)
         assertEquals(1, server.requestsTo("/api/v1/auth/login").size)
         assertRequestContract()
     }
@@ -169,6 +216,13 @@ class ProductionShellSmokeTest {
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertDoesNotExist()
+        awaitEventStreamOpens(1)
+        assertEquals(
+            "Expected one authenticated viewer event stream after session restore",
+            1,
+            server.eventStreamOpenCount
+        )
+        assertEquals(1, server.requestsTo("/api/v1/events").size)
         assertTrue(server.requestsTo("/api/v1/auth/login").isEmpty())
         assertTrue(server.requestsTo("/api/v1/auth/me").isNotEmpty())
         val home = server.requestsTo("/api/v1/home")
@@ -176,22 +230,139 @@ class ProductionShellSmokeTest {
         assertRequestContract()
     }
 
-    private fun initializeWorkManagerForTestProcess() {
-        if (WorkManager.isInitialized()) return
-        // Robolectric does not run the manifest WorkManagerInitializer provider.
-        // Each task runs on a short-lived daemon thread so teardown owns no executor.
-        val executor = java.util.concurrent.Executor { runnable ->
-            Thread(runnable, "shell-smoke-work-manager").apply {
-                isDaemon = true
-                start()
+    @Test
+    fun `work manager test executor uses one bounded daemon thread`() {
+        val executor = WorkManager.getInstance(context).configuration.executor
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        executor.execute {
+            started.countDown()
+            try {
+                release.await(5, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } finally {
+                finished.countDown()
             }
         }
-        WorkManager.initialize(
-            context,
-            Configuration.Builder()
-                .setExecutor(executor)
-                .setTaskExecutor(executor)
-                .build()
+        try {
+            assertTrue(
+                "WorkManager executor did not start a task",
+                started.await(5, TimeUnit.SECONDS)
+            )
+            val threads = Thread.getAllStackTraces().keys.filter {
+                it.name == WORK_MANAGER_THREAD_NAME
+            }
+            assertEquals(1, threads.size)
+            assertTrue("WorkManager executor thread must be daemon", threads.single().isDaemon)
+        } finally {
+            release.countDown()
+            assertTrue(
+                "WorkManager executor task did not finish",
+                finished.await(5, TimeUnit.SECONDS)
+            )
+        }
+    }
+
+    private fun initializeWorkManagerForTestProcess() {
+        synchronized(workManagerLock) {
+            if (WorkManager.isInitialized()) return
+            // Robolectric does not run the manifest WorkManagerInitializer provider.
+            // One bounded daemon executor is owned by this test class and shut
+            // down in @AfterClass, including when a test fails.
+            val executor = Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, WORK_MANAGER_THREAD_NAME).apply {
+                    isDaemon = true
+                }
+            }
+            try {
+                WorkManager.initialize(
+                    context,
+                    Configuration.Builder()
+                        .setExecutor(executor)
+                        .setTaskExecutor(executor)
+                        .build()
+                )
+            } catch (error: Throwable) {
+                executor.shutdownNow()
+                throw error
+            }
+            workManagerExecutor = executor
+        }
+    }
+
+    private fun isolateSharedImageLoader() {
+        MarinerImageLoader.Shared.configure(namespace = null, fetcher = null)
+        MarinerImageLoader.Shared.clear()
+    }
+
+    private fun verifyIsolationRestored() {
+        assertEquals("Locale default leaked across tests", previousLocale, Locale.getDefault())
+        assertEquals(
+            "LocaleList default leaked across tests",
+            previousLocaleList.toString(),
+            LocaleList.getDefault().toString()
+        )
+        assertEquals(
+            "App locale override leaked across tests",
+            previousEffectiveLocale,
+            AppLocaleRuntime.effectiveLocale
+        )
+        assertEquals(
+            "Theme runtime leaked across tests",
+            previousTheme,
+            MarinerThemeRuntime.current
+        )
+        assertNull(
+            "Shared image loader namespace leaked across tests",
+            MarinerImageLoader.Shared.namespace
+        )
+        val imageResult = runBlocking {
+            MarinerImageLoader.Shared.load("/teardown-isolation.webp")
+        }
+        assertEquals(
+            "Shared image loader fetcher leaked across tests",
+            MarinerImageUnavailableReason.NoFetcher,
+            (imageResult as? MarinerImageResult.Unavailable)?.reason
+        )
+        assertNull(
+            "Download work runtime leaked across tests",
+            DownloadWorkRuntimeRegistry.current()
+        )
+        val application = context.applicationContext
+        val resourcesLocale = application.resources.configuration.locales[0]
+        assertEquals(
+            "App locale resources leaked across tests",
+            previousLocale,
+            resourcesLocale
+        )
+        val workerThreads = Thread.getAllStackTraces().keys.count {
+            it.name == WORK_MANAGER_THREAD_NAME
+        }
+        assertTrue(
+            "WorkManager test executor leaked $workerThreads threads",
+            workerThreads <= 1
+        )
+    }
+
+    private fun awaitEventStreamOpens(minimum: Int) {
+        try {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                server.eventStreamOpenCount >= minimum
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(
+                "Timed out waiting for $minimum authenticated viewer event stream(s); " +
+                    "opened=${server.eventStreamOpenCount}; " +
+                    "requests=${server.requestTargets()}",
+                error
+            )
+        }
+        assertTrue(
+            "Expected at least $minimum authenticated viewer event stream(s); " +
+                "opened=${server.eventStreamOpenCount}",
+            server.eventStreamOpenCount >= minimum
         )
     }
 
@@ -337,4 +508,30 @@ class ProductionShellSmokeTest {
     private fun hasScrollable(): Boolean = runCatching {
         composeRule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
+
+    companion object {
+        private const val WORK_MANAGER_THREAD_NAME = "shell-smoke-work-manager"
+        private val workManagerLock = Any()
+        private var workManagerExecutor: ExecutorService? = null
+
+        @AfterClass
+        @JvmStatic
+        fun shutdownWorkManagerForTestProcess() {
+            val executor = synchronized(workManagerLock) {
+                val current = workManagerExecutor
+                workManagerExecutor = null
+                current
+            } ?: return
+            executor.shutdownNow()
+            val terminated = try {
+                executor.awaitTermination(5, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+            if (!terminated) {
+                throw AssertionError("WorkManager test executor did not shut down")
+            }
+        }
+    }
 }
