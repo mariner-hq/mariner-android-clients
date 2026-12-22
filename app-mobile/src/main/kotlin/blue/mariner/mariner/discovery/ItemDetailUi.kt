@@ -40,7 +40,16 @@ data class ItemDetailUi(
     val cast: List<CreditUi> = emptyList(),
     val crew: List<CreditUi> = emptyList(),
     val companies: List<String> = emptyList(),
-    val trailers: List<TrailerUi> = emptyList()
+    val trailers: List<TrailerUi> = emptyList(),
+    val canStartParty: Boolean = false
+)
+
+/** Item-detail party resolution and start/join action state. */
+data class ItemDetailPartyUi(
+    val existingPartyId: String? = null,
+    val isBusy: Boolean = false,
+    val errorMessage: String? = null,
+    val openPartyId: String? = null
 )
 
 /** Loading, loaded or error state for item detail. */
@@ -53,4 +62,7 @@ sealed interface ItemDetailState {
 }
 
 /** Immutable state for the item detail screen. */
-data class ItemDetailUiState(val state: ItemDetailState = ItemDetailState.Loading)
+data class ItemDetailUiState(
+    val state: ItemDetailState = ItemDetailState.Loading,
+    val party: ItemDetailPartyUi = ItemDetailPartyUi()
+)

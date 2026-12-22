@@ -360,7 +360,9 @@ class HomeViewModelTest {
         sessionGateway = gateway,
         context = context,
         contentMapper = HomeContentMapper(context),
-        errorMessages = MarinerErrorMessages(context)
+        errorMessages = MarinerErrorMessages(context),
+        partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery(),
+        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus()
     )
 
     private fun authenticatedGateway(server: MockWebServer): FakeSessionGateway {

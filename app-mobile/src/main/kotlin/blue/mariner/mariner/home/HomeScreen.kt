@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +24,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerLoading
@@ -39,11 +43,30 @@ fun HomeRoute(
     onOpenShow: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onOpenParties: () -> Unit = {},
+    onOpenParty: (String) -> Unit = {},
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onForeground()
+                Lifecycle.Event.ON_STOP -> viewModel.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        viewModel.onVisible()
+        viewModel.onForeground()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onHidden()
+        }
+    }
     HomeScreen(
         state = state,
         onSignOut = onSignOut,
@@ -54,6 +77,8 @@ fun HomeRoute(
         onOpenShow = onOpenShow,
         onSearch = onSearch,
         onOpenDownloads = onOpenDownloads,
+        onOpenParties = onOpenParties,
+        onOpenParty = onOpenParty,
         maintenanceNotice = maintenanceNotice,
         onDismissMaintenanceNotice = onDismissMaintenanceNotice
     )
@@ -71,6 +96,8 @@ fun HomeScreen(
     onOpenShow: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onOpenParties: () -> Unit = {},
+    onOpenParty: (String) -> Unit = {},
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {}
 ) {
@@ -84,6 +111,7 @@ fun HomeScreen(
             onSignOut = onSignOut,
             onSearch = onSearch,
             onOpenDownloads = onOpenDownloads,
+            onOpenParties = onOpenParties,
             maintenanceNotice = maintenanceNotice,
             onDismissMaintenanceNotice = onDismissMaintenanceNotice
         )
@@ -106,6 +134,8 @@ fun HomeScreen(
                 onOpenLibrary = onOpenLibrary,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
+                partySpotlight = state.partySpotlight,
+                onOpenParty = onOpenParty,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -120,6 +150,7 @@ private fun HomeHeader(
     onSignOut: () -> Unit,
     onSearch: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenParties: () -> Unit,
     maintenanceNotice: String?,
     onDismissMaintenanceNotice: () -> Unit
 ) {
@@ -177,6 +208,14 @@ private fun HomeHeader(
                 }
             )
         }
+        val partiesDescription = stringResource(R.string.party_openParties)
+        MarinerSecondaryButton(
+            text = stringResource(R.string.party_watchTogether),
+            onClick = onOpenParties,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = partiesDescription }
+        )
         if (maintenanceNotice != null) {
             Text(
                 text = maintenanceNotice,

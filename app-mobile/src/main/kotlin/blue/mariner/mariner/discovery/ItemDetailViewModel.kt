@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.party.PartyDiscovery
+import blue.mariner.mariner.party.PartyGateway
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Loads item detail with request fencing and session-aware reset. */
@@ -22,7 +25,9 @@ class ItemDetailViewModel @Inject constructor(
     private val discoveryGateway: DiscoveryGateway,
     private val sessionGateway: SessionGateway,
     private val contentMapper: DiscoveryContentMapper,
-    private val errorMessages: MarinerErrorMessages
+    private val errorMessages: MarinerErrorMessages,
+    private val partyGateway: PartyGateway,
+    private val partyDiscovery: PartyDiscovery
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ItemDetailUiState())
     val uiState: StateFlow<ItemDetailUiState> = mutableState.asStateFlow()
@@ -32,6 +37,7 @@ class ItemDetailViewModel @Inject constructor(
     private var generation: Long = 0L
     private var currentId: String? = null
     private var loadJob: Job? = null
+    private var partyJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -40,6 +46,15 @@ class ItemDetailViewModel @Inject constructor(
                 if (account != observedAccount) {
                     observedAccount = account
                     resetForSessionChange()
+                }
+            }
+        }
+        viewModelScope.launch {
+            partyDiscovery.state.collect { discovery ->
+                val itemId = currentId ?: return@collect
+                val existing = discovery.partyForItem(itemId)?.id
+                mutableState.update { state ->
+                    state.copy(party = state.party.copy(existingPartyId = existing))
                 }
             }
         }
@@ -56,17 +71,84 @@ class ItemDetailViewModel @Inject constructor(
         loadDetail(itemId)
     }
 
+    fun openExistingParty() {
+        val existing = mutableState.value.party.existingPartyId ?: return
+        mutableState.update { it.copy(party = it.party.copy(openPartyId = existing)) }
+    }
+
+    fun startParty() {
+        val loaded = mutableState.value.state as? ItemDetailState.Loaded ?: return
+        if (!loaded.detail.canStartParty) return
+        val state = mutableState.value
+        if (state.party.isBusy || state.party.existingPartyId != null) return
+        val itemId = currentId ?: return
+        val operation = ++generation
+        mutableState.update {
+            it.copy(party = it.party.copy(isBusy = true, errorMessage = null))
+        }
+        partyJob?.cancel()
+        partyJob = viewModelScope.launch {
+            try {
+                val created = partyGateway.createParty(itemId)
+                if (operation != generation || currentId != itemId) return@launch
+                partyDiscovery.apply(created)
+                mutableState.update {
+                    it.copy(
+                        party = it.party.copy(
+                            isBusy = false,
+                            existingPartyId = created.id,
+                            errorMessage = null,
+                            openPartyId = created.id
+                        )
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: MarinerError) {
+                if (operation != generation || currentId != itemId) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    handleUnauthorized()
+                    mutableState.update {
+                        it.copy(party = it.party.copy(isBusy = false))
+                    }
+                } else {
+                    mutableState.update {
+                        it.copy(
+                            party = it.party.copy(
+                                isBusy = false,
+                                errorMessage = errorMessages.partyMessage(error)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun consumeOpenParty() {
+        mutableState.update { it.copy(party = it.party.copy(openPartyId = null)) }
+    }
+
     private fun loadDetail(itemId: String) {
         val operation = ++generation
         loadJob?.cancel()
-        mutableState.value = ItemDetailUiState(ItemDetailState.Loading)
+        partyJob?.cancel()
+        mutableState.value = ItemDetailUiState(
+            state = ItemDetailState.Loading,
+            party = ItemDetailPartyUi(existingPartyId = null)
+        )
         loadJob = viewModelScope.launch {
             try {
                 val detail = discoveryGateway.item(itemId)
                 if (operation != generation) return@launch
+                val mapped = contentMapper.itemDetail(detail)
                 mutableState.value = ItemDetailUiState(
-                    ItemDetailState.Loaded(contentMapper.itemDetail(detail))
+                    state = ItemDetailState.Loaded(mapped),
+                    party = ItemDetailPartyUi(
+                        existingPartyId = partyDiscovery.state.value.partyForItem(itemId)?.id
+                    )
                 )
+                resolveParty(itemId, operation)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
@@ -83,10 +165,32 @@ class ItemDetailViewModel @Inject constructor(
         }
     }
 
+    private suspend fun resolveParty(itemId: String, operation: Long) {
+        try {
+            val discovery = partyDiscovery.state.value
+            if (discovery.hasLoaded) {
+                partyDiscovery.refreshIfLoaded()
+            } else {
+                partyDiscovery.refresh()
+            }
+            if (operation != generation || currentId != itemId) return
+            val existing = partyDiscovery.state.value.partyForItem(itemId)?.id
+            mutableState.update { state ->
+                state.copy(party = state.party.copy(existingPartyId = existing))
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: MarinerError) {
+            // Party resolution never blocks item detail load or error states.
+        }
+    }
+
     private fun resetForSessionChange() {
         generation += 1
         loadJob?.cancel()
         loadJob = null
+        partyJob?.cancel()
+        partyJob = null
         currentId = null
         mutableState.value = ItemDetailUiState()
     }

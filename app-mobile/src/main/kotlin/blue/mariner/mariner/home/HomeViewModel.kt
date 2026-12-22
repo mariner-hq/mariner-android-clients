@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.party.PartyDiscovery
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -25,26 +29,62 @@ class HomeViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
     @ApplicationContext private val context: Context,
     private val contentMapper: HomeContentMapper,
-    private val errorMessages: MarinerErrorMessages
+    private val errorMessages: MarinerErrorMessages,
+    private val partyDiscovery: PartyDiscovery,
+    private val invalidations: ViewerInvalidationBus
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
     private var requestGeneration: Long = 0L
     private var loadedAccount: AccountKey? = null
+    private var foreground = true
+    private var visible = false
+    private val homeScreenKey = "home"
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect(::onSessionChanged)
+            sessionGateway.session.collect { session -> onSessionChanged(session) }
+        }
+        viewModelScope.launch {
+            partyDiscovery.state.collect { discovery ->
+                mutableState.update { it.copy(partySpotlight = discovery.activeRoom) }
+            }
+        }
+        viewModelScope.launch {
+            invalidations.revision(ViewerInvalidationTarget.Home).drop(1).collect {
+                val loaded = mutableState.value.state is HomeState.Loaded
+                if (foreground && visible && loaded) performHomeLoad()
+            }
         }
     }
 
+    fun onVisible() {
+        visible = true
+        partyDiscovery.onVisible(homeScreenKey)
+    }
+
+    fun onHidden() {
+        visible = false
+        partyDiscovery.onHidden(homeScreenKey)
+    }
+
+    fun onForeground() {
+        foreground = true
+        partyDiscovery.onForeground()
+    }
+
+    fun onBackground() {
+        foreground = false
+        partyDiscovery.onBackground()
+    }
+
     fun refresh() {
-        loadHome()
+        viewModelScope.launch { performHomeLoad() }
     }
 
     fun retry() {
-        loadHome()
+        viewModelScope.launch { performHomeLoad() }
     }
 
     private fun onSessionChanged(session: Session?) {
@@ -57,11 +97,13 @@ class HomeViewModel @Inject constructor(
         val account = AccountKey(session.serverUrl, session.userId, session.username)
         if (account != loadedAccount) {
             loadedAccount = account
+            requestGeneration += 1
             mutableState.value = HomeUiState(
                 displayName = session.effectiveDisplayName,
-                state = HomeState.Loading
+                state = HomeState.Loading,
+                partySpotlight = partyDiscovery.state.value.activeRoom
             )
-            loadHome()
+            viewModelScope.launch { performHomeLoad() }
             return
         }
         if (mutableState.value.displayName != session.effectiveDisplayName) {
@@ -69,7 +111,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun loadHome() {
+    private suspend fun performHomeLoad() {
         val operation = ++requestGeneration
         val previous = mutableState.value.state
         val loaded = previous as? HomeState.Loaded
@@ -93,28 +135,26 @@ class HomeViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
-            try {
-                val response = client.home()
-                if (operation != requestGeneration) return@launch
-                val content = contentMapper.map(response)
-                mutableState.update {
-                    it.copy(state = HomeState.Loaded(content))
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != requestGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
+        try {
+            val response = client.home()
+            if (operation != requestGeneration) return
+            val content = contentMapper.map(response)
+            mutableState.update {
+                it.copy(state = HomeState.Loaded(content))
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: MarinerError) {
+            if (operation != requestGeneration) return
+            if (error is MarinerError.Unauthorized) {
+                handleUnauthorized()
+            } else {
+                val message = if (loaded != null) {
+                    context.getString(R.string.home_refreshFailed)
                 } else {
-                    val message = if (loaded != null) {
-                        context.getString(R.string.home_refreshFailed)
-                    } else {
-                        errorMessages.homeMessage(error)
-                    }
-                    finishWithError(loaded, message)
+                    errorMessages.homeMessage(error)
                 }
+                finishWithError(loaded, message)
             }
         }
     }

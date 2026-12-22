@@ -1,5 +1,7 @@
 package blue.mariner.mariner.home
 
+import blue.mariner.mariner.core.playback.party.PartySummary
+
 /** Destination opened when a home card has a verified detail target. */
 enum class HomeCardDestination {
     Item,
@@ -68,5 +70,9 @@ sealed interface HomeState {
     data class Error(val message: String) : HomeState
 }
 
-/** Immutable state for the Home screen. */
-data class HomeUiState(val displayName: String = "", val state: HomeState = HomeState.Loading)
+/** Immutable state for the Home screen, including the optional active room spotlight. */
+data class HomeUiState(
+    val displayName: String = "",
+    val state: HomeState = HomeState.Loading,
+    val partySpotlight: PartySummary? = null
+)

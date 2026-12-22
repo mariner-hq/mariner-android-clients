@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class PlaybackNavigationTest {
@@ -89,6 +90,7 @@ class PlaybackRouteNavigationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    @Config(qualifiers = "w600dp-h1600dp")
     fun `play action navigates to playback screen and close returns to detail`() {
         val discoveryGateway = FakeDiscoveryGateway()
         discoveryGateway.itemHandler = { sampleItemDetail(it) }
@@ -99,7 +101,9 @@ class PlaybackRouteNavigationTest {
             discoveryGateway = discoveryGateway,
             sessionGateway = session,
             contentMapper = DiscoveryContentMapper(context),
-            errorMessages = MarinerErrorMessages(context)
+            errorMessages = MarinerErrorMessages(context),
+            partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
+            partyDiscovery = blue.mariner.mariner.party.FakePartyDiscovery()
         )
         val playbackGateway = FakePlaybackGateway()
         val engine = FakePlaybackEngine()

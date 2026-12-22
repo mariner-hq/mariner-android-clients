@@ -142,7 +142,7 @@ class HomeScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, signOuts)
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(4)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(5)
     }
 
     @Test

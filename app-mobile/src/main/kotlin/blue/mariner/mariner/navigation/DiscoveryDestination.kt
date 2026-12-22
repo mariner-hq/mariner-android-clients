@@ -45,6 +45,18 @@ sealed interface DiscoveryDestination {
     data object Search : DiscoveryDestination {
         override val key: String = "search"
     }
+
+    data object Parties : DiscoveryDestination {
+        override val key: String = "parties"
+    }
+
+    data class PartyLobby(val partyId: String) : DiscoveryDestination {
+        override val key: String = "party:$partyId"
+    }
+
+    data class PartyLive(val partyId: String) : DiscoveryDestination {
+        override val key: String = "party-live:$partyId"
+    }
 }
 
 /** Immutable discovery navigation stack with the current destination on top. */

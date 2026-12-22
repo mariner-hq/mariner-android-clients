@@ -3,6 +3,7 @@ package blue.mariner.mariner.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -10,6 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import blue.mariner.mariner.discovery.BrowseRoute
@@ -20,7 +24,11 @@ import blue.mariner.mariner.discovery.ShowDetailRoute
 import blue.mariner.mariner.downloads.DownloadOptionsRoute
 import blue.mariner.mariner.downloads.DownloadsRoute
 import blue.mariner.mariner.home.HomeRoute
+import blue.mariner.mariner.party.PartiesRoute
+import blue.mariner.mariner.party.PartyLiveRoute
+import blue.mariner.mariner.party.PartyLobbyRoute
 import blue.mariner.mariner.playback.PlaybackRoute
+import blue.mariner.mariner.realtime.ViewerEventsShellViewModel
 import blue.mariner.mariner.subtitles.SubtitleManagementRoute
 
 /** Auth-safe discovery navigation shell hosting Home, browse, detail and search destinations. */
@@ -29,9 +37,26 @@ fun DiscoveryRoot(
     onSignOut: () -> Unit,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
-    navigationViewModel: DiscoveryNavigationViewModel = hiltViewModel()
+    navigationViewModel: DiscoveryNavigationViewModel = hiltViewModel(),
+    viewerEventsViewModel: ViewerEventsShellViewModel = hiltViewModel()
 ) {
     val navigationState by navigationViewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewerEventsViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewerEventsViewModel.onForeground()
+                Lifecycle.Event.ON_STOP -> viewerEventsViewModel.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        viewerEventsViewModel.onForeground()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewerEventsViewModel.onBackground()
+        }
+    }
     val destination = navigationState.current
     val saveableStateHolder = rememberSaveableStateHolder()
     val trackedKeys = remember { mutableSetOf<String>() }
@@ -81,6 +106,12 @@ fun DiscoveryRoot(
                     onOpenDownloads = {
                         navigationViewModel.navigate(DiscoveryDestination.Downloads)
                     },
+                    onOpenParties = {
+                        navigationViewModel.navigate(DiscoveryDestination.Parties)
+                    },
+                    onOpenParty = { partyId ->
+                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
+                    },
                     maintenanceNotice = maintenanceNotice,
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice
                 )
@@ -111,6 +142,9 @@ fun DiscoveryRoot(
                         navigationViewModel.navigate(
                             DiscoveryDestination.SubtitleManagement(itemId, title)
                         )
+                    },
+                    onOpenParty = { partyId ->
+                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
                     }
                 )
                 is DiscoveryDestination.DownloadOptions -> DownloadOptionsRoute(
@@ -169,6 +203,26 @@ fun DiscoveryRoot(
                     onOpenShow = { showId ->
                         navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
                     }
+                )
+                DiscoveryDestination.Parties -> PartiesRoute(
+                    onBack = { navigationViewModel.back() },
+                    onOpenParty = { partyId ->
+                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
+                    }
+                )
+                is DiscoveryDestination.PartyLobby -> PartyLobbyRoute(
+                    partyId = current.partyId,
+                    onBack = { navigationViewModel.back() },
+                    onWatchLive = { partyId ->
+                        navigationViewModel.navigate(DiscoveryDestination.PartyLive(partyId))
+                    },
+                    onOpenItem = { itemId ->
+                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                    }
+                )
+                is DiscoveryDestination.PartyLive -> PartyLiveRoute(
+                    partyId = current.partyId,
+                    onBack = { navigationViewModel.back() }
                 )
             }
         }

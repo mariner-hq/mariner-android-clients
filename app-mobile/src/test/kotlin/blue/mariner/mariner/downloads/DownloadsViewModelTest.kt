@@ -442,6 +442,7 @@ class DownloadsViewModelTest {
         contentMapper = DownloadsContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
         refreshTicker = DownloadsRefreshTicker { emptyFlow() },
+        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
         context = context
     )
 

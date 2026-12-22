@@ -16,6 +16,7 @@ import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineSyncOutcome
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +38,7 @@ class DownloadsViewModel @Inject constructor(
     private val contentMapper: DownloadsContentMapper,
     private val errorMessages: MarinerErrorMessages,
     private val refreshTicker: DownloadsRefreshTicker,
+    private val invalidations: ViewerInvalidationBus,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(DownloadsUiState())
@@ -53,6 +55,7 @@ class DownloadsViewModel @Inject constructor(
     private var initialSyncDone = false
     private var foreground = true
     private var pendingPurge = false
+    private val viewerRefresh = DownloadsViewerRefresh(invalidations, viewModelScope)
 
     init {
         viewModelScope.launch {
@@ -62,6 +65,10 @@ class DownloadsViewModel @Inject constructor(
 
     fun onForeground() {
         foreground = true
+        viewerRefresh.onForeground(
+            isLoadActive = { loadJob?.isActive == true },
+            start = ::startViewerRefresh
+        )
         val session = currentSession ?: return
         loadRemote(session, accountGeneration, isRefresh = true)
         updatePolling(accountGeneration)
@@ -69,7 +76,13 @@ class DownloadsViewModel @Inject constructor(
 
     fun onBackground() {
         foreground = false
+        viewerRefresh.onBackground()
         stopPolling()
+    }
+
+    private fun startViewerRefresh() {
+        val session = currentSession ?: return
+        loadRemote(session, accountGeneration, isRefresh = true)
     }
 
     fun refresh() {
@@ -331,6 +344,7 @@ class DownloadsViewModel @Inject constructor(
                 }
             }
             updatePolling(operation)
+            viewerRefresh.onLoadFinished(::startViewerRefresh)
         }
     }
 
