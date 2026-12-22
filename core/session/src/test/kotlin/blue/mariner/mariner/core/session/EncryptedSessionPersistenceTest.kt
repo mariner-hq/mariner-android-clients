@@ -10,9 +10,24 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -189,7 +204,289 @@ class EncryptedSessionPersistenceTest {
         }
     }
 
+    @Test
+    fun `cipher work runs off the caller thread by default`() = runTest {
+        val callerThread = Thread.currentThread().name
+        val cipherThreads = CopyOnWriteArrayList<String>()
+        val delegate = FakeCipher()
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray {
+                cipherThreads += Thread.currentThread().name
+                return delegate.encrypt(plaintext)
+            }
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray {
+                cipherThreads += Thread.currentThread().name
+                return delegate.decrypt(ciphertext)
+            }
+        }
+
+        withPersistence(cipher = cipher) { persistence, _ ->
+            persistence.write(session)
+            assertEquals(session, persistence.read())
+        }
+
+        assertEquals(2, cipherThreads.size)
+        assertTrue(
+            "cipher work must not run on caller thread $callerThread: ${cipherThreads.toList()}",
+            cipherThreads.none { it == callerThread }
+        )
+    }
+
+    @Test
+    fun `cipher and lazy key work use the injected worker dispatcher`() = runTest {
+        val callerThread = Thread.currentThread().name
+        val key = SecretKeySpec(ByteArray(32) { (it * 7 + 3).toByte() }, "AES")
+        val keyThreads = CopyOnWriteArrayList<String>()
+        val cipherThreads = CopyOnWriteArrayList<String>()
+        val aes = AesGcmSessionCipher {
+            keyThreads += Thread.currentThread().name
+            key
+        }
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray {
+                cipherThreads += Thread.currentThread().name
+                return aes.encrypt(plaintext)
+            }
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray {
+                cipherThreads += Thread.currentThread().name
+                return aes.decrypt(ciphertext)
+            }
+        }
+
+        withWorkerDispatcher { worker ->
+            withPersistence(cipher = cipher, workerDispatcher = worker) { persistence, _ ->
+                persistence.write(session)
+                assertEquals(session, persistence.read())
+            }
+        }
+
+        assertEquals(listOf(WORKER_THREAD_NAME, WORKER_THREAD_NAME), cipherThreads.toList())
+        assertEquals(listOf(WORKER_THREAD_NAME, WORKER_THREAD_NAME), keyThreads.toList())
+        assertTrue(callerThread != WORKER_THREAD_NAME)
+    }
+
+    @Test
+    fun `worker dispatcher preserves write read and clear ordering`() = runTest {
+        val cipher = RecordingCipher()
+        val first = session.copy(sessionToken = "first-token", deviceToken = "first-device")
+        val second = session.copy(sessionToken = "second-token", deviceToken = "second-device")
+
+        withWorkerDispatcher { worker ->
+            withPersistence(
+                cipher = cipher,
+                workerDispatcher = worker
+            ) { persistence, preferences ->
+                persistence.write(first)
+                persistence.write(second)
+                assertEquals(second, persistence.read())
+                persistence.clear()
+                assertNull(persistence.read())
+                assertTrue(preferences.data.first().asMap().isEmpty())
+            }
+        }
+
+        assertEquals(listOf("encrypt", "encrypt", "decrypt"), cipher.calls.toList())
+    }
+
+    @Test
+    fun `cipher failure on read clears the corrupt record`() = runTest {
+        var failDecrypt = false
+        val delegate = FakeCipher()
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray {
+                if (failDecrypt) {
+                    throw SessionCipherException(IllegalStateException("cannot decrypt"))
+                }
+                return delegate.decrypt(ciphertext)
+            }
+        }
+
+        withPersistence(cipher = cipher) { persistence, preferences ->
+            persistence.write(session)
+            failDecrypt = true
+
+            assertNull(persistence.read())
+            assertNull(preferences.data.first()[stringPreferencesKey("encrypted_session")])
+        }
+    }
+
+    @Test
+    fun `invalid decrypted payload clears the corrupt record`() = runTest {
+        withPersistence { persistence, preferences ->
+            val encrypted = FakeCipher().encrypt("{not-json".encodeToByteArray())
+            preferences.edit {
+                it[stringPreferencesKey("encrypted_session")] =
+                    Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            }
+
+            assertNull(persistence.read())
+            assertNull(preferences.data.first()[stringPreferencesKey("encrypted_session")])
+        }
+    }
+
+    @Test
+    fun `cipher failure on write propagates without replacing stored session`() = runTest {
+        var failEncrypt = false
+        val delegate = FakeCipher()
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray {
+                if (failEncrypt) {
+                    throw SessionCipherException(IllegalStateException("cannot encrypt"))
+                }
+                return delegate.encrypt(plaintext)
+            }
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
+        }
+
+        withPersistence(cipher = cipher) { persistence, _ ->
+            persistence.write(session)
+            failEncrypt = true
+            val replacement = session.copy(
+                sessionToken = "replacement-token",
+                deviceToken = "replacement-device"
+            )
+
+            val error = runCatching { persistence.write(replacement) }.exceptionOrNull()
+
+            assertTrue(error is SessionCipherException)
+            failEncrypt = false
+            assertEquals(session, persistence.read())
+        }
+    }
+
+    @Test
+    fun `cancellation during worker encryption leaves stored session unchanged`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val blockEncrypt = AtomicBoolean(false)
+        val delegate = FakeCipher()
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray {
+                if (blockEncrypt.get()) {
+                    started.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+                return delegate.encrypt(plaintext)
+            }
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
+        }
+
+        withWorkerDispatcher { worker ->
+            withPersistence(cipher = cipher, workerDispatcher = worker) { persistence, _ ->
+                persistence.write(session)
+                val replacement = session.copy(
+                    sessionToken = "replacement-token",
+                    deviceToken = "replacement-device"
+                )
+                blockEncrypt.set(true)
+                val writer = launch(Dispatchers.Default) { persistence.write(replacement) }
+                try {
+                    withContext(Dispatchers.IO) {
+                        withTimeout(5_000) { started.await() }
+                    }
+                } finally {
+                    writer.cancel()
+                    release.countDown()
+                }
+                withContext(Dispatchers.IO) { withTimeout(5_000) { writer.join() } }
+                blockEncrypt.set(false)
+
+                assertTrue(writer.isCancelled)
+                assertEquals(session, persistence.read())
+            }
+        }
+    }
+
+    @Test
+    fun `cancellation during worker decryption keeps stored session readable`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val blockDecrypt = AtomicBoolean(false)
+        val delegate = FakeCipher()
+        val cipher = object : SessionCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
+
+            override fun decrypt(ciphertext: ByteArray): ByteArray {
+                if (blockDecrypt.get()) {
+                    started.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+                return delegate.decrypt(ciphertext)
+            }
+        }
+
+        withWorkerDispatcher { worker ->
+            withPersistence(cipher = cipher, workerDispatcher = worker) { persistence, _ ->
+                persistence.write(session)
+                blockDecrypt.set(true)
+                val reader = launch(Dispatchers.Default) { persistence.read() }
+                try {
+                    withContext(Dispatchers.IO) {
+                        withTimeout(5_000) { started.await() }
+                    }
+                } finally {
+                    reader.cancel()
+                    release.countDown()
+                }
+                withContext(Dispatchers.IO) { withTimeout(5_000) { reader.join() } }
+                blockDecrypt.set(false)
+
+                assertTrue(reader.isCancelled)
+                assertEquals(session, persistence.read())
+            }
+        }
+    }
+
+    @Test
+    fun `successful write is not discarded when caller is cancelled after commit`() = runTest {
+        val directory = Files.createTempDirectory("mariner-session-cancel-commit").toFile()
+        val file = File(directory, "session.preferences_pb")
+        val preferences = PreferenceDataStoreFactory.create(produceFile = { file })
+        val dataStore = CancellingAfterCommitDataStore(preferences)
+        try {
+            withWorkerDispatcher { worker ->
+                val persistence = EncryptedSessionPersistence(
+                    dataStore,
+                    FakeCipher(),
+                    workerDispatcher = worker
+                )
+                persistence.write(session)
+                dataStore.cancelAfterUpdate = true
+                val replacement = session.copy(
+                    sessionToken = "replacement-token",
+                    deviceToken = "replacement-device"
+                )
+                val outcome = CompletableDeferred<Result<Unit>>()
+                val writer = launch(Dispatchers.Default) {
+                    outcome.complete(runCatching { persistence.write(replacement) })
+                }
+
+                val result = withContext(Dispatchers.IO) {
+                    withTimeout(5_000) { outcome.await() }
+                }
+                withContext(Dispatchers.IO) { withTimeout(5_000) { writer.join() } }
+
+                assertTrue(
+                    "write should complete successfully, but failed with " +
+                        result.exceptionOrNull(),
+                    result.isSuccess
+                )
+                assertEquals(replacement, persistence.read())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private suspend fun withPersistence(
+        cipher: SessionCipher = FakeCipher(),
+        workerDispatcher: CoroutineDispatcher? = null,
         block: suspend (
             EncryptedSessionPersistence,
             DataStore<Preferences>
@@ -198,10 +495,31 @@ class EncryptedSessionPersistenceTest {
         val directory = Files.createTempDirectory("mariner-session-test").toFile()
         val file = File(directory, "session.preferences_pb")
         val preferences = PreferenceDataStoreFactory.create(produceFile = { file })
+        val persistence = if (workerDispatcher == null) {
+            EncryptedSessionPersistence(preferences, cipher)
+        } else {
+            EncryptedSessionPersistence(
+                preferences,
+                cipher,
+                workerDispatcher = workerDispatcher
+            )
+        }
         try {
-            block(EncryptedSessionPersistence(preferences, FakeCipher()), preferences)
+            block(persistence, preferences)
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    private suspend fun withWorkerDispatcher(block: suspend (CoroutineDispatcher) -> Unit) {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, WORKER_THREAD_NAME).apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            block(dispatcher)
+        } finally {
+            dispatcher.close()
         }
     }
 
@@ -219,6 +537,22 @@ class EncryptedSessionPersistenceTest {
             block(EncryptedSessionPersistence(dataStore, FakeCipher()), dataStore)
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    private class CancellingAfterCommitDataStore<T>(private val delegate: DataStore<T>) :
+        DataStore<T> {
+        var cancelAfterUpdate: Boolean = false
+
+        override val data: Flow<T>
+            get() = delegate.data
+
+        override suspend fun updateData(transform: suspend (t: T) -> T): T {
+            val result = delegate.updateData(transform)
+            if (cancelAfterUpdate) {
+                currentCoroutineContext().job.cancel()
+            }
+            return result
         }
     }
 
@@ -240,7 +574,23 @@ class EncryptedSessionPersistenceTest {
     }
 
     private companion object {
+        const val WORKER_THREAD_NAME = "session-cipher-worker"
         val PENDING_CLEAR_KEY = booleanPreferencesKey("pending_session_clear")
+    }
+
+    private class RecordingCipher : SessionCipher {
+        private val delegate = FakeCipher()
+        val calls = CopyOnWriteArrayList<String>()
+
+        override fun encrypt(plaintext: ByteArray): ByteArray {
+            calls += "encrypt"
+            return delegate.encrypt(plaintext)
+        }
+
+        override fun decrypt(ciphertext: ByteArray): ByteArray {
+            calls += "decrypt"
+            return delegate.decrypt(ciphertext)
+        }
     }
 
     private class FakeCipher : SessionCipher {

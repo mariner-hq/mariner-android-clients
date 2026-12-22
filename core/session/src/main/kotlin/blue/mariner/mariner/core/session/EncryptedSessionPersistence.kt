@@ -7,7 +7,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -22,7 +25,8 @@ class EncryptedSessionPersistence(
     private val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
-    }
+    },
+    private val workerDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : SessionPersistence {
     override suspend fun read(): Session? {
         val snapshot = preferences.data.first()
@@ -34,26 +38,19 @@ class EncryptedSessionPersistence(
             return null
         }
         val encoded = snapshot[SESSION_KEY] ?: return null
-        return try {
-            val ciphertext = Base64.decode(encoded, Base64.NO_WRAP)
-            val plaintext = cipher.decrypt(ciphertext)
-            json.decodeFromString<Session>(plaintext.decodeToString())
-        } catch (_: SessionCipherException) {
+        val session = withContext(workerDispatcher) { decode(encoded) }
+        if (session == null) {
             clearCorruptRecord()
-            null
-        } catch (_: SerializationException) {
-            clearCorruptRecord()
-            null
-        } catch (_: IllegalArgumentException) {
-            clearCorruptRecord()
-            null
         }
+        return session
     }
 
     override suspend fun write(session: Session) {
-        val plaintext = json.encodeToString(Session.serializer(), session).encodeToByteArray()
-        val encrypted = cipher.encrypt(plaintext)
-        val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        val encoded = withContext(workerDispatcher) {
+            val plaintext = json.encodeToString(Session.serializer(), session).encodeToByteArray()
+            val encrypted = cipher.encrypt(plaintext)
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        }
         preferences.edit {
             it[SESSION_KEY] = encoded
             it.remove(PENDING_CLEAR_KEY)
@@ -84,6 +81,18 @@ class EncryptedSessionPersistence(
             }
         }
         failure?.let { throw it }
+    }
+
+    private fun decode(encoded: String): Session? = try {
+        val ciphertext = Base64.decode(encoded, Base64.NO_WRAP)
+        val plaintext = cipher.decrypt(ciphertext)
+        json.decodeFromString<Session>(plaintext.decodeToString())
+    } catch (_: SessionCipherException) {
+        null
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     private suspend fun clearCorruptRecord() {
