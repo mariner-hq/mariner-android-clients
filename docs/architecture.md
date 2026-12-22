@@ -386,6 +386,44 @@ preserves manual Off/track and forced-rendering behavior. Explicit M9 deferred
 scope: theme selector/runtime/theme boot, avatar picker and remote
 artwork/avatar/image transport.
 
+M10 Android TV Shell adds the `app-tv` foundation over the shared core modules
+(Compose for TV dependency, Hilt `TvModule`, `MarinerTvApplication` and
+`MainActivity`; Play Store/Amazon flavors and baseline leanback manifest
+posture remain). Encrypted session persistence/restore, remembered server
+address, sign-out and typed session/storage notices match mobile, with a
+dismissible signed-in notice banner above every signed-in TV route rather than
+Account-only. Activity-scoped `TvNavigationViewModel` retains the back stack
+with per-destination ViewModel store owners and SaveableStateHolder; TV surfaces
+cover Login, Home rows (Featured/Continue Watching/Up Next/Favorites/Recently
+Added and libraries empty-state distinction), Libraries/Browse with paging,
+Item/Show/Season detail (missing-item play disabled), paged Search with
+read-only people, Account/sign-out confirmation, and direct/HLS playback. TV
+tokens use custom token-styled focusable surfaces and remote D-pad/center/Back
+handling with explicit initial/fallback focus per screen/state, Account Back
+cancelling sign-out confirmation and Browse/Show/Season focus restoration;
+Compose for TV dependency is retained for platform compatibility. TV playback
+uses Media3 ExoPlayer and core:playback rules/boundary with scoped
+`core:api` MediaRequestResolver transport: direct/HLS planning, saved
+resume/completed handling, unique client session id, bounded HLS start 503
+retries and playlist-readiness polling/timeout, HLS response validation and
+cleanup, one-time direct-to-HLS fallback with a notice only while fallback is
+Loading/Ready/Buffering, reanchor duration preservation, throttled/final/
+completion progress writes only from Ready with a valid active player, and
+Android Application lifecycle policy that parks active Loading/Ready playback,
+ends HLS best-effort, resumes active playback at the preserved anchor, restores
+paused playback without autoplay, and preserves Failed/Ended screens unchanged.
+Config/Activity recreation does not close playback (`isChangingConfigurations`
+guarded, close only on explicit Back/Close, dispose on ViewModel clear).
+Malformed or unsafe server IDs/body responses map to typed localized errors
+rather than crashing; detail identity is validated before navigation/playback.
+TV intentionally requests no HDR by default (empty HDR/high-bit-depth
+capability sets); `delivered_mode` is ignored with no tone-map notice. Deferred
+TV scope in M10: subtitles/burn-in, markers/chapters, trickplay,
+next-up/autoplay/finish, resume ask/restart/preferences/volume, account
+management beyond sign-out, offline downloads, favorites/collections/genres/
+people/smart playlists, parties, remote artwork transport, music/album UX and
+runtime interface-language boot.
+
 `core:session` owns the signed-in lifecycle. `SessionStore.signIn` validates
 the address and credentials through `MarinerApiClient.login`, persists the
 session using Android Keystore AES-GCM ciphertext in DataStore, remembers the
@@ -401,8 +439,9 @@ account offline; `handleUnauthorized()` owns contextual expiry. Authenticated
 clients consult live session state so retained clients stop attaching headers
 after sign-out, expiry or account switch. Async callbacks are fenced by a
 monotonic generation so late work cannot resurrect a signed-out session.
-`SessionModule` in `app-mobile` provides the production persistence,
-preferences, store and gateway singletons.
+`SessionModule` in `app-mobile` and `TvModule` in `app-tv` provide the
+production persistence, preferences, store and gateway singletons for their
+respective app shells.
 
 ## Placeholder identifiers
 

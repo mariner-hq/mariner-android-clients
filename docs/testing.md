@@ -63,7 +63,7 @@
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M9 total is
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M10 total is
   83/86), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
@@ -118,6 +118,19 @@
   update, subtitle auto-selection without production device fallback/ISO
   639-1/639-2 normalization/foreign audio/manual override/forced behavior, and
   locale-restored test hygiene.
+- M10 TV tests cover the 83 endpoints / 86 DTOs manifest, encrypted TV session
+  restore/sign-out/notices/fencing, gateway blank/unsafe-ID and malformed-body
+  decoding, detail/show/season identity mismatch and unsafe-ID filtering,
+  Home `hasLibraries` empty states, global signed-in notice visibility/
+  dismissal, Account Back/sign-out confirmation and focus restoration, Home/
+  Browse/Detail/Search/Season focus fallback/D-pad/remote-key/RTL/large-font
+  semantics, playback Activity/config recreation and composition disposal,
+  background/foreground Loading/Ready/Paused/Failed/Ended anchors and final-
+  save rules, HLS response validation/cleanup, 503 retry exhaustion,
+  unexpected playlist status, forward `seekableEndMs` reanchor, zero/NaN/
+  negative duration reanchor and unknown-duration progress suppression, no-HDR
+  default, deterministic waits without wall-clock sleeps and six-locale TV
+  string parity. Deferred TV surfaces are not tested because unimplemented.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior.
