@@ -223,7 +223,7 @@ class PlaybackViewModelTest {
         assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
         assertEquals(2, gateway.startHlsRequests.size)
         assertEquals(30.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
-        assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
+        assertEquals("client-session-2", gateway.startHlsRequests.last().clientSessionId)
         assertEquals(1, engine.releaseCount)
         assertEquals(30_000L, viewModel.uiState.value.positionMs)
         viewModel.close()
@@ -438,7 +438,7 @@ class PlaybackViewModelTest {
         }
 
     @Test
-    fun `hls failure ends session and retry starts fresh with same client session id`() = runTest {
+    fun `hls failure ends session and retry starts fresh with a new client session id`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         gateway.startHlsHandler = { request ->
@@ -471,13 +471,13 @@ class PlaybackViewModelTest {
         viewModel.retry()
         awaitCondition { engine.prepares.size == 2 }
         val retryStart = gateway.startHlsRequests[1]
-        assertEquals("client-session-1", retryStart.clientSessionId)
+        assertEquals("client-session-2", retryStart.clientSessionId)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
         viewModel.close()
         awaitCondition { gateway.endHlsRequests.size == 2 }
         assertEquals("session-2", gateway.endHlsRequests.last().sessionId)
-        assertEquals("client-session-1", gateway.endHlsRequests.last().clientSessionId)
+        assertEquals("client-session-2", gateway.endHlsRequests.last().clientSessionId)
         assertEquals(2, engine.releaseCount)
     }
 

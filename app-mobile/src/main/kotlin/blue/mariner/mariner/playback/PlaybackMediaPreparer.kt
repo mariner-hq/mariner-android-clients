@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
-import kotlinx.coroutines.CancellationException
 
 /**
  * Prepares Direct and HLS engines for one fenced attempt: resolves media
@@ -16,8 +15,7 @@ internal class PlaybackMediaPreparer(
     private val resources: PlaybackSessionResources,
     private val timeline: PlaybackTimeline,
     private val engine: PlaybackEngine,
-    private val collectors: PlaybackCollectors,
-    private val clientSessionId: String
+    private val collectors: PlaybackCollectors
 ) {
     var hdrRequested: Boolean = false
         private set
@@ -64,32 +62,50 @@ internal class PlaybackMediaPreparer(
         volume: Float = 1f,
         publish: () -> Unit
     ) {
-        val session = hlsLauncher.startSession(
-            itemId = itemId,
-            startSeconds = startPositionMs / 1000.0,
-            clientSessionId = clientSessionId,
-            hlsPlan = hlsPlan,
-            subtitleTrackId = subtitleTrackId,
-            isCurrent = isCurrent
-        )
-        if (!isCurrent()) {
-            resources.endHlsSessionBestEffort(session.sessionId)
+        val lease = resources.beginHlsAttempt()
+        val started = try {
+            hlsLauncher.startSession(
+                itemId = itemId,
+                startSeconds = startPositionMs / 1000.0,
+                clientSessionId = lease.clientSessionId,
+                hlsPlan = hlsPlan,
+                subtitleTrackId = subtitleTrackId,
+                isCurrent = isCurrent,
+                onSessionStarted = { startedSession ->
+                    if (!lease.registerStarted(
+                            startedSession.response.sessionId,
+                            startedSession.cleanup
+                        )
+                    ) {
+                        lease.discardLate(
+                            startedSession.response.sessionId,
+                            startedSession.cleanup
+                        )
+                    }
+                },
+                onSessionDiscarded = { discarded ->
+                    lease.discardLate(discarded.response.sessionId, discarded.cleanup)
+                }
+            )
+        } catch (error: Exception) {
+            lease.end()
+            throw error
+        }
+        if (!isCurrent() || !lease.isActive) {
+            lease.end()
             return
         }
-        resources.setActiveHlsSession(session.sessionId)
         try {
-            hlsLauncher.awaitPlaylistReady(session.masterPlaylistUrl, isCurrent)
-        } catch (cancellation: CancellationException) {
-            resources.endActiveHlsBestEffort()
-            throw cancellation
-        } catch (failure: PlaybackAttemptException) {
-            resources.endActiveHlsBestEffort()
-            throw failure
+            hlsLauncher.awaitPlaylistReady(started.response.masterPlaylistUrl, isCurrent)
+        } catch (error: Exception) {
+            lease.end()
+            throw error
         }
         if (!isCurrent()) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             return
         }
+        val session = started.response
         timeline.hlsBaseOffsetMs = (session.startSeconds * 1000.0).toLong().coerceAtLeast(0L)
         timeline.hlsSessionDurationMs =
             (session.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
@@ -102,7 +118,7 @@ internal class PlaybackMediaPreparer(
         publish()
         val request = gateway.hlsMediaRequest(session.masterPlaylistUrl, subtitleConfigurations)
         if (!isCurrent()) {
-            resources.endActiveHlsBestEffort()
+            lease.end()
             return
         }
         collectors.startEngine(isCurrent)

@@ -26,7 +26,7 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
         previous.preferredSubtitleLanguage != normalized.preferredSubtitleLanguage ||
         previous.preferForced != normalized.preferForced
     if (subtitlesChanged) reapplySubtitlePreferences()
-    if (!backgrounded &&
+    if (!lifecycle.backgrounded &&
         (resumePrompt != null || pendingPrompt != null) &&
         normalized.resumeBehaviour != previous.resumeBehaviour
     ) {
@@ -55,8 +55,9 @@ internal fun PlaybackSessionController.reapplySubtitlePreferences() {
     val fence = subtitleSelectionFence(itemId)
     val renderPlan = extras.subtitleRenderPlan(itemId, mode, fence)
     activateSubtitlePlan(itemId, renderPlan, fence)
+    val parked = lifecycle.parked != null
     if (renderPlan is PlaybackSubtitleRenderPlan.BurnIn) {
-        if (phase == PlaybackPhase.Ready) {
+        if (!parked && phase == PlaybackPhase.Ready) {
             pendingBurnInTrackId = null
             if (renderPlan.trackId != appliedBurnInTrackId) {
                 restartForSubtitleChange(itemId)
@@ -82,7 +83,9 @@ internal fun PlaybackSessionController.evaluateFinishAction(
     ended: Boolean,
     snapshot: PlaybackExtrasUi
 ) {
-    if (!ended || finishHandled || closed || unauthorizedRouted || backgrounded) return
+    if (!ended || finishHandled || closed || unauthorizedRouted || lifecycle.backgrounded) {
+        return
+    }
     if (machine.phase != PlaybackPhase.Ended) return
     if (resumePrompt != null || pendingPrompt != null) return
     if (snapshot.nextUp != null) {
@@ -140,5 +143,6 @@ internal fun PlaybackSessionController.resetPromptSession() {
     chosenStartPositionMs = null
     extrasEpoch += 1
     extras.reset()
+    lifecycle.clearSource()
     mutableState.value = PlaybackUiState()
 }

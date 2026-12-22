@@ -19,8 +19,9 @@ internal fun PlaybackSessionController.selectSubtitle(trackId: String?) {
     if (!extras.selectSubtitle(itemId, mode, trackId)) return
     val after = extras.subtitleRenderPlan(itemId, mode, fence)
     activateSubtitlePlan(itemId, after, fence)
+    val parked = lifecycle.parked != null
     if (after is PlaybackSubtitleRenderPlan.BurnIn) {
-        if (machine.phase == PlaybackPhase.Ready) {
+        if (!parked && machine.phase == PlaybackPhase.Ready) {
             pendingBurnInTrackId = null
             if (after.trackId != appliedBurnInTrackId) {
                 restartForSubtitleChange(itemId)
@@ -49,14 +50,17 @@ internal fun PlaybackSessionController.reloadSubtitles() {
 internal fun PlaybackSessionController.restartForSubtitleChange(itemId: String) {
     val currentPlan = plan ?: return
     if (machine.phase != PlaybackPhase.Ready) return
-    val targetMs = timeline.absolutePositionMs()
-    val shouldPlay = playIntent && !backgrounded
+    val targetMs = currentPositionMs()
+    val shouldPlay = lifecycle.playIntent && !lifecycle.backgrounded
     val currentProbe = probe
     val operation = ++generation
     cancelAttemptCore()
     buffering = false
+    lifecycle.beginAttempt(playWhenReady = shouldPlay)
+    lifecycle.useSource(playbackSourceOwner(currentPlan.mode, local = false))
     preparer.clearSessionState()
     machine.apply(PlaybackPhaseEvent.BeginLoading)
+    chosenStartPositionMs = targetMs
     extras.releasePreviewResources()
     publishState()
     loadJob = attemptLauncher.launch(operation) {
@@ -75,7 +79,7 @@ internal fun PlaybackSessionController.skipActiveMarker() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return
     if (machine.phase != PlaybackPhase.Ready) return
-    val endMs = extras.activeSkipEndMs(itemId, timeline.absolutePositionMs()) ?: return
+    val endMs = extras.activeSkipEndMs(itemId, currentPositionMs()) ?: return
     seekTo(endMs)
 }
 
@@ -83,7 +87,7 @@ internal fun PlaybackSessionController.previousChapter() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return
     if (machine.phase != PlaybackPhase.Ready) return
-    val start = extras.previousChapterStartMs(itemId, timeline.absolutePositionMs()) ?: return
+    val start = extras.previousChapterStartMs(itemId, currentPositionMs()) ?: return
     seekTo(start)
 }
 
@@ -91,7 +95,7 @@ internal fun PlaybackSessionController.nextChapter() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return
     if (machine.phase != PlaybackPhase.Ready) return
-    val start = extras.nextChapterStartMs(itemId, timeline.absolutePositionMs()) ?: return
+    val start = extras.nextChapterStartMs(itemId, currentPositionMs()) ?: return
     seekTo(start)
 }
 

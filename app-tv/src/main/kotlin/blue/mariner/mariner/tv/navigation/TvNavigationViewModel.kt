@@ -2,9 +2,10 @@ package blue.mariner.mariner.tv.navigation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.navigation.DestinationScopeStore
+import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +28,10 @@ class TvNavigationViewModel @Inject constructor(
 
     private var observedAccount: TvAccountIdentity? =
         sessionGateway.session.value?.let(TvAccountIdentity::from)
-    private val destinationOwners = mutableMapOf<String, DestinationStoreOwner>()
+    private val destinationScopes: DestinationScopes = DestinationScopeStore(
+        savedStateHandle = savedStateHandle,
+        savedStateKey = DESTINATION_STATES_KEY
+    )
 
     init {
         viewModelScope.launch {
@@ -66,11 +70,10 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     fun ownerFor(destinationKey: String): ViewModelStoreOwner =
-        destinationOwners.getOrPut(destinationKey) { DestinationStoreOwner() }
+        destinationScopes.ownerFor(destinationKey)
 
     fun retainDestinations(activeKeys: Set<String>) {
-        val staleKeys = destinationOwners.keys.filter { it !in activeKeys }
-        staleKeys.forEach { key -> destinationOwners.remove(key)?.clear() }
+        destinationScopes.retain(activeKeys)
     }
 
     override fun onCleared() {
@@ -78,8 +81,7 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     private fun clearDestinationStores() {
-        destinationOwners.values.forEach(DestinationStoreOwner::clear)
-        destinationOwners.clear()
+        destinationScopes.clear()
     }
 
     private fun update(next: TvNavigationState) {
@@ -142,16 +144,9 @@ class TvNavigationViewModel @Inject constructor(
         value
     }
 
-    private class DestinationStoreOwner : ViewModelStoreOwner {
-        override val viewModelStore: ViewModelStore = ViewModelStore()
-
-        fun clear() {
-            viewModelStore.clear()
-        }
-    }
-
     private companion object {
         const val BACK_STACK_KEY = "tv_back_stack"
+        const val DESTINATION_STATES_KEY = "tv_destination_states"
         const val FIELD_SEPARATOR = "|"
     }
 }

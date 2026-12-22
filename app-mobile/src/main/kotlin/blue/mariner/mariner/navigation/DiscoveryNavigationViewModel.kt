@@ -2,9 +2,10 @@ package blue.mariner.mariner.navigation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.navigation.DestinationScopeStore
+import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,7 +30,10 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     private var observedAccount: AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
-    private val destinationOwners = mutableMapOf<String, DestinationStoreOwner>()
+    private val destinationScopes: DestinationScopes = DestinationScopeStore(
+        savedStateHandle = savedStateHandle,
+        savedStateKey = DESTINATION_STATES_KEY
+    )
 
     init {
         viewModelScope.launch {
@@ -98,14 +102,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Returns the retained store owner for a destination in the current back stack. */
     fun ownerFor(destinationKey: String): ViewModelStoreOwner =
-        destinationOwners.getOrPut(destinationKey) { DestinationStoreOwner() }
+        destinationScopes.ownerFor(destinationKey)
 
     /** Clears stores for destinations that left the back stack. */
     fun retainDestinations(activeKeys: Set<String>) {
-        val staleKeys = destinationOwners.keys.filter { it !in activeKeys }
-        staleKeys.forEach { key ->
-            destinationOwners.remove(key)?.clear()
-        }
+        destinationScopes.retain(activeKeys)
     }
 
     override fun onCleared() {
@@ -113,8 +114,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     }
 
     private fun clearDestinationStores() {
-        destinationOwners.values.forEach { it.clear() }
-        destinationOwners.clear()
+        destinationScopes.clear()
     }
 
     private fun update(next: DiscoveryNavigationState) {
@@ -349,16 +349,9 @@ class DiscoveryNavigationViewModel @Inject constructor(
         return decodeField(encoded)
     }
 
-    private class DestinationStoreOwner : ViewModelStoreOwner {
-        override val viewModelStore: ViewModelStore = ViewModelStore()
-
-        fun clear() {
-            viewModelStore.clear()
-        }
-    }
-
     private companion object {
         const val BACK_STACK_KEY = "discovery_back_stack"
+        const val DESTINATION_STATES_KEY = "discovery_destination_states"
         const val FIELD_SEPARATOR = "|"
         const val OPTIONAL_PREFIX = "v"
     }

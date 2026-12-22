@@ -26,6 +26,16 @@ internal class PlaybackTimeline(
         return if (mode == PlaybackMode.Hls) hlsBaseOffsetMs + raw else raw
     }
 
+    /** Player position plus content offset for subtitle cue timing at [absolutePositionMs]. */
+    fun subtitleTimelineSeconds(absolutePositionMs: Long): Pair<Double, Double> =
+        if (resources.isPlayerActive()) {
+            playerPositionMs() / 1000.0 to contentOffsetSeconds()
+        } else {
+            // Parked and pre-prepare states have no live player and no active HLS
+            // window base; [absolutePositionMs] is already absolute content time.
+            absolutePositionMs / 1000.0 to 0.0
+        }
+
     fun isBeyondSeekWindow(engineTargetMs: Long): Boolean {
         val seekableEnd = engine.seekableEndMs() ?: engine.durationMs().takeIf { it > 0L }
         return seekableEnd != null && engineTargetMs > seekableEnd

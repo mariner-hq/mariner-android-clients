@@ -64,6 +64,37 @@ class SessionPlaybackGateway(
         hdr = hdr
     )
 
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val client = authenticatedClient()
+        val owner = currentAccount()
+        if (owner == null || currentAccount() != owner) throw MarinerError.Unauthorized()
+        val response = client.startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
+                // The exact start-generation client must still be the live authenticated
+                // client. A sign-out, switch, expiry or same-user re-login replaces the
+                // client or removes it, so cleanup skips instead of borrowing replacement
+                // credentials or going out anonymous.
+                if (isOwnerCurrent(owner) && sessionGateway.authenticatedClient() === client) {
+                    client.endHlsSession(sessionId, cleanupClientSessionId)
+                }
+            }
+        )
+    }
+
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
         authenticatedClient().endHlsSession(sessionId, clientSessionId)
     }
@@ -273,6 +304,9 @@ class SessionPlaybackGateway(
 
     private fun currentAccount(): AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
+
+    private fun isOwnerCurrent(owner: AccountIdentity?): Boolean =
+        owner != null && currentAccount() == owner
 
     private fun notifyTracksChanged(itemId: String, account: AccountIdentity?) {
         if (account == null) return

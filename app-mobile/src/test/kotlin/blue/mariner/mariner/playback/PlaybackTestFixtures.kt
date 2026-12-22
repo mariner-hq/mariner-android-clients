@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
@@ -43,7 +44,11 @@ internal data class HlsStartRequest(
     val hdr: Boolean?
 )
 
-internal data class HlsEndRequest(val sessionId: String, val clientSessionId: String?)
+internal data class HlsEndRequest(
+    val sessionId: String,
+    val clientSessionId: String?,
+    val owner: String? = null
+)
 
 private fun defaultUpdateResponse(
     itemId: String,
@@ -62,6 +67,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
     val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
+    val rejectedHlsCleanups = CopyOnWriteArrayList<HlsEndRequest>()
+    val hlsOwnerAcquisitions = CopyOnWriteArrayList<String?>()
+    var hlsOwnerProvider: () -> String? = { "fake-owner" }
+    var hlsCurrentOwnerProvider: (() -> String?)? = null
     val directRequests = CopyOnWriteArrayList<String>()
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val directSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
@@ -202,8 +211,46 @@ internal class FakePlaybackGateway : PlaybackGateway {
         return startHlsHandler(request)
     }
 
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val owner = hlsOwnerProvider() ?: throw MarinerError.Unauthorized()
+        hlsOwnerAcquisitions += owner
+        val response = startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->
+                if (currentOwner() != owner) {
+                    rejectedHlsCleanups += HlsEndRequest(
+                        sessionId,
+                        clientSessionId,
+                        owner
+                    )
+                    return@PlaybackHlsCleanup
+                }
+                recordEndHls(sessionId, clientSessionId, owner)
+            }
+        )
+    }
+
+    private fun currentOwner(): String? = hlsCurrentOwnerProvider?.invoke() ?: hlsOwnerProvider()
+
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-        endHlsRequests += HlsEndRequest(sessionId, clientSessionId)
+        recordEndHls(sessionId, clientSessionId, owner = null)
+    }
+
+    private suspend fun recordEndHls(sessionId: String, clientSessionId: String?, owner: String?) {
+        endHlsRequests += HlsEndRequest(sessionId, clientSessionId, owner)
         endHlsHandler(sessionId, clientSessionId)
     }
 
@@ -559,7 +606,7 @@ internal val testPlaybackTiming = PlaybackTiming(
     hlsPlaylistPollIntervalMs = 5L,
     hlsPlaylistTimeoutMs = 200L,
     hlsStartRetryDelaysMs = listOf(5L, 5L),
-    hlsDeleteTimeoutMs = 200L,
+    hlsDeleteTimeoutMs = 10_000L,
     extrasLoadTimeoutMs = 150L,
     markersPollIntervalMs = 10L,
     markersPollMaxAttempts = 2,
@@ -571,6 +618,13 @@ internal val testPlaybackTiming = PlaybackTiming(
     nextUpTimeoutMs = 60_000L
 )
 
+internal fun sequentialClientSessionIds(
+    prefix: String = "client-session-"
+): PlaybackClientSessionIdProvider {
+    var next = 0
+    return PlaybackClientSessionIdProvider { "$prefix${++next}" }
+}
+
 internal fun createPlaybackViewModel(
     context: Context,
     gateway: FakePlaybackGateway = FakePlaybackGateway(),
@@ -578,7 +632,7 @@ internal fun createPlaybackViewModel(
     engine: FakePlaybackEngine = FakePlaybackEngine(),
     ticker: FakePlaybackTicker = FakePlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
-    clientSessionId: String = "client-session-1",
+    clientSessionIdProvider: PlaybackClientSessionIdProvider = sequentialClientSessionIds(),
     timing: PlaybackTiming = testPlaybackTiming,
     localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
     trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),
@@ -599,7 +653,7 @@ internal fun createPlaybackViewModel(
         capabilities = capabilities,
         errorMessages = MarinerErrorMessages(context),
         ticker = ticker,
-        clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
+        clientSessionIdProvider = clientSessionIdProvider,
         timing = timing,
         localPlaybackAccess = localPlaybackAccess,
         trickplayImageLoader = trickplayImageLoader,
