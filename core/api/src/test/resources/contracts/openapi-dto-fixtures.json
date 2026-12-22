@@ -46,10 +46,22 @@
     "name": "Jordan Actor",
     "person_id": "person-1"
   },
+  "ChatRequest": {
+    "body": "Hello there",
+    "kind": "text"
+  },
   "Company": {
     "id": "company-1",
     "name": "Mariner Pictures",
     "slug": "mariner-pictures"
+  },
+  "ControlAction": {
+    "action": "seek",
+    "position": 42.5,
+    "track_id": null
+  },
+  "CreatePartyRequest": {
+    "item_id": "item-1"
   },
   "CrewMember": {
     "headshot_url": "/api/v1/people/person-2/images/headshot",
@@ -532,6 +544,206 @@
     "offset": 0,
     "total": 1
   },
+  "PartyChatEvent": {
+    "event": "party.chat",
+    "message": {
+      "avatar_key": "1",
+      "body": "Hello there",
+      "display_name": "Alex",
+      "id": 7,
+      "kind": "text",
+      "user_id": "user-1"
+    }
+  },
+  "PartyChatMessageDto": {
+    "avatar_key": "1",
+    "body": "Hello there",
+    "display_name": "Alex",
+    "id": 7,
+    "kind": "text",
+    "user_id": "user-1"
+  },
+  "PartyDetailResponse": {
+    "created_by": {
+      "avatar_key": "1",
+      "display_name": "Alex",
+      "user_id": "user-1"
+    },
+    "duration_seconds": 7200.0,
+    "id": "party-1",
+    "item_id": "item-1",
+    "item_title": "Sample Movie",
+    "poster_url": "/api/v1/items/item-1/images/poster",
+    "recent_chat": [
+      {
+        "avatar_key": "1",
+        "body": "Hello there",
+        "display_name": "Alex",
+        "id": 7,
+        "kind": "text",
+        "user_id": "user-1"
+      }
+    ],
+    "seats": [
+      {
+        "avatar_key": "1",
+        "connected": true,
+        "display_name": "Alex",
+        "ready": true,
+        "user_id": "user-1"
+      }
+    ],
+    "state": "live",
+    "transport": {
+      "paused_by": {
+        "avatar_key": null,
+        "display_name": "Sam",
+        "user_id": "user-2"
+      },
+      "playing": true,
+      "position_seconds": 120.5,
+      "session": {
+        "session_id": "party-session-1",
+        "session_start_seconds": 12.5,
+        "subtitle_track_id": "subtitle-1",
+        "tier_names": [
+          "720p",
+          "1080p"
+        ]
+      }
+    }
+  },
+  "PartyEndedEvent": {
+    "event": "party.ended",
+    "reason": "stream_failed"
+  },
+  "PartyLiveEvent": {
+    "event": "party.live",
+    "transport": {
+      "paused_by": {
+        "avatar_key": null,
+        "display_name": "Sam",
+        "user_id": "user-2"
+      },
+      "playing": true,
+      "position_seconds": 120.5,
+      "session": {
+        "session_id": "party-session-1",
+        "session_start_seconds": 12.5,
+        "subtitle_track_id": "subtitle-1",
+        "tier_names": [
+          "720p",
+          "1080p"
+        ]
+      }
+    }
+  },
+  "PartyMemberDto": {
+    "avatar_key": "1",
+    "display_name": "Alex",
+    "user_id": "user-1"
+  },
+  "PartyPresenceEvent": {
+    "event": "party.created",
+    "party_id": "party-1",
+    "state": "lobby"
+  },
+  "PartySeatDto": {
+    "avatar_key": "1",
+    "connected": true,
+    "display_name": "Alex",
+    "ready": true,
+    "user_id": "user-1"
+  },
+  "PartySessionDto": {
+    "session_id": "party-session-1",
+    "session_start_seconds": 12.5,
+    "subtitle_track_id": "subtitle-1",
+    "tier_names": [
+      "720p",
+      "1080p"
+    ]
+  },
+  "PartySummaryResponse": {
+    "created_by_avatar_key": "1",
+    "created_by_name": "Alex",
+    "id": "party-1",
+    "item_id": "item-1",
+    "item_title": "Sample Movie",
+    "poster_url": "/api/v1/items/item-1/images/poster",
+    "seat_count": 2,
+    "state": "lobby"
+  },
+  "PartyTransportDto": {
+    "paused_by": {
+      "avatar_key": null,
+      "display_name": "Sam",
+      "user_id": "user-2"
+    },
+    "playing": true,
+    "position_seconds": 120.5,
+    "session": {
+      "session_id": "party-session-1",
+      "session_start_seconds": 12.5,
+      "subtitle_track_id": "subtitle-1",
+      "tier_names": [
+        "720p",
+        "1080p"
+      ]
+    }
+  },
+  "PartyTransportEvent": {
+    "event": "party.transport",
+    "transport": {
+      "paused_by": {
+        "avatar_key": null,
+        "display_name": "Sam",
+        "user_id": "user-2"
+      },
+      "playing": true,
+      "position_seconds": 120.5,
+      "session": {
+        "session_id": "party-session-1",
+        "session_start_seconds": 12.5,
+        "subtitle_track_id": "subtitle-1",
+        "tier_names": [
+          "720p",
+          "1080p"
+        ]
+      }
+    }
+  },
+  "PartyUpdatedEvent": {
+    "event": "party.updated",
+    "seats": [
+      {
+        "avatar_key": "1",
+        "connected": true,
+        "display_name": "Alex",
+        "ready": true,
+        "user_id": "user-1"
+      }
+    ],
+    "state": "live",
+    "transport": {
+      "paused_by": {
+        "avatar_key": null,
+        "display_name": "Sam",
+        "user_id": "user-2"
+      },
+      "playing": true,
+      "position_seconds": 120.5,
+      "session": {
+        "session_id": "party-session-1",
+        "session_start_seconds": 12.5,
+        "subtitle_track_id": "subtitle-1",
+        "tier_names": [
+          "720p",
+          "1080p"
+        ]
+      }
+    }
+  },
   "Person": {
     "credit_count": 12,
     "headshot_url": "/api/v1/people/person-1/images/headshot",
@@ -548,6 +760,9 @@
   "PlaybackUpdateRequest": {
     "duration_seconds": 100.0,
     "position_seconds": 50.0
+  },
+  "ReadyRequest": {
+    "ready": true
   },
   "SearchResponse": {
     "items": [

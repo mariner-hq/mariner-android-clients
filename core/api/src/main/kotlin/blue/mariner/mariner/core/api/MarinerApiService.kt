@@ -143,4 +143,40 @@ internal interface MarinerApiService {
 
     @GET(MarinerApiPaths.NEXT_UP)
     suspend fun nextUp(@Path("id", encoded = true) id: String): Response<ItemDetail>
+
+    @GET(MarinerApiPaths.PARTIES)
+    suspend fun listParties(): Response<List<PartySummaryResponse>>
+
+    @POST(MarinerApiPaths.PARTIES)
+    suspend fun createParty(@Body request: CreatePartyRequest): Response<PartyDetailResponse>
+
+    @GET(MarinerApiPaths.PARTY)
+    suspend fun party(@Path("id", encoded = true) id: String): Response<PartyDetailResponse>
+
+    @POST(MarinerApiPaths.PARTY_JOIN)
+    suspend fun joinParty(@Path("id", encoded = true) id: String): Response<PartyDetailResponse>
+
+    @POST(MarinerApiPaths.PARTY_LEAVE)
+    suspend fun leaveParty(@Path("id", encoded = true) id: String): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.PARTY_READY)
+    suspend fun setPartyReady(
+        @Path("id", encoded = true) id: String,
+        @Body request: ReadyRequest
+    ): Response<PartyDetailResponse>
+
+    @POST(MarinerApiPaths.PARTY_START)
+    suspend fun startParty(@Path("id", encoded = true) id: String): Response<PartyDetailResponse>
+
+    @POST(MarinerApiPaths.PARTY_CHAT)
+    suspend fun sendPartyChat(
+        @Path("id", encoded = true) id: String,
+        @Body request: ChatRequest
+    ): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.PARTY_CONTROL)
+    suspend fun controlParty(
+        @Path("id", encoded = true) id: String,
+        @Body request: ControlAction
+    ): Response<ResponseBody>
 }

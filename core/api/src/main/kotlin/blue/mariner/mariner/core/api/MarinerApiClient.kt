@@ -2,15 +2,16 @@ package blue.mariner.mariner.core.api
 
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerializationException
 import okhttp3.CookieJar
-import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import okhttp3.ResponseBody
 import retrofit2.HttpException
 import retrofit2.Response as RetrofitResponse
 import retrofit2.Retrofit
@@ -62,21 +63,21 @@ class MarinerApiClient(
 
     private val base: HttpUrl = normalizedBaseUrl(baseUrl).toHttpUrl()
     private val scope: ServerScope = ServerScope(base)
+    private val scopedClient: OkHttpClient = okHttpClient.newBuilder()
+        .cache(null)
+        .cookieJar(CookieJar.NO_COOKIES)
+        .addInterceptor(AuthInterceptor(scope, credentials, languageProvider))
+        .addNetworkInterceptor(AuthInterceptor(scope, credentials, languageProvider))
+        .build()
 
     val retrofit: Retrofit = Retrofit.Builder()
         .baseUrl(base)
-        .client(
-            okHttpClient.newBuilder()
-                .cache(null)
-                .cookieJar(CookieJar.NO_COOKIES)
-                .addInterceptor(AuthInterceptor(scope, credentials, languageProvider))
-                .addNetworkInterceptor(AuthInterceptor(scope, credentials, languageProvider))
-                .build()
-        )
+        .client(scopedClient)
         .addConverterFactory(MarinerJson.asConverterFactory("application/json".toMediaType()))
         .build()
 
     private val service: MarinerApiService = retrofit.create(MarinerApiService::class.java)
+    private val sseTransport: SseStreamTransport = SseStreamTransport(base, scopedClient)
 
     /** Resolves media URLs with this client's base, scope and credentials. */
     val mediaRequests: MediaRequestResolver = MediaRequestResolver(
@@ -92,7 +93,7 @@ class MarinerApiClient(
         }
         return LoginResult(
             auth = requireBody(response),
-            deviceToken = deviceTokenFrom(response.headers())
+            deviceToken = AuthResponseHeaders.deviceToken(response.headers())
         )
     }
 
@@ -228,8 +229,7 @@ class MarinerApiClient(
         val response = execute(UnauthorizedContext.Session) {
             service.endHlsSession(encoded, clientSessionId)
         }
-        response.errorBody()?.close()
-        response.body()?.close()
+        closeResponse(response)
     }
 
     /** Polls a server-scoped HLS playlist URL and returns its HTTP status. */
@@ -294,8 +294,7 @@ class MarinerApiClient(
         val response = execute(UnauthorizedContext.Session) {
             service.deleteDownload(encoded)
         }
-        response.errorBody()?.close()
-        response.body()?.close()
+        closeResponse(response)
     }
 
     /** `GET /api/v1/items/{id}/subtitles` -- discoverable subtitle tracks (200). */
@@ -345,8 +344,7 @@ class MarinerApiClient(
         val response = execute(UnauthorizedContext.Session) {
             service.deleteSubtitle(encodedId, encodedTrack)
         }
-        response.errorBody()?.close()
-        response.body()?.close()
+        closeResponse(response)
     }
 
     /** `GET /api/v1/items/{item_id}/markers` -- all markers (200, may be empty). */
@@ -377,6 +375,93 @@ class MarinerApiClient(
         return requireBody(response)
     }
 
+    /** `GET /api/v1/parties` -- visible parties, any state (200). */
+    suspend fun listParties(): List<PartySummaryResponse> {
+        val response = execute(UnauthorizedContext.Session) { service.listParties() }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/parties` -- starts or reuses a party lobby (200). */
+    suspend fun createParty(itemId: String): PartyDetailResponse {
+        val request = CreatePartyRequest(itemId = itemId)
+        return requireBody(execute(UnauthorizedContext.Session) { service.createParty(request) })
+    }
+
+    /** `GET /api/v1/parties/{id}` -- party detail (200). */
+    suspend fun party(partyId: String): PartyDetailResponse {
+        val encoded = MarinerPathSegment.encode(partyId)
+        return requireBody(execute(UnauthorizedContext.Session) { service.party(encoded) })
+    }
+
+    /** `POST /api/v1/parties/{id}/join` -- joins Lobby or Live (200). */
+    suspend fun joinParty(partyId: String): PartyDetailResponse {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) { service.joinParty(encoded) }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/parties/{id}/leave` -- leaves or tears down the room (204). */
+    suspend fun leaveParty(partyId: String) {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) { service.leaveParty(encoded) }
+        closeResponse(response)
+    }
+
+    /** `POST /api/v1/parties/{id}/ready` -- updates the caller seat (200). */
+    suspend fun setPartyReady(partyId: String, ready: Boolean): PartyDetailResponse {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.setPartyReady(encoded, ReadyRequest(ready = ready))
+        }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/parties/{id}/start` -- flips Lobby to Live (200). */
+    suspend fun startParty(partyId: String): PartyDetailResponse {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) { service.startParty(encoded) }
+        return requireBody(response)
+    }
+
+    /** `POST /api/v1/parties/{id}/chat` -- broadcasts a chat message (204). */
+    suspend fun sendPartyChat(partyId: String, request: ChatRequest) {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.sendPartyChat(encoded, request)
+        }
+        closeResponse(response)
+    }
+
+    /** `POST /api/v1/parties/{id}/control` -- applies transport control (204). */
+    suspend fun controlParty(partyId: String, action: ControlAction) {
+        val encoded = MarinerPathSegment.encode(partyId)
+        val response = execute(UnauthorizedContext.Session) {
+            service.controlParty(encoded, action)
+        }
+        closeResponse(response)
+    }
+
+    /**
+     * `GET /api/v1/parties/{id}/events` -- membership-scoped room SSE stream.
+     * Collecting the flow opens the request, emits typed [SseStreamEvent]
+     * values, and reconnects with bounded backoff and 503 `Retry-After`.
+     * Cancelling collection cancels the active call and closes its response.
+     */
+    fun partyEvents(
+        partyId: String,
+        config: SseStreamConfig = SseStreamConfig()
+    ): Flow<SseStreamEvent> = sseTransport.stream(
+        MarinerEndpoint.PartyEvents.concretePath(partyId),
+        config
+    )
+
+    /**
+     * `GET /api/v1/events` -- viewer-scoped SSE invalidation hints. Events are
+     * hints, not a durable log: refetch REST snapshots after reconnects.
+     */
+    fun events(config: SseStreamConfig = SseStreamConfig()): Flow<SseStreamEvent> =
+        sseTransport.stream(MarinerEndpoint.Events.path, config)
+
     private suspend fun <T> execute(
         unauthorizedContext: UnauthorizedContext,
         allowedStatuses: Set<Int> = emptySet(),
@@ -396,32 +481,14 @@ class MarinerApiClient(
     private fun <T> requireBody(response: RetrofitResponse<T>): T = response.body()
         ?: throw MarinerError.Decoding(SerializationException("Empty response body"))
 
-    private fun deviceTokenFrom(headers: Headers): String? {
-        for (header in headers.values(SET_COOKIE_HEADER)) {
-            val pair = header.substringBefore(';')
-            val separator = pair.indexOf('=')
-            if (separator <= 0) continue
-            val name = pair.substring(0, separator).trim()
-            if (!name.equals(DEVICE_COOKIE_NAME, ignoreCase = true)) continue
-            val value = unquote(pair.substring(separator + 1).trim())
-            if (value.isNotEmpty()) return value
-        }
-        return null
+    private fun closeResponse(response: RetrofitResponse<ResponseBody>) {
+        response.errorBody()?.close()
+        response.body()?.close()
     }
-
-    private fun unquote(value: String): String =
-        if (value.length >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-            value.substring(1, value.length - 1)
-        } else {
-            value
-        }
 
     companion object {
         /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */
         const val MAX_SUBTITLE_PREVIEW_BYTES: Long = 2L * 1024 * 1024
-
-        private const val SET_COOKIE_HEADER = "Set-Cookie"
-        private const val DEVICE_COOKIE_NAME = "mariner_device"
 
         private fun normalizedBaseUrl(raw: String): String {
             val normalized = ServerAddress.normalize(raw)

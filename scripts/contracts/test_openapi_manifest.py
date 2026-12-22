@@ -532,6 +532,59 @@ data class BrowsePage(val total: Long)
         with self.assertRaisesRegex(ValueError, "incompatible"):
             contract.build_manifest(missing_since_drift)
 
+    def test_party_and_events_contract_rejects_wire_drift(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        spec = contract.pinned_spec(pinned)
+        contract.build_manifest(spec)
+
+        duration_drift = copy.deepcopy(spec)
+        duration_drift["components"]["schemas"]["PartyDetailResponse"]["properties"][
+            "duration_seconds"
+        ]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(duration_drift)
+
+        seat_required_drift = copy.deepcopy(spec)
+        seat_required_drift["components"]["schemas"]["PartySeatDto"]["required"].remove(
+            "connected"
+        )
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(seat_required_drift)
+
+        chat_id_drift = copy.deepcopy(spec)
+        chat_id_drift["components"]["schemas"]["PartyChatMessageDto"]["properties"]["id"][
+            "type"
+        ] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(chat_id_drift)
+
+        seek_drift = copy.deepcopy(spec)
+        variants = seek_drift["components"]["schemas"]["ControlAction"]["oneOf"]
+        seek = next(
+            variant
+            for variant in variants
+            if variant["properties"]["action"]["enum"] == ["seek"]
+        )
+        seek["properties"]["position"]["type"] = "string"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            contract.build_manifest(seek_drift)
+
+        action_drift = copy.deepcopy(spec)
+        for variant in action_drift["components"]["schemas"]["ControlAction"]["oneOf"]:
+            variant["required"] = [field for field in variant["required"] if field != "action"]
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(action_drift)
+
+        chat_request_drift = copy.deepcopy(spec)
+        chat_request_drift["components"]["schemas"]["ChatRequest"]["required"].remove("kind")
+        with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+            contract.build_manifest(chat_request_drift)
+
+        missing_events = copy.deepcopy(spec)
+        del missing_events["paths"]["/api/v1/events"]
+        with self.assertRaisesRegex(ValueError, "missing endpoint"):
+            contract.build_manifest(missing_events)
+
     def test_pinned_check_rejects_kotlin_dto_field_and_optionality_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

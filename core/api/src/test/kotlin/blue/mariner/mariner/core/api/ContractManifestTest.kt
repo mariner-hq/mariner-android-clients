@@ -77,7 +77,18 @@ class ContractManifestTest {
                 "GET api/v1/items/{}/markers",
                 "GET api/v1/items/{}/trickplay",
                 "GET api/v1/items/{}/trickplay/sprite.jpg",
-                "GET api/v1/items/{}/next-up"
+                "GET api/v1/items/{}/next-up",
+                "GET api/v1/parties",
+                "POST api/v1/parties",
+                "GET api/v1/parties/{}",
+                "POST api/v1/parties/{}/join",
+                "POST api/v1/parties/{}/leave",
+                "POST api/v1/parties/{}/ready",
+                "POST api/v1/parties/{}/start",
+                "POST api/v1/parties/{}/chat",
+                "POST api/v1/parties/{}/control",
+                "GET api/v1/parties/{}/events",
+                "GET api/v1/events"
             ),
             clientEndpoints
         )
@@ -122,7 +133,10 @@ class ContractManifestTest {
             "BrowseRequest" to BrowseRequest.serializer(),
             "BrowseScope" to BrowseScope.serializer(),
             "CastMember" to CastMember.serializer(),
+            "ChatRequest" to ChatRequest.serializer(),
             "Company" to Company.serializer(),
+            "ControlAction" to ControlAction.serializer(),
+            "CreatePartyRequest" to CreatePartyRequest.serializer(),
             "CrewMember" to CrewMember.serializer(),
             "DownloadCodecResponse" to DownloadCodecResponse.serializer(),
             "DownloadOptionsResponse" to DownloadOptionsResponse.serializer(),
@@ -145,9 +159,23 @@ class ContractManifestTest {
             "MediaLibrary" to MediaLibrary.serializer(),
             "PaginatedLibraryEntries" to PaginatedLibraryEntries.serializer(),
             "PaginatedMediaItems" to PaginatedMediaItems.serializer(),
+            "PartyChatEvent" to PartyChatEvent.serializer(),
+            "PartyChatMessageDto" to PartyChatMessageDto.serializer(),
+            "PartyDetailResponse" to PartyDetailResponse.serializer(),
+            "PartyEndedEvent" to PartyEndedEvent.serializer(),
+            "PartyLiveEvent" to PartyLiveEvent.serializer(),
+            "PartyMemberDto" to PartyMemberDto.serializer(),
+            "PartyPresenceEvent" to PartyPresenceEvent.serializer(),
+            "PartySeatDto" to PartySeatDto.serializer(),
+            "PartySessionDto" to PartySessionDto.serializer(),
+            "PartySummaryResponse" to PartySummaryResponse.serializer(),
+            "PartyTransportDto" to PartyTransportDto.serializer(),
+            "PartyTransportEvent" to PartyTransportEvent.serializer(),
+            "PartyUpdatedEvent" to PartyUpdatedEvent.serializer(),
             "Person" to Person.serializer(),
             "PlaybackStateResponse" to PlaybackStateResponse.serializer(),
             "PlaybackUpdateRequest" to PlaybackUpdateRequest.serializer(),
+            "ReadyRequest" to ReadyRequest.serializer(),
             "SearchResponse" to SearchResponse.serializer(),
             "Season" to Season.serializer(),
             "SeasonDetail" to SeasonDetail.serializer(),
@@ -318,9 +346,44 @@ class ContractManifestTest {
         assertEquals("api/v1/downloads", MarinerEndpoint.Downloads.concretePath())
         assertEquals("api/v1/browse", MarinerEndpoint.Browse.concretePath())
         assertEquals("api/v1/search", MarinerEndpoint.Search.concretePath())
+        assertEquals("api/v1/parties", MarinerEndpoint.ListParties.concretePath())
+        assertEquals("api/v1/parties", MarinerEndpoint.CreateParty.concretePath())
+        assertEquals("api/v1/events", MarinerEndpoint.Events.concretePath())
+        assertEquals("api/v1/parties/party-1", MarinerEndpoint.Party.concretePath("party-1"))
+        assertEquals(
+            "api/v1/parties/party%2F1/join",
+            MarinerEndpoint.JoinParty.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/leave",
+            MarinerEndpoint.LeaveParty.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/ready",
+            MarinerEndpoint.SetPartyReady.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/start",
+            MarinerEndpoint.StartParty.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/chat",
+            MarinerEndpoint.SendPartyChat.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/control",
+            MarinerEndpoint.ControlParty.concretePath("party/1")
+        )
+        assertEquals(
+            "api/v1/parties/party%2F1/events",
+            MarinerEndpoint.PartyEvents.concretePath("party/1")
+        )
 
         assertRejected { MarinerEndpoint.Browse.concretePath("extra") }
         assertRejected { MarinerEndpoint.Downloads.concretePath("extra") }
+        assertRejected { MarinerEndpoint.ListParties.concretePath("extra") }
+        assertRejected { MarinerEndpoint.CreateParty.concretePath("extra") }
+        assertRejected { MarinerEndpoint.Events.concretePath("extra") }
         assertRejected { MarinerEndpoint.Item.concretePath() }
         assertRejected { MarinerEndpoint.Show.concretePath("a", "b") }
         assertRejected { MarinerEndpoint.EndHlsSession.concretePath("a", "b") }
@@ -358,7 +421,15 @@ class ContractManifestTest {
             MarinerEndpoint.Markers,
             MarinerEndpoint.Trickplay,
             MarinerEndpoint.TrickplaySprite,
-            MarinerEndpoint.NextUp
+            MarinerEndpoint.NextUp,
+            MarinerEndpoint.Party,
+            MarinerEndpoint.JoinParty,
+            MarinerEndpoint.LeaveParty,
+            MarinerEndpoint.SetPartyReady,
+            MarinerEndpoint.StartParty,
+            MarinerEndpoint.SendPartyChat,
+            MarinerEndpoint.ControlParty,
+            MarinerEndpoint.PartyEvents
         )
         parameterized.forEach { endpoint ->
             unsafe.forEach { value ->

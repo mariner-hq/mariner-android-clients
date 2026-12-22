@@ -42,17 +42,26 @@ The current pin covers `POST /api/v1/auth/login`, `GET /api/v1/auth/me`,
 `DELETE /api/v1/items/{id}/subtitles/{track_id}`,
 `GET /api/v1/items/{item_id}/markers`,
 `GET /api/v1/items/{item_id}/trickplay`,
-`GET /api/v1/items/{item_id}/trickplay/sprite.jpg` and
-`GET /api/v1/items/{id}/next-up`, including the `LibraryItemResponse` `oneOf`
-movie/music/tv variants, discovery detail and pagination DTOs,
-cast/crew/company/genre/trailer summaries, person results, technical info
-probe/summary/track DTOs, playback state/update DTOs, HLS session responses,
-download record/progress/options/tier/codec/original/request DTOs,
-subtitle track/candidate/download-request DTOs, marker/markers-response DTOs,
-trickplay manifest/frame DTOs (frames are untyped in the OpenAPI document and
-pinned from the server `TrickplayFrame` serializer) and all transitive schemas.
-`PUT /api/v1/items/{item_id}/markers` is admin-only on the server and is
-intentionally not exposed by the viewer client. When a new API feature lands, add its endpoints to
+`GET /api/v1/items/{item_id}/trickplay/sprite.jpg`,
+`GET /api/v1/items/{id}/next-up`, `GET /api/v1/parties`,
+`POST /api/v1/parties`, `GET /api/v1/parties/{id}`,
+`POST /api/v1/parties/{id}/join`, `POST /api/v1/parties/{id}/leave`,
+`POST /api/v1/parties/{id}/ready`, `POST /api/v1/parties/{id}/start`,
+`POST /api/v1/parties/{id}/chat`, `POST /api/v1/parties/{id}/control`,
+`GET /api/v1/parties/{id}/events` and `GET /api/v1/events`, including the
+`LibraryItemResponse` `oneOf` movie/music/tv variants, discovery detail and
+pagination DTOs, cast/crew/company/genre/trailer summaries, person results,
+technical info probe/summary/track DTOs, playback state/update DTOs, HLS
+session responses, download record/progress/options/tier/codec/original/request
+DTOs, subtitle track/candidate/download-request DTOs, marker/markers-response
+DTOs, trickplay manifest/frame DTOs (frames are untyped in the OpenAPI document
+and pinned from the server `TrickplayFrame` serializer), party summary/detail,
+member/seat/session/transport/chat DTOs, party request/control DTOs and the
+party room/viewer SSE payload DTOs (SSE payloads are untyped in the OpenAPI
+document and pinned from the server party service serializers), plus all
+transitive schemas. `PUT /api/v1/items/{item_id}/markers` is admin-only on the
+server and is intentionally not exposed by the viewer client. When a new API
+feature lands, add its endpoints to
 `USED_ENDPOINTS` and its DTO mappings/fixtures to `DTO_SCHEMAS` in the
 generator, refresh the manifest, and commit the manifest plus fixtures
 together. No endpoint or DTO field is invented without reading the server spec

@@ -65,6 +65,17 @@ USED_ENDPOINTS: list[tuple[str, str, str]] = [
     ("GET", "/api/v1/items/{item_id}/trickplay", "trickplay"),
     ("GET", "/api/v1/items/{item_id}/trickplay/sprite.jpg", "trickplaySpriteRequest"),
     ("GET", "/api/v1/items/{id}/next-up", "nextUp"),
+    ("GET", "/api/v1/parties", "listParties"),
+    ("POST", "/api/v1/parties", "createParty"),
+    ("GET", "/api/v1/parties/{id}", "party"),
+    ("POST", "/api/v1/parties/{id}/join", "joinParty"),
+    ("POST", "/api/v1/parties/{id}/leave", "leaveParty"),
+    ("POST", "/api/v1/parties/{id}/ready", "setPartyReady"),
+    ("POST", "/api/v1/parties/{id}/start", "startParty"),
+    ("POST", "/api/v1/parties/{id}/chat", "sendPartyChat"),
+    ("POST", "/api/v1/parties/{id}/control", "controlParty"),
+    ("GET", "/api/v1/parties/{id}/events", "partyEvents"),
+    ("GET", "/api/v1/events", "events"),
 ]
 
 # Kotlin DTO -> server schema name. Add None for payloads without a standalone
@@ -75,7 +86,10 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "BrowseRequest": "BrowseRequest",
     "BrowseScope": "BrowseScopeRequest",
     "CastMember": "CastSummary",
+    "ChatRequest": "ChatRequest",
     "Company": "CompanySummary",
+    "ControlAction": "ControlAction",
+    "CreatePartyRequest": "CreatePartyRequest",
     "CrewMember": "CrewSummary",
     "DownloadCodecResponse": "DownloadCodecResponse",
     "DownloadOptionsResponse": "DownloadOptionsResponse",
@@ -98,9 +112,23 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "MediaLibrary": "LibraryResponse",
     "PaginatedLibraryEntries": "PaginatedLibraryItemsResponse",
     "PaginatedMediaItems": "PaginatedItemsResponse",
+    "PartyChatEvent": None,
+    "PartyChatMessageDto": "PartyChatMessageDto",
+    "PartyDetailResponse": "PartyDetailResponse",
+    "PartyEndedEvent": None,
+    "PartyLiveEvent": None,
+    "PartyMemberDto": "PartyMemberDto",
+    "PartyPresenceEvent": None,
+    "PartySeatDto": "PartySeatDto",
+    "PartySessionDto": "PartySessionDto",
+    "PartySummaryResponse": "PartySummaryResponse",
+    "PartyTransportDto": "PartyTransportDto",
+    "PartyTransportEvent": None,
+    "PartyUpdatedEvent": None,
     "Person": "PersonResponse",
     "PlaybackStateResponse": "PlaybackStateResponse",
     "PlaybackUpdateRequest": "PlaybackUpdateRequest",
+    "ReadyRequest": "ReadyRequest",
     "SearchResponse": "SearchResponse",
     "Season": "SeasonResponse",
     "SeasonDetail": "SeasonDetailResponse",
@@ -121,6 +149,30 @@ DTO_SCHEMAS: dict[str, str | None] = {
     "UserProfile": "ProfileResponse",
 }
 DTO_SOURCES: dict[str, str] = {
+    "PartyChatEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs chat_payload "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
+    "PartyEndedEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs ended_payload "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
+    "PartyLiveEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs start "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
+    "PartyPresenceEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs presence_payload "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
+    "PartyTransportEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs transport_payload "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
+    "PartyUpdatedEvent": (
+        "mariner-server/crates/core/src/services/social/party/service.rs updated_payload "
+        "(SSE payloads are untyped in the OpenAPI document)"
+    ),
     "TrickplayFrame": (
         "mariner-server/crates/media/src/trickplay.rs TrickplayFrame "
         "(frames are untyped in the OpenAPI document)"
