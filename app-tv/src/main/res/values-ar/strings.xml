@@ -115,6 +115,7 @@
     <string name="tvDetail_overview">نظرة عامة</string>
     <string name="tvDetail_play">تشغيل</string>
     <string name="tvDetail_playDescription">تشغيل %1$s</string>
+    <string name="tvDetail_readingArea">قراءة تفاصيل العنصر</string>
     <string name="tvDetail_releaseDate">تاريخ الإصدار</string>
     <string name="tvDetail_runtime">المدة</string>
     <string name="tvDetail_runtimeMinutes">%1$d دقيقة</string>

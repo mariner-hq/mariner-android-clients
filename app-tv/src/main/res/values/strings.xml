@@ -115,6 +115,7 @@
     <string name="tvDetail_overview">Overview</string>
     <string name="tvDetail_play">Play</string>
     <string name="tvDetail_playDescription">Play %1$s</string>
+    <string name="tvDetail_readingArea">Reading item details</string>
     <string name="tvDetail_releaseDate">Release date</string>
     <string name="tvDetail_runtime">Runtime</string>
     <string name="tvDetail_runtimeMinutes">%1$d min</string>

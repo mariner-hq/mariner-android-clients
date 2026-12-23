@@ -6,16 +6,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,7 +53,8 @@ fun TvFocusableSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    // Track focus state directly: focus interactions are not replayed to late collectors.
+    var focused by remember { mutableStateOf(false) }
     val focusBorder = when {
         focused && enabled -> BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
         selected == true -> BorderStroke(MarinerSpacing.xs, MarinerPalette.Accent)
@@ -67,6 +70,7 @@ fun TvFocusableSurface(
         .clip(shape)
         .background(containerColor, shape)
         .border(focusBorder, shape)
+        .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { keyEvent ->
             if (!enabled || keyEvent.type != KeyEventType.KeyUp) {
                 false
