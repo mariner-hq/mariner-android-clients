@@ -40,16 +40,16 @@ The shared server contract lives in the [Mariner repository](https://github.com/
 
 ### Quickstart
 
-With an installed Android SDK image for `system-images;android-35;google_apis;x86_64` and `system-images;android-36;android-tv;x86_64`:
+Only the Android SDK system image for the target you run is needed: `system-images;android-35;google_apis;x86_64` for `mobile`, or `system-images;android-36;android-tv;x86_64` for `tv` and `amazon`.
 
 ```sh
 ./scripts/dev.sh          # phone/tablet debug build in mariner-dev-phone
 ./scripts/dev.sh tv       # Google Play Android TV debug build in mariner-dev-tv
-./scripts/dev.sh amazon   # Amazon Fire TV debug build in mariner-dev-tv
+./scripts/dev.sh amazon   # Amazon debug build in mariner-dev-tv (Android TV emulator, not Fire OS)
 ./scripts/dev.sh --help
 ```
 
-The first run creates the persistent dev AVDs with `avdmanager`; later runs reuse the running emulator for that target. Each run builds with the Gradle wrapper, waits with bounded timeouts for boot and the package manager, installs with `adb -s <emulator> install -r` to preserve app data and launches the app, then exits while leaving the emulator window running. The script never wipes AVDs, uninstalls apps or downloads missing SDK packages; if a required image is absent it fails with the exact `sdkmanager` command to run. The script resolves the SDK from `sdk.dir` in `local.properties`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`.
+The first run creates the persistent dev AVDs with `avdmanager`; later runs reuse the running emulator for that target. `amazon` uses the Android TV emulator, not a Fire OS emulator. Each run builds with the Gradle wrapper, waits with bounded timeouts for boot and the package manager, installs with `adb -s <emulator> install -r` to preserve app data and launches the app, then exits while leaving the emulator window running. The script never wipes AVDs, uninstalls apps or downloads missing SDK packages; if a required image is absent it fails with the exact `sdkmanager` command to run. The script resolves the SDK from `sdk.dir` in `local.properties`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`. To reach a Mariner server running on the same host from the emulator, use `10.0.2.2` instead of `localhost`.
 
 ### Build and verify
 

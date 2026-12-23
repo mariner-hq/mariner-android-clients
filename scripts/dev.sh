@@ -15,7 +15,8 @@ fail() {
 
 usage() {
     cat <<'EOF'
-Usage: ./scripts/dev.sh [mobile|tv|amazon] [--help]
+Usage: ./scripts/dev.sh [mobile|tv|amazon]
+       ./scripts/dev.sh --help
 
 Build, start (or reuse) a dedicated Android emulator, install over existing
 data and launch Mariner.
@@ -23,7 +24,7 @@ data and launch Mariner.
 Targets:
   mobile   Phone/tablet debug build (default)
   tv       Android TV Google Play debug build
-  amazon   Android TV Amazon debug build
+  amazon   Amazon debug build in the Android TV emulator (not Fire OS)
 
 Persistent dev AVDs are created on first use from installed system images:
   mariner-dev-phone  (android-35 google_apis x86_64)
@@ -58,9 +59,14 @@ case "$TARGET" in
         fail "unknown target '$TARGET'"
         ;;
 esac
-case "$BOOT_TIMEOUT$PM_TIMEOUT" in
-    *[!0-9]*|"") fail "timeouts must be whole seconds" ;;
+case "$BOOT_TIMEOUT" in
+    ''|*[!0-9]*) fail "MARINER_DEV_BOOT_TIMEOUT must be a decimal number of seconds" ;;
 esac
+case "$PM_TIMEOUT" in
+    ''|*[!0-9]*) fail "MARINER_DEV_PM_TIMEOUT must be a decimal number of seconds" ;;
+esac
+BOOT_TIMEOUT=$((10#$BOOT_TIMEOUT))
+PM_TIMEOUT=$((10#$PM_TIMEOUT))
 
 configure_target() {
     case "$TARGET" in
@@ -73,18 +79,14 @@ configure_target() {
             SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
             IMAGE_DIR="system-images/android-35/google_apis/x86_64"
             ;;
-        tv)
-            GRADLE_TASK=":app-tv:assemblePlaystoreDebug"
-            APK="app-tv/build/outputs/apk/playstore/debug/app-tv-playstore-debug.apk"
-            PACKAGE="blue.mariner.mariner.tv"
-            AVD_NAME="mariner-dev-tv"
-            AVD_DEVICE="tv_1080p"
-            SYSTEM_IMAGE="system-images;android-36;android-tv;x86_64"
-            IMAGE_DIR="system-images/android-36/android-tv/x86_64"
-            ;;
-        amazon)
-            GRADLE_TASK=":app-tv:assembleAmazonDebug"
-            APK="app-tv/build/outputs/apk/amazon/debug/app-tv-amazon-debug.apk"
+        tv|amazon)
+            if [ "$TARGET" = "tv" ]; then
+                GRADLE_TASK=":app-tv:assemblePlaystoreDebug"
+                APK="app-tv/build/outputs/apk/playstore/debug/app-tv-playstore-debug.apk"
+            else
+                GRADLE_TASK=":app-tv:assembleAmazonDebug"
+                APK="app-tv/build/outputs/apk/amazon/debug/app-tv-amazon-debug.apk"
+            fi
             PACKAGE="blue.mariner.mariner.tv"
             AVD_NAME="mariner-dev-tv"
             AVD_DEVICE="tv_1080p"
@@ -187,13 +189,21 @@ avd_running_serial() {
     return 1
 }
 
+assert_emulator_identity() {
+    local name
+    name="$("$ADB" -s "$SERIAL" emu avd name 2>/dev/null | tr -d '\r' | sed -n '1p' || true)"
+    if [ "$name" != "$AVD_NAME" ]; then
+        fail "Emulator $SERIAL is no longer '$AVD_NAME'; refusing to install or launch"
+    fi
+}
+
 ensure_emulator() {
     if SERIAL="$(avd_running_serial)"; then
         echo "Reusing running emulator $SERIAL ($AVD_NAME)"
         EMULATOR_PID=""
         return 0
     fi
-    EMULATOR_LOG="${TMPDIR:-/tmp}/mariner-dev-$AVD_NAME.log"
+    EMULATOR_LOG="$(mktemp "${TMPDIR:-/tmp}/mariner-dev-$AVD_NAME.XXXXXX")" || fail "Could not create a private emulator log"
     echo "Starting emulator '$AVD_NAME'..."
     nohup "$EMULATOR" -avd "$AVD_NAME" >"$EMULATOR_LOG" 2>&1 </dev/null &
     EMULATOR_PID=$!
@@ -237,7 +247,7 @@ wait_for_package_manager() {
     local deadline=$((SECONDS + PM_TIMEOUT)) path
     while :; do
         path="$("$ADB" -s "$SERIAL" shell pm path android 2>/dev/null | tr -d '\r' || true)"
-        if [ -n "$path" ]; then
+        if printf '%s\n' "$path" | grep -Eq '^package:/'; then
             return 0
         fi
         if (( SECONDS >= deadline )); then
@@ -248,8 +258,9 @@ wait_for_package_manager() {
 }
 
 install_and_launch() {
-    echo "Installing $APK on $SERIAL..."
     local output
+    assert_emulator_identity
+    echo "Installing $APK on $SERIAL..."
     if ! output="$("$ADB" -s "$SERIAL" install -r "$ROOT/$APK" 2>&1)"; then
         printf '%s\n' "$output" >&2
         fail "Could not install $APK on emulator $SERIAL; emulator left running"
@@ -259,14 +270,15 @@ install_and_launch() {
         fail "Could not install $APK on emulator $SERIAL; emulator left running"
     fi
 
+    assert_emulator_identity
     echo "Launching $COMPONENT on $SERIAL..."
     if ! output="$("$ADB" -s "$SERIAL" shell am start -W -n "$COMPONENT" 2>&1)"; then
         printf '%s\n' "$output" >&2
         fail "Could not launch $COMPONENT on emulator $SERIAL; emulator left running"
     fi
     printf '%s\n' "$output"
-    if printf '%s\n' "$output" | grep -E '(^Error:|^Exception|Status: error)' >/dev/null; then
-        fail "Could not launch $COMPONENT on emulator $SERIAL; emulator left running"
+    if ! printf '%s\n' "$output" | tr -d '\r' | grep -Eq '^Status:[[:space:]]*ok[[:space:]]*$'; then
+        fail "Could not launch $COMPONENT on emulator $SERIAL: am start -W did not report 'Status: ok'; emulator left running"
     fi
 }
 

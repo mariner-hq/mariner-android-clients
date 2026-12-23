@@ -337,12 +337,15 @@ emulator instrumentation. It resolves the Android SDK from `sdk.dir` in
 `local.properties`, `ANDROID_HOME` or `ANDROID_SDK_ROOT`, builds the selected
 debug variant with the Gradle wrapper, creates or reuses the dedicated
 `mariner-dev-phone` or `mariner-dev-tv` AVD, waits with bounded timeouts for
-boot and package manager readiness, installs with `adb -s <serial> install -r`
-to preserve app data and launches the matching `MainActivity`, leaving the
-emulator running. It never wipes AVDs, uninstalls the app, touches
-non-emulator devices or downloads SDK packages. `--help` lists targets,
-persistent AVD names, SDK resolution order and timeout overrides; a missing
-system image fails with the explicit `sdkmanager` command.
+boot and a `package:/` response from `pm path android`, rechecks emulator
+identity before install and launch, installs with
+`adb -s <serial> install -r` to preserve app data and launches the matching
+`MainActivity` after `am start -W` reports `Status: ok`, leaving the emulator
+running. It never wipes AVDs, uninstalls the app, touches non-emulator devices
+or downloads SDK packages. `--help` lists targets, persistent AVD names, SDK
+resolution order and timeout overrides; a missing system image fails with the
+explicit `sdkmanager` command. Only the selected target's system image is
+required, and `amazon` runs on the Android TV emulator rather than Fire OS.
 
 ## CI
 
