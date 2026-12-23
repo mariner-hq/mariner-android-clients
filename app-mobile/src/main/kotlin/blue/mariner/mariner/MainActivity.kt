@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -68,8 +69,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySystemBarAppearance(snapshot: MarinerThemeSnapshot) {
-        val useDarkIcons =
-            shouldUseDarkSystemBarIcons(MarinerPalette.backgroundFor(snapshot))
+        val background = MarinerPalette.backgroundFor(snapshot)
+        val useDarkIcons = shouldUseDarkSystemBarIcons(background)
+        // Window background paints system bar insets when the window does not
+        // extend Compose edge-to-edge (for example after an Activity recreation
+        // or under legacy insets), so it must follow the resolved theme too.
+        window.setBackgroundDrawable(background.toArgb().toDrawable())
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = useDarkIcons
         controller.isAppearanceLightNavigationBars =
