@@ -217,6 +217,29 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   together and Refresh, ordered media sections with Watch together and
   Libraries after the leading section, accessible refresh/error feedback and
   compact/RTL/large-font reachability.
+- Local dev launcher (`./scripts/dev.sh [mobile|tv|amazon]`): debug build with
+  the Gradle wrapper, persistent dedicated phone/TV AVD creation or exact
+  reuse, bounded boot and package-manager waits, data-preserving `-r` install,
+  activity launch and a clear `--help`/error contract.
+- Dev launcher AVD repair for new and existing stopped dedicated AVDs enables
+  hardware keyboard input, keyboard lid open and GPU acceleration (`auto` or
+  Linux `host`, with a `software` SwiftShader override) while preserving AVD
+  data and unrelated settings. Running misconfigured AVDs are left untouched
+  with restart instructions, unrelated devices are not modified, fake-SDK
+  launcher tests run in guards, and local troubleshooting documents hardware
+  keyboard focus and using the real server URL instead of the
+  `media.example.com` placeholder.
+- Local dev launcher desktop preview on Linux Wayland: when scrcpy is available
+  in `PATH` or `~/.local/bin`, stopped dev AVDs start headless with the host GPU
+  and `-feature -Vulkan`, and the launcher attaches scrcpy to the exact emulator
+  serial with UHID keyboard input, no clipboard autosync, disabled hardware
+  video decoding, a bounded size and private logs. Running headless dev AVDs
+  reattach a closed preview, reuse existing or externally started
+  serial-specific scrcpy processes without duplicate windows, and fail clearly
+  when the viewer cannot start or scrcpy is missing; without scrcpy or outside
+  Linux Wayland, stopped AVDs use the visible emulator window. Fake launcher
+  tests cover the headless, fallback, reattach, duplicate, external detection
+  and failure paths without touching real devices or windows.
 
 ### Fixed
 

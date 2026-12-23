@@ -25,8 +25,10 @@ under those terms.
 4. Add or update tests for new behavior and bug fixes.
 5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates
    are documented in [`docs/testing.md`](docs/testing.md).
-6. Keep documentation in sync with behavior and tooling changes.
-7. Report security vulnerabilities privately as described in
+6. To run the app locally, use `./scripts/dev.sh` (or `tv` / `amazon`) as
+   described in the [README quickstart](README.md#quickstart).
+7. Keep documentation in sync with behavior and tooling changes.
+8. Report security vulnerabilities privately as described in
    [SECURITY.md](SECURITY.md), never in a public issue.
 
 ## Project references

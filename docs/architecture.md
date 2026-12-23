@@ -23,7 +23,7 @@ core/
                in-memory AndroidKeyStore JCA provider, rules and dispatchers
 build-logic/   mariner.android.application and mariner.android.library convention plugins
 localization/  catalog.json source for generated app string resources
-scripts/       verification, ADR guards, contract manifest and localization generators
+scripts/       verification, dev launcher, ADR guards, contract manifest and localization generators
 ```
 
 Decisions behind this layout are recorded in `.agents/decisions/` (read the

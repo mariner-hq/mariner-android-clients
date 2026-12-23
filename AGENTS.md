@@ -32,6 +32,7 @@ core/testing/               Shared test rules and test helpers
 build-logic/                Gradle convention plugins for Android modules
 localization/catalog.json   Single source for generated app string resources (ADR-015)
 gradle/libs.versions.toml   Single dependency and plugin version catalog
+scripts/dev.sh              One-command debug build, dev AVD, install, launch and preview
 scripts/verify.sh           Scoped verification orchestrator (ADR-008)
 scripts/verify/*.sh         Independently runnable gates
 scripts/adr/adr.py          ADR format, index and enforcement checker
@@ -59,6 +60,7 @@ Commands:
 - Full gate: `bash scripts/verify.sh --all`
 - Unit tests: `./gradlew test`
 - Lint: `./gradlew ktlintCheck`
+- Local dev app (build, dedicated AVD, install preserving data, launch and Wayland scrcpy preview): `./scripts/dev.sh [mobile|tv|amazon]` (`--help` for details)
 - Build mobile: `./gradlew :app-mobile:assembleDebug`
 - Build TV: `./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug`
 - Release build: `bash scripts/verify/release-build.sh`

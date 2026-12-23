@@ -339,6 +339,56 @@ assemble/release gates, `--scope=docs` runs guards only, and `--scope=all` or
 A task is not done until applicable gates pass. Never disable a check to
 silence a warning; fix the violation or amend the ADR and guard together.
 
+## Local dev launcher
+
+`./scripts/dev.sh [mobile|tv|amazon]` is a local-only helper, not a CI gate or
+emulator instrumentation. It resolves the Android SDK from `sdk.dir` in
+`local.properties`, `ANDROID_HOME` or `ANDROID_SDK_ROOT`, builds the selected
+debug variant with the Gradle wrapper, creates or reuses the dedicated
+`mariner-dev-phone` or `mariner-dev-tv` AVD, waits with bounded timeouts for
+boot and a `package:/` response from `pm path android`, rechecks emulator
+identity before install and launch, installs with
+`adb -s <serial> install -r` to preserve app data and launches the matching
+`MainActivity` after `am start -W` reports `Status: ok`, leaving the emulator
+running and showing the app on the desktop. It never wipes AVDs, uninstalls the
+app, touches non-emulator devices or downloads SDK packages. `--help` lists
+targets, persistent AVD names, SDK resolution order, GPU mode override and
+timeout overrides; a missing system image fails with the explicit `sdkmanager`
+command. Only the selected target's system image is required, and `amazon` runs
+on the Android TV emulator rather than Fire OS.
+
+New and existing stopped dedicated dev AVDs are configured in place with
+`hw.keyboard=yes`, `hw.keyboard.lid=no`, `hw.gpu.enabled=yes` and
+`hw.gpu.mode=auto`, preserving AVD data and unrelated settings.
+`MARINER_DEV_GPU_MODE=host` selects the Linux host GPU and
+`MARINER_DEV_GPU_MODE=software` maps to `swiftshader_indirect` for software
+rendering. A running dev AVD is never edited: if its config is outdated, the
+launcher fails before build or install and prints the `adb -s <serial> emu kill`
+and rerun instructions so app data is preserved on the next start. Unrelated
+AVDs and non-emulator devices are never modified.
+
+On Linux Wayland with scrcpy available in `PATH` or `~/.local/bin`, stopped dev
+AVDs start headless with the host GPU and `-feature -Vulkan`, and the launcher
+attaches scrcpy to the exact emulator serial with `--keyboard=uhid`,
+`--no-clipboard-autosync`, `--hwdec=disabled`, a bounded preview size and
+private logs. Running headless dedicated dev AVDs reattach a closed preview,
+reuse an existing or externally started serial-specific scrcpy process without
+duplicate windows, and fail clearly if the viewer does not start or scrcpy is
+unavailable. Without scrcpy, or outside Linux Wayland, stopped dev AVDs fall
+back to the visible emulator window.
+
+`scripts/dev-test.sh` tests the launcher against a fake SDK, fake Gradle wrapper
+and fake `avdmanager`, `emulator`, `adb`, `ps` and `scrcpy` in a temporary
+directory with its own `HOME`, AVD home and restricted `PATH`, so it never
+touches a real SDK, emulator, scrcpy or `~/.android`. It covers new phone and TV
+AVD configuration, in-place repair of stopped AVDs with data and unrelated
+settings preserved, GPU overrides, misconfigured running AVD restart
+instructions without edits, reuse of a correctly configured running AVD and
+unrelated running devices, Wayland headless scrcpy launch from `PATH` and
+`~/.local/bin`, visible fallback without scrcpy, reattaching a closed preview
+without duplicates, detecting externally started serial-specific previews, and
+clear failures for missing or failing scrcpy. The guards gate runs it.
+
 ## CI
 
 `.github/workflows/verify.yml` runs on `ubuntu-latest` with Temurin JDK 25,
