@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Insets
 import android.os.Build
-import android.os.Looper
 import android.view.WindowInsets
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -35,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -48,7 +46,6 @@ class SystemBarAppearanceTest {
 
     private val harness = ProductionShellTestHarness(composeRule)
     private val context get() = harness.context
-    private val server get() = harness.server
 
     @Before
     fun setUp() = harness.setUp()
@@ -275,7 +272,7 @@ class SystemBarAppearanceTest {
         harness.persistSignedInSession()
         val scenario = harness.launch()
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        awaitThemeBootCompleted()
+        harness.awaitThemeBootCompleted()
         applyTheme(
             scenario,
             ResolvedTheme(
@@ -303,9 +300,7 @@ class SystemBarAppearanceTest {
         composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
             .performClick()
         harness.awaitLogin()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            server.requestsTo("/api/v1/auth/logout").isNotEmpty()
-        }
+        harness.awaitServerRequest("/api/v1/auth/logout")
         idleMainLooper()
         assertSystemBars(
             scenario,
@@ -440,16 +435,5 @@ class SystemBarAppearanceTest {
     private fun syntheticBarInsetPx(activity: MainActivity): Int =
         (24 * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
-    private fun awaitThemeBootCompleted() {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            server.requestsTo("/api/v1/theme/boot.js").isNotEmpty()
-        }
-        idleMainLooper()
-    }
-
-    private fun idleMainLooper() {
-        repeat(4) {
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-    }
+    private fun idleMainLooper() = harness.idleMainLooper()
 }

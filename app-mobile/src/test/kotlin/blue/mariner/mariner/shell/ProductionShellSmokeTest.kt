@@ -2,6 +2,7 @@ package blue.mariner.mariner.shell
 
 import android.content.Context
 import android.os.LocaleList
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -37,6 +38,8 @@ import blue.mariner.mariner.core.testing.ShellWireFixtures
 import blue.mariner.mariner.core.testing.TestAndroidKeyStore
 import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.MarinerLocaleResources
+import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -52,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -212,9 +216,7 @@ class ProductionShellSmokeTest {
         composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
             .performClick()
         harness.awaitLogin()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            server.requestsTo("/api/v1/auth/logout").isNotEmpty()
-        }
+        harness.awaitServerRequest("/api/v1/auth/logout")
         assertNull(
             runBlocking { SessionStorageFactory.createSessionPersistence(context).read() }
         )
@@ -386,11 +388,53 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         )
     }
 
+    fun idleMainLooper() {
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /**
+     * Waits on Robolectric's paused main looper: Compose's waitUntil sleeps on
+     * the test thread without draining queued main-thread continuations, so
+     * server-facing waits must idle the looper on each poll.
+     */
+    private fun awaitMainLooperCondition(condition: () -> Boolean) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            idleMainLooper()
+            condition()
+        }
+    }
+
+    fun awaitServerRequest(path: String) {
+        awaitMainLooperCondition { server.requestsTo(path).isNotEmpty() }
+    }
+
+    fun awaitThemeBootCompleted() {
+        val themeStore = EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            ThemeRuntimeEntryPoint::class.java
+        ).themeStore()
+        try {
+            awaitMainLooperCondition {
+                server.requestsTo("/api/v1/theme/boot.js").isNotEmpty() &&
+                    themeStore.state.value.bootSettled
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(
+                "Timed out waiting for theme boot completion; " +
+                    "requests=${server.requestTargets()}; " +
+                    "bootSettled=${themeStore.state.value.bootSettled}; " +
+                    "bootLoading=${themeStore.state.value.bootLoading}",
+                error
+            )
+        }
+        idleMainLooper()
+    }
+
     fun awaitEventStreamOpens(minimum: Int) {
         try {
-            composeRule.waitUntil(timeoutMillis = 10_000) {
-                server.eventStreamOpenCount >= minimum
-            }
+            awaitMainLooperCondition { server.eventStreamOpenCount >= minimum }
         } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
             throw AssertionError(
                 "Timed out waiting for $minimum authenticated viewer event stream(s); " +

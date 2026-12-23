@@ -83,8 +83,10 @@
   backgrounds and the white/black crossover), rendered status and navigation
   inset backgrounds and icon appearance across runtime theme transitions,
   configuration changes, RTL locale Activity recreation and sign-out reset,
-  plus the API 24-25 opaque navigation bar fallback. Emulator instrumentation
-  remains a separate later gate.
+  plus the API 24-25 opaque navigation bar fallback. Shell server waits drain
+  Robolectric's paused main looper on each poll so pending theme boot,
+  sign-out and event-stream continuations run under constrained CPU. Emulator
+  instrumentation remains a separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
