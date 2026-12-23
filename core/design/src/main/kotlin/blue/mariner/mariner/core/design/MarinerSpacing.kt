@@ -12,4 +12,5 @@ object MarinerSpacing {
     val xl: Dp = 20.dp
     val xxl: Dp = 24.dp
     val minTouchTarget: Dp = 48.dp
+    val maxContentWidth: Dp = 720.dp
 }

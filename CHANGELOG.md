@@ -212,6 +212,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs, the purge removes only the signed-out account's downloaded copies on
   this device, and failed or pending local cleanup surfaces in a signed-out
   maintenance notice.
+- Mobile Home media-first redesign: direct Search and Account in the masthead,
+  grouped More sheet for Offline/Downloads, Discover destinations, Watch
+  together and Refresh, ordered media sections with Watch together and
+  Libraries after the leading section, accessible refresh/error feedback and
+  compact/RTL/large-font reachability.
 
 ### Fixed
 
@@ -247,6 +252,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   affecting replacement readers or another account.
 - TV Home shelves and cards load lazily, keep your place after Back or Activity
   recreation, and handle rapid D-pad moves and long shelves smoothly.
+- Mobile system bar icons follow the resolved theme background polarity on
+  runtime theme changes and configuration changes, choose dark or light icons
+  from higher WCAG contrast against the background, keep API 24-25 navigation
+  bars opaque with the embedded dark fallback, and reuse the shared shell test
+  harness instead of duplicating production shell setup.
 
 ## [0.1.0] - 2026-12-21
 

@@ -1,6 +1,5 @@
 package blue.mariner.mariner.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,8 @@ internal fun HomePartyInviteCard(
     busy: Boolean,
     errorMessage: String?,
     onStartParty: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    matchesLeadingMedia: Boolean = false
 ) {
     val title = invite.title.trim().ifEmpty { stringResource(R.string.detail_untitled) }
     val sourceLabel = when (invite.source) {
@@ -45,13 +45,17 @@ internal fun HomePartyInviteCard(
         HomeTogetherSource.UpNext -> stringResource(R.string.home_upNext)
         HomeTogetherSource.Featured -> stringResource(R.string.home_featured)
     }
-    val contextText = listOfNotNull(
-        sourceLabel,
-        invite.subtitle?.trim()?.takeIf {
-            it.isNotEmpty()
-        }
-    )
-        .joinToString(stringResource(R.string.common_listSeparator))
+    val contextText = if (matchesLeadingMedia) {
+        null
+    } else {
+        listOfNotNull(
+            sourceLabel,
+            invite.subtitle?.trim()?.takeIf {
+                it.isNotEmpty()
+            }
+        )
+            .joinToString(stringResource(R.string.common_listSeparator))
+    }
     val buttonText = if (busy) {
         stringResource(R.string.party_startingParty)
     } else {
@@ -65,11 +69,7 @@ internal fun HomePartyInviteCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.large),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -89,11 +89,7 @@ internal fun HomePartyInviteCard(
                 Surface(
                     modifier = Modifier.size(MarinerSpacing.minTouchTarget * 1.5f),
                     shape = RoundedCornerShape(MarinerRadius.medium),
-                    color = MarinerPalette.MaritimeInner,
-                    border = BorderStroke(
-                        width = MarinerSpacing.xs / 2,
-                        color = MarinerPalette.OutlineVariant
-                    )
+                    color = MarinerPalette.MaritimeInner
                 ) {
                     MarinerRemoteImage(
                         path = invite.posterPath,
@@ -111,11 +107,13 @@ internal fun HomePartyInviteCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = MarinerPalette.TextFoam
                     )
-                    Text(
-                        text = contextText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
+                    contextText?.let { context ->
+                        Text(
+                            text = context,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MarinerPalette.TextMuted
+                        )
+                    }
                 }
             }
             MarinerPrimaryButton(

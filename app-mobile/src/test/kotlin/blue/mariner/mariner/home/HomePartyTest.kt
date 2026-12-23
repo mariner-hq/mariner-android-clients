@@ -79,7 +79,12 @@ class HomePartyTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_openParties),
+            substring = true
+        )
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, parties)
@@ -110,6 +115,8 @@ class HomePartyTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
             .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
             .assertIsDisplayed()
     }
@@ -204,6 +211,77 @@ class HomePartyTest {
             )
             .performClick()
         assertEquals(1, starts)
+    }
+
+    @Test
+    fun `invite matching leading hides context and keeps action error and busy`() {
+        var starts = 0
+        val item = HomeCard(
+            id = "episode-1",
+            title = "Episode One: The Long Crossing",
+            subtitle = "Harbor Lights",
+            progress = 0.5f,
+            destination = HomeCardDestination.Item,
+            canStartParty = true
+        )
+        val invite = HomeTogetherInvite(
+            itemId = item.id,
+            title = item.title,
+            subtitle = item.subtitle,
+            source = HomeTogetherSource.ContinueWatching
+        )
+        val contextText = context.getString(R.string.home_continueWatching) +
+            context.getString(R.string.common_listSeparator) + "Harbor Lights"
+        var busy by mutableStateOf(false)
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(HomeContent(continueWatching = listOf(item))),
+                        partyInvite = invite,
+                        partyInviteBusy = busy,
+                        partyInviteError = context.getString(R.string.errors_requestFailed)
+                    ),
+                    onRetry = {},
+                    onRefresh = {},
+                    onStartParty = { starts += 1 }
+                )
+            }
+        }
+        composeRule.onNodeWithText(contextText).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startPartyFor, item.title)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, starts)
+        busy = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_startingPartyFor, item.title)
+        ).assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.party_startingParty)
+                )
+            )
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Polite
+                )
+            )
+        composeRule.onNodeWithText(contextText).assertDoesNotExist()
     }
 
     @Test

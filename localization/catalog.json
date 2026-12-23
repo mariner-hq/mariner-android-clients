@@ -141,7 +141,11 @@
           "openSmartPlaylists": "Open smart playlists",
           "openGenres": "Open genres",
           "openPeople": "Open people",
-          "openAccount": "Open account"
+          "openAccount": "Open account",
+          "more": "More",
+          "offline": "Offline",
+          "discover": "Discover",
+          "actions": "Actions"
         },
         "errors": {
           "offline": "You appear to be offline. Check your connection and try again.",
@@ -1532,7 +1536,11 @@
           "openSmartPlaylists": "فتح قوائم التشغيل الذكية",
           "openGenres": "فتح الأنواع",
           "openPeople": "فتح الأشخاص",
-          "openAccount": "فتح الحساب"
+          "openAccount": "فتح الحساب",
+          "more": "المزيد",
+          "offline": "دون اتصال",
+          "discover": "اكتشف",
+          "actions": "إجراءات"
         },
         "errors": {
           "offline": "يبدو أنك غير متصل. تحقق من اتصالك وحاول مرة أخرى.",
@@ -2923,7 +2931,11 @@
           "openSmartPlaylists": "Intelligente Wiedergabelisten öffnen",
           "openGenres": "Genres öffnen",
           "openPeople": "Personen öffnen",
-          "openAccount": "Konto öffnen"
+          "openAccount": "Konto öffnen",
+          "more": "Mehr",
+          "offline": "Offline",
+          "discover": "Entdecken",
+          "actions": "Aktionen"
         },
         "errors": {
           "offline": "Du scheinst offline zu sein. Prüfe deine Verbindung und versuche es erneut.",
@@ -4314,7 +4326,11 @@
           "openSmartPlaylists": "Abrir listas inteligentes",
           "openGenres": "Abrir géneros",
           "openPeople": "Abrir personas",
-          "openAccount": "Abrir cuenta"
+          "openAccount": "Abrir cuenta",
+          "more": "Más",
+          "offline": "Sin conexión",
+          "discover": "Descubrir",
+          "actions": "Acciones"
         },
         "errors": {
           "offline": "Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.",
@@ -5705,7 +5721,11 @@
           "openSmartPlaylists": "Ouvrir les listes intelligentes",
           "openGenres": "Ouvrir les genres",
           "openPeople": "Ouvrir les personnes",
-          "openAccount": "Ouvrir le compte"
+          "openAccount": "Ouvrir le compte",
+          "more": "Plus",
+          "offline": "Hors ligne",
+          "discover": "Découvrir",
+          "actions": "Actions"
         },
         "errors": {
           "offline": "Vous semblez être hors ligne. Vérifiez votre connexion et réessayez.",
@@ -7096,7 +7116,11 @@
           "openSmartPlaylists": "Abrir listas inteligentes",
           "openGenres": "Abrir gêneros",
           "openPeople": "Abrir pessoas",
-          "openAccount": "Abrir conta"
+          "openAccount": "Abrir conta",
+          "more": "Mais",
+          "offline": "Offline",
+          "discover": "Descobrir",
+          "actions": "Ações"
         },
         "errors": {
           "offline": "Parece que você está offline. Verifique sua conexão e tente novamente.",

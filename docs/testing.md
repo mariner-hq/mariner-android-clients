@@ -78,12 +78,28 @@
   with the in-memory test Keystore and cover sign-in to Home, persisted-session
   restore, item detail/back and Activity recreation on compact phone and TV
   viewports, with no unexpected requests and protected-request auth assertions.
+  Mobile system bar tests share the mobile shell harness and cover resolved
+  theme background polarity against WCAG contrast (including mid-gray
+  backgrounds and the white/black crossover), configuration-change reapplication,
+  sign-out reset and the API 24-25 opaque navigation bar fallback at launch.
   Emulator instrumentation remains a separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
   callbacks, accessibility semantics, large font and RTL behavior without
   hardcoded strings.
+- Mobile Home layout and More-sheet tests cover media-section order and
+  leading-section selection, wide Continue watching cards, Watch together
+  spotlight/invitation and Libraries placement (including split Recently added
+  rows), masthead Search/Account/More, grouped sheet callbacks, dismissal,
+  disabled Refresh, compact/landscape reachability of complete cards and next
+  sections, error/empty retry/Downloads recovery, maintenance/refresh feedback
+  and scroll anchoring, tablet max-width centering, RTL/large-font behavior,
+  bounded library chips, lazy recent rows, feed scroll restoration and
+  duplicate-id key stability. These are Robolectric Compose tests of
+  reachability in the JVM test harness, not installed-device layout, touch,
+  TalkBack or physical-device checks; manual installed checks remain in
+  `docs/release.md`.
 - M3 playback tests cover planner/progress/state-machine rules, Media3 source
   and OkHttp data-source scoping/Range/redirect behavior, API playback
   endpoints/HLS status/DTO defaults, ViewModel/controller direct/HLS planning,

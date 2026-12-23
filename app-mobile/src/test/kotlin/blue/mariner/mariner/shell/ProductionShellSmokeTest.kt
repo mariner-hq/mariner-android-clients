@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -66,16 +67,190 @@ class ProductionShellSmokeTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
+    private val harness = ProductionShellTestHarness(composeRule)
+    private val context get() = harness.context
+    private val server get() = harness.server
+
+    @Before
+    fun setUp() = harness.setUp()
+
+    @After
+    fun tearDown() = harness.tearDown()
+
+    @Test
+    fun `sign in opens home detail back and survives activity recreation`() {
+        val scenario = harness.launch()
+        harness.awaitLogin()
+
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields[0].performScrollTo().performTextInput(server.baseUrl())
+        fields[1].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
+        fields[2].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText("Alex").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_close))
+            .performClick()
+        composeRule.onNodeWithText("Alex").assertDoesNotExist()
+        harness.awaitEventStreamOpens(1)
+        assertNotNull(
+            "Expected the signed-in session to configure the shared artwork loader",
+            MarinerImageLoader.Shared.namespace
+        )
+        assertNotNull(
+            "Expected the production application to install a download work runtime",
+            DownloadWorkRuntimeRegistry.current()
+        )
+        val eventStreamsBeforeRecreate = server.eventStreamOpenCount
+        assertEquals(
+            "Expected one authenticated viewer event stream before recreation",
+            1,
+            eventStreamsBeforeRecreate
+        )
+        assertEquals(1, server.requestsTo("/api/v1/events").size)
+
+        val login = server.requestsTo("/api/v1/auth/login").single()
+        assertEquals("POST", login.method)
+        val home = server.requestsTo("/api/v1/home").single()
+        assertEquals("Bearer ${ShellWireFixtures.SESSION_TOKEN}", home.header("Authorization"))
+        assertEquals(ShellWireFixtures.DEVICE_TOKEN, home.header("X-Mariner-Device"))
+
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(context.getString(R.string.detail_itemTitle))
+        harness.scrollToText(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
+        harness.scrollToText("A linguist meets visitors.")
+        composeRule.onNodeWithText("A linguist meets visitors.").assertIsDisplayed()
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size
+        )
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+
+        scenario.recreate()
+        composeRule.waitForIdle()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        harness.awaitEventStreamOpens(eventStreamsBeforeRecreate + 1)
+        assertEquals(
+            "Expected one new authenticated viewer event stream after recreation",
+            eventStreamsBeforeRecreate + 1,
+            server.eventStreamOpenCount
+        )
+        assertEquals(server.eventStreamOpenCount, server.requestsTo("/api/v1/events").size)
+        assertEquals(1, server.requestsTo("/api/v1/auth/login").size)
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `persisted signed in session restores home without showing login`() {
+        harness.persistSignedInSession()
+
+        harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.login_title)).assertDoesNotExist()
+        harness.awaitEventStreamOpens(1)
+        assertEquals(
+            "Expected one authenticated viewer event stream after session restore",
+            1,
+            server.eventStreamOpenCount
+        )
+        assertEquals(1, server.requestsTo("/api/v1/events").size)
+        assertTrue(server.requestsTo("/api/v1/auth/login").isEmpty())
+        assertTrue(server.requestsTo("/api/v1/auth/me").isNotEmpty())
+        val home = server.requestsTo("/api/v1/home")
+        assertEquals(1, home.size)
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `account sign out confirms this account offline copies and returns to login`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
+            .assertIsDisplayed()
+            .performClick()
+        harness.awaitSignedInText(context.getString(R.string.account_title))
+        harness.scrollToText(context.getString(R.string.common_signOut))
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
+
+        val dialogTitle = context.getString(R.string.account_signOutTitle)
+        composeRule.waitUntil(timeoutMillis = 10_000) { harness.showsText(dialogTitle) }
+        composeRule.onNodeWithText(dialogTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.account_signOutMessage))
+            .assertIsDisplayed()
+        composeRule.onNode(
+            hasText(context.getString(R.string.common_cancel)) and
+                hasClickAction() and
+                hasAnyAncestor(isDialog())
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.account_title)).assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) { harness.showsText(dialogTitle) }
+        composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
+            .performClick()
+        harness.awaitLogin()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            server.requestsTo("/api/v1/auth/logout").isNotEmpty()
+        }
+        assertNull(
+            runBlocking { SessionStorageFactory.createSessionPersistence(context).read() }
+        )
+        val logout = server.requestsTo("/api/v1/auth/logout").single()
+        assertEquals("POST", logout.method)
+        assertEquals(
+            "Bearer ${ShellWireFixtures.SESSION_TOKEN}",
+            logout.header("Authorization")
+        )
+        assertEquals(ShellWireFixtures.DEVICE_TOKEN, logout.header("X-Mariner-Device"))
+        assertTrue(
+            "Protected requests missing auth: ${server.missingAuthRequests.map { it.path }}",
+            server.missingAuthRequests.isEmpty()
+        )
+        assertTrue(
+            "Sign out must not delete server downloads: ${server.unexpectedRequests}",
+            server.unexpectedRequests.none { it.contains("DELETE", ignoreCase = true) }
+        )
+    }
+}
+
+/**
+ * Shared Robolectric shell fixture harness for tests that launch the real
+ * mobile MainActivity. It owns process isolation, persisted session fixtures,
+ * WorkManager setup and shared Compose wait helpers.
+ */
+internal class ProductionShellTestHarness(private val composeRule: ComposeTestRule) {
     private val previousLocale = Locale.getDefault()
     private val previousLocaleList = LocaleList.getDefault()
     private val previousEffectiveLocale = AppLocaleRuntime.effectiveLocale
     private val previousTheme = MarinerThemeRuntime.current
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    val context: Context = ApplicationProvider.getApplicationContext()
     private val previousResourceLocale = context.resources.configuration.locales[0]
-    private val server = ShellFixtureServer().start()
+    val server = ShellFixtureServer().start()
     private val scenarios = mutableListOf<ActivityScenario<MainActivity>>()
 
-    @Before
     fun setUp() {
         TestAndroidKeyStore.install()
         initializeWorkManagerForTestProcess()
@@ -87,7 +262,6 @@ class ProductionShellSmokeTest {
         AppLocaleRuntime.effectiveLocale = null
     }
 
-    @After
     fun tearDown() {
         val failures = mutableListOf<Throwable>()
         fun attempt(action: () -> Unit) {
@@ -123,159 +297,7 @@ class ProductionShellSmokeTest {
         }
     }
 
-    @Test
-    fun `sign in opens home detail back and survives activity recreation`() {
-        val scenario = launch()
-        awaitLogin()
-
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields[0].performScrollTo().performTextInput(server.baseUrl())
-        fields[1].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
-        fields[2].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.login_connect))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
-
-        awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
-        composeRule.onNodeWithText("Alex").assertIsDisplayed()
-        awaitEventStreamOpens(1)
-        assertNotNull(
-            "Expected the signed-in session to configure the shared artwork loader",
-            MarinerImageLoader.Shared.namespace
-        )
-        assertNotNull(
-            "Expected the production application to install a download work runtime",
-            DownloadWorkRuntimeRegistry.current()
-        )
-        val eventStreamsBeforeRecreate = server.eventStreamOpenCount
-        assertEquals(
-            "Expected one authenticated viewer event stream before recreation",
-            1,
-            eventStreamsBeforeRecreate
-        )
-        assertEquals(1, server.requestsTo("/api/v1/events").size)
-
-        val login = server.requestsTo("/api/v1/auth/login").single()
-        assertEquals("POST", login.method)
-        val home = server.requestsTo("/api/v1/home").single()
-        assertEquals("Bearer ${ShellWireFixtures.SESSION_TOKEN}", home.header("Authorization"))
-        assertEquals(ShellWireFixtures.DEVICE_TOKEN, home.header("X-Mariner-Device"))
-
-        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
-        awaitSignedInText(context.getString(R.string.detail_itemTitle))
-        scrollToText(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
-        scrollToText("A linguist meets visitors.")
-        composeRule.onNodeWithText("A linguist meets visitors.").assertIsDisplayed()
-        assertEquals(
-            1,
-            server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size
-        )
-
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
-            .performClick()
-        awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
-
-        scenario.recreate()
-        composeRule.waitForIdle()
-        awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
-        awaitEventStreamOpens(eventStreamsBeforeRecreate + 1)
-        assertEquals(
-            "Expected one new authenticated viewer event stream after recreation",
-            eventStreamsBeforeRecreate + 1,
-            server.eventStreamOpenCount
-        )
-        assertEquals(server.eventStreamOpenCount, server.requestsTo("/api/v1/events").size)
-        assertEquals(1, server.requestsTo("/api/v1/auth/login").size)
-        assertRequestContract()
-    }
-
-    @Test
-    fun `persisted signed in session restores home without showing login`() {
-        persistSignedInSession()
-
-        launch()
-        awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.login_title)).assertDoesNotExist()
-        awaitEventStreamOpens(1)
-        assertEquals(
-            "Expected one authenticated viewer event stream after session restore",
-            1,
-            server.eventStreamOpenCount
-        )
-        assertEquals(1, server.requestsTo("/api/v1/events").size)
-        assertTrue(server.requestsTo("/api/v1/auth/login").isEmpty())
-        assertTrue(server.requestsTo("/api/v1/auth/me").isNotEmpty())
-        val home = server.requestsTo("/api/v1/home")
-        assertEquals(1, home.size)
-        assertRequestContract()
-    }
-
-    @Test
-    fun `account sign out confirms this account offline copies and returns to login`() {
-        persistSignedInSession()
-        launch()
-        awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
-            .assertIsDisplayed()
-            .performClick()
-        awaitSignedInText(context.getString(R.string.account_title))
-        scrollToText(context.getString(R.string.common_signOut))
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
-
-        val dialogTitle = context.getString(R.string.account_signOutTitle)
-        composeRule.waitUntil(timeoutMillis = 10_000) { showsText(dialogTitle) }
-        composeRule.onNodeWithText(dialogTitle).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.account_signOutMessage))
-            .assertIsDisplayed()
-        composeRule.onNode(
-            hasText(context.getString(R.string.common_cancel)) and
-                hasClickAction() and
-                hasAnyAncestor(isDialog())
-        ).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.account_title)).assertIsDisplayed()
-
-        composeRule.onNodeWithText(context.getString(R.string.common_signOut))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.waitUntil(timeoutMillis = 10_000) { showsText(dialogTitle) }
-        composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
-            .performClick()
-        awaitLogin()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            server.requestsTo("/api/v1/auth/logout").isNotEmpty()
-        }
-        assertNull(
-            runBlocking { SessionStorageFactory.createSessionPersistence(context).read() }
-        )
-        val logout = server.requestsTo("/api/v1/auth/logout").single()
-        assertEquals("POST", logout.method)
-        assertEquals(
-            "Bearer ${ShellWireFixtures.SESSION_TOKEN}",
-            logout.header("Authorization")
-        )
-        assertEquals(ShellWireFixtures.DEVICE_TOKEN, logout.header("X-Mariner-Device"))
-        assertTrue(
-            "Protected requests missing auth: ${server.missingAuthRequests.map { it.path }}",
-            server.missingAuthRequests.isEmpty()
-        )
-        assertTrue(
-            "Sign out must not delete server downloads: ${server.unexpectedRequests}",
-            server.unexpectedRequests.none { it.contains("DELETE", ignoreCase = true) }
-        )
-    }
-
-    private fun persistSignedInSession() {
+    fun persistSignedInSession() {
         runBlocking {
             SessionStorageFactory.createSessionPersistence(context).write(
                 Session(
@@ -364,7 +386,7 @@ class ProductionShellSmokeTest {
         )
     }
 
-    private fun awaitEventStreamOpens(minimum: Int) {
+    fun awaitEventStreamOpens(minimum: Int) {
         try {
             composeRule.waitUntil(timeoutMillis = 10_000) {
                 server.eventStreamOpenCount >= minimum
@@ -393,7 +415,7 @@ class ProductionShellSmokeTest {
         }
     }
 
-    private fun assertRequestContract() {
+    fun assertRequestContract() {
         assertTrue(
             "Unexpected requests: ${server.unexpectedRequests}",
             server.unexpectedRequests.isEmpty()
@@ -418,17 +440,17 @@ class ProductionShellSmokeTest {
         }
     }
 
-    private fun launch(): ActivityScenario<MainActivity> =
+    fun launch(): ActivityScenario<MainActivity> =
         ActivityScenario.launch(MainActivity::class.java).also { scenarios += it }
 
-    private fun awaitLogin() {
+    fun awaitLogin() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             showsText(context.getString(R.string.login_title))
         }
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
     }
 
-    private fun awaitHomeItem(text: String, allowTransientLogin: Boolean = false) {
+    fun awaitHomeItem(text: String, allowTransientLogin: Boolean = false) {
         awaitCondition(
             description = text,
             allowTransientLogin = allowTransientLogin,
@@ -447,7 +469,7 @@ class ProductionShellSmokeTest {
         scrollToText(text)
     }
 
-    private fun scrollToText(text: String) {
+    fun scrollToText(text: String) {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             if (showsText(text)) return@waitUntil true
             if (hasScrollable()) {
@@ -462,7 +484,7 @@ class ProductionShellSmokeTest {
         composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
 
-    private fun awaitSignedInText(text: String, allowTransientLogin: Boolean = false) {
+    fun awaitSignedInText(text: String, allowTransientLogin: Boolean = false) {
         awaitCondition(
             description = text,
             allowTransientLogin = allowTransientLogin,
@@ -520,7 +542,7 @@ class ProductionShellSmokeTest {
         failure?.let { throw it }
     }
 
-    private fun showsText(text: String): Boolean =
+    fun showsText(text: String): Boolean =
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     private fun hasScrollable(): Boolean = runCatching {

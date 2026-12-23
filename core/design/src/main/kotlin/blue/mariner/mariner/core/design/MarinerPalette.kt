@@ -12,14 +12,16 @@ object MarinerPalette {
     private val brandPortLight = Color(0xFF37D2BC)
     private val brandPortLightGlow = Color(0xFFC9FFF3)
 
-    private fun token(name: String): Color {
-        val snapshot = MarinerThemeRuntime.current
-        return snapshot.color(name)
-            ?: MarinerThemeSnapshot.MarinerDark.color(name)
-            ?: Color.Transparent
-    }
+    private fun token(name: String): Color = token(MarinerThemeRuntime.current, name)
 
-    val Background: Color get() = token("background")
+    private fun token(snapshot: MarinerThemeSnapshot, name: String): Color = snapshot.color(name)
+        ?: MarinerThemeSnapshot.MarinerDark.color(name)
+        ?: Color.Transparent
+
+    /** Resolves the semantic background token for [snapshot] with embedded fallbacks. */
+    fun backgroundFor(snapshot: MarinerThemeSnapshot): Color = token(snapshot, "background")
+
+    val Background: Color get() = backgroundFor(MarinerThemeRuntime.current)
     val SurfaceContainerLowest: Color get() = token("surface-container-lowest")
     val SurfaceContainerLow: Color get() = token("surface-container-low")
     val SurfaceContainer: Color get() = token("surface-container")

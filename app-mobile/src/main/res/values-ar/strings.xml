@@ -495,8 +495,10 @@
     <string name="genres_war">حرب</string>
     <string name="genres_warPolitics">حرب وسياسة</string>
     <string name="genres_western">غربي</string>
+    <string name="home_actions">إجراءات</string>
     <string name="home_continueWatching">متابعة المشاهدة</string>
     <string name="home_couldNotLoad">تعذر تحميل مكتبتك</string>
+    <string name="home_discover">اكتشف</string>
     <string name="home_downloads">التنزيلات</string>
     <string name="home_downloadsDescription">فتح التنزيلات</string>
     <string name="home_emptyNoItems">هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.</string>
@@ -513,7 +515,9 @@
     <string name="home_libraryTypeTv">برامج تلفزيونية</string>
     <string name="home_loading">جارٍ تحميل مكتبتك</string>
     <string name="home_loadingAccessibility">جارٍ تحميل المكتبة</string>
+    <string name="home_more">المزيد</string>
     <string name="home_noPosterDescription">لا يتوفر ملصق فني</string>
+    <string name="home_offline">دون اتصال</string>
     <string name="home_openAccount">فتح الحساب</string>
     <string name="home_openCollections">فتح المجموعات</string>
     <string name="home_openFavorites">فتح المفضلة</string>

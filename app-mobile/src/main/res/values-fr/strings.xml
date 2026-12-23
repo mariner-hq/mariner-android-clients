@@ -495,8 +495,10 @@
     <string name="genres_war">Guerre</string>
     <string name="genres_warPolitics">Guerre et politique</string>
     <string name="genres_western">Western</string>
+    <string name="home_actions">Actions</string>
     <string name="home_continueWatching">Reprendre la lecture</string>
     <string name="home_couldNotLoad">Impossible de charger votre bibliothèque</string>
+    <string name="home_discover">Découvrir</string>
     <string name="home_downloads">Téléchargements</string>
     <string name="home_downloadsDescription">Ouvrir les téléchargements</string>
     <string name="home_emptyNoItems">Cette bibliothèque est vide. Ajoutez-y des médias et revenez bientôt.</string>
@@ -513,7 +515,9 @@
     <string name="home_libraryTypeTv">Séries</string>
     <string name="home_loading">Chargement de votre bibliothèque</string>
     <string name="home_loadingAccessibility">Chargement de la bibliothèque</string>
+    <string name="home_more">Plus</string>
     <string name="home_noPosterDescription">Aucune affiche disponible</string>
+    <string name="home_offline">Hors ligne</string>
     <string name="home_openAccount">Ouvrir le compte</string>
     <string name="home_openCollections">Ouvrir les collections</string>
     <string name="home_openFavorites">Ouvrir les favoris</string>
