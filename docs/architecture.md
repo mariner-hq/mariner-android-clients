@@ -455,14 +455,25 @@ dismissible signed-in notice banner above every signed-in TV route rather than
 Account-only. Activity-scoped `TvNavigationViewModel` retains the back stack
 with shared saved-state-aware per-destination owners (`DestinationScopeStore`)
 and SaveableStateHolder; TV surfaces
-cover Login, Home rows (Featured/Continue Watching/Up Next/Favorites/Recently
-Added and libraries empty-state distinction), Libraries/Browse with paging,
-Item/Show/Season detail (missing-item play disabled), paged Search with
-read-only people, Account/sign-out confirmation, and direct/HLS playback. TV
-tokens use custom token-styled focusable surfaces and remote D-pad/center/Back
-handling with explicit initial/fallback focus per screen/state, Account Back
-cancelling sign-out confirmation and Browse/Show/Season focus restoration;
-Compose for TV dependency is retained for platform compatibility. TV playback
+cover Login, Home shelves (Featured/Continue Watching/Up Next/Favorites/
+Recently Added and libraries empty-state distinction), Libraries/Browse with
+paging, Item/Show/Season detail (missing-item play disabled), paged Search
+with read-only people, Account/sign-out confirmation, and direct/HLS playback.
+TV Home uses lazy vertical shelves and lazy horizontal rows with stable keyed
+shelf/card identity (disambiguating duplicate keys without renaming real ids);
+lazy composition keeps poster requests bounded to composed cards as shelves
+enter view.
+Focus is restored by shelf/card identity across content reorder, Back and
+Activity recreation, falling back to the first card of the same shelf, then
+the same card in another shelf, then the first card. Focus ownership preserves
+top navigation/refresh focus through background updates, invalidates pending
+targets removed mid-navigation, handles queued rapid D-pad moves into
+uncomposed shelves, and keeps vertical scroll stable on horizontal same-shelf
+moves (including RTL and clipped large text). TV tokens use custom
+token-styled focusable surfaces and remote D-pad/center/Back handling with
+explicit initial/fallback focus per screen/state, Account Back cancelling
+sign-out confirmation and Browse/Show/Season focus restoration; Compose for TV
+dependency is retained for platform compatibility. TV playback
 uses Media3 ExoPlayer and core:playback rules/boundary with scoped
 `core:api` MediaRequestResolver transport: direct/HLS planning, saved
 resume/completed handling, unique client session id, bounded HLS start 503
@@ -544,7 +555,9 @@ revision retry, atomic namespace/fetcher updates and sign-out clearing) with
 Port Light/initials placeholders across Home, Browse, detail heroes, cast/crew
 headshots, season rows, Search, Favorites, Collections detail entries, Genres,
 People/Person detail, Smart Playlist detail entries, party/chat, Account and
-playback next-up on mobile and Home/Browse/detail/Search/Account on TV. Avatar
+playback next-up on mobile and Home/Browse/detail/Search/Account on TV; lazy
+TV Home composition bounds poster requests to composed cards as shelves enter
+view. Avatar
 pickers use lazy grids/lists with the verified shipped avatar catalog, Clear
 option, profile updates/errors/401 fencing, and TV Back orders avatar picker
 before sign-out confirmation. Four typed image-serving routes are pinned in
