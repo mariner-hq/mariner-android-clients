@@ -2,11 +2,14 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -47,10 +50,24 @@ class TvPlaybackControlsTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val accessibilityManager = RecordingAccessibilityManager()
     private var virtualNowMs = 0L
 
     private fun controls(): TvPlaybackControlsHolder =
         TvPlaybackControlsHolder(clockMs = { virtualNowMs })
+
+    private fun setPlaybackContent(
+        accessibility: ComposeAccessibilityManager = accessibilityManager,
+        content: @Composable () -> Unit
+    ) {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides accessibility) {
+                MarinerTheme {
+                    content()
+                }
+            }
+        }
+    }
 
     private fun readyState(
         isPlaying: Boolean = true,
@@ -99,24 +116,26 @@ class TvPlaybackControlsTest {
     fun `ready playing hides chrome at idle timeout without progress ticks resetting it`() {
         val controls = controls()
         var uiState by mutableStateOf(readyState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = uiState,
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = uiState,
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         assertVisible()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
             .assertIsFocused()
+        assertTrue(accessibilityManager.requestedTimeouts.isNotEmpty())
+        assertTrue(accessibilityManager.requestedTimeouts.all { it == 3_000L })
+        assertTrue(accessibilityManager.lastContainsText)
+        assertTrue(accessibilityManager.lastContainsControls)
 
         advance(controls, 2_000L)
         assertVisible()
@@ -135,19 +154,17 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var toggles = 0
         var seeks = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = { seeks += 1 },
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = { seeks += 1 },
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -165,29 +182,29 @@ class TvPlaybackControlsTest {
     }
 
     @Test
-    fun `center reveal does not activate and an explicit center press toggles once`() {
+    fun `held center reveal does not activate and an explicit center press toggles once`() {
         val controls = controls()
         var toggles = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
         assertHidden()
 
         composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionCenter)
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(1_000L)
+            keyUp(Key.DirectionCenter)
         }
         composeRule.waitForIdle()
         assertVisible()
@@ -205,19 +222,17 @@ class TvPlaybackControlsTest {
     fun `repeated reveal hide cycles and rapid input keep focus and reset idle time`() {
         val controls = controls()
         var toggles = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         repeat(3) {
@@ -248,19 +263,17 @@ class TvPlaybackControlsTest {
     fun `pause buffering and error show controls and keep them visible`() {
         val controls = controls()
         var uiState by mutableStateOf(readyState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = uiState,
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = uiState,
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -315,30 +328,84 @@ class TvPlaybackControlsTest {
     }
 
     @Test
-    fun `fallback notice keeps controls visible`() {
+    fun `steady playing fallback shows notice then auto hides after readable interval`() {
         val controls = controls()
         val uiState = readyState(reason = PlaybackReason.PlaybackError)
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = uiState,
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        val notice = context.getString(R.string.tvPlayback_fallbackNotice)
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = uiState,
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
-            .assertIsDisplayed()
-        advance(controls, 60_000L)
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
         assertVisible()
+        assertTrue(accessibilityManager.requestedTimeouts.isNotEmpty())
+        assertTrue(
+            accessibilityManager.requestedTimeouts.all {
+                it == TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS
+            }
+        )
+
+        advance(controls, TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS - 1)
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        assertVisible()
+        advance(controls, 1)
+        assertHidden()
+        composeRule.onNodeWithText(notice).assertDoesNotExist()
+
+        composeRule.onNode(isFocused()).performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        assertVisible()
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        advance(controls, TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS - 1)
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        advance(controls, 1)
+        assertHidden()
+        composeRule.onNodeWithText(notice).assertDoesNotExist()
+    }
+
+    @Test
+    fun `fallback transition from hidden playback reveals notice for readable interval`() {
+        val controls = controls()
+        var uiState by mutableStateOf(readyState())
+        val notice = context.getString(R.string.tvPlayback_fallbackNotice)
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = uiState,
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
+        }
+        composeRule.waitForIdle()
+        advance(controls, 3_000L)
+        assertHidden()
+
+        composeRule.runOnIdle {
+            uiState = uiState.copy(reason = PlaybackReason.PlaybackError)
+        }
+        composeRule.waitForIdle()
+        assertVisible()
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        advance(controls, TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS - 1)
+        composeRule.onNodeWithText(notice).assertIsDisplayed()
+        advance(controls, 1)
+        assertHidden()
+        composeRule.onNodeWithText(notice).assertDoesNotExist()
     }
 
     @Test
@@ -348,23 +415,21 @@ class TvPlaybackControlsTest {
         val owner = TestBackDispatcherOwner()
         val backInput = TestBackInput()
         owner.navigationEventDispatcher.addInput(backInput)
-        composeRule.setContent {
+        setPlaybackContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
             ) {
-                MarinerTheme {
-                    BackHandler { closes += 1 }
-                    TvPlaybackScreenContent(
-                        state = readyState(),
-                        onClose = { closes += 1 },
-                        onRetry = {},
-                        onReplay = {},
-                        onTogglePlayPause = {},
-                        onSeek = {},
-                        controls = controls,
-                        touchExplorationEnabled = false
-                    )
-                }
+                BackHandler { closes += 1 }
+                TvPlaybackScreenContent(
+                    state = readyState(),
+                    onClose = { closes += 1 },
+                    onRetry = {},
+                    onReplay = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    controls = controls,
+                    touchExplorationEnabled = false
+                )
             }
         }
         composeRule.waitForIdle()
@@ -392,19 +457,17 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var toggles = 0
         val seeks = mutableListOf<Long>()
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = { seeks += it },
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = { seeks += it },
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -439,37 +502,98 @@ class TvPlaybackControlsTest {
     }
 
     @Test
-    fun `touch exploration keeps controls visible for the extended timeout`() {
+    fun `held media play pause key repeats do not multiply toggles`() {
         val controls = controls()
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = true
-                )
-            }
+        var toggles = 0
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
-        assertVisible()
-        advance(controls, 6_999L)
-        assertVisible()
-        advance(controls, 1L)
         assertHidden()
 
         composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionCenter)
+            keyDown(Key.MediaPlayPause)
+            advanceEventTime(1_500L)
+            keyUp(Key.MediaPlayPause)
         }
+        composeRule.waitForIdle()
+        assertEquals(1, toggles)
+        assertVisible()
+    }
+
+    @Test
+    fun `enabling exploration during hidden playback reveals controls and prevents auto hide`() {
+        val controls = controls()
+        var touchExplorationEnabled by mutableStateOf(false)
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = touchExplorationEnabled
+            )
+        }
+        composeRule.waitForIdle()
+        advance(controls, 3_000L)
+        assertHidden()
+
+        composeRule.runOnIdle { touchExplorationEnabled = true }
         composeRule.waitForIdle()
         assertVisible()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
             .assertIsFocused()
+        advance(controls, 60_000L)
+        assertVisible()
+
+        composeRule.runOnIdle { touchExplorationEnabled = false }
+        composeRule.waitForIdle()
+        advance(controls, 2_999L)
+        assertVisible()
+        advance(controls, 1L)
+        assertHidden()
+    }
+
+    @Test
+    fun `non-touch-exploration respects system recommended controls timeout`() {
+        val controls = controls()
+        val recommended = RecordingAccessibilityManager().apply {
+            recommendedTimeout = { original -> original + 4_000L }
+        }
+        setPlaybackContent(accessibility = recommended) {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = false
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(recommended.requestedTimeouts.isNotEmpty())
+        assertTrue(recommended.requestedTimeouts.all { it == 3_000L })
+        assertTrue(recommended.lastContainsText)
+        assertTrue(recommended.lastContainsControls)
+        advance(controls, 6_999L)
+        assertVisible()
+        advance(controls, 1L)
+        assertHidden()
     }
 
     @Test
@@ -477,19 +601,17 @@ class TvPlaybackControlsTest {
         val controls = controls()
         val seeks = mutableListOf<Long>()
         var closes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = { closes += 1 },
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = { seeks += it },
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
+        setPlaybackContent {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = { closes += 1 },
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = { seeks += it },
+                controls = controls,
+                touchExplorationEnabled = false
+            )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -532,6 +654,27 @@ class TvPlaybackControlsTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(1, closes)
+    }
+
+    private class RecordingAccessibilityManager : ComposeAccessibilityManager {
+        var recommendedTimeout: (Long) -> Long = { it }
+        val requestedTimeouts = mutableListOf<Long>()
+        var lastContainsIcons = false
+        var lastContainsText = false
+        var lastContainsControls = false
+
+        override fun calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis: Long,
+            containsIcons: Boolean,
+            containsText: Boolean,
+            containsControls: Boolean
+        ): Long {
+            requestedTimeouts += originalTimeoutMillis
+            lastContainsIcons = containsIcons
+            lastContainsText = containsText
+            lastContainsControls = containsControls
+            return recommendedTimeout(originalTimeoutMillis)
+        }
     }
 
     private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {

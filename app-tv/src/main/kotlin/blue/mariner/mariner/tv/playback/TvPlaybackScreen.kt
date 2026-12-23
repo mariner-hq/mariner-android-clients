@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -89,6 +91,21 @@ fun TvPlaybackScreen(
     val accessibilityManager = remember(context) {
         context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
     }
+    var touchExplorationEnabled by remember {
+        mutableStateOf(accessibilityManager?.isTouchExplorationEnabled == true)
+    }
+    DisposableEffect(accessibilityManager) {
+        val listener = object : AccessibilityManager.TouchExplorationStateChangeListener {
+            override fun onTouchExplorationStateChanged(enabled: Boolean) {
+                touchExplorationEnabled = enabled
+            }
+        }
+        accessibilityManager?.addTouchExplorationStateChangeListener(listener)
+        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true
+        onDispose {
+            accessibilityManager?.removeTouchExplorationStateChangeListener(listener)
+        }
+    }
     val controls = remember {
         TvPlaybackControlsHolder(clockMs = { SystemClock.elapsedRealtime() })
     }
@@ -100,7 +117,7 @@ fun TvPlaybackScreen(
         onTogglePlayPause = onTogglePlayPause,
         onSeek = onSeek,
         controls = controls,
-        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true,
+        touchExplorationEnabled = touchExplorationEnabled,
         modifier = modifier,
         playerSurface = playerSurface
     )
@@ -125,22 +142,39 @@ internal fun TvPlaybackScreenContent(
     val rootFocus = remember { FocusRequester() }
     var scrubFraction by remember(state.itemId) { mutableStateOf<Float?>(null) }
     var pendingRevealKey by remember { mutableStateOf<Key?>(null) }
+    val accessibilityManager = LocalAccessibilityManager.current
     val autoHideEligible = state.phase == TvPlaybackUiPhase.Ready &&
         state.isPlaying &&
-        !state.isFallback &&
         scrubFraction == null
+    val controlsTimeoutMs = remember(state.isFallback, accessibilityManager) {
+        val baseTimeoutMs = if (state.isFallback) {
+            TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS
+        } else {
+            TvPlaybackControlsHolder.DEFAULT_IDLE_TIMEOUT_MS
+        }
+        accessibilityManager?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = baseTimeoutMs,
+            containsIcons = false,
+            containsText = true,
+            containsControls = true
+        ) ?: baseTimeoutMs
+    }
 
-    LaunchedEffect(autoHideEligible, touchExplorationEnabled) {
-        controls.updateEligibility(autoHideEligible, touchExplorationEnabled)
+    LaunchedEffect(autoHideEligible, touchExplorationEnabled, state.isFallback, controlsTimeoutMs) {
+        controls.update(
+            eligible = autoHideEligible,
+            touchExplorationEnabled = touchExplorationEnabled,
+            fallbackNotice = state.isFallback,
+            timeoutMs = controlsTimeoutMs
+        )
     }
     LaunchedEffect(controls.revision) {
-        while (controls.visible && controls.isEligible) {
+        while (controls.canAutoHide) {
             val remaining = controls.remainingIdleMs()
             if (remaining > 0L) {
                 delay(remaining)
             } else {
                 controls.onIdleTimeout()
-                if (controls.visible) break
             }
         }
     }
@@ -181,30 +215,41 @@ internal fun TvPlaybackScreenContent(
                     return@onPreviewKeyEvent true
                 }
                 pendingRevealKey = null
+                val isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0
                 when (key) {
                     Key.MediaPlayPause -> {
-                        controls.onInteraction()
-                        onTogglePlayPause()
+                        if (!isRepeat) {
+                            controls.onInteraction()
+                            onTogglePlayPause()
+                        }
                         true
                     }
                     Key.MediaPlay -> {
-                        controls.onInteraction()
-                        if (!state.isPlaying) onTogglePlayPause()
+                        if (!isRepeat) {
+                            controls.onInteraction()
+                            if (!state.isPlaying) onTogglePlayPause()
+                        }
                         true
                     }
                     Key.MediaPause -> {
-                        controls.onInteraction()
-                        if (state.isPlaying) onTogglePlayPause()
+                        if (!isRepeat) {
+                            controls.onInteraction()
+                            if (state.isPlaying) onTogglePlayPause()
+                        }
                         true
                     }
                     Key.MediaRewind -> {
-                        controls.onInteraction()
-                        onSeek((state.positionMs - TV_PLAYBACK_SEEK_STEP_MS).coerceAtLeast(0L))
+                        if (!isRepeat) {
+                            controls.onInteraction()
+                            onSeek((state.positionMs - TV_PLAYBACK_SEEK_STEP_MS).coerceAtLeast(0L))
+                        }
                         true
                     }
                     Key.MediaFastForward -> {
-                        controls.onInteraction()
-                        onSeek(state.positionMs + TV_PLAYBACK_SEEK_STEP_MS)
+                        if (!isRepeat) {
+                            controls.onInteraction()
+                            onSeek(state.positionMs + TV_PLAYBACK_SEEK_STEP_MS)
+                        }
                         true
                     }
                     else -> {
