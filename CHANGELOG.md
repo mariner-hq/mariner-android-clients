@@ -257,6 +257,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from higher WCAG contrast against the background, keep API 24-25 navigation
   bars opaque with the embedded dark fallback, and reuse the shared shell test
   harness instead of duplicating production shell setup.
+- The mobile window background now tracks the resolved theme alongside system
+  bar icons, so status and navigation inset strips stay legible after runtime
+  theme transitions, RTL locale Activity recreation and theme reset instead of
+  showing the stale embedded dark window background.
 
 ## [0.1.0] - 2026-12-21
 

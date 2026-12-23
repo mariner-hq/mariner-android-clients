@@ -1,8 +1,13 @@
 package blue.mariner.mariner.shell
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Insets
 import android.os.Build
 import android.os.Looper
+import android.view.WindowInsets
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +22,10 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.core.testing.ShellWireFixtures
+import blue.mariner.mariner.language.AppLocale
+import blue.mariner.mariner.language.AppLocaleRuntime
+import blue.mariner.mariner.language.MarinerLocaleResources
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,9 +60,17 @@ class SystemBarAppearanceTest {
     fun `resolved theme background drives status and navigation icon appearance at runtime`() {
         val scenario = harness.launch()
         harness.awaitLogin()
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
 
         applyTheme(
             scenario,
@@ -66,9 +83,17 @@ class SystemBarAppearanceTest {
                 )
             )
         )
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFFF8FAFC)
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFFF8FAFC)
+        )
 
         applyTheme(
             scenario,
@@ -81,9 +106,17 @@ class SystemBarAppearanceTest {
                 )
             )
         )
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = Color(0xFF112233)
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = Color(0xFF112233)
+        )
 
         applyTheme(
             scenario,
@@ -96,9 +129,17 @@ class SystemBarAppearanceTest {
                 )
             )
         )
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFF999999)
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFF999999)
+        )
 
         applyTheme(
             scenario,
@@ -111,25 +152,113 @@ class SystemBarAppearanceTest {
                 )
             )
         )
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFFFAF7F2)
+        )
 
         scenario.onActivity { activity ->
             MarinerThemeRuntime.reset()
         }
         idleMainLooper()
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
+    }
+
+    @Test
+    fun `rtl locale recreation keeps rendered inset backgrounds and icons in sync`() {
+        val scenario = harness.launch()
+        harness.awaitLogin()
+        applyTheme(
+            scenario,
+            ResolvedTheme(
+                id = "paper",
+                name = "Paper",
+                tokens = mapOf(
+                    "color-scheme" to "light",
+                    "background" to "#f8fafc"
+                )
+            )
+        )
+        switchLocale(scenario, AppLocale.AR)
+        scenario.recreate()
+        composeRule.waitForIdle()
+        idleMainLooper()
+        harness.awaitLogin()
+        scenario.onActivity { activity ->
+            assertEquals(
+                "ar",
+                activity.resources.configuration.locales[0].language
+            )
+            assertEquals(
+                android.view.View.LAYOUT_DIRECTION_RTL,
+                activity.resources.configuration.layoutDirection
+            )
+        }
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFFF8FAFC)
+        )
+
+        applyTheme(
+            scenario,
+            ResolvedTheme(
+                id = "night",
+                name = "Night",
+                tokens = mapOf(
+                    "color-scheme" to "dark",
+                    "background" to "#112233"
+                )
+            )
+        )
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = Color(0xFF112233)
+        )
+
+        scenario.onActivity { MarinerThemeRuntime.reset() }
+        idleMainLooper()
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
     }
 
     @Test
     @Config(sdk = [Build.VERSION_CODES.N])
-    fun `api 24 to 25 keeps opaque navigation fallback when launched light`() {
-        MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight, cache = false)
+    fun `api 24 to 25 keeps opaque navigation fallback with light theme`() {
         val scenario = harness.launch()
-        assertSystemBars(scenario, useLightIcons = false)
+        harness.awaitLogin()
+        MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight, cache = false)
+        idleMainLooper()
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = MarinerPalette.backgroundFor(
+                MarinerThemeSnapshot.MarinerLight
+            )
+        )
         dispatchConfigurationChange(scenario)
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = MarinerPalette.backgroundFor(
+                MarinerThemeSnapshot.MarinerLight
+            )
+        )
         scenario.onActivity { activity ->
             assertEquals(
                 MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark).toArgb(),
@@ -158,7 +287,11 @@ class SystemBarAppearanceTest {
                 )
             )
         )
-        assertSystemBars(scenario, useLightIcons = false)
+        assertSystemBars(
+            scenario,
+            useLightIcons = false,
+            expectedBackground = Color(0xFFF8FAFC)
+        )
 
         composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
             .performClick()
@@ -174,7 +307,11 @@ class SystemBarAppearanceTest {
             server.requestsTo("/api/v1/auth/logout").isNotEmpty()
         }
         idleMainLooper()
-        assertSystemBars(scenario, useLightIcons = true)
+        assertSystemBars(
+            scenario,
+            useLightIcons = true,
+            expectedBackground = MarinerPalette.Background
+        )
     }
 
     private fun applyTheme(scenario: ActivityScenario<MainActivity>, theme: ResolvedTheme) {
@@ -195,7 +332,15 @@ class SystemBarAppearanceTest {
         idleMainLooper()
     }
 
-    private fun assertSystemBars(scenario: ActivityScenario<MainActivity>, useLightIcons: Boolean) {
+    private fun assertSystemBars(
+        scenario: ActivityScenario<MainActivity>,
+        useLightIcons: Boolean,
+        expectedBackground: Color
+    ) {
+        composeRule.waitForIdle()
+        scenario.onActivity { activity -> applySyntheticInsets(activity) }
+        composeRule.waitForIdle()
+        idleMainLooper()
         scenario.onActivity { activity ->
             val controller = WindowCompat.getInsetsController(
                 activity.window,
@@ -219,8 +364,81 @@ class SystemBarAppearanceTest {
                 )
                 assertFalse(controller.isAppearanceLightNavigationBars)
             }
+            assertRenderedInsetBackgrounds(activity, expectedBackground.toArgb())
         }
     }
+
+    private fun switchLocale(scenario: ActivityScenario<MainActivity>, locale: AppLocale) {
+        scenario.onActivity { activity ->
+            val javaLocale = locale.javaLocale
+            Locale.setDefault(javaLocale)
+            android.os.LocaleList.setDefault(android.os.LocaleList(javaLocale))
+            AppLocaleRuntime.effectiveLocale = locale
+            (activity.applicationContext as MarinerLocaleResources)
+                .applyLocaleResources(javaLocale)
+        }
+        idleMainLooper()
+    }
+
+    private fun applySyntheticInsets(activity: MainActivity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val bar = syntheticBarInsetPx(activity)
+        val insets = WindowInsets.Builder()
+            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, bar, 0, 0))
+            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, bar))
+            .setInsets(WindowInsets.Type.systemBars(), Insets.of(0, bar, 0, bar))
+            .build()
+        activity.window.decorView.dispatchApplyWindowInsets(insets)
+    }
+
+    private fun assertRenderedInsetBackgrounds(activity: MainActivity, expected: Int) {
+        val bar = syntheticBarInsetPx(activity)
+        val decor = activity.window.decorView
+        assertTrue("Decor view must be laid out", decor.width > 0 && decor.height > 0)
+
+        val background = requireNotNull(decor.background) { "Window background missing" }
+        val previousBounds = android.graphics.Rect(background.bounds)
+        val windowBitmap = Bitmap.createBitmap(
+            decor.width,
+            decor.height,
+            Bitmap.Config.ARGB_8888
+        )
+        val windowCanvas = Canvas(windowBitmap)
+        background.setBounds(0, 0, decor.width, decor.height)
+        background.draw(windowCanvas)
+        background.bounds = previousBounds
+        assertEquals(
+            "Status inset window background",
+            expected,
+            windowBitmap.getPixel(decor.width / 2, (bar / 2).coerceAtLeast(1))
+        )
+        assertEquals(
+            "Navigation inset window background",
+            expected,
+            windowBitmap.getPixel(decor.width / 2, decor.height - 1 - (bar / 2))
+        )
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val rendered = Bitmap.createBitmap(
+            decor.width,
+            decor.height,
+            Bitmap.Config.ARGB_8888
+        )
+        decor.draw(Canvas(rendered))
+        assertEquals(
+            "Status inset rendered background",
+            expected,
+            rendered.getPixel(decor.width / 2, (bar / 2).coerceAtLeast(1))
+        )
+        assertEquals(
+            "Navigation inset rendered background",
+            expected,
+            rendered.getPixel(decor.width / 2, decor.height - 1 - (bar / 2))
+        )
+    }
+
+    private fun syntheticBarInsetPx(activity: MainActivity): Int =
+        (24 * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     private fun awaitThemeBootCompleted() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
