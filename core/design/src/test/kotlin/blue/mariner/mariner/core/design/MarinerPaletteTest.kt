@@ -50,4 +50,15 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFF115E59), MarinerPalette.PortLight)
         assertEquals(Color(0xFFCCFBF1), MarinerPalette.PortLightGlow)
     }
+
+    @Test
+    fun `backgroundFor resolves an explicit snapshot without changing runtime`() {
+        MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight)
+
+        assertEquals(
+            Color(0xFF131314),
+            MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark)
+        )
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.Background)
+    }
 }

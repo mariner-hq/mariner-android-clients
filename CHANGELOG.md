@@ -249,6 +249,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   affecting replacement readers or another account.
 - TV Home shelves and cards load lazily, keep your place after Back or Activity
   recreation, and handle rapid D-pad moves and long shelves smoothly.
+- Mobile system bar icons follow the resolved theme background polarity on
+  runtime theme changes and configuration changes, choose dark or light icons
+  from higher WCAG contrast against the background, keep API 24-25 navigation
+  bars opaque with the embedded dark fallback, and reuse the shared shell test
+  harness instead of duplicating production shell setup.
 
 ## [0.1.0] - 2026-12-21
 

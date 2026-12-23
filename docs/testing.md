@@ -78,6 +78,10 @@
   with the in-memory test Keystore and cover sign-in to Home, persisted-session
   restore, item detail/back and Activity recreation on compact phone and TV
   viewports, with no unexpected requests and protected-request auth assertions.
+  Mobile system bar tests share the mobile shell harness and cover resolved
+  theme background polarity against WCAG contrast (including mid-gray
+  backgrounds and the white/black crossover), configuration-change reapplication,
+  sign-out reset and the API 24-25 opaque navigation bar fallback at launch.
   Emulator instrumentation remains a separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
