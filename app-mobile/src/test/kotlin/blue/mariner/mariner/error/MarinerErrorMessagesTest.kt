@@ -6,6 +6,10 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -53,6 +57,40 @@ class MarinerErrorMessagesTest {
             assertEquals(context.getString(resource), message)
             assertFalse(message.contains("raw"))
         }
+    }
+
+    @Test
+    fun `unknown host maps to connection address guidance without exposing the host`() {
+        val host = "typo.example.invalid"
+        val causes = listOf(
+            UnknownHostException(host),
+            IOException("outer failure for $host", UnknownHostException(host))
+        )
+        for (cause in causes) {
+            val message = messages.loginMessage(MarinerError.Network(cause))
+            assertEquals(context.getString(R.string.errors_connect), message)
+            assertFalse(message.contains(host))
+            assertFalse(message.contains("outer failure"))
+        }
+    }
+
+    @Test
+    fun `network failures retain timeout and certificate guidance`() {
+        val timeout = messages.loginMessage(
+            MarinerError.Network(
+                IOException("outer", SocketTimeoutException("slow for example.invalid"))
+            )
+        )
+        assertEquals(context.getString(R.string.errors_timeout), timeout)
+        assertFalse(timeout.contains("outer"))
+
+        val certificate = messages.loginMessage(
+            MarinerError.Network(
+                IOException("outer", SSLHandshakeException("cert for example.invalid"))
+            )
+        )
+        assertEquals(context.getString(R.string.errors_tlsHint), certificate)
+        assertFalse(certificate.contains("outer"))
     }
 
     @Test

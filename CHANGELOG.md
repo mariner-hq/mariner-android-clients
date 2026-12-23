@@ -220,6 +220,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Unknown host failures, including wrapped causes, on mobile and TV now show the
+  localized connection and server address guidance instead of claiming the
+  device is offline, while timeout and certificate messages stay specific and
+  no raw cause or host name is shown.
 - Encrypted session persistence runs session serialization, cipher work and key
   lookup/creation on an injected worker dispatcher (`Dispatchers.IO` by
   default), keeping cipher and key work off the main thread while DataStore

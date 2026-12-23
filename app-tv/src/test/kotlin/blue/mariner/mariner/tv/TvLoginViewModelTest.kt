@@ -12,6 +12,7 @@ import blue.mariner.mariner.tv.login.TvLoginViewModel
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -186,6 +187,26 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvErrors_requestFailed),
             viewModel.uiState.value.errorMessage
         )
+    }
+
+    @Test
+    fun `unknown host maps to connection address guidance without exposing the host`() = runTest {
+        val gateway = FakeTvSessionGateway(initialSession = null)
+        val viewModel = createViewModel(gateway)
+        fill(viewModel)
+        val host = "typo.example.invalid"
+        val causes = listOf(
+            UnknownHostException(host),
+            IOException("outer failure for $host", UnknownHostException(host))
+        )
+        for (cause in causes) {
+            gateway.signInHandler = { _, _, _ -> throw MarinerError.Network(cause) }
+            viewModel.submit()
+            val message = viewModel.uiState.value.errorMessage
+            assertEquals(context.getString(R.string.tvErrors_connect), message)
+            assertFalse(message.orEmpty().contains(host))
+            assertFalse(message.orEmpty().contains("outer failure"))
+        }
     }
 
     @Test

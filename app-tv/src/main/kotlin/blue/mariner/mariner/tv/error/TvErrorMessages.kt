@@ -105,7 +105,7 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
             chain.any { it is SSLException } ->
                 context.getString(R.string.tvErrors_tlsHint)
             chain.any { it is UnknownHostException } ->
-                context.getString(R.string.tvErrors_offline)
+                context.getString(R.string.tvErrors_connect)
             chain.any { it is ConnectException } ->
                 context.getString(R.string.tvErrors_connect)
             else -> context.getString(R.string.tvErrors_offline)
