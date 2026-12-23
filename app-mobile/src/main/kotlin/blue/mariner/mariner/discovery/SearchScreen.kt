@@ -2,6 +2,7 @@ package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,22 +13,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
@@ -35,20 +40,21 @@ import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.people.PersonInitialsAvatar
 
+private val CompactSearchControlsHeight = MarinerSpacing.minTouchTarget * 4f
+
 @Composable
 fun SearchRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     onOpenPerson: ((String, String) -> Unit)? = null,
+    reselectToken: Long = 0L,
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,7 +68,8 @@ fun SearchRoute(
         onBack = onBack,
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
-        onOpenPerson = onOpenPerson
+        onOpenPerson = onOpenPerson,
+        reselectToken = reselectToken
     )
 }
 
@@ -74,78 +81,80 @@ fun SearchScreen(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onSuggestionClick: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenPerson: ((String, String) -> Unit)? = null
+    onOpenPerson: ((String, String) -> Unit)? = null,
+    reselectToken: Long = 0L
 ) {
-    Column(
+    val listState = rememberLazyListState()
+    var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    LaunchedEffect(reselectToken) {
+        if (reselectToken != handledReselect) {
+            handledReselect = reselectToken
+            listState.scrollToItem(0)
+        }
+    }
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
     ) {
-        MarinerTopBar(
-            title = stringResource(R.string.search_title),
-            backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-        ) {
-            MarinerTextField(
-                value = state.query,
-                onValueChange = onQueryChange,
-                label = stringResource(R.string.search_fieldLabel),
-                placeholder = stringResource(R.string.search_fieldPlaceholder),
-                modifier = Modifier.fillMaxWidth(),
-                keyboardType = KeyboardType.Text,
-                imeAction = ImeAction.Search,
-                onImeAction = onSubmit
+        val compactControls = maxHeight < CompactSearchControlsHeight
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (!compactControls) {
+                MarinerTopBar(
+                    title = stringResource(R.string.search_title),
+                    backContentDescription = if (onBack != null) {
+                        stringResource(R.string.common_back)
+                    } else {
+                        null
+                    },
+                    onBack = onBack
+                )
+            }
+            SearchControls(
+                state = state,
+                compact = compactControls,
+                onQueryChange = onQueryChange,
+                onSubmit = onSubmit
             )
-            MarinerPrimaryButton(
-                text = stringResource(R.string.search_submit),
-                onClick = onSubmit,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = state.result !is SearchResultState.Loading
-            )
-        }
-        when (val result = state.result) {
-            SearchResultState.Idle -> SearchIdle(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is SearchResultState.Loading -> DetailLoadingState(
-                contentDescription = stringResource(R.string.search_loadingAccessibility),
-                message = stringResource(R.string.search_loading),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is SearchResultState.Error -> DetailErrorState(
-                title = stringResource(R.string.search_errorTitle),
-                message = result.message,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is SearchResultState.Success -> SearchSuccess(
-                result = result,
-                onLoadMore = onLoadMore,
-                onSuggestionClick = onSuggestionClick,
-                onOpenItem = onOpenItem,
-                onOpenShow = onOpenShow,
-                onOpenPerson = onOpenPerson,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            when (val result = state.result) {
+                SearchResultState.Idle -> SearchIdle(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                is SearchResultState.Loading -> DetailLoadingState(
+                    contentDescription = stringResource(R.string.search_loadingAccessibility),
+                    message = stringResource(R.string.search_loading),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                is SearchResultState.Error -> DetailErrorState(
+                    title = stringResource(R.string.search_errorTitle),
+                    message = result.message,
+                    retryText = stringResource(R.string.common_tryAgain),
+                    onRetry = onRetry,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                is SearchResultState.Success -> SearchSuccess(
+                    result = result,
+                    listState = listState,
+                    onLoadMore = onLoadMore,
+                    onSuggestionClick = onSuggestionClick,
+                    onOpenItem = onOpenItem,
+                    onOpenShow = onOpenShow,
+                    onOpenPerson = onOpenPerson,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
         }
     }
 }
@@ -169,6 +178,7 @@ private fun SearchIdle(modifier: Modifier = Modifier) {
 @Composable
 private fun SearchSuccess(
     result: SearchResultState.Success,
+    listState: LazyListState,
     onLoadMore: () -> Unit,
     onSuggestionClick: (String) -> Unit,
     onOpenItem: (String) -> Unit,
@@ -184,6 +194,7 @@ private fun SearchSuccess(
         (result.items.size + result.people.size).toLong()
     }
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)

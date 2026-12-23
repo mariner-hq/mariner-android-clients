@@ -11,13 +11,21 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.ArtworkFetchResult
+import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.home.SyntheticMediaArt
+import java.util.concurrent.CopyOnWriteArrayList
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +42,13 @@ class SeasonDetailScreenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val mapper = DiscoveryContentMapper(context)
+    private val sharedLoader = MarinerImageLoader.Shared
+
+    @After
+    fun resetArtworkLoader() {
+        sharedLoader.configure(namespace = null, fetcher = null)
+        sharedLoader.clear()
+    }
 
     private fun loaded(
         hasMore: Boolean = true,
@@ -96,11 +111,12 @@ class SeasonDetailScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText("First Season").assertIsDisplayed()
+        composeRule.onNodeWithText("Season 1, 2020, Episodes: 3").assertIsDisplayed()
         composeRule.onNodeWithText("The beginning.").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_show)).assertIsDisplayed()
-        composeRule.onNodeWithText("The Show").assertIsDisplayed()
+        composeRule.onAllNodesWithText("The Show").assertCountEquals(2)
         composeRule.onNodeWithText(context.getString(R.string.detail_episodes))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Episode 1").assertIsDisplayed()
@@ -185,7 +201,7 @@ class SeasonDetailScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText("First Season").assertIsDisplayed()
         composeRule.onNodeWithText("The beginning.").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_episodes))
@@ -307,6 +323,83 @@ class SeasonDetailScreenTest {
     }
 
     @Test
+    fun `missing artwork falls back to Port Light copy for hero and episodes`() {
+        composeRule.setContent {
+            MarinerTheme {
+                SeasonDetailScreen(
+                    state = loaded(hasMore = false),
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("First Season").assertIsDisplayed()
+        composeRule.onNodeWithText("Episode 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `episode rows render artwork metadata overview and open episode detail`() {
+        val requests = CopyOnWriteArrayList<String>()
+        sharedLoader.configure("season-detail-screen-test") { path, _ ->
+            requests += path
+            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
+        }
+        val episode = mapper.episode(
+            sampleEpisode("ep-1", 1, "Pilot").copy(
+                overview = "A first transmission.",
+                year = 2021,
+                backdropUrl = "/preview/episode-aurora.png"
+            )
+        )
+        var opened: String? = null
+        val state = SeasonDetailUiState(
+            SeasonDetailState.Loaded(
+                detail = mapper.seasonDetail(sampleSeasonDetail()),
+                episodes = listOf(episode),
+                total = 1,
+                nextOffset = 1,
+                hasMore = false
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                SeasonDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = { opened = it }
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            sharedLoader.cachedImage(
+                "/preview/episode-aurora.png",
+                MarinerImageRendition.Backdrop
+            ) != null
+        }
+
+        composeRule.onNodeWithText("Episode 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Pilot").assertIsDisplayed()
+        composeRule.onNodeWithText("2021").assertIsDisplayed()
+        composeRule.onNodeWithText("A first transmission.").assertIsDisplayed()
+        composeRule.onNodeWithTag("season-detail-episode")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals("ep-1", opened)
+        assertTrue(requests.contains("/preview/episode-aurora.png"))
+    }
+
+    @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized season and episode strings`() {
         composeRule.setContent {
@@ -323,7 +416,8 @@ class SeasonDetailScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("First Season").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_episodes))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_loadMore))

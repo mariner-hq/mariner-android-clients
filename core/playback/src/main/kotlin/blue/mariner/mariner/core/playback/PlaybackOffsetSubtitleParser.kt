@@ -15,7 +15,11 @@ import androidx.media3.extractor.text.SubtitleParser
  * each cue start, clamps cues spanning the anchor to start at 0, and drops
  * cues that ended before the anchor. Unknown-duration cues with a known start
  * keep their shifted start.
+ *
+ * Opts into Media3's unstable subtitle parser API only at this adapter class
+ * boundary; the rest of the module consumes pure playback models.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class PlaybackOffsetSubtitleParser(
     private val delegate: SubtitleParser,
     contentOffsetSeconds: Double

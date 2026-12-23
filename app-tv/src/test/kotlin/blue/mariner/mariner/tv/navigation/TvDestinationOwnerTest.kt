@@ -30,15 +30,19 @@ class TvDestinationOwnerTest {
     fun `popping a destination clears its scope and saved state`() = runTest {
         val navigation = TvNavigationViewModel(FakeTvSessionGateway(), SavedStateHandle())
         navigation.navigate(TvDestination.Search)
-        val oldOwner = navigation.ownerFor(TvDestination.Search.key)
+        val item = TvDestination.ItemDetail("item/1")
+        navigation.navigate(item)
+        val oldOwner = navigation.ownerFor(TvPrimaryDestination.Search, item)
         val oldViewModel = createViewModel(oldOwner)
         oldViewModel.value = "popped"
 
         assertTrue(navigation.back())
-        navigation.retainDestinations(navigation.uiState.value.backStack.map { it.key }.toSet())
+        val state = navigation.uiState.value
+        assertEquals(TvDestination.Search, state.current)
+        navigation.retainDestinations(state.allDestinationKeys)
 
         assertTrue(oldViewModel.cleared)
-        val newOwner = navigation.ownerFor(TvDestination.Search.key)
+        val newOwner = navigation.ownerFor(TvPrimaryDestination.Search, item)
         assertNotSame(oldOwner, newOwner)
         val newViewModel = createViewModel(newOwner)
         assertNotSame(oldViewModel.savedStateHandle, newViewModel.savedStateHandle)
@@ -46,42 +50,127 @@ class TvDestinationOwnerTest {
     }
 
     @Test
-    fun `account change clears destination scopes and saved state`() = runTest {
+    fun `switching rail destinations retains independent scoped stacks`() {
+        runTest {
+            val navigation = TvNavigationViewModel(FakeTvSessionGateway(), SavedStateHandle())
+            navigation.selectTab(TvPrimaryDestination.Search)
+            val searchRoot = TvDestination.Search
+            val searchOwner = navigation.ownerFor(TvPrimaryDestination.Search, searchRoot)
+            val searchViewModel = createViewModel(searchOwner)
+            searchViewModel.value = "search-query"
+
+            navigation.selectTab(TvPrimaryDestination.Library)
+            val libraryRoot = TvDestination.Browse
+            val libraryOwner = navigation.ownerFor(TvPrimaryDestination.Library, libraryRoot)
+            val libraryViewModel = createViewModel(libraryOwner)
+            libraryViewModel.value = "library-state"
+
+            navigation.navigate(TvDestination.ItemDetail("shared-item"))
+            val item = navigation.uiState.value.current as TvDestination.ItemDetail
+            navigation.selectTab(TvPrimaryDestination.Search)
+            navigation.navigate(item)
+
+            val state = navigation.uiState.value
+            assertEquals(TvPrimaryDestination.Search, state.selected)
+            assertEquals(listOf(searchRoot, item), state.stackFor(TvPrimaryDestination.Search))
+            assertEquals(
+                listOf(libraryRoot, TvDestination.ItemDetail("shared-item")),
+                state.stackFor(TvPrimaryDestination.Library)
+            )
+            navigation.retainDestinations(state.allDestinationKeys)
+            assertEquals("search-query", createViewModel(searchOwner).value)
+            assertEquals("library-state", createViewModel(libraryOwner).value)
+            assertNotSame(
+                navigation.ownerFor(TvPrimaryDestination.Search, item),
+                navigation.ownerFor(TvPrimaryDestination.Library, item)
+            )
+        }
+    }
+
+    @Test
+    fun `reselecting a rail destination pops it to root while keeping other stacks`() = runTest {
+        val navigation = TvNavigationViewModel(FakeTvSessionGateway(), SavedStateHandle())
+        navigation.selectTab(TvPrimaryDestination.Library)
+        navigation.navigate(TvDestination.ItemDetail("item-1"))
+        navigation.selectTab(TvPrimaryDestination.Home)
+        navigation.selectTab(TvPrimaryDestination.Library)
+        assertEquals(
+            listOf(TvDestination.Browse, TvDestination.ItemDetail("item-1")),
+            navigation.uiState.value.backStack
+        )
+
+        navigation.selectTab(TvPrimaryDestination.Library)
+        val state = navigation.uiState.value
+        assertEquals(TvPrimaryDestination.Library, state.selected)
+        assertEquals(listOf(TvDestination.Browse), state.backStack)
+        assertEquals(1L, state.reselectTokenFor(TvPrimaryDestination.Library))
+        assertTrue(state.canGoBack)
+    }
+
+    @Test
+    fun `back from a non-home rail root returns home and retains every stack`() = runTest {
+        val navigation = TvNavigationViewModel(FakeTvSessionGateway(), SavedStateHandle())
+        navigation.selectTab(TvPrimaryDestination.Library)
+        navigation.navigate(TvDestination.ItemDetail("item-1"))
+        navigation.back()
+        assertEquals(TvDestination.Browse, navigation.uiState.value.current)
+        assertTrue(navigation.back())
+        val home = navigation.uiState.value
+        assertEquals(TvPrimaryDestination.Home, home.selected)
+        assertEquals(TvDestination.Home, home.current)
+        assertEquals(
+            listOf(TvDestination.Browse),
+            home.stackFor(TvPrimaryDestination.Library)
+        )
+    }
+
+    @Test
+    fun `account change clears every destination scope and saved state`() = runTest {
         val session = FakeTvSessionGateway()
         val navigation = TvNavigationViewModel(session, SavedStateHandle())
         navigation.navigate(TvDestination.Search)
-        val oldOwner = navigation.ownerFor(TvDestination.Search.key)
-        val oldViewModel = createViewModel(oldOwner)
-        oldViewModel.value = "signed-in"
+        val search = navigation.ownerFor(TvPrimaryDestination.Search, TvDestination.Search)
+        val searchViewModel = createViewModel(search)
+        searchViewModel.value = "signed-in"
 
         session.sessionState.value = testTvSession(userId = "user-2", username = "other")
-        navigation.uiState.awaitTvState { it.backStack == listOf(TvDestination.Home) }
+        navigation.uiState.awaitTvState {
+            it.selected == TvPrimaryDestination.Home &&
+                it.backStack == listOf(TvDestination.Home)
+        }
 
-        assertTrue(oldViewModel.cleared)
-        val newOwner = navigation.ownerFor(TvDestination.Search.key)
-        assertNotSame(oldOwner, newOwner)
+        assertTrue(searchViewModel.cleared)
+        val newOwner = navigation.ownerFor(TvPrimaryDestination.Search, TvDestination.Search)
+        assertNotSame(search, newOwner)
         val newViewModel = createViewModel(newOwner)
-        assertNotSame(oldViewModel.savedStateHandle, newViewModel.savedStateHandle)
+        assertNotSame(searchViewModel.savedStateHandle, newViewModel.savedStateHandle)
         assertNull(newViewModel.value)
     }
 
     @Test
-    fun `saved state provider roundtrip restores route and destination state`() = runTest {
+    fun `saved state provider roundtrip restores selected rail and destination state`() = runTest {
         val firstHandle = SavedStateHandle()
         val first = TvNavigationViewModel(FakeTvSessionGateway(), firstHandle)
         val search = TvDestination.Search
         val item = TvDestination.ItemDetail("item/1")
-        first.navigate(search)
+        first.selectTab(TvPrimaryDestination.Search)
         first.navigate(item)
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
-        createViewModel(first.ownerFor(item.key)).value = "item-state"
+        createViewModel(first.ownerFor(TvPrimaryDestination.Search, search)).value = "search-state"
+        createViewModel(first.ownerFor(TvPrimaryDestination.Search, item)).value = "item-state"
 
         val saved = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = TvNavigationViewModel(FakeTvSessionGateway(), saved)
 
-        assertEquals(listOf(TvDestination.Home, search, item), restored.uiState.value.backStack)
-        assertEquals("search-state", createViewModel(restored.ownerFor(search.key)).value)
-        assertEquals("item-state", createViewModel(restored.ownerFor(item.key)).value)
+        assertEquals(TvPrimaryDestination.Search, restored.uiState.value.selected)
+        assertEquals(listOf(search, item), restored.uiState.value.backStack)
+        assertEquals(
+            "search-state",
+            createViewModel(restored.ownerFor(TvPrimaryDestination.Search, search)).value
+        )
+        assertEquals(
+            "item-state",
+            createViewModel(restored.ownerFor(TvPrimaryDestination.Search, item)).value
+        )
     }
 
     @Test
@@ -92,21 +181,25 @@ class TvDestinationOwnerTest {
         val item = TvDestination.ItemDetail("item/1")
         first.navigate(search)
         first.navigate(item)
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
-        createViewModel(first.ownerFor(item.key)).value = "item-state"
+        createViewModel(first.ownerFor(TvPrimaryDestination.Search, search)).value = "search-state"
+        createViewModel(first.ownerFor(TvPrimaryDestination.Search, item)).value = "item-state"
 
         val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = TvNavigationViewModel(FakeTvSessionGateway(), restoredHandle)
         assertTrue(restored.back())
         val activeState = restored.uiState.value
         assertEquals(search, activeState.current)
-        restored.retainDestinations(activeState.backStack.map { it.key }.toSet())
+        restored.retainDestinations(activeState.allDestinationKeys)
 
         val afterPopHandle = restoreHandle(restoredHandle.savedStateProvider().saveState())
         val afterPop = TvNavigationViewModel(FakeTvSessionGateway(), afterPopHandle)
-        assertEquals(listOf(TvDestination.Home, search), afterPop.uiState.value.backStack)
-        assertEquals("search-state", createViewModel(afterPop.ownerFor(search.key)).value)
-        assertNull(createViewModel(afterPop.ownerFor(item.key)).value)
+        assertEquals(TvPrimaryDestination.Search, afterPop.uiState.value.selected)
+        assertEquals(listOf(search), afterPop.uiState.value.backStack)
+        assertEquals(
+            "search-state",
+            createViewModel(afterPop.ownerFor(TvPrimaryDestination.Search, search)).value
+        )
+        assertNull(createViewModel(afterPop.ownerFor(TvPrimaryDestination.Search, item)).value)
     }
 
     @Test
@@ -115,7 +208,7 @@ class TvDestinationOwnerTest {
         val first = TvNavigationViewModel(FakeTvSessionGateway(), firstHandle)
         val search = TvDestination.Search
         first.navigate(search)
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
+        createViewModel(first.ownerFor(TvPrimaryDestination.Search, search)).value = "search-state"
 
         val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
         val session = FakeTvSessionGateway()
@@ -126,7 +219,76 @@ class TvDestinationOwnerTest {
         val afterResetHandle = restoreHandle(restoredHandle.savedStateProvider().saveState())
         val afterReset = TvNavigationViewModel(FakeTvSessionGateway(), afterResetHandle)
         assertEquals(listOf(TvDestination.Home), afterReset.uiState.value.backStack)
-        assertNull(createViewModel(afterReset.ownerFor(search.key)).value)
+        assertNull(createViewModel(afterReset.ownerFor(TvPrimaryDestination.Search, search)).value)
+    }
+
+    @Test
+    fun `legacy saved state migrates into owning rail stacks immediately`() {
+        runTest {
+            val legacy = SavedStateHandle()
+            legacy[LEGACY_BACK_STACK_KEY] = arrayListOf(
+                "home",
+                "browse",
+                "item|item-1",
+                "playback|item-1|Arrival"
+            )
+            val migrated = TvNavigationViewModel(FakeTvSessionGateway(), legacy)
+            val state = migrated.uiState.value
+            assertEquals(TvPrimaryDestination.Library, state.selected)
+            assertEquals(
+                listOf(
+                    TvDestination.Browse,
+                    TvDestination.ItemDetail("item-1"),
+                    TvDestination.Playback("item-1", "Arrival")
+                ),
+                state.backStack
+            )
+            assertEquals(listOf(TvDestination.Home), state.stackFor(TvPrimaryDestination.Home))
+            assertNull(legacy.get<ArrayList<String>>(LEGACY_BACK_STACK_KEY))
+
+            val restored = TvNavigationViewModel(
+                FakeTvSessionGateway(),
+                restoreHandle(legacy.savedStateProvider().saveState())
+            )
+            assertEquals(TvPrimaryDestination.Library, restored.uiState.value.selected)
+            assertEquals(state.backStack, restored.uiState.value.backStack)
+        }
+    }
+
+    @Test
+    fun `legacy search stack restores nested routes on the search rail stack`() = runTest {
+        val legacy = SavedStateHandle()
+        legacy[LEGACY_BACK_STACK_KEY] = arrayListOf(
+            "home",
+            "search",
+            "season|season-1",
+            "show|show-1"
+        )
+        val migrated = TvNavigationViewModel(FakeTvSessionGateway(), legacy)
+        val state = migrated.uiState.value
+        assertEquals(TvPrimaryDestination.Search, state.selected)
+        assertEquals(
+            listOf(
+                TvDestination.Search,
+                TvDestination.SeasonDetail("season-1"),
+                TvDestination.ShowDetail("show-1")
+            ),
+            state.backStack
+        )
+    }
+
+    @Test
+    fun `rail keeps home selected for home detail while playback hides the rail`() = runTest {
+        val navigation = TvNavigationViewModel(FakeTvSessionGateway(), SavedStateHandle())
+        navigation.navigate(TvDestination.ItemDetail("item-1"))
+        assertEquals(TvPrimaryDestination.Home, navigation.uiState.value.selected)
+        assertTrue(navigation.uiState.value.showRail)
+        navigation.navigate(TvDestination.Playback("item-1", "Arrival"))
+        assertEquals(TvPrimaryDestination.Home, navigation.uiState.value.selected)
+        assertEquals(false, navigation.uiState.value.showRail)
+        navigation.back()
+        assertTrue(navigation.uiState.value.showRail)
+        assertEquals(TvDestination.ItemDetail("item-1"), navigation.uiState.value.current)
     }
 
     private fun restoreHandle(saved: Bundle): SavedStateHandle =
@@ -163,6 +325,7 @@ class TvDestinationOwnerTest {
     }
 
     private companion object {
+        const val LEGACY_BACK_STACK_KEY = "tv_back_stack"
         val factory: ViewModelProvider.Factory = DestinationViewModelFactory()
     }
 }

@@ -22,9 +22,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,9 +60,12 @@ class HomeLayoutTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `continue watching rail leads before invite compact libraries and other rails`() {
+    fun `spotlight continues watching before invite compact libraries and remaining rails`() {
         val content = homeContent(
-            continueWatching = listOf(resumeCard("Resume One")),
+            continueWatching = listOf(
+                resumeCard("Resume One"),
+                resumeCard("Resume Two").copy(id = "resume-2")
+            ),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
         composeRule.setContent {
@@ -83,14 +86,16 @@ class HomeLayoutTest {
             }
         }
 
+        val spotlightTop = topOf("Resume One")
         val continueTop = topOfHeading(context.getString(R.string.home_continueWatching))
         val inviteTop = topOf("Party Pick")
         val librariesTop = topOf(context.getString(R.string.home_libraries))
         val featuredTop = topOfHeading(context.getString(R.string.home_featured))
+        assertTrue(spotlightTop < continueTop)
         assertTrue(continueTop < inviteTop)
         assertTrue(inviteTop < librariesTop)
         assertTrue(librariesTop < featuredTop)
-        val resumeWidth = composeRule.onNodeWithText("Resume One")
+        val resumeWidth = composeRule.onNodeWithText("Resume Two")
             .fetchSemanticsNode().boundsInRoot.width
         val posterWidth = composeRule.onNodeWithText("Featured One")
             .fetchSemanticsNode().boundsInRoot.width
@@ -98,7 +103,7 @@ class HomeLayoutTest {
     }
 
     @Test
-    fun `featured rail leads before invite and libraries when continue watching is absent`() {
+    fun `featured spotlight leads before invite and libraries when continue watching is absent`() {
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -118,16 +123,14 @@ class HomeLayoutTest {
                 )
             }
         }
-        assertTrue(
-            topOfHeading(context.getString(R.string.home_featured)) < topOf("Party Pick")
-        )
-        assertTrue(
-            topOf("Party Pick") < topOf(context.getString(R.string.home_libraries))
-        )
+        assertTrue(topOf("Featured One") < topOf("Party Pick"))
+        assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
+        composeRule.onNodeWithText(context.getString(R.string.home_moreToDiscover))
+            .assertDoesNotExist()
     }
 
     @Test
-    fun `next available media rail leads when continue watching and featured are absent`() {
+    fun `next available media spotlight leads when continue watching and featured are absent`() {
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -147,19 +150,14 @@ class HomeLayoutTest {
                 )
             }
         }
-        assertTrue(topOfHeading(context.getString(R.string.home_upNext)) < topOf("Party Pick"))
-        assertTrue(
-            topOf("Party Pick") < topOf(context.getString(R.string.home_libraries))
-        )
+        assertTrue(topOf("Next One") < topOf("Party Pick"))
+        assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
     }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun `compact phone shows complete actionable media card and next section`() {
+    fun `compact phone shows complete actionable hero and next section reachable`() {
         var openedItem: String? = null
-        var openedAccount = 0
-        var openedDownloads = 0
-        var openedParties = 0
         val longName = "Alexandria Long Profile Name"
         val libraries = (0 until 8).map { index ->
             HomeLibraryUi(
@@ -190,62 +188,51 @@ class HomeLayoutTest {
                     onOpenLibrary = {},
                     onOpenItem = { openedItem = it },
                     onOpenShow = {},
-                    onSearch = {},
-                    onOpenDownloads = { openedDownloads += 1 },
-                    onOpenParties = { openedParties += 1 },
                     onOpenParty = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenAccount = { openedAccount += 1 },
                     onDismissMaintenanceNotice = {}
                 )
             }
         }
 
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val card = composeRule.onNodeWithText("Resume Wide")
+        val spotlight = composeRule.onNodeWithTag("home-spotlight")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(card.top >= root.top)
-        assertTrue(card.bottom <= root.bottom)
-        assertTrue(card.width >= root.width * 0.7f)
+        assertTrue(spotlight.width >= root.width * 0.9f)
+        val title = composeRule.onNodeWithText("Resume Wide")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(title.top >= root.top)
+        assertTrue(title.bottom <= root.bottom)
+        composeRule.onNodeWithTag("home-spotlight-play")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithTag("home-spotlight-details")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.home_progressPercentage, 42))
             .assertIsDisplayed()
+        composeRule.onNodeWithText("Resume Wide").performClick()
+        assertEquals("resume-1", openedItem)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.home_title))
+            .assertIsDisplayed()
+        val list = composeRule.onNodeWithTag("home-feed")
+        list.performScrollToNode(hasText(context.getString(R.string.home_libraries)))
         val nextSection = composeRule.onNodeWithText(context.getString(R.string.home_libraries))
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         assertTrue(nextSection.top < root.bottom)
         composeRule.onNodeWithText("Library 0").assertIsDisplayed()
-        composeRule.onNodeWithText("Resume Wide").performClick()
-        assertEquals("resume-1", openedItem)
-        assertEquals(0, openedAccount)
         composeRule.onNodeWithText(longName).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        composeRule.onNodeWithText(longName).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_close))
-            .performClick()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.home_downloadsDescription)
-        ).performScrollTo().performClick()
-        assertEquals(1, openedDownloads)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.party_openParties),
-            substring = true
-        ).performScrollTo().performClick()
-        assertEquals(1, openedParties)
     }
 
     @Test
     @Config(qualifiers = "w1200dp-h1600dp")
-    fun `tablet layout centers masthead and more sheet within max content width`() {
+    fun `tablet layout centers masthead and refresh action within max content width`() {
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -265,23 +252,18 @@ class HomeLayoutTest {
         val contentRight = contentLeft + maxContentPx
         val title = composeRule.onNodeWithText(context.getString(R.string.home_title))
             .fetchSemanticsNode().boundsInRoot
-        val more = composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .fetchSemanticsNode().boundsInRoot
+        val refresh = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        ).fetchSemanticsNode().boundsInRoot
         assertTrue(title.left >= contentLeft)
-        assertTrue(more.right <= contentRight + 1f)
+        assertTrue(refresh.right <= contentRight + 1f)
         assertTrue(title.left > root.left + 100f * density)
-        assertTrue(more.right < root.right - 100f * density)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        val sheet = composeRule.onNodeWithTag("home-more-sheet")
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue(sheet.width <= maxContentPx + 1f)
-        assertEquals(root.center.x, sheet.center.x, 2f)
+        assertTrue(refresh.right < root.right - 100f * density)
     }
 
     @Test
     @Config(qualifiers = "ar-w640dp-h360dp", fontScale = 2f)
-    fun `landscape arabic large type keeps media and section reachable`() {
+    fun `landscape arabic large type keeps hero media and section reachable`() {
         var dismissed = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
         composeRule.setContent {
@@ -304,25 +286,31 @@ class HomeLayoutTest {
             }
         }
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val more = composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+        val list = composeRule.onNodeWithTag("home-feed")
+        list.performScrollToNode(
+            hasContentDescription(context.getString(R.string.home_refreshDescription))
+        )
+        val refresh = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(more.left >= root.left && more.right <= root.right)
+        assertTrue(refresh.left >= root.left && refresh.right <= root.right)
         composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
             .performScrollTo()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, dismissed)
-        val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(hasText(context.getString(R.string.home_continueWatching)))
-        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching))
-            .assertIsDisplayed()
+        list.performScrollToNode(hasText("Resume One"))
         val card = composeRule.onNodeWithText("Resume One")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         assertTrue(card.left >= root.left && card.right <= root.right + 1f)
+        list.performScrollToNode(hasText(context.getString(R.string.home_featured)))
+        composeRule.onNodeWithText(context.getString(R.string.home_featured))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -370,7 +358,7 @@ class HomeLayoutTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp")
-    fun `short landscape viewport keeps resume artwork 16 by 9 and title above fold`() {
+    fun `short landscape viewport keeps compact hero backdrop and title above fold`() {
         val title = "Episode One: The Long Crossing to the Outer Breakwater"
         val content = homeContent(
             continueWatching = listOf(resumeCard(title)),
@@ -397,23 +385,23 @@ class HomeLayoutTest {
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val feed = composeRule.onNodeWithTag("home-feed").fetchSemanticsNode().boundsInRoot
-        val artwork = composeRule.onAllNodesWithContentDescription(
-            context.getString(R.string.home_noPosterDescription),
-            useUnmergedTree = true
-        )[0].fetchSemanticsNode().boundsInRoot
-        val titleBounds = composeRule.onNodeWithText(title, useUnmergedTree = true)
+        val backdrop = composeRule.onNodeWithTag("home-spotlight-backdrop")
             .fetchSemanticsNode().boundsInRoot
-        val cardWidth = composeRule.onNodeWithText(title)
-            .fetchSemanticsNode().boundsInRoot.width
-        val lineHeight = MarinerTypography.titleMedium.lineHeight.value * density
-        assertTrue(artwork.width >= MarinerSpacing.minTouchTarget.value * 5f * density - 1f)
-        assertTrue(artwork.width <= root.width * 0.6f)
-        assertEquals(16f / 9f, artwork.width / artwork.height, 0.05f)
-        assertTrue(cardWidth >= MarinerSpacing.minTouchTarget.value * 5f * density - 1f)
+        val titleBounds = composeRule.onNodeWithText(title)
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val lineHeight = MarinerTypography.headlineLarge.lineHeight.value * density
+        assertTrue(backdrop.width >= feed.width - 1f)
+        assertTrue(backdrop.height <= root.height * 0.75f)
+        assertTrue(backdrop.height >= MarinerSpacing.minTouchTarget.value * 4f * density)
         assertTrue(titleBounds.top >= feed.top)
         assertTrue(titleBounds.bottom <= feed.bottom + 1f)
         assertTrue(titleBounds.height >= lineHeight - 1f)
-        assertTrue(titleBounds.left >= artwork.left && titleBounds.right <= root.right + 1f)
+        assertTrue(titleBounds.left >= root.left && titleBounds.right <= root.right + 1f)
+        composeRule.onNodeWithTag("home-spotlight-play")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
     }
 
     @Test

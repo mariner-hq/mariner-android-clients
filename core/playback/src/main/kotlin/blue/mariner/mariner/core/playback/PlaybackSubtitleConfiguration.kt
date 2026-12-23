@@ -1,5 +1,7 @@
 package blue.mariner.mariner.core.playback
 
+import androidx.media3.common.C
+
 /**
  * Pure side-loaded subtitle configuration for Media3.
  *
@@ -18,6 +20,11 @@ package blue.mariner.mariner.core.playback
  * [explicitlySelected] false keeps only its server metadata flags and is not
  * explicitly selected by the boundary.
  *
+ * [roleFlags] is annotated with Media3 `C.RoleFlags` and preserves role
+ * combinations, including `ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND` for
+ * hearing-impaired tracks alongside `ROLE_FLAG_SUBTITLE`, through the
+ * boundary into Media3 subtitle configuration and format metadata.
+ *
  * Only servable text tracks may be side-loaded. Verified burnable image
  * tracks return null from [fromTrack] and must use [PlaybackSubtitlePlan.BurnInOnly]
  * to request HLS burn-in instead.
@@ -29,7 +36,9 @@ data class PlaybackSubtitleConfiguration(
     val label: String? = null,
     val mimeType: String = MIME_TYPE_WEBVTT,
     val selectionFlags: Int = 0,
-    val roleFlags: Int = ROLE_FLAG_SUBTITLE,
+    @get:C.RoleFlags
+    @param:C.RoleFlags
+    val roleFlags: Int = C.ROLE_FLAG_SUBTITLE,
     val explicitlySelected: Boolean = true
 ) {
     init {
@@ -105,9 +114,9 @@ data class PlaybackSubtitleConfiguration(
             var selectionFlags = 0
             if (track.isDefault) selectionFlags = selectionFlags or SELECTION_FLAG_DEFAULT
             if (track.forced) selectionFlags = selectionFlags or SELECTION_FLAG_FORCED
-            var roleFlags = ROLE_FLAG_SUBTITLE
+            var roleFlags = C.ROLE_FLAG_SUBTITLE
             if (track.hearingImpaired) {
-                roleFlags = roleFlags or ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND
+                roleFlags = roleFlags or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND
             }
             return PlaybackSubtitleConfiguration(
                 id = track.id,

@@ -53,8 +53,9 @@ class DiscoveryBreadthNavigationTest {
         destinations.forEach(first::navigate)
 
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
+        assertEquals(PrimaryDestination.Library, restored.uiState.value.selected)
         assertEquals(
-            listOf(DiscoveryDestination.Home) + destinations,
+            listOf(DiscoveryDestination.Library) + destinations,
             restored.uiState.value.backStack
         )
         assertTrue(restored.back())

@@ -29,7 +29,11 @@ internal const val MAX_INVALID_RESPONSE_BODY_BYTES: Int = 4096
  * request; 200, 206 and end-of-file 416 responses are handled, response headers
  * and codes are exposed to Media3, and [close] cancels an in-flight call and
  * closes its streams so loader cancellation unblocks promptly.
+ *
+ * Opts into Media3's unstable base and HTTP data source API only at this
+ * adapter class boundary; credential scoping stays in the supplied client.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackOkHttpDataSource(
     private val client: OkHttpClient,
     defaultRequestProperties: Map<String, String> = emptyMap()

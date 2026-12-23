@@ -156,6 +156,10 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun submitQuery(query: String) {
+        val inFlight = mutableState.value.result as? SearchResultState.Loading
+        if (query.isNotEmpty() && inFlight?.query == query) {
+            return
+        }
         val operation = ++generation
         searchJob?.cancel()
         loadMoreJob?.cancel()

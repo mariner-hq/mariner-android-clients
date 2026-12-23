@@ -3,7 +3,8 @@ package blue.mariner.mariner.core.design
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.core.graphics.scale
+import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import kotlin.math.max
@@ -131,7 +132,7 @@ internal object MarinerImageDecoder {
             )
         }
         val scaled = try {
-            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+            bitmap.scale(targetWidth, targetHeight)
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: IllegalArgumentException) {

@@ -274,4 +274,33 @@ class HomeContentMapperTest {
         assertEquals(3, rowCard.episodeCount)
         assertFalse(rowCard.hasArtwork)
     }
+
+    @Test
+    fun `libraries only response maps libraries with empty media content`() {
+        val response = HomeResponse(
+            libraries = listOf(
+                MediaLibrary(id = "lib-movies", name = "Movies", type = "movie", itemCount = 28),
+                MediaLibrary(id = "lib-series", name = "Series", type = "tv", itemCount = 6)
+            ),
+            recentlyAdded = listOf(
+                HomeLibraryRow(
+                    library = MediaLibrary(
+                        id = "lib-movies",
+                        name = "Movies",
+                        type = "movie",
+                        itemCount = 28
+                    ),
+                    recentlyAdded = emptyList()
+                )
+            )
+        )
+
+        val content = mapper.map(response)
+        assertTrue(content.hasLibraries)
+        assertTrue(content.isEmpty)
+        assertEquals(listOf("Movies", "Series"), content.libraries.map { it.name })
+        assertEquals(listOf(28, 6), content.libraries.map { it.itemCount })
+        assertTrue(content.recentlyAdded.isEmpty())
+        assertTrue(content.featured.isEmpty())
+    }
 }

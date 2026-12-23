@@ -59,7 +59,7 @@ Commands:
 - Verify (auto-scoped): `bash scripts/verify.sh`
 - Full gate: `bash scripts/verify.sh --all`
 - Unit tests: `./gradlew test`
-- Lint: `./gradlew ktlintCheck`
+- Lint: `bash scripts/verify/lint.sh` (ktlint and Android debug lint for the mobile shell, both TV flavors and all six Android core modules: `api`, `offline`, `design`, `playback`, `session`, `testing`)
 - Local dev app (build, dedicated AVD, install preserving data, launch and Wayland scrcpy preview): `./scripts/dev.sh [mobile|tv|amazon]` (`--help` for details)
 - Build mobile: `./gradlew :app-mobile:assembleDebug`
 - Build TV: `./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug`
@@ -161,7 +161,7 @@ against `HEAD` (including staged/untracked) and runs the applicable gates;
 `scripts/verify/`:
 
 - `guards` -- ADR format/index/enforcement checks and static guards (always runs)
-- `lint` -- ktlint and Android lint
+- `lint` -- ktlint and Android debug lint for the mobile shell, both TV flavors and all six Android core modules (`api`, `offline`, `design`, `playback`, `session`, `testing`) (warnings are errors)
 - `unit-test` -- JVM unit tests across every module
 - `assemble-mobile` -- debug build for `app-mobile`
 - `assemble-tv` -- Play Store and Amazon debug builds for `app-tv`

@@ -33,6 +33,8 @@ import blue.mariner.mariner.favorites.FavoritesRoute
 import blue.mariner.mariner.genres.GenreDetailRoute
 import blue.mariner.mariner.genres.GenresRoute
 import blue.mariner.mariner.home.HomeRoute
+import blue.mariner.mariner.home.HomeViewModel
+import blue.mariner.mariner.library.LibraryRoute
 import blue.mariner.mariner.party.PartiesRoute
 import blue.mariner.mariner.party.PartyLiveRoute
 import blue.mariner.mariner.party.PartyLobbyRoute
@@ -57,6 +59,12 @@ fun DiscoveryRoot(
     viewerEventsViewModel: ViewerEventsShellViewModel = hiltViewModel()
 ) {
     val navigationState by navigationViewModel.uiState.collectAsStateWithLifecycle()
+    val sharedHomeOwner = remember(navigationViewModel, navigationState.sessionEpoch) {
+        navigationViewModel.ownerFor(SHARED_HOME_SCOPE_KEY)
+    }
+    val sharedHomeViewModel: HomeViewModel = hiltViewModel(
+        viewModelStoreOwner = sharedHomeOwner
+    )
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewerEventsViewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -74,339 +82,398 @@ fun DiscoveryRoot(
         }
     }
     val destination = navigationState.current
+    val destinationScopeKey = navigationState.currentScopeKey
     val saveableStateHolder = rememberSaveableStateHolder()
     val trackedKeys = remember { mutableSetOf<String>() }
     var handledEpoch by remember { mutableLongStateOf(navigationState.sessionEpoch) }
-    val activeKeys = navigationState.backStack.map { it.key }
+    val destinationKeys = navigationState.allDestinationKeys
     SideEffect {
-        val activeKeySet = activeKeys.toSet()
         if (handledEpoch != navigationState.sessionEpoch) {
             trackedKeys.forEach(saveableStateHolder::removeState)
             trackedKeys.clear()
             handledEpoch = navigationState.sessionEpoch
         } else {
-            (trackedKeys - activeKeySet).forEach(saveableStateHolder::removeState)
+            (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)
         }
-        navigationViewModel.retainDestinations(activeKeySet)
+        navigationViewModel.retainDestinations(destinationKeys + SHARED_HOME_SCOPE_KEY)
         trackedKeys.clear()
-        trackedKeys.addAll(activeKeys)
+        trackedKeys.addAll(destinationKeys)
     }
     BackHandler(enabled = navigationState.canGoBack) {
         navigationViewModel.back()
     }
-    CompositionLocalProvider(
-        LocalViewModelStoreOwner provides navigationViewModel.ownerFor(destination.key)
+    DiscoveryShell(
+        state = navigationState,
+        onSelectTab = navigationViewModel::selectTab
     ) {
-        saveableStateHolder.SaveableStateProvider(destination.key) {
-            when (val current = destination) {
-                DiscoveryDestination.Home -> HomeRoute(
-                    onOpenLibrary = { library ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.Browse(
-                                libraryId = library.id,
-                                libraryName = library.name,
-                                libraryType = library.type
+        CompositionLocalProvider(
+            LocalViewModelStoreOwner provides navigationViewModel.ownerFor(destinationScopeKey)
+        ) {
+            saveableStateHolder.SaveableStateProvider(destinationScopeKey) {
+                when (val current = destination) {
+                    DiscoveryDestination.Home -> HomeRoute(
+                        onOpenLibrary = { library ->
+                            navigationViewModel.openInTab(
+                                PrimaryDestination.Library,
+                                DiscoveryDestination.Browse(
+                                    libraryId = library.id,
+                                    libraryName = library.name,
+                                    libraryType = library.type
+                                )
                             )
-                        )
-                    },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    },
-                    onSearch = {
-                        navigationViewModel.navigate(DiscoveryDestination.Search)
-                    },
-                    onOpenDownloads = {
-                        navigationViewModel.navigate(DiscoveryDestination.Downloads)
-                    },
-                    onOpenParties = {
-                        navigationViewModel.navigate(DiscoveryDestination.Parties)
-                    },
-                    onOpenParty = { partyId ->
-                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
-                    },
-                    onOpenFavorites = {
-                        navigationViewModel.navigate(DiscoveryDestination.Favorites)
-                    },
-                    onOpenCollections = {
-                        navigationViewModel.navigate(DiscoveryDestination.Collections)
-                    },
-                    onOpenSmartPlaylists = {
-                        navigationViewModel.navigate(DiscoveryDestination.SmartPlaylists)
-                    },
-                    onOpenGenres = {
-                        navigationViewModel.navigate(DiscoveryDestination.Genres)
-                    },
-                    onOpenPeople = {
-                        navigationViewModel.navigate(DiscoveryDestination.People)
-                    },
-                    onOpenAccount = {
-                        navigationViewModel.navigate(DiscoveryDestination.Account)
-                    },
-                    maintenanceNotice = maintenanceNotice,
-                    onDismissMaintenanceNotice = onDismissMaintenanceNotice
-                )
-                is DiscoveryDestination.Browse -> BrowseRoute(
-                    libraryId = current.libraryId,
-                    libraryName = current.libraryName,
-                    libraryType = current.libraryType,
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    }
-                )
-                is DiscoveryDestination.ItemDetail -> ItemDetailRoute(
-                    itemId = current.itemId,
-                    onBack = { navigationViewModel.back() },
-                    onPlay = { itemId, title ->
-                        navigationViewModel.navigate(DiscoveryDestination.Playback(itemId, title))
-                    },
-                    onDownload = { itemId, title ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.DownloadOptions(itemId, title)
-                        )
-                    },
-                    onSubtitles = { itemId, title ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SubtitleManagement(itemId, title)
-                        )
-                    },
-                    onOpenParty = { partyId ->
-                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
-                    },
-                    onAddToCollection = { itemId, title ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.AddToCollection(
-                                kind = CollectionPickerTargetKind.Item,
-                                targetId = itemId,
-                                title = title
+                        },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        },
+                        onPlay = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.Playback(itemId, title)
                             )
-                        )
-                    }
-                )
-                is DiscoveryDestination.DownloadOptions -> DownloadOptionsRoute(
-                    itemId = current.itemId,
-                    title = current.title,
-                    onBack = { navigationViewModel.back() },
-                    onOpenDownloads = {
-                        navigationViewModel.navigate(DiscoveryDestination.Downloads)
-                    }
-                )
-                DiscoveryDestination.Downloads -> DownloadsRoute(
-                    onBack = { navigationViewModel.back() },
-                    onPlayLocal = { itemId, title ->
-                        navigationViewModel.navigate(DiscoveryDestination.Playback(itemId, title))
-                    }
-                )
-                is DiscoveryDestination.ShowDetail -> ShowDetailRoute(
-                    showId = current.showId,
-                    onBack = { navigationViewModel.back() },
-                    onOpenSeason = { seasonId ->
-                        navigationViewModel.navigate(DiscoveryDestination.SeasonDetail(seasonId))
-                    },
-                    onAddToCollection = { showId, title ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.AddToCollection(
-                                kind = CollectionPickerTargetKind.Show,
-                                targetId = showId,
-                                title = title
+                        },
+                        onSearch = {
+                            navigationViewModel.selectTab(PrimaryDestination.Search)
+                        },
+                        onOpenDownloads = {
+                            navigationViewModel.navigate(DiscoveryDestination.Downloads)
+                        },
+                        onOpenParties = {
+                            navigationViewModel.navigate(DiscoveryDestination.Parties)
+                        },
+                        onOpenParty = { partyId ->
+                            navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
+                        },
+                        onOpenFavorites = {
+                            navigationViewModel.navigate(DiscoveryDestination.Favorites)
+                        },
+                        onOpenCollections = {
+                            navigationViewModel.navigate(DiscoveryDestination.Collections)
+                        },
+                        onOpenSmartPlaylists = {
+                            navigationViewModel.navigate(DiscoveryDestination.SmartPlaylists)
+                        },
+                        onOpenGenres = {
+                            navigationViewModel.navigate(DiscoveryDestination.Genres)
+                        },
+                        onOpenPeople = {
+                            navigationViewModel.navigate(DiscoveryDestination.People)
+                        },
+                        onOpenAccount = {
+                            navigationViewModel.navigate(DiscoveryDestination.Account)
+                        },
+                        maintenanceNotice = maintenanceNotice,
+                        onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                        reselectToken = navigationState.reselectTokenFor(PrimaryDestination.Home),
+                        viewModel = sharedHomeViewModel
+                    )
+                    DiscoveryDestination.Library -> LibraryRoute(
+                        viewModel = sharedHomeViewModel,
+                        onOpenLibrary = { library ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.Browse(
+                                    libraryId = library.id,
+                                    libraryName = library.name,
+                                    libraryType = library.type
+                                )
                             )
+                        },
+                        onOpenFavorites = {
+                            navigationViewModel.navigate(DiscoveryDestination.Favorites)
+                        },
+                        onOpenCollections = {
+                            navigationViewModel.navigate(DiscoveryDestination.Collections)
+                        },
+                        onOpenSmartPlaylists = {
+                            navigationViewModel.navigate(DiscoveryDestination.SmartPlaylists)
+                        },
+                        onOpenGenres = {
+                            navigationViewModel.navigate(DiscoveryDestination.Genres)
+                        },
+                        onOpenPeople = {
+                            navigationViewModel.navigate(DiscoveryDestination.People)
+                        },
+                        onOpenParties = {
+                            navigationViewModel.navigate(DiscoveryDestination.Parties)
+                        },
+                        reselectToken = navigationState.reselectTokenFor(PrimaryDestination.Library)
+                    )
+                    is DiscoveryDestination.Browse -> BrowseRoute(
+                        libraryId = current.libraryId,
+                        libraryName = current.libraryName,
+                        libraryType = current.libraryType,
+                        onBack = { navigationViewModel.back() },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        }
+                    )
+                    is DiscoveryDestination.ItemDetail -> ItemDetailRoute(
+                        itemId = current.itemId,
+                        onBack = { navigationViewModel.back() },
+                        onPlay = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.Playback(itemId, title)
+                            )
+                        },
+                        onDownload = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.DownloadOptions(itemId, title)
+                            )
+                        },
+                        onSubtitles = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SubtitleManagement(itemId, title)
+                            )
+                        },
+                        onOpenParty = { partyId ->
+                            navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
+                        },
+                        onAddToCollection = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.AddToCollection(
+                                    kind = CollectionPickerTargetKind.Item,
+                                    targetId = itemId,
+                                    title = title
+                                )
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.DownloadOptions -> DownloadOptionsRoute(
+                        itemId = current.itemId,
+                        title = current.title,
+                        onBack = { navigationViewModel.back() },
+                        onOpenDownloads = {
+                            navigationViewModel.navigate(DiscoveryDestination.Downloads)
+                        }
+                    )
+                    DiscoveryDestination.Downloads -> DownloadsRoute(
+                        onBack = null,
+                        onPlayLocal = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.Playback(itemId, title)
+                            )
+                        },
+                        reselectToken = navigationState.reselectTokenFor(
+                            PrimaryDestination.Downloads
                         )
-                    }
-                )
-                is DiscoveryDestination.SeasonDetail -> SeasonDetailRoute(
-                    seasonId = current.seasonId,
-                    onBack = { navigationViewModel.back() },
-                    onOpenEpisode = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    }
-                )
-                is DiscoveryDestination.Playback -> PlaybackRoute(
-                    itemId = current.itemId,
-                    title = current.title,
-                    onBack = { navigationViewModel.back() },
-                    onManageSubtitles = { itemId, title ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SubtitleManagement(itemId, title)
+                    )
+                    is DiscoveryDestination.ShowDetail -> ShowDetailRoute(
+                        showId = current.showId,
+                        onBack = { navigationViewModel.back() },
+                        onOpenSeason = { seasonId ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SeasonDetail(seasonId)
+                            )
+                        },
+                        onAddToCollection = { showId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.AddToCollection(
+                                    kind = CollectionPickerTargetKind.Show,
+                                    targetId = showId,
+                                    title = title
+                                )
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.SeasonDetail -> SeasonDetailRoute(
+                        seasonId = current.seasonId,
+                        onBack = { navigationViewModel.back() },
+                        onOpenEpisode = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        }
+                    )
+                    is DiscoveryDestination.Playback -> PlaybackRoute(
+                        itemId = current.itemId,
+                        title = current.title,
+                        onBack = { navigationViewModel.back() },
+                        onManageSubtitles = { itemId, title ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SubtitleManagement(itemId, title)
+                            )
+                        },
+                        onPlayNext = { itemId, title ->
+                            navigationViewModel.replaceCurrent(
+                                DiscoveryDestination.Playback(itemId, title)
+                            )
+                        },
+                        onGoHome = { navigationViewModel.goHome() },
+                        onOpenDetails = { itemId ->
+                            navigationViewModel.goToItemDetail(itemId)
+                        }
+                    )
+                    is DiscoveryDestination.SubtitleManagement -> SubtitleManagementRoute(
+                        itemId = current.itemId,
+                        title = current.title,
+                        onBack = { navigationViewModel.back() }
+                    )
+                    DiscoveryDestination.Search -> SearchRoute(
+                        onBack = null,
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        },
+                        onOpenPerson = { personId, personName ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.PersonDetail(personId, personName)
+                            )
+                        },
+                        reselectToken = navigationState.reselectTokenFor(
+                            PrimaryDestination.Search
                         )
-                    },
-                    onPlayNext = { itemId, title ->
-                        navigationViewModel.replaceCurrent(
-                            DiscoveryDestination.Playback(itemId, title)
+                    )
+                    DiscoveryDestination.Parties -> PartiesRoute(
+                        onBack = { navigationViewModel.back() },
+                        onOpenParty = { partyId ->
+                            navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
+                        }
+                    )
+                    is DiscoveryDestination.PartyLobby -> PartyLobbyRoute(
+                        partyId = current.partyId,
+                        onBack = { navigationViewModel.back() },
+                        onWatchLive = { partyId ->
+                            navigationViewModel.navigate(DiscoveryDestination.PartyLive(partyId))
+                        },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        }
+                    )
+                    is DiscoveryDestination.PartyLive -> PartyLiveRoute(
+                        partyId = current.partyId,
+                        onBack = { navigationViewModel.back() }
+                    )
+                    DiscoveryDestination.Favorites -> FavoritesRoute(
+                        onBack = { navigationViewModel.back() },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        }
+                    )
+                    DiscoveryDestination.Collections -> CollectionsRoute(
+                        onBack = { navigationViewModel.back() },
+                        onOpenCollection = { collectionId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.CollectionDetail(collectionId, name)
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.CollectionDetail -> CollectionDetailRoute(
+                        collectionId = current.collectionId,
+                        name = current.name,
+                        onBack = { navigationViewModel.back() },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        }
+                    )
+                    is DiscoveryDestination.AddToCollection -> AddToCollectionRoute(
+                        targetKind = when (current.kind) {
+                            CollectionPickerTargetKind.Item -> CollectionTargetKind.Item
+                            CollectionPickerTargetKind.Show -> CollectionTargetKind.Show
+                        },
+                        targetId = current.targetId,
+                        targetTitle = current.title,
+                        onBack = { navigationViewModel.back() }
+                    )
+                    DiscoveryDestination.SmartPlaylists -> SmartPlaylistsRoute(
+                        onBack = { navigationViewModel.back() },
+                        onCreate = {
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SmartPlaylistEditor(null, null)
+                            )
+                        },
+                        onOpenPlaylist = { playlistId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SmartPlaylistDetail(playlistId, name)
+                            )
+                        },
+                        onEditPlaylist = { playlistId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SmartPlaylistEditor(playlistId, name)
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.SmartPlaylistDetail -> SmartPlaylistDetailRoute(
+                        playlistId = current.playlistId,
+                        name = current.name,
+                        onBack = { navigationViewModel.back() },
+                        onEdit = { playlistId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.SmartPlaylistEditor(playlistId, name)
+                            )
+                        },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        }
+                    )
+                    is DiscoveryDestination.SmartPlaylistEditor -> SmartPlaylistEditorRoute(
+                        playlistId = current.playlistId,
+                        name = current.name,
+                        onBack = { navigationViewModel.back() },
+                        onSaved = { navigationViewModel.back() }
+                    )
+                    DiscoveryDestination.Genres -> GenresRoute(
+                        onBack = { navigationViewModel.back() },
+                        onOpenGenre = { genreId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.GenreDetail(genreId, name)
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.GenreDetail -> GenreDetailRoute(
+                        genreId = current.genreId,
+                        name = current.name,
+                        onBack = { navigationViewModel.back() },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        }
+                    )
+                    DiscoveryDestination.People -> PeopleRoute(
+                        onBack = { navigationViewModel.back() },
+                        onOpenPerson = { personId, name ->
+                            navigationViewModel.navigate(
+                                DiscoveryDestination.PersonDetail(personId, name)
+                            )
+                        }
+                    )
+                    is DiscoveryDestination.PersonDetail -> PersonDetailRoute(
+                        personId = current.personId,
+                        name = current.name,
+                        onBack = { navigationViewModel.back() },
+                        onOpenItem = { itemId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
+                        },
+                        onOpenShow = { showId ->
+                            navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
+                        }
+                    )
+                    DiscoveryDestination.Account -> AccountRoute(
+                        onBack = null,
+                        onSignOut = onSignOut,
+                        onReplayTour = onReplayTour,
+                        onOpenPreferences = {
+                            navigationViewModel.navigate(DiscoveryDestination.Preferences)
+                        },
+                        reselectToken = navigationState.reselectTokenFor(
+                            PrimaryDestination.Account
                         )
-                    },
-                    onGoHome = { navigationViewModel.goHome() },
-                    onOpenDetails = { itemId ->
-                        navigationViewModel.goToItemDetail(itemId)
-                    }
-                )
-                is DiscoveryDestination.SubtitleManagement -> SubtitleManagementRoute(
-                    itemId = current.itemId,
-                    title = current.title,
-                    onBack = { navigationViewModel.back() }
-                )
-                DiscoveryDestination.Search -> SearchRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    },
-                    onOpenPerson = { personId, personName ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.PersonDetail(personId, personName)
-                        )
-                    }
-                )
-                DiscoveryDestination.Parties -> PartiesRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenParty = { partyId ->
-                        navigationViewModel.navigate(DiscoveryDestination.PartyLobby(partyId))
-                    }
-                )
-                is DiscoveryDestination.PartyLobby -> PartyLobbyRoute(
-                    partyId = current.partyId,
-                    onBack = { navigationViewModel.back() },
-                    onWatchLive = { partyId ->
-                        navigationViewModel.navigate(DiscoveryDestination.PartyLive(partyId))
-                    },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    }
-                )
-                is DiscoveryDestination.PartyLive -> PartyLiveRoute(
-                    partyId = current.partyId,
-                    onBack = { navigationViewModel.back() }
-                )
-                DiscoveryDestination.Favorites -> FavoritesRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    }
-                )
-                DiscoveryDestination.Collections -> CollectionsRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenCollection = { collectionId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.CollectionDetail(collectionId, name)
-                        )
-                    }
-                )
-                is DiscoveryDestination.CollectionDetail -> CollectionDetailRoute(
-                    collectionId = current.collectionId,
-                    name = current.name,
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    }
-                )
-                is DiscoveryDestination.AddToCollection -> AddToCollectionRoute(
-                    targetKind = when (current.kind) {
-                        CollectionPickerTargetKind.Item -> CollectionTargetKind.Item
-                        CollectionPickerTargetKind.Show -> CollectionTargetKind.Show
-                    },
-                    targetId = current.targetId,
-                    targetTitle = current.title,
-                    onBack = { navigationViewModel.back() }
-                )
-                DiscoveryDestination.SmartPlaylists -> SmartPlaylistsRoute(
-                    onBack = { navigationViewModel.back() },
-                    onCreate = {
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SmartPlaylistEditor(null, null)
-                        )
-                    },
-                    onOpenPlaylist = { playlistId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SmartPlaylistDetail(playlistId, name)
-                        )
-                    },
-                    onEditPlaylist = { playlistId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SmartPlaylistEditor(playlistId, name)
-                        )
-                    }
-                )
-                is DiscoveryDestination.SmartPlaylistDetail -> SmartPlaylistDetailRoute(
-                    playlistId = current.playlistId,
-                    name = current.name,
-                    onBack = { navigationViewModel.back() },
-                    onEdit = { playlistId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.SmartPlaylistEditor(playlistId, name)
-                        )
-                    },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    }
-                )
-                is DiscoveryDestination.SmartPlaylistEditor -> SmartPlaylistEditorRoute(
-                    playlistId = current.playlistId,
-                    name = current.name,
-                    onBack = { navigationViewModel.back() },
-                    onSaved = { navigationViewModel.back() }
-                )
-                DiscoveryDestination.Genres -> GenresRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenGenre = { genreId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.GenreDetail(genreId, name)
-                        )
-                    }
-                )
-                is DiscoveryDestination.GenreDetail -> GenreDetailRoute(
-                    genreId = current.genreId,
-                    name = current.name,
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    }
-                )
-                DiscoveryDestination.People -> PeopleRoute(
-                    onBack = { navigationViewModel.back() },
-                    onOpenPerson = { personId, name ->
-                        navigationViewModel.navigate(
-                            DiscoveryDestination.PersonDetail(personId, name)
-                        )
-                    }
-                )
-                is DiscoveryDestination.PersonDetail -> PersonDetailRoute(
-                    personId = current.personId,
-                    name = current.name,
-                    onBack = { navigationViewModel.back() },
-                    onOpenItem = { itemId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                    },
-                    onOpenShow = { showId ->
-                        navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
-                    }
-                )
-                DiscoveryDestination.Account -> AccountRoute(
-                    onBack = { navigationViewModel.back() },
-                    onSignOut = onSignOut,
-                    onReplayTour = onReplayTour,
-                    onOpenPreferences = {
-                        navigationViewModel.navigate(DiscoveryDestination.Preferences)
-                    }
-                )
-                DiscoveryDestination.Preferences -> PreferencesRoute(
-                    onBack = { navigationViewModel.back() }
-                )
+                    )
+                    DiscoveryDestination.Preferences -> PreferencesRoute(
+                        onBack = { navigationViewModel.back() }
+                    )
+                }
             }
         }
     }

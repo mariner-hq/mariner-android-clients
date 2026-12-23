@@ -3,22 +3,28 @@ package blue.mariner.mariner.shell
 import android.content.Context
 import android.os.LocaleList
 import android.os.Looper
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -29,15 +35,18 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageResult
 import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.offline.DownloadWorkRuntimeRegistry
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageFactory
 import blue.mariner.mariner.core.testing.ShellFixtureServer
+import blue.mariner.mariner.core.testing.ShellSeriesFixtures
 import blue.mariner.mariner.core.testing.ShellWireFixtures
 import blue.mariner.mariner.core.testing.TestAndroidKeyStore
 import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.MarinerLocaleResources
+import blue.mariner.mariner.navigation.PrimaryDestination
 import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.Locale
@@ -105,14 +114,11 @@ class ProductionShellSmokeTest {
             .performClick()
 
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.onNodeWithText("Alex").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_close))
-            .performClick()
-        composeRule.onNodeWithText("Alex").assertDoesNotExist()
+        harness.assertHomeTitleVisible()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        ).assertIsDisplayed()
+        harness.assertPrimaryDestinationsVisible()
         harness.awaitEventStreamOpens(1)
         assertNotNull(
             "Expected the signed-in session to configure the shared artwork loader",
@@ -137,7 +143,7 @@ class ProductionShellSmokeTest {
         assertEquals(ShellWireFixtures.DEVICE_TOKEN, home.header("X-Mariner-Device"))
 
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
-        harness.awaitSignedInText(context.getString(R.string.detail_itemTitle))
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         harness.scrollToText(ShellWireFixtures.ITEM_TITLE)
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
         harness.scrollToText("A linguist meets visitors.")
@@ -150,12 +156,12 @@ class ProductionShellSmokeTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .performClick()
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        harness.assertHomeTitleVisible()
 
         scenario.recreate()
         composeRule.waitForIdle()
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        harness.assertHomeTitleVisible()
         harness.awaitEventStreamOpens(eventStreamsBeforeRecreate + 1)
         assertEquals(
             "Expected one new authenticated viewer event stream after recreation",
@@ -173,7 +179,7 @@ class ProductionShellSmokeTest {
 
         harness.launch()
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
-        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        harness.assertHomeTitleVisible()
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertDoesNotExist()
         harness.awaitEventStreamOpens(1)
         assertEquals(
@@ -195,9 +201,7 @@ class ProductionShellSmokeTest {
         harness.launch()
         harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
 
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
-            .assertIsDisplayed()
-            .performClick()
+        harness.selectTab(PrimaryDestination.Account)
         harness.awaitSignedInText(context.getString(R.string.account_title))
         harness.awaitAccountSectionsLoaded()
         harness.scrollToText(context.getString(R.string.common_signOut))
@@ -215,7 +219,8 @@ class ProductionShellSmokeTest {
         ).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(dialogTitle).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.account_title)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.account_title))[0]
+            .assertIsDisplayed()
 
         composeRule.onNodeWithText(context.getString(R.string.common_signOut))
             .performScrollTo()
@@ -243,6 +248,469 @@ class ProductionShellSmokeTest {
         assertTrue(
             "Sign out must not delete server downloads: ${server.unexpectedRequests}",
             server.unexpectedRequests.none { it.contains("DELETE", ignoreCase = true) }
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `primary destinations retain per tab stacks search query and single home load`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.assertPrimaryDestinationsVisible()
+
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).performTextInput("arrival")
+        composeRule.waitForIdle()
+
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        harness.scrollToText(context.getString(R.string.favorites_title))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_openFavorites),
+            substring = true
+        ).performClick()
+        harness.awaitSignedInText(context.getString(R.string.favorites_title))
+        harness.pressBack(scenario)
+        composeRule.onNodeWithTag("library-hub").assertIsDisplayed()
+
+        harness.selectTab(PrimaryDestination.Home)
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+        harness.selectTab(PrimaryDestination.Downloads)
+        harness.awaitSignedInText(context.getString(R.string.downloads_emptyTitle))
+        harness.selectTab(PrimaryDestination.Library)
+        composeRule.onNodeWithTag("nav-tab-Library").assertIsSelected()
+
+        assertEquals(
+            "Home should load once across destinations and tab switches",
+            1,
+            server.requestsTo("/api/v1/home").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `library hub routes to browse and all destinations with one home load`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        composeRule.onNodeWithTag("library-hub").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText("Movies")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        harness.awaitSignedInText(context.getString(R.string.browse_emptyTitle))
+        assertEquals(1, server.requestsTo("/api/v1/browse").size)
+        harness.pressBack(scenario)
+        composeRule.onNodeWithTag("library-hub").assertIsDisplayed()
+        harness.awaitSignedInText("Movies")
+
+        val destinations = listOf(
+            R.string.favorites_title to R.string.favorites_emptyTitle,
+            R.string.collections_title to R.string.collections_emptyTitle,
+            R.string.genres_title to R.string.genres_emptyTitle,
+            R.string.people_title to R.string.people_emptyTitle,
+            R.string.party_title to R.string.party_emptyTitle
+        )
+        destinations.forEach { (labelRes, emptyRes) ->
+            val label = context.getString(labelRes)
+            composeRule.onNodeWithTag("library-hub").performScrollToNode(hasText(label))
+            composeRule.onNodeWithText(label)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+                .performClick()
+            harness.awaitSignedInText(context.getString(emptyRes))
+            harness.pressBack(scenario)
+            composeRule.onNodeWithTag("library-hub").assertIsDisplayed()
+            assertEquals(
+                "Unexpected home reload after $label: ${server.requestTargets()}",
+                1,
+                server.requestsTo("/api/v1/home").size
+            )
+        }
+        // Smart playlists resolve rule lookup names through existing endpoints.
+        val smartPlaylists = context.getString(R.string.smartPlaylists_title)
+        composeRule.onNodeWithTag("library-hub").performScrollToNode(hasText(smartPlaylists))
+        composeRule.onNodeWithText(smartPlaylists)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        harness.awaitSignedInText(context.getString(R.string.smartPlaylists_emptyTitle))
+        harness.pressBack(scenario)
+        composeRule.onNodeWithTag("library-hub").assertIsDisplayed()
+        assertTrue(
+            "Library hub must not eagerly fetch artwork: ${server.requestTargets()}",
+            server.requestTargets().none { it.contains("/images/") }
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h600dp")
+    fun `wide tablet library hub keeps rail cover card and discover targets in bounds`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        val density = context.resources.displayMetrics.density
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val rail = composeRule.onNodeWithTag("primary-navigation-rail")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("nav-tab-Library").assertIsSelected()
+        val title = composeRule.onNode(
+            hasText(context.getString(R.string.navigation_library)) and
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+                    androidx.compose.ui.semantics.SemanticsProperties.Heading
+                )
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val card = composeRule.onNodeWithTag("library-cover")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "wide tablet library title outside bounds: $title vs $root",
+            title.top >= root.top - 1f &&
+                title.bottom <= root.bottom + 1f &&
+                title.left >= rail.right - 1f &&
+                title.right <= root.right + 1f
+        )
+        assertTrue(
+            "wide tablet library card outside rail-safe bounds: $card vs rail=$rail",
+            card.left >= rail.right - 1f &&
+                card.right <= root.right - 24f * density + 1f &&
+                card.top >= root.top - 1f &&
+                card.bottom <= root.bottom + 1f
+        )
+        composeRule.onNodeWithTag("library-hub")
+            .performScrollToNode(hasText(context.getString(R.string.favorites_title)))
+        val favorite = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_openFavorites),
+            substring = true
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "wide tablet discover tile outside bounds: $favorite vs $root",
+            favorite.left >= rail.right - 1f &&
+                favorite.right <= root.right + 1f &&
+                favorite.top >= root.top - 1f &&
+                favorite.bottom <= root.bottom + 1f
+        )
+        assertEquals(1, server.requestsTo("/api/v1/home").size)
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `back pops active stack returns home and reselect pops active tab root`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+
+        harness.selectTab(PrimaryDestination.Search)
+        harness.awaitSignedInText(context.getString(R.string.search_initialTitle))
+        harness.pressBack(scenario)
+        harness.assertHomeTitleVisible()
+
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Home)
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.assertHomeTitleVisible()
+        composeRule.onNodeWithText(context.getString(R.string.detail_itemTitle))
+            .assertDoesNotExist()
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `selected destination and retained state survive activity recreation`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).performTextInput("arrival")
+        composeRule.waitForIdle()
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+
+        scenario.recreate()
+        composeRule.waitForIdle()
+        harness.idleMainLooper()
+        composeRule.onNodeWithTag("nav-tab-Library").assertIsSelected()
+        harness.awaitSignedInText("Movies")
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+        assertEquals(
+            "Recreation should retain the shared Home load",
+            1,
+            server.requestsTo("/api/v1/home").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `signing out clears retained tab stacks before the next sign in`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+
+        harness.selectTab(PrimaryDestination.Account)
+        harness.awaitSignedInText(context.getString(R.string.account_title))
+        harness.awaitAccountSectionsLoaded()
+        harness.scrollToText(context.getString(R.string.common_signOut))
+        composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
+        val dialogTitle = context.getString(R.string.account_signOutTitle)
+        composeRule.waitUntil(timeoutMillis = 10_000) { harness.showsText(dialogTitle) }
+        composeRule.onNodeWithText(context.getString(R.string.account_signOutConfirm))
+            .performClick()
+        harness.awaitLogin()
+        harness.awaitServerRequest("/api/v1/auth/logout")
+
+        harness.signInThroughForm()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.assertHomeTitleVisible()
+        composeRule.onNodeWithTag("nav-tab-Home").assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.detail_itemTitle))
+            .assertDoesNotExist()
+        harness.assertRequestContract()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h600dp")
+    fun `wide tablet item detail keeps title and primary action in first viewport`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        val density = context.resources.displayMetrics.density
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithTag("item-detail-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val play = composeRule.onNodeWithTag("item-detail-play")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val backdrop = composeRule.onNodeWithTag("item-detail-backdrop")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "wide tablet backdrop must stay bounded: $backdrop vs $root",
+            backdrop.height <= root.height * 0.5f
+        )
+        assertTrue(
+            "wide tablet play target too small: $play",
+            play.height >= MarinerSpacing.minTouchTarget.value * density - 1f
+        )
+        assertTrue("title outside first viewport: $title", title.bottom <= root.bottom + 1f)
+        assertTrue("play outside first viewport: $play", play.bottom <= root.bottom + 1f)
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size
+        )
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.assertRequestContract()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w891dp-h411dp")
+    fun `compact landscape item detail keeps title and primary action in first viewport`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        val density = context.resources.displayMetrics.density
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithTag("item-detail-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val play = composeRule.onNodeWithTag("item-detail-play")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val backdrop = composeRule.onNodeWithTag("item-detail-backdrop")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "compact landscape backdrop must stay bounded: $backdrop vs $root",
+            backdrop.height <= root.height * 0.55f
+        )
+        assertTrue(
+            "compact landscape play target too small: $play",
+            play.height >= MarinerSpacing.minTouchTarget.value * density - 1f
+        )
+        assertTrue("title outside first viewport: $title", title.bottom <= root.bottom + 1f)
+        assertTrue("play outside first viewport: $play", play.bottom <= root.bottom + 1f)
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `show detail navigates through season and episode and restores stacks on back`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellSeriesFixtures.SHOW_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.SHOW_TITLE).performClick()
+        harness.awaitSignedInText(ShellSeriesFixtures.SHOW_TITLE)
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
+        )
+
+        harness.scrollToText(ShellSeriesFixtures.SEASON_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.SEASON_TITLE).performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("season-detail-scroll"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}").size
+        )
+        assertEquals(
+            1,
+            server.requestsTo(
+                "/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}/items"
+            ).size
+        )
+
+        harness.scrollToText(ShellSeriesFixtures.EPISODE_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.EPISODE_TITLE).performClick()
+        harness.awaitSignedInText(ShellSeriesFixtures.EPISODE_TITLE)
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/items/${ShellSeriesFixtures.EPISODE_ID}").size
+        )
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("season-detail-scroll"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "Returning to the season must not reload it",
+            1,
+            server.requestsTo("/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}").size
+        )
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        harness.awaitSignedInText(ShellSeriesFixtures.SHOW_TITLE)
+        assertEquals(
+            "Returning to the show must not reload it",
+            1,
+            server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
+        )
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.assertRequestContract()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h600dp")
+    fun `wide tablet show detail keeps title action and season selection reachable`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellSeriesFixtures.SHOW_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.SHOW_TITLE).performClick()
+        harness.awaitSignedInText(ShellSeriesFixtures.SHOW_TITLE)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("primary-navigation-rail").assertIsDisplayed()
+        val title = composeRule.onNodeWithTag("show-detail-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithTag("show-detail-back")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        listOf(title, action, back).forEach { bounds ->
+            assertTrue(
+                "wide tablet show control outside first viewport: $bounds vs $root",
+                bounds.top >= root.top - 1f &&
+                    bounds.bottom <= root.bottom + 1f &&
+                    bounds.left >= root.left - 1f &&
+                    bounds.right <= root.right + 1f
+            )
+        }
+        harness.scrollToText(ShellSeriesFixtures.SEASON_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.SEASON_TITLE)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("season-detail-scroll"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
+        )
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w640dp-h360dp")
+    fun `compact landscape show detail keeps rail back and action in first viewport`() {
+        harness.persistSignedInSession()
+        harness.launch()
+        harness.awaitHomeItem(ShellSeriesFixtures.SHOW_TITLE)
+        composeRule.onNodeWithText(ShellSeriesFixtures.SHOW_TITLE).performClick()
+        harness.awaitSignedInText(ShellSeriesFixtures.SHOW_TITLE)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("primary-navigation-rail").assertIsDisplayed()
+        val title = composeRule.onNodeWithTag("show-detail-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithTag("show-detail-back")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        listOf(title, action, back).forEach { bounds ->
+            assertTrue(
+                "compact landscape show control outside first viewport: $bounds vs $root",
+                bounds.top >= root.top - 1f &&
+                    bounds.bottom <= root.bottom + 1f &&
+                    bounds.left >= root.left - 1f &&
+                    bounds.right <= root.right + 1f
+            )
+        }
+        assertEquals(
+            1,
+            server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
         )
         harness.assertRequestContract()
     }
@@ -469,6 +937,30 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         }
     }
 
+    fun selectTab(destination: PrimaryDestination) {
+        composeRule.onNodeWithTag("nav-tab-${destination.name}")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
+    fun assertPrimaryDestinationsVisible() {
+        PrimaryDestination.entries.forEach { destination ->
+            composeRule.onNodeWithTag("nav-tab-${destination.name}").assertIsDisplayed()
+        }
+    }
+
+    fun assertHomeTitleVisible() {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(
+                hasText(context.getString(R.string.home_title)) and
+                    androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+                        androidx.compose.ui.semantics.SemanticsProperties.Heading
+                    )
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     fun assertRequestContract() {
         assertTrue(
             "Unexpected requests: ${server.unexpectedRequests}",
@@ -496,6 +988,38 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
 
     fun launch(): ActivityScenario<MainActivity> =
         ActivityScenario.launch(MainActivity::class.java).also { scenarios += it }
+
+    fun signInThroughForm() {
+        awaitLogin()
+        val continueLabel = context.getString(R.string.login_continue)
+        if (composeRule.onAllNodesWithText(continueLabel).fetchSemanticsNodes().isNotEmpty()) {
+            val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
+                .performScrollTo()
+            serverField.performTextClearance()
+            serverField.performTextInput(server.baseUrl())
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(continueLabel)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields[0].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
+        fields[1].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
+    fun pressBack(scenario: ActivityScenario<MainActivity>) {
+        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        idleMainLooper()
+    }
 
     fun awaitLogin() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -544,7 +1068,7 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
             allowTransientLogin = allowTransientLogin,
             condition = { showsText(text) }
         )
-        composeRule.onNodeWithText(text).assertIsDisplayed()
+        composeRule.onAllNodesWithText(text)[0].assertIsDisplayed()
     }
 
     fun awaitAccountSectionsLoaded() {

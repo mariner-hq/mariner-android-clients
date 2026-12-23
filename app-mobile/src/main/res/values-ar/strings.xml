@@ -290,6 +290,7 @@
     <string name="detail_marinerScore">تقييم Mariner</string>
     <string name="detail_network">الشبكة</string>
     <string name="detail_noEpisodes">لا توجد حلقات مسجلة لهذا الموسم.</string>
+    <string name="detail_noSeasons">لا توجد مواسم مسجلة لهذا المسلسل.</string>
     <string name="detail_officialTrailer">رسمي</string>
     <string name="detail_open">فتح</string>
     <string name="detail_openTrailer">فتح الإعلان: %1$s</string>
@@ -307,6 +308,7 @@
     <string name="detail_status">الحالة</string>
     <string name="detail_trailerFallback">إعلان</string>
     <string name="detail_trailers">الإعلانات</string>
+    <string name="detail_tvShow">مسلسل تلفزيوني</string>
     <string name="detail_unfavorite">إزالة من المفضلة</string>
     <string name="detail_unfavoriteDescription">إزالة %1$s من المفضلة</string>
     <string name="detail_unknownPerson">غير معروف</string>
@@ -495,7 +497,6 @@
     <string name="genres_war">حرب</string>
     <string name="genres_warPolitics">حرب وسياسة</string>
     <string name="genres_western">غربي</string>
-    <string name="home_actions">إجراءات</string>
     <string name="home_continueWatching">متابعة المشاهدة</string>
     <string name="home_couldNotLoad">تعذر تحميل مكتبتك</string>
     <string name="home_discover">اكتشف</string>
@@ -515,10 +516,11 @@
     <string name="home_libraryTypeTv">برامج تلفزيونية</string>
     <string name="home_loading">جارٍ تحميل مكتبتك</string>
     <string name="home_loadingAccessibility">جارٍ تحميل المكتبة</string>
-    <string name="home_more">المزيد</string>
+    <string name="home_minutesLeft">متبقٍ %1$d دقيقة</string>
+    <string name="home_moreToDiscover">المزيد للاكتشاف</string>
+    <string name="home_noHighlightsMessage">تصفّح مكتباتك للعثور على شيء تشاهده.</string>
+    <string name="home_noHighlightsTitle">لا توجد أبرز الأعمال بعد</string>
     <string name="home_noPosterDescription">لا يتوفر ملصق فني</string>
-    <string name="home_offline">دون اتصال</string>
-    <string name="home_openAccount">فتح الحساب</string>
     <string name="home_openCollections">فتح المجموعات</string>
     <string name="home_openFavorites">فتح المفضلة</string>
     <string name="home_openGenres">فتح الأنواع</string>
@@ -529,7 +531,8 @@
     <string name="home_refresh">تحديث</string>
     <string name="home_refreshDescription">تحديث مكتبتك</string>
     <string name="home_refreshFailed">تعذر تحديث مكتبتك. تحقق من الاتصال وحاول مرة أخرى.</string>
-    <string name="home_search">بحث</string>
+    <string name="home_resume">متابعة</string>
+    <string name="home_resumeItem">متابعة %1$s</string>
     <string name="home_season">الموسم %1$d</string>
     <string name="home_seasonEpisode">الموسم %1$d، الحلقة %2$d</string>
     <string name="home_title">الرئيسية</string>
@@ -555,6 +558,9 @@
     <string name="login_title">تسجيل الدخول</string>
     <string name="login_username">اسم المستخدم</string>
     <string name="login_usernamePlaceholder">اسم المستخدم</string>
+    <string name="navigation_library">المكتبة</string>
+    <string name="navigation_libraryEmptyMessage">ستظهر المكتبات الموجودة على خادمك هنا. أضف مكتبة في Mariner ثم حدّث.</string>
+    <string name="navigation_libraryEmptyTitle">لا توجد مكتبات بعد</string>
     <string name="onboarding_back">رجوع</string>
     <string name="onboarding_done">فهمت</string>
     <string name="onboarding_next">التالي</string>

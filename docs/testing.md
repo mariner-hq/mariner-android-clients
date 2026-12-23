@@ -83,13 +83,22 @@
   backgrounds and the white/black crossover), rendered status and navigation
   inset backgrounds and icon appearance across runtime theme transitions,
   configuration changes, RTL locale Activity recreation and sign-out reset,
-  plus the API 24-25 opaque navigation bar fallback. Shell server waits drain
+  plus the API 24-25 opaque navigation bar fallback. Production mobile shell
+  journeys also cover the five persistent destinations, tab switching with
+  retained per-tab stacks and search query, back popping the active stack and
+  returning Home, reselecting the active tab popping it to root, selected tab
+  and retained state surviving Activity recreation, sign-out clearing retained
+  stacks before the next sign-in, one shared `/home` request across Home and
+  Library, and Library navigation into Favorites with back returning to the
+  hub. Shell server waits drain
   Robolectric's paused main looper on each poll so pending theme boot,
   sign-out and event-stream continuations run under constrained CPU. Shared
-  shell fixtures also serve account stats, devices, sessions and theme catalog,
-  and account flows wait for those sections to settle before scrolling to
-  sign-out so async layout growth cannot move the tapped control. Emulator
-  instrumentation remains a separate later gate.
+  shell fixtures also serve show detail, season detail, paged season episodes,
+  episode item detail, account stats, devices, sessions, theme catalog and
+  existing empty Discovery breadth listings, and account flows wait for
+  those sections to settle before scrolling to sign-out so async layout growth
+  cannot move the tapped control. Emulator instrumentation remains a separate
+  later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
@@ -106,26 +115,174 @@
   and without the remote HTTP warning), natural large-text scrolling, real
   97dp landscape usable-height typing and IME Next focus visibility with
   labels and margins, and clearing stale credential-only errors on Back and
-  Change server while preserving server-targeted guidance.
+  Change server while preserving server-targeted guidance. Search IME geometry
+  tests cover compact landscape controls, RTL order, large type, portrait
+  keyboard reachability, and one stable search composition keeping focus, text
+  and selection through repeated IME threshold transitions. Search submission
+  visibility tests cover both explicit paths (Search button and IME Search):
+  valid submission dismisses the keyboard, reveals loading and then usable
+  results without another Back through animated IME inset transitions at
+  360x640dp 200 percent portrait, 640x360dp compact landscape and French
+  phone; blank input keeps focus, selection, query and keyboard; the submitted
+  query is retained for immediate re-edit; duplicate submits while loading do
+  not issue another request; and compact landscape keyboard-open controls stay
+  reachable before submission.
   Additional login tests cover normalized effective remote HTTP warning
   addresses without query or secret leakage on both steps, normalized
   credentials summaries that never echo invalid input, redacted state
   diagnostics, local-host warning exemption, non-repeating first-step heading,
   and muted prompt contrast in dark and light themes.
-- Mobile Home layout and More-sheet tests cover media-section order and
-  leading-section selection, wide Continue watching cards, Watch together
-  spotlight/invitation and Libraries placement (including split Recently added
-  rows), masthead Search/Account/More, grouped sheet callbacks, dismissal,
-  disabled Refresh, compact/landscape reachability of complete cards and next
-  sections, error/empty retry/Downloads recovery, maintenance/refresh feedback
-  and scroll anchoring, tablet max-width centering, RTL/large-font behavior,
-  bounded library chips, lazy recent rows, feed scroll restoration and
-  duplicate-id key stability. These are Robolectric Compose tests of
+- Mobile Home layout tests cover media-section order and leading-section
+  selection, wide Continue watching cards, Watch together spotlight/invitation
+  and Libraries placement (including split Recently added rows), the title and
+  visible Refresh action without duplicate masthead controls or the removed
+  More sheet, disabled Refresh while loading or refreshing, compact/landscape
+  reachability of complete cards and next sections, error/empty
+  retry/Downloads recovery, maintenance/refresh feedback and scroll anchoring,
+  tablet max-width centering, RTL/large-font behavior, bounded library covers,
+  lazy recent rows, feed scroll restoration and duplicate-id key stability.
+  Sparse feed tests use real `HomeResponse` fixtures through
+  `HomeContentMapper` to cover localized libraries-only highlights guidance
+  with positive item counts, clickable covers, refresh and maintenance
+  dismiss, Arabic guidance, active party without claiming nothing to watch,
+  positive item counts with an active party, and portrait party with library
+  covers. Mobile Home spotlight tests cover playable resume, then up next, then
+  featured selection with ineligible skips, promoted-card rail filtering,
+  remaining-minute rounding, mapper overview/duration/playability and library
+  cover preservation, resume/Play and Details callbacks against existing
+  routes, overview and primary Details for featured shows, More to discover
+  rails, single artwork loading for promoted cards, and responsive compact
+  spacing fitted to measured content height. Mobile Home geometry tests cover 411x891dp and
+  320x568dp compact portrait bounds and 48dp actions, 960x600dp wide tablet
+  bounded hero columns with wider poster and library rails, 891x411dp compact
+  landscape stage height and scrollable controls, compact hero metric
+  spacing/art fitting, and Arabic RTL at 200 percent text on compact phone and
+  wide tablet with stacked actions and reachable shelves. Full-shell geometry
+  tests host Home inside `DiscoveryShell` with 24dp status and navigation
+  insets on 640x360dp compact landscape to measure Resume and Details fully
+  above the navigation inset while retaining a cinematic backdrop, RTL 200
+  percent natural scroll with insets, and libraries-only full-shell guidance,
+  covers, refresh and maintenance reachability. Mobile Home preview tests render populated synthetic-art screens
+  with atmospheric original artwork at compact phone, small phone, compact
+  landscape, tablet portrait and landscape, scrolled shelves, Arabic RTL at
+  200 percent text, missing-art fallback, libraries-only guidance, active
+  party with empty media guidance and compact landscape full shell with
+  insets to `app-mobile/build/outputs/home-previews`.
+  Mobile item detail tests cover the immersive hero presentation and preserved
+  behavior: the loaded hero renders hero metadata, primary Play and every
+  Download, Subtitles, Favorite, Add to collection and Watch together callback,
+  favorite and party busy/errors stay localized and accessible, rating
+  capability hiding applies to the hero metadata line, repeated loads for the
+  same item issue no second request, and backdrop and poster each fetch once
+  (including a shared path pair). Item detail geometry tests cover 411x891dp
+  and 320x568dp compact portrait bounds and 48dp actions, breathing backdrop
+  height, balanced three-column action rows, 960x600dp wide tablet side-by-side
+  identity and actions with a bounded reading column, 891x411dp compact
+  landscape side-by-side stage, long titles, large text full-width full-label
+  action rows, Arabic RTL at 200 percent text, and a 640x360dp compact
+  landscape full shell with status and navigation insets where the inset-safe
+  scrimmed Back control sits over art, no generic title bar appears initially
+  and compact title chrome appears after scrolling. Production shell tests
+  verify the real mobile activity keeps the detail title and primary Play
+  action in the first viewport on wide tablet and compact landscape shell
+  layouts with one item request. Item detail preview tests render populated
+  synthetic-art screens inside the full shell (bottom tabs on phones, rail on
+  tablets and compact landscape) with system insets across movie, episode,
+  scrolled sections with compact title chrome, tablet portrait and landscape,
+  891x411dp and 640x360dp compact landscape, missing art, long title and
+  Arabic RTL at 200 percent on phone and tablet to
+  `app-mobile/build/outputs/item-detail-previews`.
+  Mobile show and season detail tests cover the redesigned series surfaces and
+  preserved behavior: show detail keeps the Add to collection callback, sorted
+  season selection, overview, genres, details, cast, crew, companies and
+  trailers, shows localized empty-season guidance and Port Light fallback, and
+  renders duplicate seasons without lazy key collisions; season detail keeps
+  paginated episode loading, empty and inline episode/load-more errors, Load
+  more paging and duplicate episode keys while rendering episode artwork
+  metadata, overviews and opening episode detail. Mapper tests cover season
+  overview/artwork, parent show identity, season number/year and episode
+  artwork/metadata from existing `ShowDetail`, `SeasonDetail` and `MediaItem`
+  fields without contract changes, plus `showRatingText` suppression. Stable
+  key tests cover identity keys across insertions, an explicit occurrence
+  suffix on every item, delimiter-bearing ids, reordered insertion, duplicates,
+  grouped season rows and large season lists, and
+  a 60-season show test proves lazy rows bound composed items and poster loads
+  while still reaching the last season. Show and season geometry tests cover
+  411x891dp and 320x568dp compact portrait bounds, breathing backdrop height,
+  48dp Back and actions, first-viewport season and episode navigation headers
+  and rows, 960x600dp wide tablet bounded columns with side-by-side show
+  actions and a two-column season grid, 891x411dp compact landscape, long
+  titles, large text and Arabic RTL at 200 percent stacked identity/actions
+  and full-width episode artwork, and a 640x360dp compact landscape full shell
+  with 24dp status and navigation insets where Back clears the status inset,
+  the rail stays visible, the first season card and episode row title plus
+  48dp target fit inside the safe initial viewport before scrolling, and large
+  text still scrolls naturally with artwork preserved. Production shell tests
+  cover the real mobile activity navigating Home to show detail to season
+  detail to episode detail and Back with one request per destination and
+  restored stacks, plus wide tablet and compact landscape show detail
+  first-viewport title, action, Back and rail bounds. Show and season preview
+  tests render populated synthetic-art full-shell screens (bottom tabs on
+  phones, rail on tablets and compact landscape) with system insets across
+  phone portrait, scrolled seasons/episodes, tablet portrait and landscape,
+  891x411dp and 640x360dp compact landscape, missing art, long titles and
+  Arabic RTL at 200 percent on phone and tablet to
+  `app-mobile/build/outputs/show-detail-previews` and
+  `app-mobile/build/outputs/season-detail-previews`, asserting compact
+  first-card and first-episode visible geometry before capturing.
+  Mobile navigation shell tests cover the five destinations, the native compact
+  bottom bar below 600dp and persistent rail at 600dp and above, destination
+  selection, full labels when measured to fit and accessible icon-only labels
+  with the selected destination title and long-press tooltips when localized or
+  large type labels do not fit, 48dp targets and RTL bounds, compact landscape
+  rail reachability and hidden navigation during immersive playback and live
+  parties. Library hub tests cover every discovery entry and callback, library
+  cover cards, bounded cover requests that load only visible libraries instead
+  of every mapped path, single Backdrop loads for shared cover paths, missing
+  artwork without artwork requests, loading/refreshing disabled Refresh with
+  inline refresh retry, dynamic header refresh progress then failure at the top
+  and while scrolled with retained grid anchor, single refresh callback per
+  header or retry action, live-region error and progress semantics without
+  hidden progress, reselect-token scroll-to-top, error retry retaining Discover
+  entries, empty state refresh and Arabic landscape large type.
+  Library geometry tests host the hub in the full `DiscoveryShell` with 24dp
+  status and navigation insets and cover compact phone portrait safe bounds
+  and 48dp targets, compact landscape 640x360 where the masthead, first cover
+  and Discover target stay clear of the rail and insets, dynamic header refresh
+  failure in compact landscape and Arabic RTL at 200 percent keeping progress,
+  error and retry visible above the retained scrolled grid and inside safe
+  bounds, wide tablet 960x600 three-column cover and Discover grids with the
+  persistent rail, Arabic RTL at 200 percent text keeping one readable column
+  on phone without clipped long names and multiple cover columns with visible
+  metadata on wide tablet, mirrored RTL Discover column order, and long names
+  wrapping inside compact 320dp card bounds. Library contrast tests check the semantic overlay-scrim
+  and on-media token pair for both embedded themes over white and black
+  artwork, confirm the protective scrim moves higher for multi-line and large
+  text, and render
+  long normal and 200 percent titles plus metadata over the bright white
+  artwork fixture to assert every rendered text row meets 4.5:1.
+  Library preview tests render populated synthetic artwork full-shell screens
+  to `app-mobile/build/outputs/library-previews`: phone portrait, scrolled
+  Discover, compact landscape 640x360 with insets, tablet portrait and wide
+  tablet landscape, Arabic RTL at 200 percent text on phone and wide tablet,
+  missing-art Port Light fallback, long names, bright white long names, sparse
+  single-library and empty libraries states. Production shell tests navigate the real mobile activity
+  from Library to Browse and every discovery destination with Back returning
+  to the hub, confirm no duplicate Home load or eager artwork fetch, and
+  measure wide tablet rail-safe library cover and Discover bounds.
+  Multi-tab navigation view-model and owner tests cover
+  retained per-tab stacks, reselect-to-root tokens, Back semantics, saved-state
+  round trips, tab-scoped duplicate routes with independent owners and saved
+  state, popping one tab scope without disposing the other, immediate legacy
+  migration recreation, account isolation across both tabs and per-tab state
+  retention with one shared Home load. These are Robolectric Compose tests of
   reachability in the JVM test harness, not installed-device layout, touch,
   TalkBack or physical-device checks; manual installed checks remain in
   `docs/release.md`.
 - M3 playback tests cover planner/progress/state-machine rules, Media3 source
-  and OkHttp data-source scoping/Range/redirect behavior, API playback
+  and OkHttp data-source scoping/Range/redirect behavior, Media3 subtitle role
+  and selection flag mapping through the boundary including hearing-impaired
+  `ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND` and default tracks, API playback
   endpoints/HLS status/DTO defaults, ViewModel/controller direct/HLS planning,
   resume anchors, playlist polling/timeout, 503 retry, fallback once, unknown
   HLS duration suppression, far-forward reanchor, solo HLS background detach
@@ -261,8 +418,17 @@
   initial focus handoff from loading, keyed focus restoration across reorder
   and saveable-state recreation, same-shelf fallback when a focused card is
   removed and first-card fallback when its shelf disappears, top-navigation/
-  refresh focus retention through background updates, removed pending-target
-  invalidation, queued rapid D-pad moves into uncomposed shelves, horizontal
+  refresh focus retention and stable geometry in hero and no-hero layouts
+  through repeated Center, loading semantics, success and failure announcements,
+  deliberate focus clear outside loading, header disposal and user navigation
+  during Refresh without focus stealing, focus target stability across loading
+  semantics, background
+  updates, removed pending-target
+  invalidation, delayed pending Home focus requests dropped after deliberate
+  rail navigation, identity-driven rail return to lower shelves in LTR and RTL,
+  reordered offscreen shelf restoration, reorder and removal fallback after
+  rail entry, pending rail reentry cancelled without stealing focus, queued
+  rapid D-pad moves into uncomposed shelves, horizontal
   same-shelf moves preserving vertical scroll with clipped large text, RTL
   horizontal traversal across offscreen cards, playback Activity/config
   recreation and composition disposal,
@@ -283,6 +449,116 @@
   not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.
+- TV media card tests cover shared artwork-first Home shelf, Browse entries
+  and Browse library card geometry with real measured Compose bounds: short
+  and long titles keep aligned card heights and widths, titles bound to two
+  lines with ellipsis, metadata stays readable with legible contrast and uses
+  adaptive width allocation so a narrow year leaves room for full duration and
+  watched metadata, measured text slots cover nonlinear font scaling, the full
+  untruncated title stays in accessible text and open label, detail activation
+  and progress semantics remain intact, idle borders stay removed while the
+  Port Light focus ring follows focus without resizing or reflowing cards, and
+  150% and 200% text plus RTL Arabic layouts stay inside cards and the
+  960x540dp viewport. Preview tests render populated short and long title
+  screens at normal, 150% and 200% text (plus RTL at 150% and 200%) to
+  `app-tv/build/outputs/tv-media-card-previews`.
+- TV cinematic Home tests cover `/home` spotlight selection priority
+  (playable Continue watching with progress, playable Up next, eligible
+  Featured show or playable item), promoted-card removal from its source shelf,
+  concise metadata and remaining-minute rounding, backdrop-first single hero
+  artwork requests, Resume/Play and Details callbacks and route wiring,
+  deterministic D-pad traversal between hero actions, shelves and Refresh in
+  LTR and RTL, hero and shelf focus identity across detail/playback Back
+  simulation, rail return, reorder/removal and saveable recreation, refresh
+  focus retention through background spotlight and notice updates, delayed
+  Refresh focus stability with Loading state semantics under remote keyboard
+  input mode, single focus target and ring stability across remote Center key
+  down/up and repeat activation blocked while busy, success and failure focus
+  retention, detail back with
+  transient rail fallback restoring exact hero details, removed hero-primary
+  fallback to Details, delayed Home data never stealing deliberate rail focus,
+  lazy bounded spotlight feeds, reduced-motion focus ring rendering,
+  missing-art Port Light fallback, and responsive 10-foot token selection.
+  Settled shell geometry tests use the 1280x720 TV density (w962dp-h541dp,
+  213dpi with a 30% pivot bring-into-view outer spec) and cover LTR, LTR 150%,
+  RTL 150%, compact 960x540 and long-title states: focused hero action and
+  signed-in/Refresh/source/title/metadata chrome stay inside the 5% safe frame,
+  the first shelf stays inside safe edges with no orphan next-heading sliver,
+  first-shelf focus does not scroll the hero and Up restores the top safe
+  frame, and long titles stay bounded with full semantics. Actual-shell D-pad
+  safe geometry tests cover four rows in LTR and RTL 150%, downward and upward
+  traversal, horizontal moves across first and lower shelves, Back and rail
+  reentry, final-shelf reach, single and repeated Down at the final shelf under
+  remote keyboard input mode in LTR and RTL (keeping the card and scroll bounds
+  fixed while the rail stays collapsed and unfocused), and the refresh failure
+  notice, asserting focused
+  card, title, metadata, focus ring bounds and shelf headings stay inside the 5%
+  safe crop with unchanged hero and first-shelf geometry. A settled 1280x720
+  TV-density shell regression follows the real Down, Down key sequence onto the
+  second shelf and asserts hero controls are completely offscreen or fully
+  readable, previous and focused shelf headings stay intact, and the focused
+  card, metadata and ring remain in the 5% safe crop. A standard 1280x720dp
+  shell regression traverses every lower shelf and asserts the focused heading,
+  card, metadata and ring stay in the 5% safe crop while previous headings,
+  cards and metadata are completely cleared, alongside the compact, RTL and
+  large-text shell cases. Accessibility absolute-end tests scroll through list
+  semantics for no-shelf, one-shelf, sparse lower-shelf, taller final-shelf and
+  multi-shelf feeds, asserting real content stays visible, the final heading,
+  card and ring remain inside the safe crop, and previous controls, headings,
+  cards and metadata are cleared. Pure scroll-distance tests cover bottom
+  overflow, top recovery, stable same-row moves, oversized targets, invalid
+  input, safe shelf detection, effective lower-shelf spacing, floor rounding,
+  measured final-shelf trailing insets and deliberate lower-shelf landing
+  offsets. Preview tests render
+  original widescreen artwork at 1280x720 in LTR, LTR 150%, RTL 150%, missing
+  artwork and long-title states plus a compact 960x540 preview to
+  `app-tv/build/outputs/tv-home-previews`. `MarinerTypographyTest` locks the
+  TV `MarinerTvTypography` and `MarinerTvSpacing` compact/large-text/standard
+  tiers, minimum action heights and semantic scale.
+- TV rail shell tests cover the persistent four-destination start rail,
+  compact browsing state and overlay scrim expansion without content reflow,
+  a single focus ring on true focus with quietly filled selected tint and slim
+  marker plus unboxed inactive icons, every localized label shown together
+  with stable brand and icon column bounds, selected versus focused semantics
+  and Port Light identity, single activation for remote Center, Enter,
+  NumPadEnter and semantics click selecting each destination exactly once,
+  ignored unpaired key-up after focus transfer, remote D-pad rail <-> content
+  traversal in LTR and RTL, compact and expanded five percent overscan geometry
+  for brand, selected marker, items, icons and labels in LTR and RTL without
+  doubled safe insets or content reflow plus horizontal-only content inset
+  preserving vertical scroll bounds, Search query D-pad escape to the selected
+  rail at an empty query or native layout cursor boundary with mirrored RTL,
+  mixed Arabic/Latin bidi, trailing whitespace, collapsed selection and
+  composing input rules, preserved cursor moves, modified selection keys
+  staying in the field, Back dismissing the IME first while retaining query
+  and reachable results, Arabic and French 150% label bounds inside rail item
+  and overscan, reduced
+  motion with expansion snapped, all labels visible, focus ring visible and
+  focus scale disabled, hidden rail during immersive playback, retained
+  per-destination stacks and scoped view models, reselect-to-root,
+  Back-to-Home stack retention, legacy single-stack saved state migration,
+  account-change clearing and Activity recreation. Production
+  TV shell journey tests launch the real `MainActivity` over the fixture server
+  for both store flavors and cover rail Home/Search/Library/Account navigation,
+  cinematic Home hero details/back focus restoration,
+  Center/Enter/NumPadEnter/semantics activation and unpaired key-up focus
+  transfer, Home Refresh, retained search query and stacks, detail/back focus
+  identity and saveable-state recreation without duplicate top navigation.
+  Deterministic
+  fixture gates hold and publish Home responses so production shell tests prove
+  rail Search focus survives both a late Home load and background changed
+  shelves while Home stays selected, without losing initial feed focus or Back
+  identity. Delayed Refresh shell tests hold the real Home request and cover
+  focus retention, Loading semantics, no repeat requests while busy, successful
+  completion and failure notice retention. Focus state tests cover deliberate
+  rail ownership, pending content restore after detail return and Search Back
+  fallback protection. A shelved fixture regression exercises the real shell
+  from a lower
+  Continue watching card into the rail, back into content, and across a Search
+  tab switch and hardware Back to restore the same card identity. Browse/Library
+  grid tests cover horizontal moves to adjacent items
+  before the shell consumes the toward-rail arrow, both directions in RTL and
+  row-edge handoff to the rail.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,
   interaction extending it, ineligible reveal and persistent visibility, 6
@@ -317,8 +593,9 @@
   light/custom token equality and contrast, localized nine built-in theme
   names/descriptions with upload fallback, parsed layout/capability locks,
   scoped artwork fetch URL/redirect stripping/content-type/10 MiB cap/statuses,
-  exact non-power-of-two downscale cap/aspect, JPEG EXIF orientation 6/8 and
-  malformed safety, bounded transient retry/backoff/Retry-After floor/
+  exact non-power-of-two downscale cap/aspect, all eight JPEG EXIF orientation
+  transforms, malformed/truncated/unknown EXIF metadata fallback and bounded
+  decode rejection/cap, bounded transient retry/backoff/Retry-After floor/
   exhaustion, atomic namespace configure/concurrent load slot accounting,
   RemoteImage retryRevision/lifecycle resume, mobile/TV artwork/avatar path
   mappers and season/cast/crew/party/account rendering, lazy TV Home
@@ -328,7 +605,9 @@
   string parity and RTL/large-font/TV focus tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
-  read-only states, RTL and large font behavior. Rendered primary action tests
+  read-only states, RTL and large font behavior, the non-sensitive search
+  field controlled selection with no password or autofill content type, and
+  secure password masking plus autofill structure. Rendered primary action tests
   measure composited label contrast at 100% and 200% across embedded and
   low-contrast custom dark/light palettes, while unit tests preserve valid
   custom pairs and verify low-contrast pairs fall back through semantic tokens,
@@ -370,7 +649,7 @@ runnable:
 | Gate | Command | Covers |
 |---|---|---|
 | `guards` | `bash scripts/verify/guards.sh` | ADR checks and static guards |
-| `lint` | `bash scripts/verify/lint.sh` | ktlint and Android lint (warnings are errors) |
+| `lint` | `bash scripts/verify/lint.sh` | ktlint and Android debug lint for the mobile shell, both TV flavors and all six Android core modules (`api`, `offline`, `design`, `playback`, `session`, `testing`) (warnings are errors) |
 | `unit-test` | `bash scripts/verify/unit-test.sh` | `./gradlew test` across modules |
 | `assemble-mobile` | `bash scripts/verify/assemble-mobile.sh` | `:app-mobile:assembleDebug` |
 | `assemble-tv` | `bash scripts/verify/assemble-tv.sh` | both `app-tv` debug flavors |

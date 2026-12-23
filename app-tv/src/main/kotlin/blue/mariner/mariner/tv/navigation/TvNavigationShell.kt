@@ -1,0 +1,233 @@
+package blue.mariner.mariner.tv.navigation
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
+import blue.mariner.mariner.core.design.MarinerMotion
+import blue.mariner.mariner.core.design.MarinerSpacing
+
+/**
+ * Remote-first TV shell that keeps a persistent compact rail beside content and
+ * overlays its focused expansion so the content bounds never jump.
+ */
+@Composable
+internal fun TvNavigationShell(
+    selected: TvPrimaryDestination,
+    showRail: Boolean,
+    onSelectTab: (TvPrimaryDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    focusState: TvNavigationFocusState? = null,
+    content: @Composable () -> Unit
+) {
+    val rememberedFocusState = remember { TvNavigationFocusState() }
+    val activeFocusState = focusState ?: rememberedFocusState
+    if (!showRail) {
+        Box(modifier = modifier.fillMaxSize()) {
+            content()
+        }
+        return
+    }
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val focusManager = LocalFocusManager.current
+    val focusRequesters = remember {
+        TvPrimaryDestination.entries.associateWith { FocusRequester() }
+    }
+    val contentEntryFocus = remember { FocusRequester() }
+    val reducedMotion = MarinerMotion.LocalReducedMotion.current
+    val railExpanded = activeFocusState.railFocusedItem != null
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (railExpanded) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(TV_RAIL_MOTION_MILLIS),
+        label = "tv-navigation-rail-scrim"
+    )
+    var awaitingInitialRailFocus by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        focusRequesters[selected]?.requestFocus()
+    }
+    CompositionLocalProvider(
+        LocalTvNavigationFocusScope provides TvNavigationFocusScope(
+            state = activeFocusState,
+            selected = selected,
+            requestRailFocusAction = {
+                activeFocusState.clearPendingContentRestore()
+                focusRequesters[selected]?.requestFocus()
+            }
+        )
+    ) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .consumeWindowInsets(WindowInsets.safeDrawing)
+        ) {
+            val density = LocalDensity.current
+            val safeDrawing = WindowInsets.safeDrawing
+            val overscanHorizontal =
+                maxWidth * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
+            val overscanVertical =
+                maxHeight * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
+            val systemLeft = with(density) {
+                safeDrawing.getLeft(density, layoutDirection).toDp()
+            }
+            val systemRight = with(density) {
+                safeDrawing.getRight(density, layoutDirection).toDp()
+            }
+            val systemTop = with(density) { safeDrawing.getTop(density).toDp() }
+            val systemBottom = with(density) { safeDrawing.getBottom(density).toDp() }
+            val safeLeft = maxOf(overscanHorizontal, systemLeft)
+            val safeRight = maxOf(overscanHorizontal, systemRight)
+            val safeTop = maxOf(overscanVertical, systemTop)
+            val safeBottom = maxOf(overscanVertical, systemBottom)
+            val safeStart = if (isRtl) safeRight else safeLeft
+            val safeEnd = if (isRtl) safeLeft else safeRight
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onKeyEvent { event ->
+                        handleShellDirectionKey(
+                            event = event,
+                            isRtl = isRtl,
+                            selected = selected,
+                            focusState = activeFocusState,
+                            focusRequesters = focusRequesters,
+                            contentEntryFocus = contentEntryFocus,
+                            focusManager = focusManager
+                        )
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = safeStart + MarinerSpacing.tvNavigationRailWidth,
+                            top = systemTop,
+                            end = safeEnd,
+                            bottom = systemBottom
+                        )
+                        .focusRequester(contentEntryFocus)
+                ) {
+                    content()
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(RAIL_SCRIM_TEST_TAG)
+                        .graphicsLayer { alpha = scrimAlpha }
+                        .background(MaterialTheme.colorScheme.scrim)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = safeStart,
+                            top = safeTop,
+                            end = safeEnd,
+                            bottom = safeBottom
+                        )
+                ) {
+                    TvNavigationRail(
+                        selected = selected,
+                        onSelect = { destination ->
+                            if (destination != selected) {
+                                activeFocusState.clearDeliberateFocus()
+                                activeFocusState.clearPendingContentRestore()
+                            }
+                            onSelectTab(destination)
+                        },
+                        focusRequesters = focusRequesters,
+                        onFocusedItemChange = { destination ->
+                            val deliberate = if (destination == null) {
+                                false
+                            } else if (awaitingInitialRailFocus) {
+                                awaitingInitialRailFocus = false
+                                false
+                            } else {
+                                true
+                            }
+                            activeFocusState.onRailFocusChanged(destination, deliberate, selected)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun handleShellDirectionKey(
+    event: KeyEvent,
+    isRtl: Boolean,
+    selected: TvPrimaryDestination,
+    focusState: TvNavigationFocusState,
+    focusRequesters: Map<TvPrimaryDestination, FocusRequester>,
+    contentEntryFocus: FocusRequester,
+    focusManager: FocusManager
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    val railFocusedItem = focusState.railFocusedItem
+    if (railFocusedItem != null) {
+        when (event.key) {
+            Key.DirectionUp, Key.DirectionDown -> {
+                val items = TvPrimaryDestination.entries
+                val current = items.indexOf(railFocusedItem)
+                val delta = if (event.key == Key.DirectionDown) 1 else -1
+                val next = (current + delta).coerceIn(0, items.lastIndex)
+                if (next != current) focusRequesters[items[next]]?.requestFocus()
+                return true
+            }
+            if (isRtl) Key.DirectionLeft else Key.DirectionRight -> {
+                if (focusState.requestContentFocus()) return true
+                val moved = focusManager.moveFocus(
+                    if (isRtl) FocusDirection.Left else FocusDirection.Right
+                )
+                if (!moved) contentEntryFocus.requestFocus()
+                return true
+            }
+            else -> return false
+        }
+    }
+    val towardRail = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+    if (event.key == towardRail) {
+        focusState.clearPendingContentRestore()
+        focusRequesters[selected]?.requestFocus()
+        return true
+    }
+    return false
+}

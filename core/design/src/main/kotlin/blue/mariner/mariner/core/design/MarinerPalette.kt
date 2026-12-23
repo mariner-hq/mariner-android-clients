@@ -37,6 +37,7 @@ object MarinerPalette {
     val TextFoam: Color get() = token("text-foam")
     val TextMuted: Color get() = token("text-muted")
     val OnMedia: Color get() = token("on-media")
+    val OverlayScrim: Color get() = token("overlay-scrim")
     val Accent: Color get() = token("accent-sea-glass")
     val OnPrimary: Color get() = token("on-primary")
 

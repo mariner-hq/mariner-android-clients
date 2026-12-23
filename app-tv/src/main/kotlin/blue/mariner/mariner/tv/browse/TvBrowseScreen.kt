@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -169,6 +171,7 @@ private fun LibrariesContent(
                 return
             }
             val gridState = rememberLazyGridState()
+            val rowFocus = remember(gridState) { TvGridRowFocus(gridState) }
             val requesters = remember { mutableMapOf<String, FocusRequester>() }
             var focusedLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
             val libraryIds = state.libraries.map { it.id }
@@ -207,13 +210,20 @@ private fun LibrariesContent(
                     itemsIndexed(
                         items = state.libraries,
                         key = { index, library -> "${library.id}-$index" }
-                    ) { _, library ->
+                    ) { index, library ->
                         val requester = remember(library.id) { FocusRequester() }
                         SideEffect { requesters[library.id] = requester }
+                        DisposableEffect(rowFocus, index, requester) {
+                            rowFocus.register(index, requester)
+                            onDispose { rowFocus.unregister(index, requester) }
+                        }
                         LibraryCard(
                             library = library,
                             modifier = Modifier
                                 .focusRequester(requester)
+                                .onKeyEvent { event ->
+                                    rowFocus.handleHorizontalKey(event, index)
+                                }
                                 .onFocusChanged {
                                     if (it.isFocused) focusedLibraryId = library.id
                                 },

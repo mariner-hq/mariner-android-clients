@@ -16,6 +16,10 @@ object ShellWireFixtures {
     const val PASSWORD = "correct horse"
     const val ITEM_ID = "item-1"
     const val ITEM_TITLE = "Arrival"
+    const val SILENT_ORBIT_ID = "item-2"
+    const val SILENT_ORBIT_TITLE = "The Silent Orbit"
+    const val LAST_LIGHTHOUSE_ID = "item-3"
+    const val LAST_LIGHTHOUSE_TITLE = "The Last Lighthouse"
 
     val USER_JSON: String = """
         {
@@ -152,6 +156,157 @@ object ShellWireFixtures {
             }
           ],
           "featured": [
+            {"kind": "tv", "show": ${compact(SHOW_SUMMARY_JSON)}, "episode_count": 1},
+            {"kind": "movie", "item": ${compact(ITEM_SUMMARY_JSON)}}
+          ],
+          "continue_watching": [],
+          "up_next": [],
+          "favorites": [],
+          "recently_added": []
+        }
+    """.trimIndent()
+
+    val SILENT_ORBIT_SUMMARY_JSON: String = """
+        {
+          "id": "$SILENT_ORBIT_ID",
+          "library_id": "library-1",
+          "path": "/movies/silent-orbit.mkv",
+          "size": 123456789,
+          "mtime": 1704067200,
+          "missing_since": null,
+          "created_at": 1704067200,
+          "updated_at": 1704067300,
+          "title": "$SILENT_ORBIT_TITLE",
+          "year": 2016,
+          "runtime": 110,
+          "overview": "A quiet orbit hides a signal.",
+          "poster_url": null,
+          "backdrop_url": null,
+          "art_chain_resolved": false,
+          "needs_review": false,
+          "release_date": "2016-05-20",
+          "vote_average": 7.4,
+          "content_rating": "PG-13",
+          "status": "Released",
+          "original_language": "en",
+          "original_country": "US",
+          "has_overrides": false,
+          "favorited": false,
+          "position_seconds": 120.0,
+          "duration_seconds": 720.0
+        }
+    """.trimIndent()
+
+    val LAST_LIGHTHOUSE_SUMMARY_JSON: String = """
+        {
+          "id": "$LAST_LIGHTHOUSE_ID",
+          "library_id": "library-1",
+          "path": "/movies/last-lighthouse.mkv",
+          "size": 123456789,
+          "mtime": 1704067200,
+          "missing_since": null,
+          "created_at": 1704067200,
+          "updated_at": 1704067300,
+          "title": "$LAST_LIGHTHOUSE_TITLE",
+          "year": 2016,
+          "runtime": 104,
+          "overview": "A keeper watches the last light.",
+          "poster_url": null,
+          "backdrop_url": null,
+          "art_chain_resolved": false,
+          "needs_review": false,
+          "release_date": "2016-09-16",
+          "vote_average": 7.2,
+          "content_rating": "PG-13",
+          "status": "Released",
+          "original_language": "en",
+          "original_country": "US",
+          "has_overrides": false,
+          "favorited": false,
+          "position_seconds": 60.0,
+          "duration_seconds": 600.0
+        }
+    """.trimIndent()
+
+    val SHELVED_HOME_RESPONSE_JSON: String = """
+        {
+          "libraries": [
+            {
+              "id": "library-1",
+              "name": "Movies",
+              "type": "movie",
+              "path": "/movies",
+              "scan_status": "idle",
+              "enrichment_status": "idle",
+              "enrichment_done": 0,
+              "enrichment_total": 0,
+              "enrichment_failed": 0,
+              "enrichment_episodes_written": 0,
+              "probe_status": "idle",
+              "probe_done": 0,
+              "probe_total": 0,
+              "probe_failed": 0,
+              "item_count": 3,
+              "trickplay_enabled": false,
+              "created_at": 1704067200,
+              "updated_at": 1704067300
+            }
+          ],
+          "featured": [
+            {"kind": "tv", "show": ${compact(SHOW_SUMMARY_JSON)}, "episode_count": 1},
+            {"kind": "movie", "item": ${compact(ITEM_SUMMARY_JSON)}}
+          ],
+          "continue_watching": [
+            ${compact(SILENT_ORBIT_SUMMARY_JSON)},
+            ${compact(LAST_LIGHTHOUSE_SUMMARY_JSON)}
+          ],
+          "up_next": [],
+          "favorites": [],
+          "recently_added": []
+        }
+    """.trimIndent()
+
+    val UPDATED_SHOW_SUMMARY_JSON: String = """
+        {
+          "id": "show-2",
+          "library_id": "library-1",
+          "title": "Updated Show",
+          "year": 2021,
+          "overview": "An updated sample show.",
+          "poster_url": null,
+          "backdrop_url": null,
+          "needs_review": false,
+          "created_at": 1704067200,
+          "updated_at": 1704067300
+        }
+    """.trimIndent()
+
+    val UPDATED_HOME_RESPONSE_JSON: String = """
+        {
+          "libraries": [
+            {
+              "id": "library-1",
+              "name": "Movies",
+              "type": "movie",
+              "path": "/movies",
+              "scan_status": "idle",
+              "enrichment_status": "idle",
+              "enrichment_done": 0,
+              "enrichment_total": 0,
+              "enrichment_failed": 0,
+              "enrichment_episodes_written": 0,
+              "probe_status": "idle",
+              "probe_done": 0,
+              "probe_total": 0,
+              "probe_failed": 0,
+              "item_count": 1,
+              "trickplay_enabled": false,
+              "created_at": 1704067200,
+              "updated_at": 1704067300
+            }
+          ],
+          "featured": [
+            {"kind": "tv", "show": ${compact(UPDATED_SHOW_SUMMARY_JSON)}, "episode_count": 1},
             {"kind": "tv", "show": ${compact(SHOW_SUMMARY_JSON)}, "episode_count": 1},
             {"kind": "movie", "item": ${compact(ITEM_SUMMARY_JSON)}}
           ],

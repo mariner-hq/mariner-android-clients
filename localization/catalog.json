@@ -6,6 +6,7 @@
       "common",
       "errors",
       "home",
+      "navigation",
       "login",
       "browse",
       "detail",
@@ -114,6 +115,8 @@
           "emptyTitle": "Nothing to watch yet",
           "emptyNoLibraries": "No libraries are available on this server yet. Add a library in Mariner and refresh.",
           "emptyNoItems": "This library is empty. Add media to it and check back soon.",
+          "noHighlightsTitle": "No highlights yet",
+          "noHighlightsMessage": "Browse your libraries to find something to watch.",
           "refreshFailed": "Could not refresh your library. Check the connection and try again.",
           "refresh": "Refresh",
           "refreshDescription": "Refresh your library",
@@ -135,7 +138,6 @@
           "unknownTitle": "Untitled",
           "title": "Home",
           "libraries": "Libraries",
-          "search": "Search",
           "downloads": "Downloads",
           "downloadsDescription": "Open downloads",
           "openFavorites": "Open favorites",
@@ -143,11 +145,16 @@
           "openSmartPlaylists": "Open smart playlists",
           "openGenres": "Open genres",
           "openPeople": "Open people",
-          "openAccount": "Open account",
-          "more": "More",
-          "offline": "Offline",
           "discover": "Discover",
-          "actions": "Actions"
+          "resume": "Resume",
+          "resumeItem": "Resume %1$s",
+          "moreToDiscover": "More to discover",
+          "minutesLeft": "%1$d min left"
+        },
+        "navigation": {
+          "library": "Library",
+          "libraryEmptyTitle": "No libraries yet",
+          "libraryEmptyMessage": "Libraries on your server will appear here. Add a library in Mariner and refresh."
         },
         "errors": {
           "offline": "You appear to be offline. Check your connection and try again.",
@@ -208,6 +215,7 @@
         "detail": {
           "itemTitle": "Item details",
           "showTitle": "Show details",
+          "tvShow": "TV show",
           "seasonTitle": "Season details",
           "loading": "Loading details",
           "loadingAccessibility": "Loading details",
@@ -224,6 +232,7 @@
           "endOfEpisodes": "All episodes loaded",
           "episodesLoadMoreFailed": "Could not load more episodes. Check the connection and try again.",
           "noEpisodes": "No episodes are listed for this season.",
+          "noSeasons": "No seasons are listed for this show.",
           "year": "Year",
           "runtime": "Runtime",
           "runtimeMinutes": "%1$d min",
@@ -1219,6 +1228,8 @@
         "tvShell": {
           "home": "Home",
           "libraries": "Libraries",
+          "library": "Library",
+          "navigation": "Primary navigation",
           "search": "Search",
           "account": "Account",
           "restoring": "Restoring your session",
@@ -1286,7 +1297,14 @@
           "episodeCount": "Episodes: %1$d",
           "progress": "%1$d%% watched",
           "openLibrary": "Open %1$s",
-          "openCard": "Open %1$s"
+          "openCard": "Open %1$s",
+          "resume": "Resume",
+          "play": "Play",
+          "details": "Details",
+          "resumeItem": "Resume %1$s",
+          "playItem": "Play %1$s",
+          "detailsItem": "Details for %1$s",
+          "minutesLeft": "%1$d min left"
         },
         "tvBrowse": {
           "refreshFailed": "Could not refresh this library. Check the connection and try again.",
@@ -1515,6 +1533,8 @@
           "emptyTitle": "لا يوجد شيء للمشاهدة بعد",
           "emptyNoLibraries": "لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.",
           "emptyNoItems": "هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.",
+          "noHighlightsTitle": "لا توجد أبرز الأعمال بعد",
+          "noHighlightsMessage": "تصفّح مكتباتك للعثور على شيء تشاهده.",
           "refreshFailed": "تعذر تحديث مكتبتك. تحقق من الاتصال وحاول مرة أخرى.",
           "refresh": "تحديث",
           "refreshDescription": "تحديث مكتبتك",
@@ -1536,7 +1556,6 @@
           "unknownTitle": "بلا عنوان",
           "title": "الرئيسية",
           "libraries": "المكتبات",
-          "search": "بحث",
           "downloads": "التنزيلات",
           "downloadsDescription": "فتح التنزيلات",
           "openFavorites": "فتح المفضلة",
@@ -1544,11 +1563,16 @@
           "openSmartPlaylists": "فتح قوائم التشغيل الذكية",
           "openGenres": "فتح الأنواع",
           "openPeople": "فتح الأشخاص",
-          "openAccount": "فتح الحساب",
-          "more": "المزيد",
-          "offline": "دون اتصال",
           "discover": "اكتشف",
-          "actions": "إجراءات"
+          "resume": "متابعة",
+          "resumeItem": "متابعة %1$s",
+          "moreToDiscover": "المزيد للاكتشاف",
+          "minutesLeft": "متبقٍ %1$d دقيقة"
+        },
+        "navigation": {
+          "library": "المكتبة",
+          "libraryEmptyTitle": "لا توجد مكتبات بعد",
+          "libraryEmptyMessage": "ستظهر المكتبات الموجودة على خادمك هنا. أضف مكتبة في Mariner ثم حدّث."
         },
         "errors": {
           "offline": "يبدو أنك غير متصل. تحقق من اتصالك وحاول مرة أخرى.",
@@ -1609,6 +1633,7 @@
         "detail": {
           "itemTitle": "تفاصيل العنصر",
           "showTitle": "تفاصيل المسلسل",
+          "tvShow": "مسلسل تلفزيوني",
           "seasonTitle": "تفاصيل الموسم",
           "loading": "جارٍ تحميل التفاصيل",
           "loadingAccessibility": "جارٍ تحميل التفاصيل",
@@ -1625,6 +1650,7 @@
           "endOfEpisodes": "تم تحميل جميع الحلقات",
           "episodesLoadMoreFailed": "تعذر تحميل المزيد من الحلقات. تحقق من الاتصال وحاول مرة أخرى.",
           "noEpisodes": "لا توجد حلقات مسجلة لهذا الموسم.",
+          "noSeasons": "لا توجد مواسم مسجلة لهذا المسلسل.",
           "year": "السنة",
           "runtime": "المدة",
           "runtimeMinutes": "%1$d دقيقة",
@@ -2620,6 +2646,8 @@
         "tvShell": {
           "home": "الرئيسية",
           "libraries": "المكتبات",
+          "library": "المكتبة",
+          "navigation": "التنقل الرئيسي",
           "search": "بحث",
           "account": "الحساب",
           "restoring": "جارٍ استعادة جلستك",
@@ -2687,7 +2715,14 @@
           "episodeCount": "الحلقات: %1$d",
           "progress": "تمت مشاهدة %1$d%%",
           "openLibrary": "فتح %1$s",
-          "openCard": "فتح %1$s"
+          "openCard": "فتح %1$s",
+          "resume": "متابعة",
+          "play": "تشغيل",
+          "details": "التفاصيل",
+          "resumeItem": "متابعة %1$s",
+          "playItem": "تشغيل %1$s",
+          "detailsItem": "تفاصيل %1$s",
+          "minutesLeft": "متبقٍ %1$d دقيقة"
         },
         "tvBrowse": {
           "refreshFailed": "تعذر تحديث هذه المكتبة. تحقق من الاتصال وحاول مرة أخرى.",
@@ -2916,6 +2951,8 @@
           "emptyTitle": "Noch nichts zu sehen",
           "emptyNoLibraries": "Auf diesem Server sind noch keine Bibliotheken verfügbar. Füge in Mariner eine Bibliothek hinzu und aktualisiere.",
           "emptyNoItems": "Diese Bibliothek ist leer. Füge Medien hinzu und schau bald wieder vorbei.",
+          "noHighlightsTitle": "Noch keine Highlights",
+          "noHighlightsMessage": "Durchstöbere deine Bibliotheken, um etwas zum Ansehen zu finden.",
           "refreshFailed": "Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
           "refresh": "Aktualisieren",
           "refreshDescription": "Bibliothek aktualisieren",
@@ -2937,7 +2974,6 @@
           "unknownTitle": "Ohne Titel",
           "title": "Start",
           "libraries": "Bibliotheken",
-          "search": "Suche",
           "downloads": "Downloads",
           "downloadsDescription": "Downloads öffnen",
           "openFavorites": "Favoriten öffnen",
@@ -2945,11 +2981,16 @@
           "openSmartPlaylists": "Intelligente Wiedergabelisten öffnen",
           "openGenres": "Genres öffnen",
           "openPeople": "Personen öffnen",
-          "openAccount": "Konto öffnen",
-          "more": "Mehr",
-          "offline": "Offline",
           "discover": "Entdecken",
-          "actions": "Aktionen"
+          "resume": "Fortsetzen",
+          "resumeItem": "Fortsetzen: %1$s",
+          "moreToDiscover": "Mehr zu entdecken",
+          "minutesLeft": "Noch %1$d Min."
+        },
+        "navigation": {
+          "library": "Mediathek",
+          "libraryEmptyTitle": "Noch keine Mediatheken",
+          "libraryEmptyMessage": "Mediatheken auf deinem Server erscheinen hier. Füge in Mariner eine Mediathek hinzu und aktualisiere."
         },
         "errors": {
           "offline": "Du scheinst offline zu sein. Prüfe deine Verbindung und versuche es erneut.",
@@ -3010,6 +3051,7 @@
         "detail": {
           "itemTitle": "Eintragsdetails",
           "showTitle": "Seriendetails",
+          "tvShow": "TV-Serie",
           "seasonTitle": "Staffeldetails",
           "loading": "Details werden geladen",
           "loadingAccessibility": "Details werden geladen",
@@ -3026,6 +3068,7 @@
           "endOfEpisodes": "Alle Folgen geladen",
           "episodesLoadMoreFailed": "Weitere Folgen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
           "noEpisodes": "Für diese Staffel sind keine Folgen aufgeführt.",
+          "noSeasons": "Für diese Serie sind keine Staffeln aufgeführt.",
           "year": "Jahr",
           "runtime": "Laufzeit",
           "runtimeMinutes": "%1$d Min.",
@@ -4021,6 +4064,8 @@
         "tvShell": {
           "home": "Start",
           "libraries": "Bibliotheken",
+          "library": "Bibliothek",
+          "navigation": "Hauptnavigation",
           "search": "Suche",
           "account": "Konto",
           "restoring": "Sitzung wird wiederhergestellt",
@@ -4088,7 +4133,14 @@
           "episodeCount": "Folgen: %1$d",
           "progress": "%1$d%% angesehen",
           "openLibrary": "%1$s öffnen",
-          "openCard": "%1$s öffnen"
+          "openCard": "%1$s öffnen",
+          "resume": "Fortsetzen",
+          "play": "Abspielen",
+          "details": "Details",
+          "resumeItem": "Fortsetzen: %1$s",
+          "playItem": "Abspielen: %1$s",
+          "detailsItem": "Details zu %1$s",
+          "minutesLeft": "Noch %1$d Min."
         },
         "tvBrowse": {
           "refreshFailed": "Diese Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.",
@@ -4317,6 +4369,8 @@
           "emptyTitle": "Aún no hay nada que ver",
           "emptyNoLibraries": "Aún no hay bibliotecas disponibles en este servidor. Añade una biblioteca en Mariner y actualiza.",
           "emptyNoItems": "Esta biblioteca está vacía. Añade medios y vuelve pronto.",
+          "noHighlightsTitle": "Aún no hay destacados",
+          "noHighlightsMessage": "Explora tus bibliotecas para encontrar algo que ver.",
           "refreshFailed": "No se pudo actualizar tu biblioteca. Comprueba la conexión e inténtalo de nuevo.",
           "refresh": "Actualizar",
           "refreshDescription": "Actualizar tu biblioteca",
@@ -4338,7 +4392,6 @@
           "unknownTitle": "Sin título",
           "title": "Inicio",
           "libraries": "Bibliotecas",
-          "search": "Buscar",
           "downloads": "Descargas",
           "downloadsDescription": "Abrir descargas",
           "openFavorites": "Abrir favoritos",
@@ -4346,11 +4399,16 @@
           "openSmartPlaylists": "Abrir listas inteligentes",
           "openGenres": "Abrir géneros",
           "openPeople": "Abrir personas",
-          "openAccount": "Abrir cuenta",
-          "more": "Más",
-          "offline": "Sin conexión",
           "discover": "Descubrir",
-          "actions": "Acciones"
+          "resume": "Reanudar",
+          "resumeItem": "Reanudar %1$s",
+          "moreToDiscover": "Más por descubrir",
+          "minutesLeft": "Quedan %1$d min"
+        },
+        "navigation": {
+          "library": "Biblioteca",
+          "libraryEmptyTitle": "Aún no hay bibliotecas",
+          "libraryEmptyMessage": "Las bibliotecas de tu servidor aparecerán aquí. Añade una biblioteca en Mariner y actualiza."
         },
         "errors": {
           "offline": "Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.",
@@ -4411,6 +4469,7 @@
         "detail": {
           "itemTitle": "Detalles del elemento",
           "showTitle": "Detalles de la serie",
+          "tvShow": "Serie de TV",
           "seasonTitle": "Detalles de la temporada",
           "loading": "Cargando detalles",
           "loadingAccessibility": "Cargando detalles",
@@ -4427,6 +4486,7 @@
           "endOfEpisodes": "Todos los episodios cargados",
           "episodesLoadMoreFailed": "No se pudieron cargar más episodios. Comprueba la conexión e inténtalo de nuevo.",
           "noEpisodes": "No hay episodios listados para esta temporada.",
+          "noSeasons": "No hay temporadas listadas para esta serie.",
           "year": "Año",
           "runtime": "Duración",
           "runtimeMinutes": "%1$d min",
@@ -5422,6 +5482,8 @@
         "tvShell": {
           "home": "Inicio",
           "libraries": "Bibliotecas",
+          "library": "Biblioteca",
+          "navigation": "Navegación principal",
           "search": "Buscar",
           "account": "Cuenta",
           "restoring": "Restaurando tu sesión",
@@ -5489,7 +5551,14 @@
           "episodeCount": "Episodios: %1$d",
           "progress": "%1$d%% visto",
           "openLibrary": "Abrir %1$s",
-          "openCard": "Abrir %1$s"
+          "openCard": "Abrir %1$s",
+          "resume": "Reanudar",
+          "play": "Reproducir",
+          "details": "Detalles",
+          "resumeItem": "Reanudar %1$s",
+          "playItem": "Reproducir %1$s",
+          "detailsItem": "Detalles de %1$s",
+          "minutesLeft": "Quedan %1$d min"
         },
         "tvBrowse": {
           "refreshFailed": "No se pudo actualizar esta biblioteca. Comprueba la conexión e inténtalo de nuevo.",
@@ -5718,6 +5787,8 @@
           "emptyTitle": "Rien à regarder pour le moment",
           "emptyNoLibraries": "Aucune bibliothèque n'est encore disponible sur ce serveur. Ajoutez une bibliothèque dans Mariner puis actualisez.",
           "emptyNoItems": "Cette bibliothèque est vide. Ajoutez-y des médias et revenez bientôt.",
+          "noHighlightsTitle": "Aucun point fort pour le moment",
+          "noHighlightsMessage": "Parcourez vos bibliothèques pour trouver quelque chose à regarder.",
           "refreshFailed": "Impossible d'actualiser votre bibliothèque. Vérifiez la connexion et réessayez.",
           "refresh": "Actualiser",
           "refreshDescription": "Actualiser votre bibliothèque",
@@ -5739,7 +5810,6 @@
           "unknownTitle": "Sans titre",
           "title": "Accueil",
           "libraries": "Bibliothèques",
-          "search": "Rechercher",
           "downloads": "Téléchargements",
           "downloadsDescription": "Ouvrir les téléchargements",
           "openFavorites": "Ouvrir les favoris",
@@ -5747,11 +5817,16 @@
           "openSmartPlaylists": "Ouvrir les listes intelligentes",
           "openGenres": "Ouvrir les genres",
           "openPeople": "Ouvrir les personnes",
-          "openAccount": "Ouvrir le compte",
-          "more": "Plus",
-          "offline": "Hors ligne",
           "discover": "Découvrir",
-          "actions": "Actions"
+          "resume": "Reprendre",
+          "resumeItem": "Reprendre %1$s",
+          "moreToDiscover": "Plus à découvrir",
+          "minutesLeft": "Encore %1$d min"
+        },
+        "navigation": {
+          "library": "Bibliothèque",
+          "libraryEmptyTitle": "Aucune bibliothèque pour le moment",
+          "libraryEmptyMessage": "Les bibliothèques de votre serveur apparaîtront ici. Ajoutez une bibliothèque dans Mariner et actualisez."
         },
         "errors": {
           "offline": "Vous semblez être hors ligne. Vérifiez votre connexion et réessayez.",
@@ -5812,6 +5887,7 @@
         "detail": {
           "itemTitle": "Détails de l'élément",
           "showTitle": "Détails de la série",
+          "tvShow": "Série TV",
           "seasonTitle": "Détails de la saison",
           "loading": "Chargement des détails",
           "loadingAccessibility": "Chargement des détails",
@@ -5828,6 +5904,7 @@
           "endOfEpisodes": "Tous les épisodes sont chargés",
           "episodesLoadMoreFailed": "Impossible de charger plus d'épisodes. Vérifiez la connexion et réessayez.",
           "noEpisodes": "Aucun épisode n'est répertorié pour cette saison.",
+          "noSeasons": "Aucune saison n'est répertoriée pour cette série.",
           "year": "Année",
           "runtime": "Durée",
           "runtimeMinutes": "%1$d min",
@@ -6823,6 +6900,8 @@
         "tvShell": {
           "home": "Accueil",
           "libraries": "Bibliothèques",
+          "library": "Bibliothèque",
+          "navigation": "Navigation principale",
           "search": "Rechercher",
           "account": "Compte",
           "restoring": "Restauration de votre session",
@@ -6890,7 +6969,14 @@
           "episodeCount": "Épisodes : %1$d",
           "progress": "%1$d%% regardé",
           "openLibrary": "Ouvrir %1$s",
-          "openCard": "Ouvrir %1$s"
+          "openCard": "Ouvrir %1$s",
+          "resume": "Reprendre",
+          "play": "Lire",
+          "details": "Détails",
+          "resumeItem": "Reprendre %1$s",
+          "playItem": "Lire %1$s",
+          "detailsItem": "Détails de %1$s",
+          "minutesLeft": "Il reste %1$d min"
         },
         "tvBrowse": {
           "refreshFailed": "Impossible d'actualiser cette bibliothèque. Vérifiez la connexion et réessayez.",
@@ -7119,6 +7205,8 @@
           "emptyTitle": "Nada para assistir ainda",
           "emptyNoLibraries": "Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.",
           "emptyNoItems": "Esta biblioteca está vazia. Adicione mídias e volte em breve.",
+          "noHighlightsTitle": "Ainda não há destaques",
+          "noHighlightsMessage": "Explore suas bibliotecas para encontrar algo para assistir.",
           "refreshFailed": "Não foi possível atualizar sua biblioteca. Verifique a conexão e tente novamente.",
           "refresh": "Atualizar",
           "refreshDescription": "Atualizar sua biblioteca",
@@ -7140,7 +7228,6 @@
           "unknownTitle": "Sem título",
           "title": "Início",
           "libraries": "Bibliotecas",
-          "search": "Pesquisar",
           "downloads": "Downloads",
           "downloadsDescription": "Abrir downloads",
           "openFavorites": "Abrir favoritos",
@@ -7148,11 +7235,16 @@
           "openSmartPlaylists": "Abrir listas inteligentes",
           "openGenres": "Abrir gêneros",
           "openPeople": "Abrir pessoas",
-          "openAccount": "Abrir conta",
-          "more": "Mais",
-          "offline": "Offline",
           "discover": "Descobrir",
-          "actions": "Ações"
+          "resume": "Continuar",
+          "resumeItem": "Continuar %1$s",
+          "moreToDiscover": "Mais para descobrir",
+          "minutesLeft": "Faltam %1$d min"
+        },
+        "navigation": {
+          "library": "Biblioteca",
+          "libraryEmptyTitle": "Ainda não há bibliotecas",
+          "libraryEmptyMessage": "As bibliotecas do seu servidor aparecerão aqui. Adicione uma biblioteca no Mariner e atualize."
         },
         "errors": {
           "offline": "Parece que você está offline. Verifique sua conexão e tente novamente.",
@@ -7213,6 +7305,7 @@
         "detail": {
           "itemTitle": "Detalhes do item",
           "showTitle": "Detalhes da série",
+          "tvShow": "Série de TV",
           "seasonTitle": "Detalhes da temporada",
           "loading": "Carregando detalhes",
           "loadingAccessibility": "Carregando detalhes",
@@ -7229,6 +7322,7 @@
           "endOfEpisodes": "Todos os episódios foram carregados",
           "episodesLoadMoreFailed": "Não foi possível carregar mais episódios. Verifique a conexão e tente novamente.",
           "noEpisodes": "Nenhum episódio está listado para esta temporada.",
+          "noSeasons": "Nenhuma temporada está listada para esta série.",
           "year": "Ano",
           "runtime": "Duração",
           "runtimeMinutes": "%1$d min",
@@ -8224,6 +8318,8 @@
         "tvShell": {
           "home": "Início",
           "libraries": "Bibliotecas",
+          "library": "Biblioteca",
+          "navigation": "Navegação principal",
           "search": "Pesquisar",
           "account": "Conta",
           "restoring": "Restaurando sua sessão",
@@ -8291,7 +8387,14 @@
           "episodeCount": "Episódios: %1$d",
           "progress": "%1$d%% assistido",
           "openLibrary": "Abrir %1$s",
-          "openCard": "Abrir %1$s"
+          "openCard": "Abrir %1$s",
+          "resume": "Continuar",
+          "play": "Reproduzir",
+          "details": "Detalhes",
+          "resumeItem": "Continuar %1$s",
+          "playItem": "Reproduzir %1$s",
+          "detailsItem": "Detalhes de %1$s",
+          "minutesLeft": "Faltam %1$d min"
         },
         "tvBrowse": {
           "refreshFailed": "Não foi possível atualizar esta biblioteca. Verifique a conexão e tente novamente.",

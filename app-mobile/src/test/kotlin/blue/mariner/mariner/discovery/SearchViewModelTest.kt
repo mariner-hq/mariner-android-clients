@@ -284,6 +284,38 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `duplicate submit while the same query is loading issues one request`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        discovery.searchHandler = { _, _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            SearchResponse(
+                items = listOf(sampleMediaEntry()),
+                total = 1,
+                offset = 0,
+                limit = 20
+            )
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.onQueryChange("  arrival  ")
+        viewModel.submit()
+        started.await()
+
+        viewModel.submit()
+        viewModel.onQueryChange(" arrival ")
+        viewModel.submit()
+        assertEquals(SearchResultState.Loading("arrival"), viewModel.uiState.value.result)
+        release.complete(Unit)
+
+        val loaded = viewModel.uiState.awaitState { it.result is SearchResultState.Success }
+        val result = loaded.result as SearchResultState.Success
+        assertEquals("arrival", result.query)
+        assertEquals(1, discovery.searchRequests.size)
+    }
+
+    @Test
     fun `suggestion selection updates the query and searches`() = runTest {
         val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->

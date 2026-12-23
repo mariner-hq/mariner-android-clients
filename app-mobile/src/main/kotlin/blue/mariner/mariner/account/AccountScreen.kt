@@ -13,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -33,10 +36,11 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 /** Account route binding the view model, lifecycle refresh and manual tour replay. */
 @Composable
 fun AccountRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onSignOut: (SessionSignOutFence) -> Boolean,
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
+    reselectToken: Long = 0L,
     viewModel: AccountViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -82,7 +86,8 @@ fun AccountRoute(
         onRetryThemeCatalog = viewModel::retryThemeCatalog,
         onOpenAvatarPicker = viewModel::openAvatarPicker,
         onDismissAvatarPicker = viewModel::dismissAvatarPicker,
-        onSelectAvatar = viewModel::selectAvatar
+        onSelectAvatar = viewModel::selectAvatar,
+        reselectToken = reselectToken
     )
 }
 
@@ -90,7 +95,7 @@ fun AccountRoute(
 @Composable
 fun AccountScreen(
     state: AccountUiState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onRefresh: () -> Unit = {},
     onRetryStats: () -> Unit = {},
@@ -113,9 +118,17 @@ fun AccountScreen(
     onRetryThemeCatalog: () -> Unit = {},
     onOpenAvatarPicker: () -> Unit = {},
     onDismissAvatarPicker: () -> Unit = {},
-    onSelectAvatar: (String?) -> Unit = {}
+    onSelectAvatar: (String?) -> Unit = {},
+    reselectToken: Long = 0L
 ) {
     val scrollState = rememberScrollState()
+    var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    LaunchedEffect(reselectToken) {
+        if (reselectToken != handledReselect) {
+            handledReselect = reselectToken
+            scrollState.scrollTo(0)
+        }
+    }
     AccountBottomAnchorEffect(scrollState)
     Column(
         modifier = modifier
@@ -124,7 +137,11 @@ fun AccountScreen(
     ) {
         MarinerTopBar(
             title = stringResource(R.string.account_title),
-            backContentDescription = stringResource(R.string.common_back),
+            backContentDescription = if (onBack != null) {
+                stringResource(R.string.common_back)
+            } else {
+                null
+            },
             onBack = onBack,
             actionText = stringResource(R.string.account_refresh),
             onAction = onRefresh

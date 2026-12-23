@@ -166,6 +166,20 @@ class ItemDetailViewModelTest {
         assertTrue(cleared.state is ItemDetailState.Loading)
     }
 
+    @Test
+    fun `repeated load for the same item reuses the loaded detail without another request`() =
+        runTest {
+            val discovery = FakeDiscoveryGateway()
+            discovery.itemHandler = { sampleItemDetail(it) }
+            val viewModel = createViewModel(discovery)
+            viewModel.load("item-1")
+            viewModel.uiState.awaitState { it.state is ItemDetailState.Loaded }
+            viewModel.load("item-1")
+            assertEquals(listOf("item-1"), discovery.itemRequests)
+            viewModel.load("item-1")
+            assertEquals(1, discovery.itemRequests.size)
+        }
+
     private fun createViewModel(
         discovery: FakeDiscoveryGateway,
         session: FakeSessionGateway = FakeSessionGateway()

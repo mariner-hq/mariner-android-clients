@@ -290,6 +290,7 @@
     <string name="detail_marinerScore">Note Mariner</string>
     <string name="detail_network">Chaîne</string>
     <string name="detail_noEpisodes">Aucun épisode n\'est répertorié pour cette saison.</string>
+    <string name="detail_noSeasons">Aucune saison n\'est répertoriée pour cette série.</string>
     <string name="detail_officialTrailer">Officiel</string>
     <string name="detail_open">Ouvrir</string>
     <string name="detail_openTrailer">Ouvrir la bande-annonce : %1$s</string>
@@ -307,6 +308,7 @@
     <string name="detail_status">Statut</string>
     <string name="detail_trailerFallback">Bande-annonce</string>
     <string name="detail_trailers">Bandes-annonces</string>
+    <string name="detail_tvShow">Série TV</string>
     <string name="detail_unfavorite">Retirer des favoris</string>
     <string name="detail_unfavoriteDescription">Retirer %1$s des favoris</string>
     <string name="detail_unknownPerson">Inconnu</string>
@@ -495,7 +497,6 @@
     <string name="genres_war">Guerre</string>
     <string name="genres_warPolitics">Guerre et politique</string>
     <string name="genres_western">Western</string>
-    <string name="home_actions">Actions</string>
     <string name="home_continueWatching">Reprendre la lecture</string>
     <string name="home_couldNotLoad">Impossible de charger votre bibliothèque</string>
     <string name="home_discover">Découvrir</string>
@@ -515,10 +516,11 @@
     <string name="home_libraryTypeTv">Séries</string>
     <string name="home_loading">Chargement de votre bibliothèque</string>
     <string name="home_loadingAccessibility">Chargement de la bibliothèque</string>
-    <string name="home_more">Plus</string>
+    <string name="home_minutesLeft">Encore %1$d min</string>
+    <string name="home_moreToDiscover">Plus à découvrir</string>
+    <string name="home_noHighlightsMessage">Parcourez vos bibliothèques pour trouver quelque chose à regarder.</string>
+    <string name="home_noHighlightsTitle">Aucun point fort pour le moment</string>
     <string name="home_noPosterDescription">Aucune affiche disponible</string>
-    <string name="home_offline">Hors ligne</string>
-    <string name="home_openAccount">Ouvrir le compte</string>
     <string name="home_openCollections">Ouvrir les collections</string>
     <string name="home_openFavorites">Ouvrir les favoris</string>
     <string name="home_openGenres">Ouvrir les genres</string>
@@ -529,7 +531,8 @@
     <string name="home_refresh">Actualiser</string>
     <string name="home_refreshDescription">Actualiser votre bibliothèque</string>
     <string name="home_refreshFailed">Impossible d\'actualiser votre bibliothèque. Vérifiez la connexion et réessayez.</string>
-    <string name="home_search">Rechercher</string>
+    <string name="home_resume">Reprendre</string>
+    <string name="home_resumeItem">Reprendre %1$s</string>
     <string name="home_season">Saison %1$d</string>
     <string name="home_seasonEpisode">Saison %1$d, épisode %2$d</string>
     <string name="home_title">Accueil</string>
@@ -555,6 +558,9 @@
     <string name="login_title">Se connecter</string>
     <string name="login_username">Nom d\'utilisateur</string>
     <string name="login_usernamePlaceholder">Votre nom d\'utilisateur</string>
+    <string name="navigation_library">Bibliothèque</string>
+    <string name="navigation_libraryEmptyMessage">Les bibliothèques de votre serveur apparaîtront ici. Ajoutez une bibliothèque dans Mariner et actualisez.</string>
+    <string name="navigation_libraryEmptyTitle">Aucune bibliothèque pour le moment</string>
     <string name="onboarding_back">Retour</string>
     <string name="onboarding_done">Compris</string>
     <string name="onboarding_next">Suivant</string>

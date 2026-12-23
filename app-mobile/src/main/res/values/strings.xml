@@ -290,6 +290,7 @@
     <string name="detail_marinerScore">Mariner score</string>
     <string name="detail_network">Network</string>
     <string name="detail_noEpisodes">No episodes are listed for this season.</string>
+    <string name="detail_noSeasons">No seasons are listed for this show.</string>
     <string name="detail_officialTrailer">Official</string>
     <string name="detail_open">Open</string>
     <string name="detail_openTrailer">Open trailer: %1$s</string>
@@ -307,6 +308,7 @@
     <string name="detail_status">Status</string>
     <string name="detail_trailerFallback">Trailer</string>
     <string name="detail_trailers">Trailers</string>
+    <string name="detail_tvShow">TV show</string>
     <string name="detail_unfavorite">Remove favorite</string>
     <string name="detail_unfavoriteDescription">Remove %1$s from favorites</string>
     <string name="detail_unknownPerson">Unknown</string>
@@ -495,7 +497,6 @@
     <string name="genres_war">War</string>
     <string name="genres_warPolitics">War and politics</string>
     <string name="genres_western">Western</string>
-    <string name="home_actions">Actions</string>
     <string name="home_continueWatching">Continue watching</string>
     <string name="home_couldNotLoad">Could not load your library</string>
     <string name="home_discover">Discover</string>
@@ -515,10 +516,11 @@
     <string name="home_libraryTypeTv">TV shows</string>
     <string name="home_loading">Loading your library</string>
     <string name="home_loadingAccessibility">Loading library</string>
-    <string name="home_more">More</string>
+    <string name="home_minutesLeft">%1$d min left</string>
+    <string name="home_moreToDiscover">More to discover</string>
+    <string name="home_noHighlightsMessage">Browse your libraries to find something to watch.</string>
+    <string name="home_noHighlightsTitle">No highlights yet</string>
     <string name="home_noPosterDescription">No poster artwork available</string>
-    <string name="home_offline">Offline</string>
-    <string name="home_openAccount">Open account</string>
     <string name="home_openCollections">Open collections</string>
     <string name="home_openFavorites">Open favorites</string>
     <string name="home_openGenres">Open genres</string>
@@ -529,7 +531,8 @@
     <string name="home_refresh">Refresh</string>
     <string name="home_refreshDescription">Refresh your library</string>
     <string name="home_refreshFailed">Could not refresh your library. Check the connection and try again.</string>
-    <string name="home_search">Search</string>
+    <string name="home_resume">Resume</string>
+    <string name="home_resumeItem">Resume %1$s</string>
     <string name="home_season">Season %1$d</string>
     <string name="home_seasonEpisode">Season %1$d, Episode %2$d</string>
     <string name="home_title">Home</string>
@@ -555,6 +558,9 @@
     <string name="login_title">Sign in</string>
     <string name="login_username">Username</string>
     <string name="login_usernamePlaceholder">Your username</string>
+    <string name="navigation_library">Library</string>
+    <string name="navigation_libraryEmptyMessage">Libraries on your server will appear here. Add a library in Mariner and refresh.</string>
+    <string name="navigation_libraryEmptyTitle">No libraries yet</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_done">Got it</string>
     <string name="onboarding_next">Next</string>

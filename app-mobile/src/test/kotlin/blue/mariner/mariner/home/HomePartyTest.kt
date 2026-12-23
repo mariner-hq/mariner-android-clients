@@ -59,8 +59,7 @@ class HomePartyTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `header exposes watch together entry and active room spotlight navigates to lobby`() {
-        var parties = 0
+    fun `active room spotlight navigates to lobby without Home More sheet`() {
         var openedParty: String? = null
         val room = samplePartySummary(state = PartyState.Live, seatCount = 3, creatorName = "Alex")
         composeRule.setContent {
@@ -73,21 +72,13 @@ class HomePartyTest {
                     ),
                     onRetry = {},
                     onRefresh = {},
-                    onOpenParties = { parties += 1 },
                     onOpenParty = { openedParty = it }
                 )
             }
         }
 
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.party_openParties),
-            substring = true
-        )
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, parties)
+        composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom)).assertIsDisplayed()
         composeRule.onNodeWithText("Arrival").performClick()
         assertEquals("party-1", openedParty)
@@ -115,10 +106,9 @@ class HomePartyTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
             .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
     }
 
     @Test

@@ -47,6 +47,14 @@ class ShellFixtureServer : Closeable {
     private val openEventStreams = mutableSetOf<Socket>()
     private var openedEventStreamCount = 0
     private var closing = false
+    private val homeLock = ReentrantLock()
+    private val homeHeldCondition = homeLock.newCondition()
+    private val homeGateCondition = homeLock.newCondition()
+    private var homeBody = ShellWireFixtures.HOME_RESPONSE_JSON
+    private var holdNextHome = false
+    private var homeHeld = false
+    private var homeReleased = false
+    private var homeClosing = false
 
     val requests: List<RequestRecord>
         get() = recorded.toList()
@@ -81,6 +89,43 @@ class ShellFixtureServer : Closeable {
         }
     }
 
+    /**
+     * Makes the next `/api/v1/home` request wait until [publishHomeResponse]
+     * releases it, so tests can deterministically stage a late feed load.
+     */
+    fun holdNextHomeResponse() {
+        homeLock.withLock {
+            holdNextHome = true
+            homeReleased = false
+        }
+    }
+
+    /** Replaces the home payload and releases any held home request. */
+    fun publishHomeResponse(body: String) {
+        homeLock.withLock {
+            homeBody = body
+            homeReleased = true
+            homeGateCondition.signalAll()
+        }
+    }
+
+    /** Waits until the held home request is blocked inside the fixture. */
+    fun awaitHeldHomeRequest(timeoutMillis: Long = 10_000L): Boolean {
+        var remaining = TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        return homeLock.withLock {
+            while (!homeHeld) {
+                if (homeClosing || remaining <= 0L) return@withLock false
+                remaining = try {
+                    homeHeldCondition.awaitNanos(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return@withLock false
+                }
+            }
+            true
+        }
+    }
+
     fun start(): ShellFixtureServer {
         mock.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -105,6 +150,12 @@ class ShellFixtureServer : Closeable {
     fun protectedRequests(): List<RequestRecord> = recorded.filter { isProtectedPath(it.path) }
 
     override fun close() {
+        homeLock.withLock {
+            homeClosing = true
+            homeReleased = true
+            homeGateCondition.signalAll()
+            homeHeldCondition.signalAll()
+        }
         val openSockets = streamLock.withLock {
             if (closing) return
             closing = true
@@ -137,12 +188,29 @@ class ShellFixtureServer : Closeable {
                 json(200, ShellWireFixtures.USER_JSON)
             }
             request.method == "GET" && path == "/api/v1/home" -> authorized(request) {
-                json(200, ShellWireFixtures.HOME_RESPONSE_JSON)
+                homeResponse()
             }
             request.method == "GET" &&
                 path == "/api/v1/items/${ShellWireFixtures.ITEM_ID}" -> authorized(request) {
                 json(200, ShellWireFixtures.ITEM_DETAIL_JSON)
             }
+            request.method == "GET" &&
+                path == "/api/v1/items/${ShellSeriesFixtures.EPISODE_ID}" -> authorized(request) {
+                json(200, ShellSeriesFixtures.EPISODE_DETAIL_JSON)
+            }
+            request.method == "GET" &&
+                path == "/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}" -> authorized(request) {
+                json(200, ShellSeriesFixtures.SHOW_DETAIL_JSON)
+            }
+            request.method == "GET" &&
+                path == "/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}" -> authorized(request) {
+                json(200, ShellSeriesFixtures.SEASON_DETAIL_JSON)
+            }
+            request.method == "GET" &&
+                path == "/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}/items" ->
+                authorized(request) {
+                    json(200, ShellSeriesFixtures.SEASON_ITEMS_JSON)
+                }
             request.method == "GET" && path == "/api/v1/me/preferences" -> authorized(request) {
                 json(200, ShellWireFixtures.PREFERENCES_RESPONSE_JSON)
             }
@@ -164,6 +232,24 @@ class ShellFixtureServer : Closeable {
             request.method == "GET" && path == "/api/v1/downloads" -> authorized(request) {
                 json(200, "[]")
             }
+            request.method == "POST" && path == "/api/v1/browse" -> authorized(request) {
+                json(200, EMPTY_LIBRARY_ENTRIES_JSON)
+            }
+            request.method == "POST" && path == "/api/v1/browse/favorites" -> authorized(request) {
+                json(200, EMPTY_MEDIA_ITEMS_JSON)
+            }
+            request.method == "GET" && path == "/api/v1/collections" -> authorized(request) {
+                json(200, "[]")
+            }
+            request.method == "GET" && path == "/api/v1/smart-playlists" -> authorized(request) {
+                json(200, "[]")
+            }
+            request.method == "GET" && path == "/api/v1/genres" -> authorized(request) {
+                json(200, "[]")
+            }
+            request.method == "GET" && path == "/api/v1/people" -> authorized(request) {
+                json(200, EMPTY_PEOPLE_JSON)
+            }
             request.method == "GET" && path == "/api/v1/events" -> authorized(request) {
                 eventStreamResponse()
             }
@@ -176,6 +262,28 @@ class ShellFixtureServer : Closeable {
                 json(404, NOT_FOUND_JSON)
             }
         }
+    }
+
+    private fun homeResponse(): MockResponse {
+        val body = homeLock.withLock {
+            if (holdNextHome) {
+                holdNextHome = false
+                homeHeld = true
+                homeReleased = false
+                homeHeldCondition.signalAll()
+                while (!homeReleased && !homeClosing) {
+                    try {
+                        homeGateCondition.await()
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                }
+                homeHeld = false
+            }
+            homeBody
+        }
+        return json(200, body)
     }
 
     private fun login(request: RecordedRequest): MockResponse {
@@ -316,6 +424,12 @@ class ShellFixtureServer : Closeable {
         .build()
 
     private companion object {
+        const val EMPTY_MEDIA_ITEMS_JSON =
+            """{"items":[],"total":0,"offset":0,"limit":20,"next_cursor":null}"""
+        const val EMPTY_LIBRARY_ENTRIES_JSON =
+            """{"items":[],"total":0,"offset":0,"limit":24,"next_cursor":null}"""
+        const val EMPTY_PEOPLE_JSON =
+            """{"people":[],"total":0,"offset":0,"limit":20}"""
         const val NOT_FOUND_JSON = """{"code":"not_found","message":"not found"}"""
         const val SSE_CONNECTED_COMMENT = ": connected\n\n"
         const val SSE_READ_BUFFER_BYTES = 256L

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +36,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun HomeRecentlyAddedRow(
     row: HomeLibraryRowUi,
+    posterWidth: Dp,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
@@ -59,6 +61,7 @@ internal fun HomeRecentlyAddedRow(
             ) { _, card ->
                 HomePosterCard(
                     card = card,
+                    width = posterWidth,
                     onOpenItem = onOpenItem,
                     onOpenShow = onOpenShow
                 )
@@ -76,12 +79,13 @@ internal fun HomeWideCard(
 ) {
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
     val artworkDescription = if (card.hasArtwork) null else noPosterDescription
-    val metadata = cardMetadata(card)
+    val metadata = homeCardMetadata(card)
     val handleClick = cardClick(card, onOpenItem, onOpenShow)
     val shape = RoundedCornerShape(MarinerRadius.large)
     Column(
         modifier = Modifier
             .width(width)
+            .testTag("home-wide-card")
             .then(if (handleClick != null) Modifier.cardClickable(handleClick) else Modifier),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
@@ -126,19 +130,20 @@ internal fun HomeWideCard(
 @Composable
 internal fun HomePosterCard(
     card: HomeCard,
+    width: Dp = MarinerSpacing.minTouchTarget * 2.75f,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
     val artworkDescription = if (card.hasArtwork) null else noPosterDescription
-    val metadata = cardMetadata(card)
+    val metadata = homeCardMetadata(card)
     val handleClick = cardClick(card, onOpenItem, onOpenShow)
     val shape = RoundedCornerShape(MarinerRadius.medium)
     val usePortrait = card.posterPath != null || card.backdropPath == null
-    val width = MarinerSpacing.minTouchTarget * 2.75f
     Column(
         modifier = Modifier
             .width(width)
+            .testTag("home-poster-card")
             .then(if (handleClick != null) Modifier.cardClickable(handleClick) else Modifier),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
@@ -241,7 +246,7 @@ private fun Modifier.cardClickable(onClick: () -> Unit): Modifier = this
     .semantics(mergeDescendants = true) {}
 
 @Composable
-private fun cardMetadata(card: HomeCard): String? {
+internal fun homeCardMetadata(card: HomeCard): String? {
     val seasonNumber = card.seasonNumber
     val episodeNumber = card.episodeNumber
     val episodeCount = card.episodeCount

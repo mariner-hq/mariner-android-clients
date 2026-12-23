@@ -1,10 +1,5 @@
 package blue.mariner.mariner.party
 
-import android.content.Context
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,12 +22,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerLoading
+import blue.mariner.mariner.core.design.MarinerMotion
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -151,39 +145,7 @@ fun PartyLiveRoute(
 }
 
 @Composable
-internal fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var reducedMotion by remember(context) { mutableStateOf(readReducedMotion(context)) }
-    DisposableEffect(context, lifecycleOwner) {
-        val update = { reducedMotion = readReducedMotion(context) }
-        val contentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                update()
-            }
-        }
-        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
-        context.contentResolver.registerContentObserver(uri, false, contentObserver)
-        val lifecycleObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
-                update()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-        update()
-        onDispose {
-            context.contentResolver.unregisterContentObserver(contentObserver)
-            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-        }
-    }
-    return reducedMotion
-}
-
-internal fun readReducedMotion(context: Context): Boolean = Settings.Global.getFloat(
-    context.contentResolver,
-    Settings.Global.ANIMATOR_DURATION_SCALE,
-    1f
-) == 0f
+internal fun rememberReducedMotion(): Boolean = MarinerMotion.LocalReducedMotion.current
 
 @Composable
 fun PartyLiveScreen(

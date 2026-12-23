@@ -3,7 +3,12 @@ package blue.mariner.mariner.discovery
 import androidx.core.net.toUri
 
 /** One localized metadata label and value on a detail screen. */
-data class DetailMetadataUi(val label: String, val value: String, val isRating: Boolean = false)
+data class DetailMetadataUi(
+    val label: String,
+    val value: String,
+    val isRating: Boolean = false,
+    val isHero: Boolean = false
+)
 
 /** One localized credit row for cast or crew. */
 data class CreditUi(

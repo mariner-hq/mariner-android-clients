@@ -67,9 +67,6 @@ class TvShellNoticeTest {
                         state = homeState,
                         onRetry = {},
                         onRefresh = {},
-                        onOpenBrowse = {},
-                        onOpenSearch = {},
-                        onOpenAccount = {},
                         onOpenItem = {},
                         onOpenShow = {}
                     )
@@ -77,14 +74,14 @@ class TvShellNoticeTest {
             }
         }
         composeRule.onNodeWithText(notice).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_home))
+        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_dismiss))
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(notice).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_home))
+        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
             .assertIsDisplayed()
         org.junit.Assert.assertEquals(1, dismissals)
     }

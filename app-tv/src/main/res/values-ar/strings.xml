@@ -176,6 +176,8 @@
     <string name="tvGenres_western">غربي</string>
     <string name="tvHome_continueWatching">متابعة المشاهدة</string>
     <string name="tvHome_couldNotLoad">تعذر تحميل مكتبتك</string>
+    <string name="tvHome_details">التفاصيل</string>
+    <string name="tvHome_detailsItem">تفاصيل %1$s</string>
     <string name="tvHome_emptyMessage">لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.</string>
     <string name="tvHome_emptyNoItems">هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.</string>
     <string name="tvHome_emptyTitle">لا يوجد شيء للمشاهدة بعد</string>
@@ -188,11 +190,16 @@
     <string name="tvHome_libraryTypeOther">أخرى</string>
     <string name="tvHome_libraryTypeTv">برامج تلفزيونية</string>
     <string name="tvHome_loading">جارٍ تحميل مكتبتك</string>
+    <string name="tvHome_minutesLeft">متبقٍ %1$d دقيقة</string>
     <string name="tvHome_openCard">فتح %1$s</string>
     <string name="tvHome_openLibrary">فتح %1$s</string>
+    <string name="tvHome_play">تشغيل</string>
+    <string name="tvHome_playItem">تشغيل %1$s</string>
     <string name="tvHome_progress">تمت مشاهدة %1$d%%</string>
     <string name="tvHome_recentlyAdded">أضيف مؤخرًا</string>
     <string name="tvHome_refreshFailed">تعذر تحديث مكتبتك. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="tvHome_resume">متابعة</string>
+    <string name="tvHome_resumeItem">متابعة %1$s</string>
     <string name="tvHome_season">الموسم %1$d</string>
     <string name="tvHome_seasonEpisode">الموسم %1$d، الحلقة %2$d</string>
     <string name="tvHome_showCount">المسلسلات: %1$d</string>
@@ -267,6 +274,8 @@
     <string name="tvShell_account">الحساب</string>
     <string name="tvShell_home">الرئيسية</string>
     <string name="tvShell_libraries">المكتبات</string>
+    <string name="tvShell_library">المكتبة</string>
+    <string name="tvShell_navigation">التنقل الرئيسي</string>
     <string name="tvShell_restoring">جارٍ استعادة جلستك</string>
     <string name="tvShell_search">بحث</string>
     <string name="tvShell_signedInAs">تم تسجيل الدخول باسم %1$s</string>

@@ -29,6 +29,7 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFFF8FAFC), MarinerPalette.TextFoam)
         assertEquals(Color(0xFF94A3B8), MarinerPalette.TextMuted)
         assertEquals(Color(0xFFF8FAFC), MarinerPalette.OnMedia)
+        assertEquals(Color(0xB3000000), MarinerPalette.OverlayScrim)
         assertEquals(Color(0xFF14B8A6), MarinerPalette.Accent)
         assertEquals(Color(0xFF2A3040), MarinerPalette.OnPrimary)
         assertEquals(Color(0xFF909096), MarinerPalette.Outline)

@@ -8,6 +8,82 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Mobile Library hub redesign: adaptive artwork-first cover grid using the
+  existing mapped Home library covers through the scoped bounded artwork
+  loader with Port Light fallback, readable wrapped library names and
+  localized type/count metadata over a text-height-aware scrim that keeps
+  every line at 4.5:1 on arbitrary bright or dark artwork, measured
+  one/two/three-column layouts across compact phone, tablet portrait and wide
+  tablet that scale the minimum column width for large text so wide tablets
+  keep multiple columns and counts stay visible, and cohesive icon-led
+  Discover tiles with one visible label for Favorites, Collections, Smart
+  playlists, Genres, People and Watch parties that retain accessible action
+  labels. Duplicate visible Library/Libraries and label/action headings are
+  removed while heading semantics remain, and populated covers drop the
+  repeated generic glyph. Refresh progress and inline retry errors stay
+  visible below the masthead at the top or while scrolled without moving the
+  retained grid content or covering covers; loading/error/empty states, all
+  existing callbacks, reselect scroll-to-top and retained tab/Back behavior
+  are preserved without a new endpoint,
+  duplicate Home load or eager cover fetch; geometry, accessibility,
+  bounded-load, production navigation and full-shell preview coverage
+  (including compact landscape with insets, Arabic RTL at 200 percent text,
+  missing art, bright white long names, long names and sparse or empty states)
+  renders to `app-mobile/build/outputs/library-previews`.
+- Mobile artwork-first Home hero and shelves: the existing `/home` content now
+  promotes one spotlight (playable Continue watching with progress, else
+  playable Up next, else eligible Featured) into a full-width backdrop stage
+  with a localized scrim, bounded reading column, overlay masthead, title,
+  compact metadata, overview when not resuming, progress and remaining time,
+  and Resume or Play plus Details actions wired to the existing playback and
+  detail routes. The promoted card is removed from its rail to avoid duplicate
+  artwork, promoted Featured rails read More to discover, poster and library
+  shelves adapt their card widths and cover artwork to tablet widths, compact
+  landscape uses a shorter deliberate stage, and RTL at 200 percent text stacks
+  actions while keeping content reachable. Tests cover selection, mapping,
+  callbacks, single artwork loading, measured geometry and populated visual
+  previews rendered with realistic synthetic scenes.
+- Mobile persistent navigation shell: five primary destinations (Home,
+  Search, Library, Downloads, Account) with a Material 3 bottom bar on compact
+  widths and a persistent rail at 600dp or wider; per-tab retained back stacks,
+  view models, saved state and reselect-to-root scroll signals with Back
+  returning Home; session-isolated clearing on sign-out/account switch; legacy
+  single-stack saved state migration; a Library hub preserving Favorites,
+  Collections, Smart Playlists, Genres, People, Parties and library Browse
+  entries; one shared session-scoped `/home` load across Home and Library;
+  removed Home More sheet and redundant masthead controls with a visible Home
+  Refresh action; hidden shell navigation during immersive playback and live
+  parties; and production shell journey coverage for tab switching,
+  back/reselect, recreation, sign-out and single Home loading.
+- TV media card hierarchy: Home shelves, Browse entries and Browse libraries
+  now share an artwork-first card with a tonal container and no heavy idle
+  outline, aligned fixed-footprint cards for short and long titles, bounded
+  two-line titles with ellipsis, readable metadata with adaptive width
+  allocation so short years leave room for duration and watched state,
+  measured text line slots for nonlinear font scaling, progress over the
+  artwork edge, full untruncated accessible open labels, and a Port Light
+  focus ring that never scales or reflows cards; geometry and semantic tests
+  cover normal, 150% and 200% layouts plus RTL Arabic, and render visual
+  previews for populated short and long titles.
+- TV remote-first navigation shell: a persistent compact start rail for Home,
+  Search, Library and Account with all localized labels expanded together over
+  an overlay scrim without content jumps, a single Port Light focus ring on
+  true focus, quiet selected filled tint and slim marker, unboxed inactive
+  icons, stable brand and icon column, a single native clickable activation
+  path for remote Center, Enter, NumPadEnter and semantics click without
+  unpaired key-up activation, retained per-destination stacks, scoped
+  view models and saveable state, Search D-pad escape to the selected rail at
+  an empty query or native bidi layout cursor boundary with RTL mirroring,
+  trailing whitespace, composing and modified-key guards while preserving
+  cursor moves and keeping the search field on an explicit non-sensitive API,
+  Back dismissing the IME before navigation, and
+  reselect-to-root and Back-to-Home behavior, legacy saved-stack migration,
+  hidden rail during immersive playback, RTL and responsive 5% overscan safe
+  frame handling across compact and expanded states, 150% text bounds, shared
+  reduced-motion observation for rail expansion and TV focus
+  scale, removal of duplicate Home top-bar navigation while preserving Refresh,
+  and production shell remote journey, focus and restoration coverage for both
+  TV store flavors.
 - Mobile sign-in keyboard layout: with the IME open, the decorative horizon,
   brand, tagline and heading collapse, scrolling clips to safe bounds, compact
   normal text keeps credentials and Connect above the keyboard, and large text
@@ -254,6 +330,38 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- TV Home lower shelf focus now lands inside the shell's 5% overscan safe crop
+  instead of ending at the screen edge. D-pad moves land the focused shelf
+  heading at the top safe edge using measured inter-shelf spacing that covers
+  the top safe inset on compact, standard and taller viewports, with floor
+  rounding that never cuts the heading, trailing space measured from the final
+  lower shelf so every lower shelf lands without adding a blank viewport or
+  scrolling past content, and hero controls and the previous shelf fully
+  offscreen instead of leaving clipped top slivers; horizontal row traversal,
+  Back and rail reentry, RTL and the final shelf bring the focused shelf heading,
+  card, metadata and focus ring fully inside the safe frame, Down at the final
+  shelf stays on the current card without scrolling or opening the rail, while
+  preserving hero and first-shelf geometry, and refresh failure notices no
+  longer leave clipped metadata text at the screen bottom.
+- TV Home Refresh keeps its focus target, focus ring and steady bounds while
+  loading, after success and after failure in both hero and no-hero layouts,
+  including single and repeated Center activation, loading and error
+  live-region announcements, without refocusing after deliberate focus clear,
+  header disposal or user navigation during Refresh. TV focusable surfaces now
+  keep one clickable-owned focus target and key-up path instead of stacking a
+  second focusable target that remote Center could enter mid-press.
+- TV rail return into Home content now restores the last focused shelf/card
+  identity instead of jumping to the nearest geometric card, including lower
+  offscreen shelves in LTR and RTL, reordered or removed card fallback, and
+  after a Search tab switch and Back, while keeping rail focus protected from
+  unsolicited stealing and preserving lazy shelf composition.
+- TV Home no longer steals focus from the navigation rail when a late load or
+  background refresh publishes changed shelves while Home stays selected.
+  Deliberate rail focus is tracked across the shell, pending Home focus
+  requests are dropped on deliberate rail navigation, initial feed focus and
+  Back identity restoration remain intact, and horizontal D-pad moves inside
+  multi-column Library and Browse rows reach adjacent items before the shell
+  consumes the toward-rail arrow in both LTR and RTL.
 - TV sign-in with the keyboard open now reserves the IME-safe viewport for the
   focused field, warning or validation error and Connect with token margins. The
   measured server summary yields when it cannot fit, returns when the keyboard

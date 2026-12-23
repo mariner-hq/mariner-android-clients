@@ -53,12 +53,12 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_search))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_loadingAccessibility)
@@ -99,9 +99,8 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `loaded state renders content sections, more actions and placeholders`() {
+    fun `loaded state renders content sections visible refresh and placeholders`() {
         var refreshes = 0
-        var downloads = 0
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -110,8 +109,7 @@ class HomeScreenTest {
                         state = HomeState.Loaded(sampleContent())
                     ),
                     onRetry = {},
-                    onRefresh = { refreshes += 1 },
-                    onOpenDownloads = { downloads += 1 }
+                    onRefresh = { refreshes += 1 }
                 )
             }
         }
@@ -135,8 +133,6 @@ class HomeScreenTest {
         composeRule.onAllNodesWithContentDescription(
             context.getString(R.string.home_noPosterDescription)
         ).assertCountEquals(3)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsDisplayed()
@@ -144,16 +140,8 @@ class HomeScreenTest {
             .performClick()
         assertEquals(1, refreshes)
         composeRule.onNodeWithText("Alex").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.home_downloadsDescription)
-        ).assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, downloads)
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(2)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
     }
 
     @Test
@@ -161,7 +149,6 @@ class HomeScreenTest {
         var openedLibrary: HomeLibraryUi? = null
         var openedItem: String? = null
         var openedShow: String? = null
-        var searches = 0
         val content = HomeContent(
             hasLibraries = true,
             libraries = listOf(
@@ -197,8 +184,7 @@ class HomeScreenTest {
                     onRefresh = {},
                     onOpenLibrary = { openedLibrary = it },
                     onOpenItem = { openedItem = it },
-                    onOpenShow = { openedShow = it },
-                    onSearch = { searches += 1 }
+                    onOpenShow = { openedShow = it }
                 )
             }
         }
@@ -210,10 +196,6 @@ class HomeScreenTest {
                     SemanticsProperties.Heading
                 )
             )
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_search))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, searches)
         composeRule.onNodeWithText("Cinema")
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
@@ -307,8 +289,6 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_refreshFailed))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsEnabled()
@@ -323,7 +303,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `refreshing state exposes loading content description and disables sheet refresh`() {
+    fun `refreshing state exposes loading content description and disables refresh action`() {
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -342,8 +322,6 @@ class HomeScreenTest {
         ).assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsNotEnabled()
@@ -478,7 +456,7 @@ class HomeScreenTest {
 
     @Test
     @Config(qualifiers = "w600dp-h1600dp", fontScale = 1.3f)
-    fun `large font scale keeps home loaded content and refresh reachable in sheet`() {
+    fun `large font scale keeps home loaded content and refresh reachable`() {
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -494,8 +472,6 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_featured)).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsDisplayed()
@@ -522,14 +498,10 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_featured)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
-            .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_seasonEpisode, 2, 3))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertDoesNotExist()

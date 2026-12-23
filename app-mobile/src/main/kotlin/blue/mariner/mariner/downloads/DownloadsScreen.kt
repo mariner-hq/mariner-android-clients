@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -44,8 +49,9 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 
 @Composable
 fun DownloadsRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onPlayLocal: (String, String) -> Unit,
+    reselectToken: Long = 0L,
     viewModel: DownloadsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,14 +89,15 @@ fun DownloadsRoute(
         onConfirmDelete = viewModel::confirmDelete,
         onDismissDelete = viewModel::dismissDelete,
         onPlayLocal = viewModel::playLocal,
-        onDismissActionError = viewModel::clearActionError
+        onDismissActionError = viewModel::clearActionError,
+        reselectToken = reselectToken
     )
 }
 
 @Composable
 fun DownloadsScreen(
     state: DownloadsUiState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onCancel: (String) -> Unit,
@@ -100,8 +107,17 @@ fun DownloadsScreen(
     onDismissDelete: () -> Unit,
     onPlayLocal: (String) -> Unit,
     onDismissActionError: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    reselectToken: Long = 0L
 ) {
+    val listState = rememberLazyListState()
+    var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    LaunchedEffect(reselectToken) {
+        if (reselectToken != handledReselect) {
+            handledReselect = reselectToken
+            listState.scrollToItem(0)
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -111,7 +127,11 @@ fun DownloadsScreen(
             state.content != DownloadsContentState.Loading
         MarinerTopBar(
             title = stringResource(R.string.downloads_title),
-            backContentDescription = stringResource(R.string.common_back),
+            backContentDescription = if (onBack != null) {
+                stringResource(R.string.common_back)
+            } else {
+                null
+            },
             onBack = onBack,
             actionText = if (showRefresh) stringResource(R.string.downloads_refresh) else null,
             onAction = if (showRefresh) onRefresh else null
@@ -138,6 +158,7 @@ fun DownloadsScreen(
                 onDelete = onDelete,
                 onPlayLocal = onPlayLocal,
                 onDismissActionError = onDismissActionError,
+                listState = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -215,9 +236,11 @@ private fun DownloadsLoaded(
     onDelete: (String) -> Unit,
     onPlayLocal: (String) -> Unit,
     onDismissActionError: () -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
