@@ -146,6 +146,18 @@ class ShellFixtureServer : Closeable {
             request.method == "GET" && path == "/api/v1/me/preferences" -> authorized(request) {
                 json(200, ShellWireFixtures.PREFERENCES_RESPONSE_JSON)
             }
+            request.method == "GET" && path == "/api/v1/me/stats" -> authorized(request) {
+                json(200, ShellWireFixtures.STATS_RESPONSE_JSON)
+            }
+            request.method == "GET" && path == "/api/v1/me/devices" -> authorized(request) {
+                json(200, "[]")
+            }
+            request.method == "GET" && path == "/api/v1/me/sessions" -> authorized(request) {
+                json(200, "[]")
+            }
+            request.method == "GET" && path == "/api/v1/themes" -> authorized(request) {
+                json(200, ShellWireFixtures.THEMES_RESPONSE_JSON)
+            }
             request.method == "GET" && path == "/api/v1/parties" -> authorized(request) {
                 json(200, "[]")
             }

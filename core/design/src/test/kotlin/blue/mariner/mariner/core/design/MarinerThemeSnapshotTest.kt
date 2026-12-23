@@ -106,6 +106,21 @@ class MarinerThemeSnapshotTest {
     }
 
     @Test
+    fun `sign-in prompt muted token meets contrast on field surface in dark and light themes`() {
+        val snapshots = listOf(
+            MarinerThemeSnapshot.MarinerDark,
+            MarinerThemeSnapshot.MarinerLight
+        )
+        for (snapshot in snapshots) {
+            val ratio = snapshot.contrastRatio("text-muted", "surface-container-low") ?: 0.0
+            assertTrue(
+                "${snapshot.id} prompt contrast $ratio should be at least 4.5",
+                ratio >= 4.5
+            )
+        }
+    }
+
+    @Test
     fun `incomplete light themes fall back to light baseline with readable contrast`() {
         val layout = ThemeLayout(
             nav = "rail",

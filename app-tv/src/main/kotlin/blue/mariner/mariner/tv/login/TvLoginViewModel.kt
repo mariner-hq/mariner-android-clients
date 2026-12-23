@@ -38,21 +38,64 @@ class TvLoginViewModel @Inject constructor(
 
     fun onServerAddressChange(value: String) {
         state.update {
+            val clearPassword = TvLoginFlow.shouldClearPasswordOnServerChange(
+                previous = it.serverAddress,
+                next = value
+            )
             it.copy(
                 serverAddress = value,
+                password = if (clearPassword) "" else it.password,
                 errorMessage = null,
+                errorTarget = null,
                 noticeMessage = null,
                 isCleartextRemote = ServerAddress.isCleartextRemote(value)
             )
         }
     }
 
+    /**
+     * Validates the typed server address with the shared address rules before
+     * credentials are shown. Returns true when the flow may advance.
+     */
+    fun continueFromServer(): Boolean {
+        val current = state.value
+        if (current.isSubmitting) return false
+        if (!TvLoginFlow.isValidServerAddress(current.serverAddress)) {
+            state.update {
+                it.copy(
+                    errorMessage = context.getString(R.string.tvLogin_invalidServer),
+                    errorTarget = TvLoginField.Server,
+                    noticeMessage = null
+                )
+            }
+            return false
+        }
+        if (current.errorMessage != null || current.errorTarget != null) {
+            state.update { it.copy(errorMessage = null, errorTarget = null) }
+        }
+        return true
+    }
+
     fun onUsernameChange(value: String) {
-        state.update { it.copy(username = value, errorMessage = null, noticeMessage = null) }
+        state.update {
+            it.copy(
+                username = value,
+                errorMessage = null,
+                errorTarget = null,
+                noticeMessage = null
+            )
+        }
     }
 
     fun onPasswordChange(value: String) {
-        state.update { it.copy(password = value, errorMessage = null, noticeMessage = null) }
+        state.update {
+            it.copy(
+                password = value,
+                errorMessage = null,
+                errorTarget = null,
+                noticeMessage = null
+            )
+        }
     }
 
     fun submit() {
@@ -65,20 +108,44 @@ class TvLoginViewModel @Inject constructor(
             state.update {
                 it.copy(
                     errorMessage = context.getString(R.string.tvLogin_missingFields),
+                    errorTarget = TvLoginFlow.validationFailureTarget(
+                        serverAddress = current.serverAddress,
+                        username = current.username,
+                        password = current.password
+                    ),
                     noticeMessage = null
                 )
             }
             return
         }
-        state.update { it.copy(isSubmitting = true, errorMessage = null, noticeMessage = null) }
+        if (!TvLoginFlow.isValidServerAddress(serverAddress)) {
+            state.update {
+                it.copy(
+                    errorMessage = context.getString(R.string.tvLogin_invalidServer),
+                    errorTarget = TvLoginField.Server,
+                    noticeMessage = null
+                )
+            }
+            return
+        }
+        state.update {
+            it.copy(
+                isSubmitting = true,
+                errorMessage = null,
+                errorTarget = null,
+                noticeMessage = null
+            )
+        }
         viewModelScope.launch {
             try {
                 sessionGateway.signIn(serverAddress, username, password)
                 state.update {
                     it.copy(
                         isSubmitting = false,
+                        username = "",
                         password = "",
                         errorMessage = null,
+                        errorTarget = null,
                         noticeMessage = null
                     )
                 }
@@ -90,6 +157,7 @@ class TvLoginViewModel @Inject constructor(
                         it.copy(
                             isSubmitting = false,
                             errorMessage = null,
+                            errorTarget = null,
                             noticeMessage = context.getString(R.string.tvLogin_sessionExpired)
                         )
                     }
@@ -98,6 +166,7 @@ class TvLoginViewModel @Inject constructor(
                         it.copy(
                             isSubmitting = false,
                             errorMessage = errorMessages.loginMessage(error),
+                            errorTarget = TvLoginFlow.failureTarget(error),
                             noticeMessage = null
                         )
                     }
@@ -108,6 +177,7 @@ class TvLoginViewModel @Inject constructor(
                         isSubmitting = false,
                         password = "",
                         errorMessage = null,
+                        errorTarget = null,
                         noticeMessage = context.getString(R.string.tvLogin_sessionNotSaved)
                     )
                 }
@@ -116,6 +186,11 @@ class TvLoginViewModel @Inject constructor(
                     it.copy(
                         isSubmitting = false,
                         errorMessage = context.getString(R.string.tvLogin_missingFields),
+                        errorTarget = TvLoginFlow.validationFailureTarget(
+                            serverAddress = it.serverAddress,
+                            username = it.username,
+                            password = it.password
+                        ),
                         noticeMessage = null
                     )
                 }
@@ -138,7 +213,10 @@ class TvLoginViewModel @Inject constructor(
             throw cancellation
         } catch (_: IOException) {
             state.update {
-                it.copy(errorMessage = context.getString(R.string.tvErrors_requestFailed))
+                it.copy(
+                    errorMessage = context.getString(R.string.tvErrors_requestFailed),
+                    errorTarget = TvLoginField.Server
+                )
             }
         }
     }

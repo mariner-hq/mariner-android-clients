@@ -4,16 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerListRow
@@ -24,32 +32,51 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaybackSettingsPanel(
-    extras: PlaybackExtrasUi,
-    itemTitle: String,
+internal fun PlaybackSettingsSheet(
+    state: PlaybackUiState,
     controlsEnabled: Boolean,
     onClose: () -> Unit,
     onSelectSubtitle: (String?) -> Unit,
     onReloadSubtitles: () -> Unit,
     onManageSubtitles: () -> Unit,
-    onSeekChapter: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    onSeekChapter: (Int) -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.sm),
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow
+    val extras = state.extras
+    val itemTitle = state.title.trim().ifEmpty {
+        stringResource(R.string.detail_untitled)
+    }
+    val sheetTitle = stringResource(R.string.playback_settingsTitle)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        modifier = Modifier
+            .testTag("playback-settings-sheet")
+            .semantics { paneTitle = sheetTitle },
+        sheetState = sheetState,
+        sheetMaxWidth = MarinerSpacing.maxContentWidth,
+        shape = RoundedCornerShape(
+            topStart = MarinerRadius.large,
+            topEnd = MarinerRadius.large
+        ),
+        containerColor = MarinerPalette.SurfaceContainerLow,
+        scrimColor = BottomSheetDefaults.ScrimColor,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(MarinerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
                 Text(
-                    text = stringResource(R.string.playback_settingsTitle),
+                    text = sheetTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.OnSurface,
                     modifier = Modifier.semantics { heading() }
@@ -66,6 +93,7 @@ internal fun PlaybackSettingsPanel(
                     )
                 }
             }
+            PlaybackModeDetails(state = state)
             SubtitlesSection(
                 extras = extras,
                 itemTitle = itemTitle,

@@ -30,49 +30,49 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 
 @Composable
 internal fun PlaybackLoadingOverlay(modifier: Modifier = Modifier) {
-    Column(
+    PlaybackStatusCard(
+        message = stringResource(R.string.playback_loading),
+        loadingDescription = stringResource(R.string.playback_loadingAccessibility),
         modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(contentDescription = stringResource(R.string.playback_loadingAccessibility))
-        Text(
-            text = stringResource(R.string.playback_loading),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
+    )
 }
 
 @Composable
 internal fun PlaybackBufferingOverlay(modifier: Modifier = Modifier) {
-    Column(
+    PlaybackStatusCard(
+        message = stringResource(R.string.playback_buffering),
+        loadingDescription = stringResource(R.string.playback_bufferingAccessibility),
         modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
+    )
+}
+
+@Composable
+private fun PlaybackStatusCard(
+    message: String,
+    loadingDescription: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        color = MarinerPalette.SurfaceContainerLow
     ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.playback_bufferingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.playback_buffering),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        Column(
+            modifier = Modifier.padding(MarinerSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(
+                space = MarinerSpacing.md,
+                alignment = Alignment.CenterVertically
+            )
+        ) {
+            MarinerLoading(contentDescription = loadingDescription)
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

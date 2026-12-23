@@ -85,13 +85,33 @@
   configuration changes, RTL locale Activity recreation and sign-out reset,
   plus the API 24-25 opaque navigation bar fallback. Shell server waits drain
   Robolectric's paused main looper on each poll so pending theme boot,
-  sign-out and event-stream continuations run under constrained CPU. Emulator
+  sign-out and event-stream continuations run under constrained CPU. Shared
+  shell fixtures also serve account stats, devices, sessions and theme catalog,
+  and account flows wait for those sections to settle before scrolling to
+  sign-out so async layout growth cannot move the tapped control. Emulator
   instrumentation remains a separate later gate.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
   callbacks, accessibility semantics, large font and RTL behavior without
-  hardcoded strings.
+  hardcoded strings. Login coverage also includes production server-address
+  validation without network calls, localized server-step errors before
+  credentials, typed address/connection versus wrong-credential failure
+  targets, focused editable server correction, atomic password clearing on
+  normalized server changes, deferred remembered-address edits, stale-step
+  restoration, and system Back from credentials returning to server before
+  native Back exits. Measured login geometry tests dispatch status-bar and
+  IME insets at 360dp x 640dp and assert safe-bound scroll clipping, collapsed
+  brand/heading chrome, username/password/submit bounds above the IME (with
+  and without the remote HTTP warning), natural large-text scrolling, real
+  97dp landscape usable-height typing and IME Next focus visibility with
+  labels and margins, and clearing stale credential-only errors on Back and
+  Change server while preserving server-targeted guidance.
+  Additional login tests cover normalized effective remote HTTP warning
+  addresses without query or secret leakage on both steps, normalized
+  credentials summaries that never echo invalid input, redacted state
+  diagnostics, local-host warning exemption, non-repeating first-step heading,
+  and muted prompt contrast in dark and light themes.
 - Mobile Home layout and More-sheet tests cover media-section order and
   leading-section selection, wide Continue watching cards, Watch together
   spotlight/invitation and Libraries placement (including split Recently added
@@ -193,6 +213,10 @@
   dialog rendering, Cancel and Back dismissal, double-confirm single
   submission, retry after rejection, stale confirmation clearing on account
   switch and same-user re-login, and compact large-font and Arabic layouts.
+  `AccountScrollAnchorTest` covers late stats/devices/sessions expansion while
+  scrolled to Sign out, stable bottom geometry and confirmation reachability,
+  initial load staying at the top, mid-scroll offset preservation, viewport
+  resize without forced anchoring and saved scroll restoration.
   `HomeAccountEntryTest` covers the optional Home account entry with no
   sign-out control. Outside-tap dismissal and sign-out-profile-loss behavior
   remain manual device checks in `docs/release.md`. `AppViewModelTest` covers
@@ -247,7 +271,16 @@
   unexpected playlist status, forward `seekableEndMs` reanchor, zero/NaN/
   negative duration reanchor and unknown-duration progress suppression, no-HDR
   default, deterministic waits without wall-clock sleeps and six-locale TV
-  string parity. Deferred TV surfaces are not tested because unimplemented;
+  string parity, plus TV sign-in validation, shared normalized effective
+  warning addresses, normalized credentials summaries without query or
+  fragment secrets, redacted state diagnostics, and TV sign-in IME geometry
+  using real localized errors and measured insets at default, Arabic RTL and
+  150 percent text with focused field, warning, error, actions and touch
+  targets asserted clear of the keyboard. Short IME viewports assert focused
+  server, username and password fields keep their full unclipped height and top
+  and bottom bounds through resize, IME Next and focus return while other
+  actions remain scrollable. Deferred TV surfaces are
+  not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
@@ -295,7 +328,18 @@
   string parity and RTL/large-font/TV focus tests.
 - Shared design component tests cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
-  read-only states, RTL and large font behavior.
+  read-only states, RTL and large font behavior. Rendered primary action tests
+  measure composited label contrast at 100% and 200% across embedded and
+  low-contrast custom dark/light palettes, while unit tests preserve valid
+  custom pairs and verify low-contrast pairs fall back through semantic tokens,
+  trusted black/white extremes, and the opaque action pair for mid-grey and
+  translucent primary containers over bright and dark video frames. TV tests
+  verify primary actions render the same resolved pair. The resolved pair is
+  cached per immutable snapshot with an opaque fast path.
+  Playback rendered tests cover both Skip prompt and hidden Skip action contrast
+  across that matrix, including translucent primary over bright and dark video,
+  plus soft landscape chrome scrim transitions, content support contrast and
+  idle frame transparency.
 - Prefer fakes and test doubles over mocking frameworks. No disabled, skipped
   or focused tests. Every test file carries `@Test`; key boundary symbols must
   be exercised by tests.

@@ -197,9 +197,11 @@
     <string name="tvHome_seasonEpisode">Season %1$d, Episode %2$d</string>
     <string name="tvHome_showCount">Shows: %1$d</string>
     <string name="tvHome_upNext">Up next</string>
+    <string name="tvLogin_changeServer">Change server</string>
     <string name="tvLogin_cleartextWarning">This server uses an unencrypted HTTP connection. Use HTTPS unless this is a trusted local network.</string>
     <string name="tvLogin_connect">Connect</string>
     <string name="tvLogin_connecting">Connecting…</string>
+    <string name="tvLogin_continue">Continue</string>
     <string name="tvLogin_invalidServer">Enter a valid server address</string>
     <string name="tvLogin_missingFields">Enter the server address, username and password to continue.</string>
     <string name="tvLogin_password">Password</string>

@@ -293,6 +293,7 @@ class SystemBarAppearanceTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
             .performClick()
         harness.awaitSignedInText(context.getString(R.string.account_title))
+        harness.awaitAccountSectionsLoaded()
         harness.scrollToText(context.getString(R.string.common_signOut))
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
         val dialogTitle = context.getString(R.string.account_signOutTitle)

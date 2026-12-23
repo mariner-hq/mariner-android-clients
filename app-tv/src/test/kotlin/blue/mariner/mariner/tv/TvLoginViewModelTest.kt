@@ -5,9 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.ServerAddressPreferences
+import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import blue.mariner.mariner.tv.login.TvLoginField
+import blue.mariner.mariner.tv.login.TvLoginFlow
+import blue.mariner.mariner.tv.login.TvLoginUiState
 import blue.mariner.mariner.tv.login.TvLoginViewModel
 import java.io.IOException
 import java.net.ConnectException
@@ -48,6 +52,32 @@ class TvLoginViewModelTest {
         viewModel.onPasswordChange("secret")
     }
 
+    private fun assertServerOnly(state: TvLoginUiState) {
+        assertEquals("https://media.example.com", state.serverAddress)
+        assertEquals("", state.username)
+        assertEquals("", state.password)
+        assertFalse(state.canSubmit)
+        assertNull(state.errorMessage)
+        assertNull(state.errorTarget)
+        assertNull(state.noticeMessage)
+    }
+
+    private class RecordingServerAddressPreferences : ServerAddressPreferences {
+        private val delegate = InMemoryServerAddressPreferences()
+        val remembered = mutableListOf<String>()
+
+        override suspend fun restore(): String? = delegate.restore()
+
+        override suspend fun remember(serverAddress: String): String? {
+            remembered += serverAddress
+            return delegate.remember(serverAddress)
+        }
+
+        override suspend fun clear() {
+            delegate.clear()
+        }
+    }
+
     @Test
     fun `fresh install starts empty with disabled connect`() = runTest {
         val state = createViewModel().uiState.value
@@ -57,6 +87,7 @@ class TvLoginViewModelTest {
         assertFalse(state.canSubmit)
         assertFalse(state.isCleartextRemote)
         assertNull(state.errorMessage)
+        assertNull(state.errorTarget)
     }
 
     @Test
@@ -79,6 +110,42 @@ class TvLoginViewModelTest {
     }
 
     @Test
+    fun `editable address stays as entered while summary and diagnostics avoid secrets`() =
+        runTest {
+            val viewModel = createViewModel()
+            val raw = "media.example.com:7797/mount/?token=query-secret#fragment-secret"
+            viewModel.onServerAddressChange(raw)
+            viewModel.onUsernameChange("alex-sensitive")
+            viewModel.onPasswordChange("password-secret")
+
+            val state = viewModel.uiState.value
+            assertEquals(raw, state.serverAddress)
+            assertTrue(state.isCleartextRemote)
+            assertEquals(
+                "http://media.example.com:7797/mount",
+                TvLoginFlow.displayServerAddress(state)
+            )
+            assertEquals(
+                "http://media.example.com:7797/mount",
+                TvLoginFlow.effectiveHttpWarningAddress(raw)
+            )
+            val diagnostic = state.toString()
+            assertFalse(diagnostic.contains("query-secret"))
+            assertFalse(diagnostic.contains("fragment-secret"))
+            assertFalse(diagnostic.contains("media.example.com"))
+            assertFalse(diagnostic.contains("alex-sensitive"))
+            assertFalse(diagnostic.contains("password-secret"))
+
+            val userInfo = "https://user:secret@media.example.com/mount?token=hidden#fragment"
+            viewModel.onServerAddressChange(userInfo)
+            val invalid = viewModel.uiState.value
+            assertEquals(userInfo, invalid.serverAddress)
+            assertFalse(invalid.isCleartextRemote)
+            assertNull(TvLoginFlow.displayServerAddress(invalid))
+            assertNull(TvLoginFlow.effectiveHttpWarningAddress(userInfo))
+        }
+
+    @Test
     fun `remembered address read failure shows localized request error`() = runTest {
         val failing = object : ServerAddressPreferences {
             override suspend fun restore(): String? = throw IOException("broken")
@@ -90,6 +157,67 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvErrors_requestFailed),
             viewModel.uiState.value.errorMessage
         )
+        assertEquals(TvLoginField.Server, viewModel.uiState.value.errorTarget)
+    }
+
+    @Test
+    fun `continue from server validates address rules and reports invalid server`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onServerAddressChange("not a valid address")
+        assertFalse(viewModel.continueFromServer())
+        assertEquals(
+            context.getString(R.string.tvLogin_invalidServer),
+            viewModel.uiState.value.errorMessage
+        )
+        assertEquals(TvLoginField.Server, viewModel.uiState.value.errorTarget)
+
+        viewModel.onServerAddressChange("media.example.com")
+        assertNull(viewModel.uiState.value.errorTarget)
+        assertTrue(viewModel.continueFromServer())
+        assertNull(viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.errorTarget)
+        assertTrue(viewModel.uiState.value.isCleartextRemote)
+
+        viewModel.onServerAddressChange("ftp://media.example.com")
+        assertFalse(viewModel.continueFromServer())
+        assertEquals(
+            context.getString(R.string.tvLogin_invalidServer),
+            viewModel.uiState.value.errorMessage
+        )
+        assertEquals(TvLoginField.Server, viewModel.uiState.value.errorTarget)
+    }
+
+    @Test
+    fun `changing server address clears a previously entered password`() = runTest {
+        val viewModel = createViewModel()
+        fill(viewModel)
+        assertEquals("secret", viewModel.uiState.value.password)
+
+        viewModel.onServerAddressChange("https://other.example.com")
+        val state = viewModel.uiState.value
+        assertEquals("https://other.example.com", state.serverAddress)
+        assertEquals("alex", state.username)
+        assertEquals("", state.password)
+        assertNull(state.errorTarget)
+    }
+
+    @Test
+    fun `invalid server address does not call sign in`() = runTest {
+        val gateway = FakeTvSessionGateway(initialSession = null)
+        val viewModel = createViewModel(gateway)
+        viewModel.onServerAddressChange("not a valid address")
+        viewModel.onUsernameChange("alex")
+        viewModel.onPasswordChange("secret")
+
+        viewModel.submit()
+
+        assertEquals(
+            context.getString(R.string.tvLogin_invalidServer),
+            viewModel.uiState.value.errorMessage
+        )
+        assertEquals(TvLoginField.Server, viewModel.uiState.value.errorTarget)
+        assertTrue(gateway.signInCalls.isEmpty())
+        assertFalse(viewModel.uiState.value.isSubmitting)
     }
 
     @Test
@@ -104,26 +232,32 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvLogin_missingFields),
             viewModel.uiState.value.errorMessage
         )
+        assertEquals(TvLoginField.Username, viewModel.uiState.value.errorTarget)
         assertTrue(gateway.signInCalls.isEmpty())
         assertFalse(viewModel.uiState.value.isSubmitting)
     }
 
     @Test
-    fun `busy sign in ignores duplicate submits and clears password on success`() = runTest {
+    fun `busy sign in ignores duplicate submits and clears credentials on success`() = runTest {
         val gateway = FakeTvSessionGateway(initialSession = null)
+        val preferences = RecordingServerAddressPreferences()
         val gate = CompletableDeferred<Unit>()
         gateway.signInHandler = { server, username, _ ->
+            preferences.remember(server)
             gate.await()
             gateway.sessionState.value = testTvSession(serverUrl = server, username = username)
         }
-        val viewModel = createViewModel(gateway)
+        val viewModel = createViewModel(gateway, preferences)
         viewModel.onServerAddressChange("  https://media.example.com  ")
         viewModel.onUsernameChange("  alex  ")
         viewModel.onPasswordChange("secret")
 
         viewModel.submit()
-        assertTrue(viewModel.uiState.value.isSubmitting)
-        assertFalse(viewModel.uiState.value.canSubmit)
+        val submitting = viewModel.uiState.value
+        assertTrue(submitting.isSubmitting)
+        assertEquals("  alex  ", submitting.username)
+        assertEquals("secret", submitting.password)
+        assertFalse(submitting.canSubmit)
         viewModel.submit()
         assertEquals(1, gateway.signInCalls.size)
         assertEquals(
@@ -133,10 +267,54 @@ class TvLoginViewModelTest {
 
         gate.complete(Unit)
         val state = viewModel.uiState.awaitTvState { !it.isSubmitting }
+        assertEquals("  https://media.example.com  ", state.serverAddress)
+        assertEquals("", state.username)
         assertEquals("", state.password)
+        assertFalse(state.canSubmit)
         assertNull(state.errorMessage)
+        assertNull(state.errorTarget)
         assertNull(state.noticeMessage)
         assertTrue(gateway.sessionState.value != null)
+        assertEquals(listOf("https://media.example.com"), preferences.remembered)
+    }
+
+    @Test
+    fun `same view model stays server only across sign out and session expiry`() = runTest {
+        val gateway = FakeTvSessionGateway(initialSession = null)
+        val preferences = RecordingServerAddressPreferences()
+        gateway.signInHandler = { server, username, _ ->
+            preferences.remember(server)
+            gateway.sessionState.value = testTvSession(
+                serverUrl = server,
+                username = username
+            )
+        }
+        val viewModel = createViewModel(gateway, preferences)
+        fill(viewModel)
+        viewModel.submit()
+        assertServerOnly(viewModel.uiState.value)
+
+        gateway.signOut()
+        assertNull(gateway.sessionState.value)
+        assertServerOnly(viewModel.uiState.value)
+
+        fill(viewModel)
+        viewModel.submit()
+        assertServerOnly(viewModel.uiState.value)
+        gateway.handleUnauthorized()
+        assertEquals(SessionNotice.SessionExpired, gateway.noticeState.value)
+        assertNull(gateway.sessionState.value)
+        assertServerOnly(viewModel.uiState.value)
+
+        val fresh = createViewModel(preferences = preferences)
+        val restored = fresh.uiState.value
+        assertEquals("https://media.example.com", restored.serverAddress)
+        assertEquals("", restored.username)
+        assertEquals("", restored.password)
+        assertEquals(
+            listOf("https://media.example.com", "https://media.example.com"),
+            preferences.remembered
+        )
     }
 
     @Test
@@ -153,21 +331,28 @@ class TvLoginViewModelTest {
         for ((status, expected) in serverCases) {
             gateway.signInHandler = { _, _, _ -> throw MarinerError.Server(status, "raw prose") }
             viewModel.submit()
-            val message = viewModel.uiState.value.errorMessage
-            assertEquals(context.getString(expected), message)
-            assertFalse(message.orEmpty().contains("raw prose"))
+            val state = viewModel.uiState.value
+            assertEquals(context.getString(expected), state.errorMessage)
+            assertEquals(TvLoginField.Password, state.errorTarget)
+            assertFalse(state.errorMessage.orEmpty().contains("raw prose"))
         }
 
         val networkCases = listOf(
             ConnectException("refused") to R.string.tvErrors_connect,
             SocketTimeoutException("slow") to R.string.tvErrors_timeout,
             SSLHandshakeException("tls") to R.string.tvErrors_tlsHint,
-            IOException("offline") to R.string.tvErrors_offline
+            IOException("offline") to R.string.tvErrors_offline,
+            IOException(
+                "resolve failed",
+                UnknownHostException("media.example.com")
+            ) to R.string.tvErrors_connect
         )
         for ((cause, expected) in networkCases) {
             gateway.signInHandler = { _, _, _ -> throw MarinerError.Network(cause) }
             viewModel.submit()
-            assertEquals(context.getString(expected), viewModel.uiState.value.errorMessage)
+            val state = viewModel.uiState.value
+            assertEquals(context.getString(expected), state.errorMessage)
+            assertEquals(TvLoginField.Server, state.errorTarget)
         }
 
         gateway.signInHandler = { _, _, _ ->
@@ -178,6 +363,7 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvLogin_invalidServer),
             viewModel.uiState.value.errorMessage
         )
+        assertEquals(TvLoginField.Server, viewModel.uiState.value.errorTarget)
 
         gateway.signInHandler = { _, _, _ ->
             throw MarinerError.Decoding(IllegalArgumentException("bad body"))
@@ -187,6 +373,80 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvErrors_requestFailed),
             viewModel.uiState.value.errorMessage
         )
+        assertEquals(TvLoginField.Password, viewModel.uiState.value.errorTarget)
+    }
+
+    @Test
+    fun `wrapped DNS failure targets server and clears password when server changes`() = runTest {
+        val causes = listOf(
+            IOException(
+                "connect failed",
+                UnknownHostException("media.example.com")
+            ),
+            IOException(
+                "connect failed",
+                ConnectException("refused").apply {
+                    initCause(UnknownHostException("media.example.com"))
+                }
+            )
+        )
+        for (cause in causes) {
+            val gateway = FakeTvSessionGateway(initialSession = null)
+            gateway.signInHandler = { _, _, _ -> throw MarinerError.Network(cause) }
+            val viewModel = createViewModel(gateway)
+            fill(viewModel)
+
+            viewModel.submit()
+
+            val failed = viewModel.uiState.value
+            assertEquals(context.getString(R.string.tvErrors_connect), failed.errorMessage)
+            assertEquals(TvLoginField.Server, failed.errorTarget)
+            assertEquals("secret", failed.password)
+
+            viewModel.onServerAddressChange("https://recovered.example.com")
+            val edited = viewModel.uiState.value
+            assertEquals("", edited.password)
+            assertNull(edited.errorMessage)
+            assertNull(edited.errorTarget)
+            assertTrue(viewModel.continueFromServer())
+
+            gateway.signInHandler = { server, username, _ ->
+                gateway.sessionState.value = testTvSession(
+                    serverUrl = server,
+                    username = username
+                )
+            }
+            viewModel.onPasswordChange("new-secret")
+            viewModel.submit()
+            val recovered = viewModel.uiState.value
+            assertNull(recovered.errorMessage)
+            assertNull(recovered.errorTarget)
+            assertEquals("", recovered.password)
+            assertTrue(gateway.sessionState.value != null)
+        }
+    }
+
+    @Test
+    fun `credential failure keeps credentials and password for retry`() = runTest {
+        val gateway = FakeTvSessionGateway(initialSession = null)
+        gateway.signInHandler = { _, _, _ ->
+            throw MarinerError.Server(401, "Invalid credentials")
+        }
+        val viewModel = createViewModel(gateway)
+        fill(viewModel)
+
+        viewModel.submit()
+
+        val state = viewModel.uiState.value
+        assertEquals(
+            context.getString(R.string.tvErrors_invalidCredentialsFallback),
+            state.errorMessage
+        )
+        assertEquals(TvLoginField.Password, state.errorTarget)
+        assertEquals("alex", state.username)
+        assertEquals("secret", state.password)
+        assertTrue(state.canSubmit)
+        assertFalse(state.isSubmitting)
     }
 
     @Test
@@ -223,6 +483,7 @@ class TvLoginViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(context.getString(R.string.tvLogin_sessionNotSaved), state.noticeMessage)
         assertNull(state.errorMessage)
+        assertNull(state.errorTarget)
         assertEquals("", state.password)
         assertFalse(state.isSubmitting)
     }
@@ -244,6 +505,7 @@ class TvLoginViewModelTest {
             viewModel.uiState.value.noticeMessage
         )
         assertNull(viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.errorTarget)
     }
 
     @Test
@@ -259,5 +521,6 @@ class TvLoginViewModelTest {
             context.getString(R.string.tvLogin_missingFields),
             viewModel.uiState.value.errorMessage
         )
+        assertEquals(TvLoginField.Password, viewModel.uiState.value.errorTarget)
     }
 }

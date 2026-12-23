@@ -14,7 +14,16 @@ enum class MarinerIcon(val resourceId: Int) {
     Search(R.drawable.ic_home_search),
     Account(R.drawable.ic_home_account),
     More(R.drawable.ic_home_more),
-    Close(R.drawable.ic_home_close)
+    Close(R.drawable.ic_home_close),
+    Server(R.drawable.ic_login_server),
+    Lock(R.drawable.ic_login_lock),
+    Warning(R.drawable.ic_login_warning),
+    Notice(R.drawable.ic_login_notice),
+    Play(R.drawable.ic_playback_play),
+    Pause(R.drawable.ic_playback_pause),
+    Settings(R.drawable.ic_playback_settings),
+    Previous(R.drawable.ic_playback_previous),
+    Next(R.drawable.ic_playback_next)
 }
 
 /**
@@ -29,7 +38,8 @@ fun MarinerIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = MarinerPalette.OnSurface
+    tint: Color = MarinerPalette.OnSurface,
+    disabledTint: Color = MarinerPalette.TextMuted
 ) {
     IconButton(
         onClick = onClick,
@@ -37,7 +47,7 @@ fun MarinerIconButton(
         enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(
             contentColor = tint,
-            disabledContentColor = MarinerPalette.TextMuted
+            disabledContentColor = disabledTint
         )
     ) {
         Icon(

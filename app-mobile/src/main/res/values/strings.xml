@@ -535,9 +535,11 @@
     <string name="home_title">Home</string>
     <string name="home_unknownTitle">Untitled</string>
     <string name="home_upNext">Up next</string>
-    <string name="login_cleartextWarning">This server uses an unencrypted HTTP connection. Use HTTPS unless this is a trusted local network.</string>
+    <string name="login_changeServer">Change server</string>
+    <string name="login_cleartextWarning">Connects over unencrypted HTTP. Credentials are sent without encryption.</string>
     <string name="login_connect">Connect</string>
     <string name="login_connecting">Connecting…</string>
+    <string name="login_continue">Continue</string>
     <string name="login_invalidServer">Enter a valid server address</string>
     <string name="login_missingFields">Enter the server address, username and password to continue.</string>
     <string name="login_password">Password</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">Stored session data could not be read securely. Sign in again.</string>
     <string name="login_signOutClearFailed">Signed out on this device, but stored session data could not be fully cleared.</string>
     <string name="login_tagline">Your self-hosted media, one calm place.</string>
-    <string name="login_title">Sign in to Mariner</string>
+    <string name="login_title">Sign in</string>
     <string name="login_username">Username</string>
     <string name="login_usernamePlaceholder">Your username</string>
     <string name="onboarding_back">Back</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">Chapters are still being analyzed.</string>
     <string name="playback_chaptersTitle">Chapters</string>
     <string name="playback_close">Close</string>
+    <string name="playback_controlsShow">Show playback controls</string>
     <string name="playback_durationUnknown">Unknown duration</string>
     <string name="playback_ended">Playback ended</string>
     <string name="playback_endedMessage">You have reached the end of this item.</string>

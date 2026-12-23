@@ -1,48 +1,43 @@
 package blue.mariner.mariner.login
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerPrimaryButton
-import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTextField
-import blue.mariner.mariner.core.design.PortLightMark
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun LoginRoute(
@@ -72,7 +67,9 @@ fun LoginRoute(
             onClearSessionNotice()
             viewModel.onPasswordChange(it)
         },
-        onConnect = viewModel::submit
+        onConnect = viewModel::submit,
+        onContinueFromServer = viewModel::onContinueFromServer,
+        onReturnToServer = viewModel::onReturnToServer
     )
 }
 
@@ -87,177 +84,245 @@ fun LoginScreen(
     sessionNotice: String? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
-    onRetryMaintenanceNotice: () -> Unit = {}
+    onRetryMaintenanceNotice: () -> Unit = {},
+    onContinueFromServer: () -> Boolean = { LoginFlow.canContinueFromServer(state) },
+    onReturnToServer: () -> Unit = {}
 ) {
     val notice = state.noticeMessage ?: sessionNotice
-    val usernameFocusRequester = remember { FocusRequester() }
-    val passwordFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xxl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
-            contentDescription = null
-        )
-        Text(
-            text = stringResource(R.string.login_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MarinerPalette.TextFoam,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = stringResource(R.string.login_tagline),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(MarinerSpacing.sm))
-        MarinerTextField(
-            value = state.serverAddress,
-            onValueChange = onServerAddressChange,
-            label = stringResource(R.string.login_server),
-            placeholder = stringResource(R.string.login_serverPlaceholder),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isSubmitting,
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Next,
-            isError = state.errorMessage != null,
-            onImeAction = { usernameFocusRequester.requestFocus() }
-        )
-        if (state.isCleartextRemote) {
-            LoginBanner(
-                message = stringResource(R.string.login_cleartextWarning),
-                accent = MarinerPalette.Warning
-            )
+    val focusRequesters = remember { LoginFocusRequesters() }
+    val fieldRequesters = remember { LoginFieldBringIntoViewRequesters() }
+    var focusedField by remember { mutableStateOf<LoginField?>(null) }
+    var serverEntryRequested by rememberSaveable { mutableStateOf(false) }
+    var pendingFocus by remember { mutableStateOf<LoginField?>(null) }
+    var lastFailure by remember { mutableStateOf<Pair<String, LoginField?>?>(null) }
+    val step = LoginFlow.resolvedStep(state, serverEntryRequested)
+    val handleFieldFocusChanged: (LoginField, Boolean) -> Unit = { field, isFocused ->
+        if (isFocused) {
+            focusedField = field
+        } else if (focusedField == field) {
+            focusedField = null
         }
-        MarinerTextField(
-            value = state.username,
-            onValueChange = onUsernameChange,
-            label = stringResource(R.string.login_username),
-            placeholder = stringResource(R.string.login_usernamePlaceholder),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isSubmitting,
-            keyboardType = KeyboardType.Text,
-            imeAction = ImeAction.Next,
-            isError = state.errorMessage != null,
-            focusRequester = usernameFocusRequester,
-            onImeAction = { passwordFocusRequester.requestFocus() }
-        )
-        MarinerTextField(
-            value = state.password,
-            onValueChange = onPasswordChange,
-            label = stringResource(R.string.login_password),
-            placeholder = stringResource(R.string.login_passwordPlaceholder),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isSubmitting,
-            isPassword = true,
-            imeAction = ImeAction.Done,
-            isError = state.errorMessage != null,
-            focusRequester = passwordFocusRequester,
-            onImeAction = {
-                if (state.canSubmit) {
-                    focusManager.clearFocus()
-                    onConnect()
+    }
+    val clearCredentialError = {
+        if (LoginFlow.shouldClearCredentialErrorOnReturnToServer(state)) {
+            onReturnToServer()
+        }
+    }
+
+    LaunchedEffect(state.errorMessage, state.failureTarget) {
+        val error = state.errorMessage
+        val failure = error?.let { it to state.failureTarget }
+        val target = if (error != null && !state.isSubmitting) {
+            LoginFlow.errorFocusTarget(state)
+        } else {
+            null
+        }
+        if (target != null && failure != lastFailure) {
+            when (target) {
+                LoginField.Server -> {
+                    serverEntryRequested = true
+                    pendingFocus = LoginField.Server
+                }
+                LoginField.Username,
+                LoginField.Password -> {
+                    if (!serverEntryRequested) {
+                        if (LoginFlow.canContinueFromServer(state)) {
+                            pendingFocus = target
+                        } else {
+                            serverEntryRequested = true
+                            pendingFocus = LoginField.Server
+                        }
+                    }
                 }
             }
-        )
-        state.errorMessage?.let { message ->
-            LoginBanner(message = message, accent = MarinerPalette.Error)
         }
-        notice?.let { message ->
-            LoginBanner(message = message, accent = MarinerPalette.PortLight)
-        }
-        maintenanceNotice?.let { message ->
-            LoginMaintenanceNotice(
-                message = message,
-                onDismiss = onDismissMaintenanceNotice,
-                onRetry = onRetryMaintenanceNotice
-            )
-        }
-        Spacer(modifier = Modifier.height(MarinerSpacing.xs))
-        MarinerPrimaryButton(
-            text = stringResource(
-                if (state.isSubmitting) R.string.login_connecting else R.string.login_connect
-            ),
-            onClick = onConnect,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = state.canSubmit,
-            loading = state.isSubmitting
-        )
-        Spacer(modifier = Modifier.height(MarinerSpacing.sm))
-        Text(
-            text = stringResource(R.string.login_selfHostedNote),
-            style = MaterialTheme.typography.bodySmall,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        lastFailure = failure
     }
-}
 
-@Composable
-private fun LoginMaintenanceNotice(message: String, onDismiss: () -> Unit, onRetry: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(width = MarinerSpacing.xs / 2, color = MarinerPalette.Warning)
-    ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.OnSurface
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_dismiss),
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_tryAgain),
-                    onClick = onRetry,
-                    modifier = Modifier.weight(1f)
-                )
+    LaunchedEffect(step, pendingFocus) {
+        val target = pendingFocus ?: return@LaunchedEffect
+        val requester = when (target) {
+            LoginField.Server -> {
+                if (step == LoginStep.Server) focusRequesters.server else null
+            }
+            LoginField.Username -> {
+                if (step == LoginStep.Credentials) focusRequesters.username else null
+            }
+            LoginField.Password -> {
+                if (step == LoginStep.Credentials) focusRequesters.password else null
             }
         }
+        if (requester != null) {
+            withFrameNanos { }
+            requester.requestFocus()
+            pendingFocus = null
+        }
     }
-}
 
-@Composable
-private fun LoginBanner(message: String, accent: Color) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(width = MarinerSpacing.xs / 2, color = accent)
+    BackHandler(enabled = step == LoginStep.Credentials && !state.isSubmitting) {
+        focusManager.clearFocus()
+        clearCredentialError()
+        serverEntryRequested = true
+        pendingFocus = null
+    }
+
+    val handleServerChange: (String) -> Unit = { next ->
+        serverEntryRequested = true
+        onServerAddressChange(next)
+    }
+    val advanceFromServer = {
+        if (onContinueFromServer()) {
+            serverEntryRequested = false
+            pendingFocus = LoginField.Username
+        }
+    }
+    val changeServer = {
+        clearCredentialError()
+        serverEntryRequested = true
+        pendingFocus = LoginField.Server
+    }
+    val submit = {
+        if (state.canSubmit) {
+            focusManager.clearFocus()
+            onConnect()
+        }
+    }
+
+    val imeVisible = WindowInsets.isImeVisible
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MarinerPalette.Background)
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = accent,
-            modifier = Modifier.padding(MarinerSpacing.md)
-        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .imePadding()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to MarinerPalette.Background,
+                            0.18f to MarinerPalette.MaritimeOuter,
+                            0.52f to MarinerPalette.Background,
+                            1f to MarinerPalette.Background
+                        )
+                    )
+                )
+                .clipToBounds()
+        ) {
+            val viewportWidth = maxWidth
+            val viewportHeight = maxHeight
+            val density = LocalDensity.current
+            val layout = LoginLayout.resolve(
+                width = viewportWidth,
+                height = viewportHeight,
+                fontScale = density.fontScale,
+                densityRole = LocalMarinerThemeSnapshot.current.layout.density,
+                imeVisible = imeVisible
+            )
+            val scrollState = rememberScrollState()
+            val marginPx = with(density) { MarinerSpacing.sm.toPx() }
+            val bringIntoViewSpec = remember(density) {
+                LoginViewportBringIntoViewSpec(margin = marginPx)
+            }
+            val viewportRequest = rememberUpdatedState(
+                LoginViewportRequest(
+                    focusedField = focusedField,
+                    width = viewportWidth,
+                    height = viewportHeight,
+                    layout = layout,
+                    step = step,
+                    notice = notice,
+                    maintenanceNotice = maintenanceNotice,
+                    errorMessage = state.errorMessage,
+                    failureTarget = state.failureTarget,
+                    cleartextWarning = LoginFlow.cleartextWarningAddress(state) != null,
+                    usernameLength = state.username.length,
+                    passwordLength = state.password.length,
+                    isSubmitting = state.isSubmitting
+                )
+            )
+            LaunchedEffect(focusedField, step) {
+                if (focusedField == null) return@LaunchedEffect
+                snapshotFlow { viewportRequest.value }
+                    .distinctUntilChanged()
+                    .collect {
+                        withFrameNanos { }
+                        val target = viewportRequest.value.focusedField ?: return@collect
+                        fieldRequesters.requesterFor(target).bringIntoView()
+                    }
+            }
+            LaunchedEffect(scrollState) {
+                snapshotFlow { scrollState.maxValue }.collect { maxValue ->
+                    if (scrollState.value > maxValue) {
+                        scrollState.scrollTo(maxValue)
+                    }
+                }
+            }
+            val formModifier = if (layout.isHorizontal) {
+                Modifier.width(layout.contentColumnWidth)
+            } else {
+                Modifier
+                    .width(layout.contentColumnWidth)
+                    .padding(top = if (imeVisible) MarinerSpacing.xs else MarinerSpacing.md)
+            }
+            val form: @Composable () -> Unit = {
+                LoginForm(
+                    layout = layout,
+                    state = state,
+                    step = step,
+                    notice = notice,
+                    maintenanceNotice = maintenanceNotice,
+                    focusRequesters = focusRequesters,
+                    fieldRequesters = fieldRequesters,
+                    onFieldFocusChanged = handleFieldFocusChanged,
+                    onServerAddressChange = handleServerChange,
+                    onUsernameChange = onUsernameChange,
+                    onPasswordChange = onPasswordChange,
+                    onAdvanceFromServer = advanceFromServer,
+                    onChangeServer = changeServer,
+                    onSubmit = submit,
+                    onSubmitFromPassword = submit,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                    onRetryMaintenanceNotice = onRetryMaintenanceNotice,
+                    showHeading = !imeVisible,
+                    verticalSpacing = if (imeVisible) MarinerSpacing.sm else MarinerSpacing.md,
+                    modifier = formModifier
+                )
+            }
+            val showBrand = !imeVisible && step == LoginStep.Server
+            val brand: (@Composable () -> Unit)? = if (showBrand) {
+                {
+                    LoginBrand(
+                        layout = layout,
+                        modifier = if (layout.isHorizontal) {
+                            Modifier.width(layout.brandColumnWidth)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                    )
+                }
+            } else {
+                null
+            }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .verticalScroll(scrollState)
+                ) {
+                    LoginComposition(
+                        metrics = layout,
+                        viewportHeight = viewportHeight,
+                        centerVertically = !imeVisible,
+                        brand = brand,
+                        form = form
+                    )
+                }
+            }
+        }
     }
 }

@@ -335,10 +335,13 @@ class PlaybackExtrasScreenTest {
         )
         composeRule.onNodeWithText(
             context.getString(R.string.playback_chapterCurrent, "One")
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterPrevious))
-            .assertIsNotEnabled()
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterNext))
+        ).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterPrevious)
+        ).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterNext)
+        )
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, next)
@@ -349,8 +352,12 @@ class PlaybackExtrasScreenTest {
         ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
         assertEquals(1, skipped)
 
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
         composeRule.onNodeWithText(context.getString(R.string.playback_chaptersTitle))
-            .performClick()
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Two").performScrollTo().performClick()
         assertEquals(listOf(1), seekChapters)
     }
@@ -364,10 +371,12 @@ class PlaybackExtrasScreenTest {
                 )
             )
         )
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterPrevious))
-            .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterNext))
-            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterPrevious)
+        ).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterNext)
+        ).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_settingsOpenDescription)
         ).performClick()
@@ -390,8 +399,9 @@ class PlaybackExtrasScreenTest {
                 )
             )
         )
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterPrevious))
-            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterPrevious)
+        ).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_settingsOpenDescription)
         ).performClick()
@@ -563,8 +573,9 @@ class PlaybackExtrasScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_settingsOpenDescription)
         ).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterNext))
-            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterNext)
+        ).assertDoesNotExist()
         composeRule.onNodeWithText("Opening").assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.playback_nextUpTitle))
             .assertDoesNotExist()
@@ -586,8 +597,9 @@ class PlaybackExtrasScreenTest {
                 )
             )
         )
-        composeRule.onNodeWithText(context.getString(R.string.playback_chapterPrevious))
-            .performScrollTo()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_chapterPrevious)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.playback_skipCredits))

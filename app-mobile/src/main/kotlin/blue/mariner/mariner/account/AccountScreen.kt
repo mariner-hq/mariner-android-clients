@@ -1,5 +1,6 @@
 package blue.mariner.mariner.account
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +11,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -111,6 +115,8 @@ fun AccountScreen(
     onDismissAvatarPicker: () -> Unit = {},
     onSelectAvatar: (String?) -> Unit = {}
 ) {
+    val scrollState = rememberScrollState()
+    AccountBottomAnchorEffect(scrollState)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -127,7 +133,7 @@ fun AccountScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(MarinerSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
         ) {
@@ -216,5 +222,44 @@ fun AccountScreen(
             onSelect = onSelectAvatar,
             onDismiss = onDismissAvatarPicker
         )
+    }
+}
+
+/**
+ * Keeps the bottom of the Account form anchored when content above the
+ * viewport grows while the user is already at the end. The gap between the
+ * scroll offset and the bottom is preserved; mid-screen scrolling, an
+ * untouched top, initial layout and viewport-only changes such as the IME are
+ * left alone.
+ */
+@Composable
+private fun AccountBottomAnchorEffect(scrollState: ScrollState) {
+    val density = LocalDensity.current
+    val anchorTolerancePx = with(density) { MarinerSpacing.minTouchTarget.roundToPx() }
+    LaunchedEffect(scrollState, anchorTolerancePx) {
+        var previousValue = scrollState.value
+        var previousMax = scrollState.maxValue
+        var previousContentEnd = scrollState.maxValue + scrollState.viewportSize
+        snapshotFlow {
+            Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize)
+        }.collect { (value, max, viewport) ->
+            val contentEnd = max + viewport
+            val contentExpanded = contentEnd > previousContentEnd
+            val previousGap = previousMax - previousValue
+            val wasAtBottom = previousMax > 0 &&
+                previousValue > 0 &&
+                previousGap <= anchorTolerancePx &&
+                value == previousValue
+            if (contentExpanded &&
+                max > previousMax &&
+                wasAtBottom &&
+                !scrollState.isScrollInProgress
+            ) {
+                scrollState.scrollTo((max - previousGap).coerceIn(0, max))
+            }
+            previousValue = scrollState.value
+            previousMax = scrollState.maxValue
+            previousContentEnd = scrollState.maxValue + scrollState.viewportSize
+        }
     }
 }

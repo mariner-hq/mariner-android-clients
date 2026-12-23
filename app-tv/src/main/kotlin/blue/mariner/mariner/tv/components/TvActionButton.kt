@@ -24,7 +24,7 @@ fun TvActionButton(
 ) {
     val container = when {
         !enabled -> MarinerPalette.SurfaceContainerHigh
-        primary -> MarinerPalette.Primary
+        primary -> MarinerPalette.PrimaryActionContainer
         else -> MarinerPalette.SurfaceContainerLow
     }
     val contentColor = actionContentColor(enabled = enabled, primary = primary)
@@ -36,10 +36,12 @@ fun TvActionButton(
         containerColor = container
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = MarinerSpacing.lg,
-                vertical = MarinerSpacing.sm
-            ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(
+                    horizontal = MarinerSpacing.lg,
+                    vertical = MarinerSpacing.sm
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -54,6 +56,6 @@ fun TvActionButton(
 
 private fun actionContentColor(enabled: Boolean, primary: Boolean): Color = when {
     !enabled -> MarinerPalette.TextMuted
-    primary -> MarinerPalette.OnPrimary
+    primary -> MarinerPalette.PrimaryActionContent
     else -> MarinerPalette.OnSurface
 }

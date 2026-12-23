@@ -7,6 +7,7 @@ data class TvLoginUiState(
     val password: String = "",
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
+    val errorTarget: TvLoginField? = null,
     val noticeMessage: String? = null,
     val isCleartextRemote: Boolean = false
 ) {
@@ -16,8 +17,9 @@ data class TvLoginUiState(
             password.isNotEmpty() &&
             !isSubmitting
 
-    override fun toString(): String = "TvLoginUiState(serverAddress=$serverAddress, " +
-        "username=$username, password=<redacted>, isSubmitting=$isSubmitting, " +
-        "errorMessage=$errorMessage, noticeMessage=$noticeMessage, " +
-        "isCleartextRemote=$isCleartextRemote)"
+    override fun toString(): String =
+        "TvLoginUiState(serverAddress=<redacted>, username=<redacted>, " +
+            "password=<redacted>, isSubmitting=$isSubmitting, " +
+            "errorMessage=$errorMessage, errorTarget=$errorTarget, " +
+            "noticeMessage=$noticeMessage, isCleartextRemote=$isCleartextRemote)"
 }

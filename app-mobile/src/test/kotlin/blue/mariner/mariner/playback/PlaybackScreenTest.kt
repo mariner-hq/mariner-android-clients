@@ -64,13 +64,24 @@ class PlaybackScreenTest {
             context.getString(R.string.playback_loadingAccessibility)
         ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_playDescription)
+        ).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        )
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeDirect))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonDirectSupported))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_play))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+            .performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
@@ -105,15 +116,21 @@ class PlaybackScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.playback_modeAdaptive))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_modeAdaptive))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonProbePending))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_play))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_playDescription)
-        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        )
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
         assertEquals(1, toggles)
         composeRule.onNodeWithText("0:30 / 2:00").assertIsDisplayed()
         val seekDescription = context.getString(
@@ -161,12 +178,11 @@ class PlaybackScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_bufferingAccessibility)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_pause))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_pauseDescription)
-        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        )
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
         assertEquals(1, toggles)
     }
 
@@ -260,10 +276,15 @@ class PlaybackScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.playback_modeAdaptive))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.playback_fallbackTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_fallbackMessage))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_modeAdaptive))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonProbeFailed))
             .assertDoesNotExist()
@@ -292,13 +313,20 @@ class PlaybackScreenTest {
             }
         }
 
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeDirect))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonDirectSupported))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_play))
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+            .performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_playDescription)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))

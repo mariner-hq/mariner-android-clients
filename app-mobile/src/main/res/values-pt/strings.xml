@@ -535,9 +535,11 @@
     <string name="home_title">Início</string>
     <string name="home_unknownTitle">Sem título</string>
     <string name="home_upNext">A seguir</string>
-    <string name="login_cleartextWarning">Este servidor usa uma conexão HTTP sem criptografia. Use HTTPS, a menos que seja uma rede local confiável.</string>
+    <string name="login_changeServer">Alterar servidor</string>
+    <string name="login_cleartextWarning">Conecta via HTTP sem criptografia. As credenciais são enviadas sem criptografia.</string>
     <string name="login_connect">Conectar</string>
     <string name="login_connecting">Conectando…</string>
+    <string name="login_continue">Continuar</string>
     <string name="login_invalidServer">Introduza um endereço de servidor válido</string>
     <string name="login_missingFields">Informe o endereço do servidor, o nome de usuário e a senha para continuar.</string>
     <string name="login_password">Senha</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">Não foi possível ler com segurança os dados da sessão guardada. Inicie sessão novamente.</string>
     <string name="login_signOutClearFailed">Sessão terminada neste dispositivo, mas não foi possível apagar totalmente os dados guardados.</string>
     <string name="login_tagline">Suas mídias auto-hospedadas em um só lugar tranquilo.</string>
-    <string name="login_title">Entrar no Mariner</string>
+    <string name="login_title">Entrar</string>
     <string name="login_username">Nome de usuário</string>
     <string name="login_usernamePlaceholder">Seu nome de usuário</string>
     <string name="onboarding_back">Voltar</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">Os capítulos ainda estão sendo analisados.</string>
     <string name="playback_chaptersTitle">Capítulos</string>
     <string name="playback_close">Fechar</string>
+    <string name="playback_controlsShow">Mostrar controles de reprodução</string>
     <string name="playback_durationUnknown">Duração desconhecida</string>
     <string name="playback_ended">Reprodução encerrada</string>
     <string name="playback_endedMessage">Você chegou ao fim deste item.</string>

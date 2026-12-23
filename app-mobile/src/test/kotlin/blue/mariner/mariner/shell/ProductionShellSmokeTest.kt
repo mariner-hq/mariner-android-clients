@@ -86,10 +86,18 @@ class ProductionShellSmokeTest {
         val scenario = harness.launch()
         harness.awaitLogin()
 
+        composeRule.onAllNodes(hasSetTextAction())[0]
+            .performScrollTo()
+            .performTextInput(server.baseUrl())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.login_continue))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
         val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields[0].performScrollTo().performTextInput(server.baseUrl())
-        fields[1].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
-        fields[2].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
+        fields[0].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
+        fields[1].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.login_connect))
             .performScrollTo()
@@ -191,6 +199,7 @@ class ProductionShellSmokeTest {
             .assertIsDisplayed()
             .performClick()
         harness.awaitSignedInText(context.getString(R.string.account_title))
+        harness.awaitAccountSectionsLoaded()
         harness.scrollToText(context.getString(R.string.common_signOut))
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).performClick()
 
@@ -235,6 +244,7 @@ class ProductionShellSmokeTest {
             "Sign out must not delete server downloads: ${server.unexpectedRequests}",
             server.unexpectedRequests.none { it.contains("DELETE", ignoreCase = true) }
         )
+        harness.assertRequestContract()
     }
 }
 
@@ -535,6 +545,25 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
             condition = { showsText(text) }
         )
         composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    fun awaitAccountSectionsLoaded() {
+        val settled = listOf(
+            context.getString(R.string.account_statsEmpty),
+            context.getString(R.string.account_devicesEmpty),
+            context.getString(R.string.account_sessionsEmpty),
+            ShellWireFixtures.THEME_NAME
+        )
+        try {
+            awaitMainLooperCondition { settled.all(::showsText) }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(
+                "Timed out waiting for account sections to load; " +
+                    "missing=${settled.filterNot(::showsText)}; " +
+                    "requests=${server.requestTargets()}",
+                error
+            )
+        }
     }
 
     private fun awaitCondition(
