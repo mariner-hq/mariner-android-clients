@@ -225,7 +225,12 @@
   Home `hasLibraries` empty states, global signed-in notice visibility/
   dismissal, Account Back/sign-out confirmation and focus restoration, Home/
   Browse/Detail/Search/Season focus fallback/D-pad/remote-key/RTL/large-font
-  semantics, TV Home lazy shelf/card composed semantics (only composed shelves
+  semantics, TV item detail platform accessibility nodes (separate title,
+  actionable Play, overview, metadata and credits, non-action reading focus,
+  missing disabled Play), deterministic focus ring rendering from focus state
+  without waiting for interaction collection, reading focus paging with Center
+  no-op and top-focus restoration, missing item initial Back ring, TV Home
+  lazy shelf/card composed semantics (only composed shelves
   and cards appear in the semantics tree; network GET counts are not asserted),
   duplicate row/card key disambiguation with raw recent-row keys preserved,
   initial focus handoff from loading, keyed focus restoration across reorder
