@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,17 +31,21 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.tv.playback.TvPlaybackControlsHolder
+import blue.mariner.mariner.tv.playback.TvPlaybackScreen
 import blue.mariner.mariner.tv.playback.TvPlaybackScreenContent
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackUiState
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -593,6 +598,84 @@ class TvPlaybackControlsTest {
         advance(controls, 6_999L)
         assertVisible()
         advance(controls, 1L)
+        assertHidden()
+    }
+
+    @Test
+    fun `disabling touch exploration recalculates recommended timeout on same provider`() {
+        val controls = controls()
+        var touchExplorationEnabled by mutableStateOf(true)
+        val recommended = RecordingAccessibilityManager().apply {
+            recommendedTimeout = { original ->
+                if (touchExplorationEnabled) Long.MAX_VALUE else original
+            }
+        }
+        setPlaybackContent(accessibility = recommended) {
+            TvPlaybackScreenContent(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {},
+                controls = controls,
+                touchExplorationEnabled = touchExplorationEnabled
+            )
+        }
+        composeRule.waitForIdle()
+        assertVisible()
+        assertEquals(listOf(3_000L), recommended.requestedTimeouts)
+        advance(controls, 60_000L)
+        assertVisible()
+
+        composeRule.runOnIdle { touchExplorationEnabled = false }
+        composeRule.waitForIdle()
+        assertEquals(listOf(3_000L, 3_000L), recommended.requestedTimeouts)
+        advance(controls, 2_999L)
+        assertVisible()
+        advance(controls, 1L)
+        assertHidden()
+    }
+
+    @Test
+    fun `production touch exploration listener recalculates timeout and hides controls`() {
+        val androidAccessibilityManager =
+            context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        Shadows.shadowOf(androidAccessibilityManager).setTouchExplorationEnabled(true)
+        val recommended = RecordingAccessibilityManager().apply {
+            recommendedTimeout = { original ->
+                if (androidAccessibilityManager.isTouchExplorationEnabled) {
+                    Long.MAX_VALUE
+                } else {
+                    original
+                }
+            }
+        }
+        setPlaybackContent(accessibility = recommended) {
+            TvPlaybackScreen(
+                state = readyState(),
+                onClose = {},
+                onRetry = {},
+                onReplay = {},
+                onTogglePlayPause = {},
+                onSeek = {}
+            )
+        }
+        composeRule.waitForIdle()
+        assertVisible()
+        assertEquals(listOf(3_000L), recommended.requestedTimeouts)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60_000L))
+        composeRule.waitForIdle()
+        assertVisible()
+
+        composeRule.runOnIdle {
+            Shadows.shadowOf(androidAccessibilityManager).setTouchExplorationEnabled(false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(3_000L, 3_000L), recommended.requestedTimeouts)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(3_000L))
+        composeRule.mainClock.advanceTimeBy(3_000L)
+        composeRule.waitForIdle()
         assertHidden()
     }
 

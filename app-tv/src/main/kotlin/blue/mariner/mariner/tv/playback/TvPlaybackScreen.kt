@@ -146,7 +146,11 @@ internal fun TvPlaybackScreenContent(
     val autoHideEligible = state.phase == TvPlaybackUiPhase.Ready &&
         state.isPlaying &&
         scrubFraction == null
-    val controlsTimeoutMs = remember(state.isFallback, accessibilityManager) {
+    val controlsTimeoutMs = remember(
+        state.isFallback,
+        accessibilityManager,
+        touchExplorationEnabled
+    ) {
         val baseTimeoutMs = if (state.isFallback) {
             TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS
         } else {
