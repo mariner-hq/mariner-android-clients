@@ -496,6 +496,24 @@ management beyond sign-out, offline downloads, favorites/collections/genres/
 people/smart playlists, parties, music/album UX and runtime interface-language
 boot (remote artwork landed in M12).
 
+TV playback controls use `TvPlaybackControlsHolder` with an injected monotonic
+clock and explicit activity, eligibility, fallback and accessibility
+transitions. Steady Ready playing hides the overlay after the idle timeout
+(3 seconds by default, 6 seconds while the direct-to-HLS fallback notice is
+active), progress updates do not reset the deadline, and interaction or reveal
+restarts it. Hidden controls move focus to the root; D-pad directions, Center
+and Enter reveal controls without activating them, while media play/pause,
+play, pause, rewind and fast-forward keys remain active and reveal controls,
+ignoring held repeats. Back exits from either state, while the onscreen Close
+button is rendered only when controls are visible. Controls stay visible while
+paused, buffering, loading, ended, failed or scrubbing. Touch exploration
+reveals hidden controls and keeps them visible indefinitely regardless of
+timeout; otherwise the system recommended timeout extends the idle interval
+(including an infinite timeout). Fallback entry reveals a longer readable
+notice interval, and revealed controls keep play/pause, seek (with a
+position/duration slider description) and exit reachable by remote and
+accessibility actions.
+
 M11 Mobile Discovery Polish adds shared discovery query state and UI over the
 verified server filter/sort contract: Browse, Favorites and Person credits use
 the shared recursive filter sheet, ordered sort draft and grid/list toggle;

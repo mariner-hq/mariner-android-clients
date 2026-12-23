@@ -30,6 +30,8 @@ Signed-in Home and destination screens keep their place when Android recreates t
 
 To sign out on mobile, open Account > This device > Sign out and confirm. The prompt explains that signing out removes only the signed-out account's offline copies from this device while your library and downloads on the server stay intact. Cancel or Back leaves you signed in. Sign-out also works offline; if local cleanup is still pending, a maintenance notice indicates it. Saved server addresses and encrypted sessions restore across app upgrades.
 
+On TV, playback controls hide after a few seconds of steady play. Press a direction, Center or Enter to show them again without activating the focused control, and use the media play/pause, rewind and fast-forward keys at any time. Back exits whether controls are shown or hidden, while the onscreen Close button is available only after controls are shown. Controls stay visible while paused, buffering, loading, ended, failed or scrubbing. Touch exploration keeps them visible indefinitely; otherwise system accessibility timeouts can extend how long they stay up. The direct-to-HLS fallback notice stays visible for a longer interval.
+
 The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
 
 ## Development

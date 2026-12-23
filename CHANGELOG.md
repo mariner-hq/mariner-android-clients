@@ -193,6 +193,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Collections overview and SmartPlaylist list rows have no poster paths;
   offline Downloads rows have no poster metadata; People grid remains
   unexposed.
+- TV playback controls hide during steady play and reveal with a direction,
+  Center or Enter; media keys act, Back exits from either state, Close
+  appears on reveal; touch exploration keeps them up, system timeout extends the idle interval.
 - Production-graph JVM/Robolectric shell smoke tests launch the real mobile
   and TV `MainActivity` instances through production Hilt DI, `hiltViewModel`
   lookup, a deterministic MockWebServer fixture and an in-memory test
