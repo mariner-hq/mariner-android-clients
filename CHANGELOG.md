@@ -221,6 +221,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the Gradle wrapper, persistent dedicated phone/TV AVD creation or exact
   reuse, bounded boot and package-manager waits, data-preserving `-r` install,
   activity launch and a clear `--help`/error contract.
+- Dev launcher AVD repair for new and existing stopped dedicated AVDs enables
+  hardware keyboard input, keyboard lid open and GPU acceleration (`auto` or
+  Linux `host`, with a `software` SwiftShader override) while preserving AVD
+  data and unrelated settings. Running misconfigured AVDs are left untouched
+  with restart instructions, unrelated devices are not modified, fake-SDK
+  launcher tests run in guards, and local troubleshooting documents hardware
+  keyboard focus and using the real server URL instead of the
+  `media.example.com` placeholder.
 
 ### Fixed
 

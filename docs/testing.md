@@ -343,9 +343,29 @@ identity before install and launch, installs with
 `MainActivity` after `am start -W` reports `Status: ok`, leaving the emulator
 running. It never wipes AVDs, uninstalls the app, touches non-emulator devices
 or downloads SDK packages. `--help` lists targets, persistent AVD names, SDK
-resolution order and timeout overrides; a missing system image fails with the
-explicit `sdkmanager` command. Only the selected target's system image is
-required, and `amazon` runs on the Android TV emulator rather than Fire OS.
+resolution order, GPU mode override and timeout overrides; a missing system
+image fails with the explicit `sdkmanager` command. Only the selected target's
+system image is required, and `amazon` runs on the Android TV emulator rather
+than Fire OS.
+
+New and existing stopped dedicated dev AVDs are configured in place with
+`hw.keyboard=yes`, `hw.keyboard.lid=no`, `hw.gpu.enabled=yes` and
+`hw.gpu.mode=auto`, preserving AVD data and unrelated settings.
+`MARINER_DEV_GPU_MODE=host` selects the Linux host GPU and
+`MARINER_DEV_GPU_MODE=software` maps to `swiftshader_indirect` for software
+rendering. A running dev AVD is never edited: if its config is outdated, the
+launcher fails before build or install and prints the `adb -s <serial> emu kill`
+and rerun instructions so app data is preserved on the next start. Unrelated
+AVDs and non-emulator devices are never modified.
+
+`scripts/dev-test.sh` tests the launcher against a fake SDK, fake Gradle wrapper
+and fake `avdmanager`, `emulator` and `adb` in a temporary directory with its
+own `HOME` and AVD home, so it never touches a real SDK, emulator or
+`~/.android`. It covers new phone and TV AVD configuration, in-place repair of
+stopped AVDs with data and unrelated settings preserved, GPU overrides,
+misconfigured running AVD restart instructions without edits, reuse of a
+correctly configured running AVD and unrelated running devices. The guards gate
+runs it.
 
 ## CI
 

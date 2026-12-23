@@ -4,4 +4,5 @@ set -euo pipefail
 
 python3 scripts/adr/adr.py check
 bash scripts/adr/run-guards.sh
+bash scripts/dev-test.sh
 ok "guards passed"

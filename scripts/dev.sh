@@ -34,12 +34,19 @@ The emulator window is left running when the script exits. The script never
 wipes AVD data, uninstalls the app, touches non-emulator devices or downloads
 SDK packages automatically.
 
+New and existing stopped dev AVDs are configured with hardware keyboard input
+(hw.keyboard=yes, hw.keyboard.lid=no), GPU enabled and an automatic or host GPU
+mode. Other AVD settings and data are preserved. A running dev AVD is never
+edited; stop it and rerun the script to apply updated settings.
+
 SDK resolution: sdk.dir in local.properties, then ANDROID_HOME, then
 ANDROID_SDK_ROOT. Missing images report the exact sdkmanager command to run.
 
 Environment:
   MARINER_DEV_BOOT_TIMEOUT   Seconds allowed for emulator boot (default 240)
   MARINER_DEV_PM_TIMEOUT     Seconds allowed for package manager (default 90)
+  MARINER_DEV_GPU_MODE       Dev AVD GPU mode: auto (default), host (Linux host
+                             GPU) or software (SwiftShader)
 EOF
 }
 
@@ -67,6 +74,25 @@ case "$PM_TIMEOUT" in
 esac
 BOOT_TIMEOUT=$((10#$BOOT_TIMEOUT))
 PM_TIMEOUT=$((10#$PM_TIMEOUT))
+
+resolve_gpu_mode() {
+    local requested="${MARINER_DEV_GPU_MODE:-auto}"
+    case "$requested" in
+        auto)
+            GPU_MODE="auto"
+            ;;
+        host)
+            [ "$(uname -s)" = "Linux" ] || fail "MARINER_DEV_GPU_MODE=host is only supported on Linux; use auto or software"
+            GPU_MODE="host"
+            ;;
+        software|swiftshader_indirect)
+            GPU_MODE="swiftshader_indirect"
+            ;;
+        *)
+            fail "MARINER_DEV_GPU_MODE must be auto, host or software"
+            ;;
+    esac
+}
 
 configure_target() {
     case "$TARGET" in
@@ -169,6 +195,136 @@ ensure_avd() {
     echo "Creating persistent dev AVD '$AVD_NAME' from $SYSTEM_IMAGE..."
     if ! printf 'no\n' | "$AVDMANAGER" create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device "$AVD_DEVICE"; then
         fail "Could not create dev AVD '$AVD_NAME'; check the system image and avdmanager output above"
+    fi
+}
+
+avd_config_path() {
+    local avd_home
+    if [ -n "${ANDROID_AVD_HOME:-}" ]; then
+        avd_home="$ANDROID_AVD_HOME"
+    elif [ -n "${ANDROID_USER_HOME:-}" ]; then
+        avd_home="$ANDROID_USER_HOME/avd"
+    elif [ -n "${ANDROID_EMULATOR_HOME:-}" ]; then
+        avd_home="$ANDROID_EMULATOR_HOME/avd"
+    elif [ -n "${ANDROID_SDK_HOME:-}" ]; then
+        avd_home="$ANDROID_SDK_HOME/.android/avd"
+    else
+        avd_home="$HOME/.android/avd"
+    fi
+    printf '%s/%s.avd/config.ini\n' "$avd_home" "$AVD_NAME"
+}
+
+config_value() {
+    local config="$1" key="$2"
+    awk -v key="$key" '
+        {
+            line = $0
+            sub(/\r$/, "", line)
+            if (line ~ /^[[:space:]]*#/) next
+            pos = index(line, "=")
+            if (pos == 0) next
+            name = substr(line, 1, pos - 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+            if (name != key) next
+            value = substr(line, pos + 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+            result = value
+            seen = 1
+        }
+        END { if (seen) print result }
+    ' "$config"
+}
+
+avd_config_matches() {
+    local config="$1" mode
+    [ "$(config_value "$config" hw.keyboard)" = "yes" ] || return 1
+    [ "$(config_value "$config" hw.keyboard.lid)" = "no" ] || return 1
+    [ "$(config_value "$config" hw.gpu.enabled)" = "yes" ] || return 1
+    mode="$(config_value "$config" hw.gpu.mode)"
+    if [ "$GPU_MODE" = "auto" ]; then
+        case "$mode" in
+            auto|host) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
+    [ "$mode" = "$GPU_MODE" ]
+}
+
+write_avd_config() {
+    local config="$1" tmp
+    tmp="$(mktemp "$(dirname "$config")/.config.ini.XXXXXX")" || fail "Could not create a temporary config for dev AVD '$AVD_NAME'"
+    if ! cp -p "$config" "$tmp"; then
+        rm -f "$tmp"
+        fail "Could not prepare dev AVD config '$config'"
+    fi
+    if ! awk -v gpu_mode="$GPU_MODE" '
+        function emit(key, value) { print key "=" value }
+        {
+            raw = $0
+            line = raw
+            sub(/\r$/, "", line)
+            if (line ~ /^[[:space:]]*#/) {
+                print raw
+                next
+            }
+            pos = index(line, "=")
+            if (pos == 0) {
+                print raw
+                next
+            }
+            name = substr(line, 1, pos - 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+            if (name == "hw.keyboard") {
+                if (!seen["hw.keyboard"]++) emit("hw.keyboard", "yes")
+                next
+            }
+            if (name == "hw.keyboard.lid") {
+                if (!seen["hw.keyboard.lid"]++) emit("hw.keyboard.lid", "no")
+                next
+            }
+            if (name == "hw.gpu.enabled") {
+                if (!seen["hw.gpu.enabled"]++) emit("hw.gpu.enabled", "yes")
+                next
+            }
+            if (name == "hw.gpu.mode") {
+                if (!seen["hw.gpu.mode"]++) emit("hw.gpu.mode", gpu_mode)
+                next
+            }
+            print raw
+        }
+        END {
+            if (!seen["hw.keyboard"]) emit("hw.keyboard", "yes")
+            if (!seen["hw.keyboard.lid"]) emit("hw.keyboard.lid", "no")
+            if (!seen["hw.gpu.enabled"]) emit("hw.gpu.enabled", "yes")
+            if (!seen["hw.gpu.mode"]) emit("hw.gpu.mode", gpu_mode)
+        }
+    ' "$config" > "$tmp"; then
+        rm -f "$tmp"
+        fail "Could not update dev AVD config '$config'"
+    fi
+    if cmp -s "$config" "$tmp"; then
+        rm -f "$tmp"
+        return 0
+    fi
+    if ! mv "$tmp" "$config"; then
+        rm -f "$tmp"
+        fail "Could not replace dev AVD config '$config'"
+    fi
+}
+
+ensure_avd_config() {
+    local config running_serial
+    config="$(avd_config_path)"
+    if running_serial="$(avd_running_serial)"; then
+        if [ ! -f "$config" ] || ! avd_config_matches "$config"; then
+            fail "Running dev AVD '$AVD_NAME' ($running_serial) still has outdated keyboard or GPU settings, and the launcher never edits a running AVD. Stop it with '$ADB -s $running_serial emu kill' (or close the emulator window), then rerun './scripts/dev.sh $TARGET'. App data is preserved when the stopped AVD is repaired."
+        fi
+        return 0
+    fi
+    [ -f "$config" ] || fail "Dev AVD '$AVD_NAME' config not found at $config"
+    if ! avd_config_matches "$config"; then
+        echo "Updating dev AVD '$AVD_NAME' settings (hardware keyboard, GPU $GPU_MODE)..."
+        write_avd_config "$config"
     fi
 }
 
@@ -284,10 +440,12 @@ install_and_launch() {
 
 resolve_sdk
 configure_target
+resolve_gpu_mode
 resolve_tools
 require_system_image
-build_app
 ensure_avd
+ensure_avd_config
+build_app
 ensure_emulator
 wait_for_boot
 wait_for_package_manager

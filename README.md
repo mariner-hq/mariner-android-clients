@@ -49,7 +49,14 @@ Only the Android SDK system image for the target you run is needed: `system-imag
 ./scripts/dev.sh --help
 ```
 
-The first run creates the persistent dev AVDs with `avdmanager`; later runs reuse the running emulator for that target. `amazon` uses the Android TV emulator, not a Fire OS emulator. Each run builds with the Gradle wrapper, waits with bounded timeouts for boot and the package manager, installs with `adb -s <emulator> install -r` to preserve app data and launches the app, then exits while leaving the emulator window running. The script never wipes AVDs, uninstalls apps or downloads missing SDK packages; if a required image is absent it fails with the exact `sdkmanager` command to run. The script resolves the SDK from `sdk.dir` in `local.properties`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`. To reach a Mariner server running on the same host from the emulator, use `10.0.2.2` instead of `localhost`.
+The first run creates the persistent dev AVDs with `avdmanager`; later runs reuse the running emulator for that target. `amazon` uses the Android TV emulator, not a Fire OS emulator. Each run builds with the Gradle wrapper, waits with bounded timeouts for boot and the package manager, installs with `adb -s <emulator> install -r` to preserve app data and launches the app, then exits while leaving the emulator window running. The script never wipes AVDs, uninstalls apps or downloads missing SDK packages; if a required image is absent it fails with the exact `sdkmanager` command to run. The script resolves the SDK from `sdk.dir` in `local.properties`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`.
+
+New and existing stopped dev AVDs get `hw.keyboard=yes`, `hw.keyboard.lid=no`, `hw.gpu.enabled=yes` and `hw.gpu.mode=auto`, preserving AVD data and unrelated settings. Set `MARINER_DEV_GPU_MODE=host` on Linux with a working host GPU, or `MARINER_DEV_GPU_MODE=software` to force SwiftShader. A running dev AVD is never edited: if it still has old keyboard or GPU settings, stop it and rerun the script.
+
+#### Local troubleshooting
+
+- Keyboard: focus the emulator window to type. If an existing running dev AVD still has no hardware keyboard input, close it or stop it with `adb -s <serial> emu kill`, then rerun `./scripts/dev.sh` so the stopped AVD is repaired without wiping data.
+- Server address: `https://media.example.com` is only the sign-in field placeholder, not a Mariner server. Enter your real server address. From an emulator, a server on the same host is at `10.0.2.2` (for example `http://10.0.2.2:<port>`), not `localhost`, which points at the emulator itself. A DNS lookup failure for a placeholder or misspelled host can be shown as an offline error, so verify the address and host connectivity before troubleshooting offline mode.
 
 ### Build and verify
 
