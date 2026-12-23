@@ -193,16 +193,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Collections overview and SmartPlaylist list rows have no poster paths;
   offline Downloads rows have no poster metadata; People grid remains
   unexposed.
-- TV playback immersive controls: playback chrome recedes after the idle
-  deadline during steady Ready playing and ignores progress ticks; D-pad,
-  Center and Enter reveal hidden controls without activating the focused
-  control and restore focus, while media play/pause/rewind/fast-forward keys
-  remain active and reveal chrome with held repeats ignored; Back and Close
-  exit from hidden or revealed chrome; controls stay visible while paused,
-  buffering, loading, ended, failed or scrubbing; touch exploration reveals
-  hidden controls, disables auto-hide and recalculates system recommended
-  timeouts when it changes; direct-to-HLS fallback reveals a longer readable
-  notice interval before hiding.
+- TV playback controls hide during steady play and reveal with a direction,
+  Center or Enter; media keys act, Back exits from either state, Close
+  appears on reveal; touch exploration keeps them up, system timeout extends the idle interval.
 - Production-graph JVM/Robolectric shell smoke tests launch the real mobile
   and TV `MainActivity` instances through production Hilt DI, `hiltViewModel`
   lookup, a deterministic MockWebServer fixture and an in-memory test

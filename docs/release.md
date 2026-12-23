@@ -147,18 +147,17 @@ and cards as they enter view while scrolling.
 TV playback manual checks apply to both stores: the Play Store build on
 Android TV and Google TV, and the Amazon build on Fire TV. Start direct and
 HLS playback, leave the remote untouched for 30 seconds and confirm the video
-continues advancing unobstructed with the chrome hidden, then reveal with a
+continues advancing unobstructed with controls hidden, then reveal with a
 direction, Center and Enter and confirm focus returns to play/pause without
 activating another control. Verify media play/pause, rewind and fast-forward
-keys act while hidden and reveal chrome, held keys do not repeat toggles, Back
-and Close exit from hidden and revealed chrome, controls remain visible while
-paused, buffering, ended, failed or scrubbing with slider seek, and with touch
-exploration enabled controls do not auto-hide and timeout changes are
-recalculated. Confirm direct-to-HLS fallback reveals its notice for a readable
-interval before hiding. Record physical-device model, TV OS, build flavor,
-server revision, network and pass/fail evidence for each store. Robolectric
-tests cover deterministic control state, key handling, focus and simulated
-accessibility behavior only; they are not physical-device or store evidence.
+keys act while hidden and reveal controls, held keys do not repeat toggles,
+Back exits from either state, and the onscreen Close button is available only
+after controls are revealed. Confirm that controls remain visible while
+paused, buffering, ended, failed or scrubbing with slider seek and indefinitely
+with touch exploration enabled, and that system accessibility timeouts extend
+the idle interval otherwise. Confirm direct-to-HLS fallback reveals its notice
+for a readable interval before hiding. Record physical-device model, TV OS,
+build flavor, server revision, network and pass/fail evidence for each store.
 
 ## Crash triage and rollback
 
