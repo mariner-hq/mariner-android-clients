@@ -1,18 +1,29 @@
 package blue.mariner.mariner.tv.components
 
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -34,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w960dp-h540dp")
 class TvFocusableSurfaceTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @After
     fun reset() {
@@ -58,6 +69,15 @@ class TvFocusableSurfaceTest {
             }
         }
         return count
+    }
+
+    @Test
+    fun `focus scale respects reduced motion and focus state`() {
+        assertEquals(1.04f, tvFocusScale(true, true, true, false), 0.0001f)
+        assertEquals(1f, tvFocusScale(true, true, true, true), 0.0001f)
+        assertEquals(1f, tvFocusScale(false, true, true, false), 0.0001f)
+        assertEquals(1f, tvFocusScale(true, false, true, false), 0.0001f)
+        assertEquals(1f, tvFocusScale(true, true, false, false), 0.0001f)
     }
 
     @Test
@@ -123,5 +143,121 @@ class TvFocusableSurfaceTest {
         second.assertIsFocused()
         assertEquals(0, portLightPixelCount(first))
         assertTrue(portLightPixelCount(second) > 100)
+    }
+
+    @Test
+    fun `remote center key keeps single TV focus target and ring through activation`() {
+        val requester = FocusRequester()
+        var clicks = 0
+        var loading by mutableStateOf(false)
+        val remoteInputMode = object : InputModeManager {
+            override val inputMode: InputMode = InputMode.Keyboard
+            override fun requestInputMode(inputMode: InputMode): Boolean = true
+        }
+        composeRule.setContent {
+            MarinerTheme {
+                CompositionLocalProvider(LocalInputModeManager provides remoteInputMode) {
+                    TvFocusableSurface(
+                        onClick = {
+                            clicks += 1
+                            loading = true
+                        },
+                        modifier = Modifier.focusRequester(requester),
+                        stateDescription = if (loading) "Loading" else null,
+                        liveRegionMode = if (loading) LiveRegionMode.Polite else null,
+                        idleBorder = null
+                    ) {
+                        Text("Target")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { requester.requestFocus() }
+        composeRule.waitForIdle()
+        val target = composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(target) > 100)
+
+        val decor = composeRule.activity.window.decorView
+        composeRule.runOnUiThread {
+            decor.dispatchKeyEvent(
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(composeRule.onNodeWithText("Target")) > 100)
+
+        composeRule.runOnUiThread {
+            decor.dispatchKeyEvent(
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, clicks)
+        composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(composeRule.onNodeWithText("Target")) > 100)
+        val config = composeRule.onNodeWithText("Target").fetchSemanticsNode().config
+        assertEquals("Loading", config[SemanticsProperties.StateDescription])
+        assertEquals(LiveRegionMode.Polite, config[SemanticsProperties.LiveRegion])
+
+        repeat(2) {
+            composeRule.runOnUiThread {
+                decor.dispatchKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+                )
+                decor.dispatchKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+                )
+            }
+            composeRule.waitForIdle()
+        }
+        assertEquals(3, clicks)
+        composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(composeRule.onNodeWithText("Target")) > 100)
+    }
+
+    @Test
+    fun `loading semantics and border updates keep focus target and ring stable`() {
+        val requester = FocusRequester()
+        var loading by mutableStateOf(false)
+        composeRule.setContent {
+            MarinerTheme {
+                TvFocusableSurface(
+                    onClick = {},
+                    modifier = Modifier.focusRequester(requester),
+                    stateDescription = if (loading) "Loading" else null,
+                    liveRegionMode = if (loading) LiveRegionMode.Polite else null,
+                    idleBorder = null
+                ) {
+                    Text("Target")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { requester.requestFocus() }
+        composeRule.waitForIdle()
+        val target = composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(target) > 100)
+
+        composeRule.runOnIdle { loading = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(target) > 100)
+        composeRule.onNodeWithText("Target").fetchSemanticsNode().config.let { config ->
+            assertEquals(
+                "Loading",
+                config[SemanticsProperties.StateDescription]
+            )
+            assertEquals(
+                LiveRegionMode.Polite,
+                config[SemanticsProperties.LiveRegion]
+            )
+        }
+
+        composeRule.runOnIdle { loading = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Target").assertIsFocused()
+        assertTrue(portLightPixelCount(target) > 100)
     }
 }

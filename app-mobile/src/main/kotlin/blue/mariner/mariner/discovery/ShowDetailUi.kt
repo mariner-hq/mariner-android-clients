@@ -5,6 +5,7 @@ data class SeasonUi(
     val id: String,
     val title: String,
     val subtitle: String? = null,
+    val overview: String? = null,
     val posterPath: String? = null,
     val backdropPath: String? = null
 ) {

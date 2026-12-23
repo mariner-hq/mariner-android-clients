@@ -51,13 +51,16 @@ class TvHomeViewModelTest {
         }
         val loaded = state.state as TvHomeState.Loaded
         assertEquals(
-            listOf("featured", "continue", "up-next", "favorites", "recent-lib-movies"),
+            listOf("featured", "up-next", "favorites", "recent-lib-movies"),
             loaded.content.rows.map { it.key }
         )
+        val spotlight = loaded.content.spotlight
+        assertNotNull(spotlight)
+        assertEquals("Continue Movie", spotlight?.title)
+        assertEquals(0.3f, spotlight?.progress ?: 0f, 0.0001f)
+        assertEquals(2, spotlight?.remainingMinutes)
+        assertEquals(true, spotlight?.playable)
         assertEquals("The Show", loaded.content.rows.first().cards.single().title)
-        val continueCard = loaded.content.rows[1].cards.single()
-        assertEquals("Continue Movie", continueCard.title)
-        assertEquals("30% watched", continueCard.metadata)
         assertEquals("Movies", loaded.content.rows.last().title)
         assertEquals("Recently added", loaded.content.rows.last().eyebrow)
     }
@@ -136,7 +139,7 @@ class TvHomeViewModelTest {
         gateway.homeHandler = { sampleTvHome() }
         viewModel.retry()
         val loaded = viewModel.uiState.awaitTvState { it.state is TvHomeState.Loaded }
-        assertEquals(5, (loaded.state as TvHomeState.Loaded).content.rows.size)
+        assertEquals(4, (loaded.state as TvHomeState.Loaded).content.rows.size)
     }
 
     @Test
@@ -160,31 +163,54 @@ class TvHomeViewModelTest {
     }
 
     @Test
-    fun `stale first response cannot overwrite a newer refresh response`() = runTest {
+    fun `refresh while a load is busy does not start another request`() = runTest {
         val firstGate = CompletableDeferred<Unit>()
         val gateway = FakeTvGateway()
         var calls = 0
         gateway.homeHandler = {
             calls += 1
-            if (calls == 1) {
-                firstGate.await()
-                HomeResponse(favorites = listOf(MediaItem(id = "old", title = "Old")))
-            } else {
-                HomeResponse(favorites = listOf(MediaItem(id = "new", title = "Fresh")))
-            }
+            firstGate.await()
+            HomeResponse(favorites = listOf(MediaItem(id = "new", title = "Fresh")))
         }
         val viewModel = createViewModel(gateway)
         awaitTvCondition { calls == 1 }
 
         viewModel.refresh()
-        val fresh = viewModel.uiState.awaitTvState {
-            val loaded = it.state as? TvHomeState.Loaded
-            loaded?.content?.rows?.firstOrNull()?.cards?.firstOrNull()?.id == "new"
-        }
+        viewModel.retry()
+        viewModel.refresh()
+        assertEquals(1, calls)
+
         firstGate.complete(Unit)
-        val latest = viewModel.uiState.value.state as TvHomeState.Loaded
-        assertEquals("new", latest.content.rows.first().cards.single().id)
-        assertNotNull(fresh)
+        val loaded = viewModel.uiState.awaitTvState {
+            val state = it.state as? TvHomeState.Loaded
+            state?.content?.rows?.firstOrNull()?.cards?.firstOrNull()?.id == "new"
+        }
+        assertEquals(
+            "new",
+            (loaded.state as TvHomeState.Loaded).content.rows.first().cards.single().id
+        )
+
+        val secondGate = CompletableDeferred<Unit>()
+        gateway.homeHandler = {
+            calls += 1
+            secondGate.await()
+            HomeResponse(favorites = listOf(MediaItem(id = "second", title = "Second")))
+        }
+        viewModel.refresh()
+        assertEquals(2, calls)
+        assertTrue((viewModel.uiState.value.state as TvHomeState.Loaded).isRefreshing)
+
+        viewModel.refresh()
+        viewModel.retry()
+        assertEquals(2, calls)
+
+        secondGate.complete(Unit)
+        val second = viewModel.uiState.awaitTvState {
+            val state = it.state as? TvHomeState.Loaded
+            state?.content?.rows?.firstOrNull()?.cards?.firstOrNull()?.id == "second" &&
+                !state.isRefreshing
+        }
+        assertNotNull(second)
     }
 
     @Test

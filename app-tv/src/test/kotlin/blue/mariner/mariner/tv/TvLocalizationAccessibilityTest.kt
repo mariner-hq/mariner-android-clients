@@ -148,16 +148,14 @@ class TvAccessibilityScreenTest {
                         state = state,
                         onRetry = {},
                         onRefresh = {},
-                        onOpenBrowse = {},
-                        onOpenSearch = {},
-                        onOpenAccount = {},
                         onOpenItem = { opened += 1 },
                         onOpenShow = { opened += 1 }
                     )
                 }
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_home)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
+            .assertIsDisplayed()
         composeRule.onNodeWithText("The Show").assertIsDisplayed().performClick()
         assertEquals(1, opened)
     }

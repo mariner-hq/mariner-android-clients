@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
@@ -28,13 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.inputText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,9 +79,155 @@ fun MarinerTextField(
         )
         return
     }
+    val keyboardActions = rememberMarinerKeyboardActions(onImeAction)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val autofillType = contentType
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .marinerFieldPreferences(focusRequester, autofillType)
+            .heightIn(min = MarinerSpacing.minTouchTarget),
+        enabled = enabled,
+        label = { FieldLabel(label) },
+        placeholder = placeholder?.let { text ->
+            { FieldPlaceholder(text) }
+        },
+        leadingIcon = leadingIcon?.let { icon ->
+            { FieldLeadingIcon(icon = icon, focused = focused) }
+        },
+        isError = isError,
+        singleLine = true,
+        keyboardOptions = marinerKeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = imeAction,
+            capitalization = capitalization,
+            autoCorrectEnabled = autoCorrectEnabled
+        ),
+        keyboardActions = keyboardActions,
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = marinerTextFieldColors(),
+        interactionSource = interactionSource
+    )
+}
+
+/**
+ * Single-line search field whose caller owns selection and composing state.
+ *
+ * This is an explicit non-sensitive search API: it always uses a plain text
+ * keyboard, the search IME action and no autofill content type. Password,
+ * secure, and credential fields must use [MarinerTextField] with
+ * `isPassword = true` so they stay on the masked secure path.
+ */
+@Composable
+fun MarinerSearchTextField(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    onImeAction: (() -> Unit)? = null,
+    leadingIcon: MarinerIcon? = null,
+    onTextLayout: (TextLayoutResult) -> Unit = {}
+) {
+    MarinerOutlinedTextField(
+        state = state,
+        label = label,
+        modifier = modifier,
+        placeholder = placeholder,
+        enabled = enabled,
+        keyboardOptions = marinerKeyboardOptions(
+            keyboardType = KeyboardType.Text,
+            imeAction = ImeAction.Search,
+            capitalization = KeyboardCapitalization.Unspecified,
+            autoCorrectEnabled = null
+        ),
+        onImeAction = onImeAction,
+        isError = isError,
+        focusRequester = focusRequester,
+        leadingIcon = leadingIcon,
+        contentType = null,
+        onTextLayout = onTextLayout
+    )
+}
+
+@Composable
+private fun MarinerOutlinedTextField(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier,
+    placeholder: String?,
+    enabled: Boolean,
+    keyboardOptions: KeyboardOptions,
+    onImeAction: (() -> Unit)?,
+    isError: Boolean,
+    focusRequester: FocusRequester?,
+    leadingIcon: MarinerIcon?,
+    contentType: ContentType?,
+    onTextLayout: (TextLayoutResult) -> Unit = {}
+) {
+    val keyboardActionHandler = rememberMarinerKeyboardActionHandler(onImeAction)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    OutlinedTextField(
+        state = state,
+        modifier = modifier
+            .marinerFieldPreferences(focusRequester, contentType)
+            .heightIn(min = MarinerSpacing.minTouchTarget),
+        enabled = enabled,
+        label = { FieldLabel(label) },
+        placeholder = placeholder?.let { text ->
+            { FieldPlaceholder(text) }
+        },
+        leadingIcon = leadingIcon?.let { icon ->
+            { FieldLeadingIcon(icon = icon, focused = focused) }
+        },
+        isError = isError,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = keyboardActionHandler,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        onTextLayout = { getResult ->
+            getResult()?.let(onTextLayout)
+        },
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = marinerTextFieldColors(),
+        interactionSource = interactionSource
+    )
+}
+
+@Composable
+private fun rememberSynchronizedTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit
+): TextFieldState {
+    val state = remember { TextFieldState(initialText = value) }
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestValue by rememberUpdatedState(value)
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != latestValue) {
+                latestOnValueChange(text)
+            }
+        }
+    }
+    return state
+}
+
+@Composable
+private fun rememberMarinerKeyboardActions(onImeAction: (() -> Unit)?): KeyboardActions {
     val latestOnImeAction = rememberUpdatedState(onImeAction)
     val hasImeAction = onImeAction != null
-    val keyboardActions = remember(hasImeAction) {
+    return remember(hasImeAction) {
         if (hasImeAction) {
             val handleAction: KeyboardActionScope.() -> Unit = {
                 latestOnImeAction.value?.invoke()
@@ -97,55 +244,62 @@ fun MarinerTextField(
             KeyboardActions.Default
         }
     }
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val autofillType = contentType
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .then(
-                if (focusRequester != null) {
-                    Modifier.focusRequester(focusRequester)
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (autofillType != null) {
-                    Modifier.semantics { this.contentType = autofillType }
-                } else {
-                    Modifier
-                }
-            )
-            .heightIn(min = MarinerSpacing.minTouchTarget),
-        enabled = enabled,
-        label = { Text(text = label) },
-        placeholder = placeholder?.let { text ->
-            { Text(text = text, color = MarinerPalette.TextMuted) }
-        },
-        leadingIcon = leadingIcon?.let { icon ->
-            {
-                FieldLeadingIcon(
-                    icon = icon,
-                    tint = if (focused) MarinerPalette.PortLight else MarinerPalette.TextMuted
-                )
-            }
-        },
-        isError = isError,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            capitalization = capitalization,
-            autoCorrectEnabled = autoCorrectEnabled,
-            keyboardType = keyboardType,
-            imeAction = imeAction
-        ),
-        keyboardActions = keyboardActions,
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        textStyle = MaterialTheme.typography.bodyLarge,
-        colors = marinerTextFieldColors(),
-        interactionSource = interactionSource
+}
+
+@Composable
+private fun rememberMarinerKeyboardActionHandler(
+    onImeAction: (() -> Unit)?
+): KeyboardActionHandler? {
+    val latestOnImeAction = rememberUpdatedState(onImeAction)
+    val hasImeAction = onImeAction != null
+    return remember(hasImeAction) {
+        if (hasImeAction) {
+            KeyboardActionHandler { latestOnImeAction.value?.invoke() }
+        } else {
+            null
+        }
+    }
+}
+
+private fun marinerKeyboardOptions(
+    keyboardType: KeyboardType,
+    imeAction: ImeAction,
+    capitalization: KeyboardCapitalization,
+    autoCorrectEnabled: Boolean?
+): KeyboardOptions = KeyboardOptions(
+    capitalization = capitalization,
+    autoCorrectEnabled = autoCorrectEnabled,
+    keyboardType = keyboardType,
+    imeAction = imeAction
+)
+
+private fun Modifier.marinerFieldPreferences(
+    focusRequester: FocusRequester?,
+    contentType: ContentType?
+): Modifier = this
+    .then(
+        if (focusRequester != null) {
+            Modifier.focusRequester(focusRequester)
+        } else {
+            Modifier
+        }
     )
+    .then(
+        if (contentType != null) {
+            Modifier.semantics { this.contentType = contentType }
+        } else {
+            Modifier
+        }
+    )
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text = text)
+}
+
+@Composable
+private fun FieldPlaceholder(text: String) {
+    Text(text = text, color = MarinerPalette.TextMuted)
 }
 
 @Composable
@@ -165,53 +319,18 @@ private fun MarinerSecureTextField(
     capitalization: KeyboardCapitalization,
     autoCorrectEnabled: Boolean?
 ) {
-    val state = remember { TextFieldState(initialText = value) }
+    val state = rememberSynchronizedTextFieldState(value, onValueChange)
     val maskedText = remember(state.text.length) {
         AnnotatedString(SECURE_TEXT_MASK_CHARACTER.repeat(state.text.length))
     }
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val latestValue by rememberUpdatedState(value)
-    val latestOnImeAction = rememberUpdatedState(onImeAction)
-    val hasImeAction = onImeAction != null
-    val keyboardActionHandler = remember(hasImeAction) {
-        if (hasImeAction) {
-            KeyboardActionHandler { latestOnImeAction.value?.invoke() }
-        } else {
-            null
-        }
-    }
-    LaunchedEffect(value) {
-        if (state.text.toString() != value) {
-            state.setTextAndPlaceCursorAtEnd(value)
-        }
-    }
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { text ->
-            if (text != latestValue) {
-                latestOnValueChange(text)
-            }
-        }
-    }
+    val keyboardActionHandler = rememberMarinerKeyboardActionHandler(onImeAction)
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val autofillType = contentType
     OutlinedSecureTextField(
         state = state,
         modifier = modifier
-            .then(
-                if (focusRequester != null) {
-                    Modifier.focusRequester(focusRequester)
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (autofillType != null) {
-                    Modifier.semantics { this.contentType = autofillType }
-                } else {
-                    Modifier
-                }
-            )
+            .marinerFieldPreferences(focusRequester, autofillType)
             .semantics {
                 // Compose's secure field publishes untransformed text as both
                 // EditableText and InputText despite masking the visual glyphs.
@@ -223,24 +342,19 @@ private fun MarinerSecureTextField(
             .heightIn(min = MarinerSpacing.minTouchTarget),
         enabled = enabled,
         textStyle = MaterialTheme.typography.bodyLarge,
-        label = { Text(text = label) },
+        label = { FieldLabel(label) },
         placeholder = placeholder?.let { text ->
-            { Text(text = text, color = MarinerPalette.TextMuted) }
+            { FieldPlaceholder(text) }
         },
         leadingIcon = leadingIcon?.let { icon ->
-            {
-                FieldLeadingIcon(
-                    icon = icon,
-                    tint = if (focused) MarinerPalette.PortLight else MarinerPalette.TextMuted
-                )
-            }
+            { FieldLeadingIcon(icon = icon, focused = focused) }
         },
         isError = isError,
-        keyboardOptions = KeyboardOptions(
-            capitalization = capitalization,
-            autoCorrectEnabled = autoCorrectEnabled,
+        keyboardOptions = marinerKeyboardOptions(
             keyboardType = KeyboardType.Password,
-            imeAction = imeAction
+            imeAction = imeAction,
+            capitalization = capitalization,
+            autoCorrectEnabled = autoCorrectEnabled
         ),
         onKeyboardAction = keyboardActionHandler,
         shape = RoundedCornerShape(MarinerRadius.medium),
@@ -252,12 +366,12 @@ private fun MarinerSecureTextField(
 private const val SECURE_TEXT_MASK_CHARACTER: String = "\u2022"
 
 @Composable
-private fun FieldLeadingIcon(icon: MarinerIcon, tint: Color) {
+private fun FieldLeadingIcon(icon: MarinerIcon, focused: Boolean) {
     Icon(
         painter = painterResource(icon.resourceId),
         contentDescription = null,
         modifier = Modifier.size(MarinerSpacing.xl),
-        tint = tint
+        tint = if (focused) MarinerPalette.PortLight else MarinerPalette.TextMuted
     )
 }
 

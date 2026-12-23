@@ -130,7 +130,8 @@ The server owns the API and data contract. The client uses:
 
 `core:design` holds the `mariner-dark` palette tokens, Material 3 theme mapping,
 XML colour and theme resources, `MarinerTypography`, `MarinerSpacing`
-(including the 48dp minimum touch target), `MarinerRadius` and the Port Light
+(including the 48dp minimum touch target), `MarinerRadius`, `MarinerPalette`
+(including the shared `OverlayScrim` artwork scrim token) and the Port Light
 vector mark and app icon. Apps use `MarinerTheme`, `MarinerPalette` and shared
 tokens; raw colour or typography literals belong only in `core:design`.
 `MarinerContrast` owns composited WCAG checks, keeping valid server
@@ -182,43 +183,173 @@ entered and login state diagnostics redact address, username and password. The
 remembered address never overwrites an edit, and the password
 stays in the view model and clears atomically only when the normalized server
 changes. System Back returns from credentials to server without restoring a
-stale step, and the next Back exits natively. Mobile Home renders a masthead with
-direct Search, optional Account and More above loading, error,
-empty and loaded states. Loaded content orders non-empty media sections as
-Continue watching, Featured, Up next, Favorites and Recently added: the first
-available media section leads (wide cards for Continue watching, poster cards
-otherwise, or the first library row when Recently added leads), followed by a
-Watch together spotlight or invitation when present and the Libraries rail,
-then remaining sections/rows. More opens a modal bottom sheet with display
-name, Offline/Downloads, optional Discover destinations and Actions with Watch
-together and Refresh (disabled during loading or refresh); row actions dismiss
-before navigating, and Close, Back or outside tap dismisses. Error state keeps
-Try again, direct Downloads and any maintenance notice; loaded and empty states
-surface maintenance, refresh progress and inline refresh errors, and empty
-content distinguishes no libraries from empty libraries with refresh. Cards
-keep metadata, progress, remote artwork (M12) with Port Light placeholders
-(missing-art labels are not shown for existing art) and duplicate-safe keys for
-lazy rows. Interactive controls respect 48dp targets, accessibility semantics,
-large font scale and RTL.
+stale step, and the next Back exits natively. Mobile Home keeps the title
+masthead with a visible Refresh action for loading, error, empty and loaded
+states. Loaded Home selects one spotlight from the
+existing `/home` response through `HomeSpotlightSelection`: the first playable
+Continue watching card with progress, else the first playable Up next card,
+else the first eligible Featured item (a show or playable item). The selected
+card renders a full-width backdrop stage with an artwork scrim, a bounded
+reading column, an overlay masthead where the backdrop is present, localized
+section label, title heading, compact metadata, overview when not resuming,
+progress percentage and rounded-up remaining minutes when duration is known,
+and Resume or Play plus Details actions. Resume and Play reuse the existing
+`DiscoveryDestination.Playback` route wired in `DiscoveryRoot`; Details reuses
+the existing item or show route. The promoted card is removed from its source
+rail so the same artwork is not requested twice, and a promoted Featured rail
+is titled More to discover. Remaining content keeps the existing order:
+Continue watching, Featured, Up next, Favorites and Recently added, with the
+first remaining media rail or leading library row before a Watch together
+spotlight or invitation and the Libraries rail, then remaining sections/rows.
+Libraries render artwork-first cover cards using the first cover path from the
+existing recently added row for that library, falling back to Port Light, with
+no new server field or request. `HomeLayoutMetrics` measures the viewport to
+choose the hero stage height (a deliberate compact landscape stage), screen
+padding, poster card width and library cover width; wide tablets keep a
+bounded hero reading column (720dp maximum) while shelves widen. When the
+available height is compact, hero spacing, overlap and bottom padding tighten
+and the stage height is fitted against the measured hero content height so
+full 48dp Resume or Play and Details actions remain inside the first viewport
+with status and navigation insets while keeping at least a four-row cinematic
+backdrop; the measured height tracks font scaling and wrapped copy, so long
+titles, RTL and large text still scroll naturally and stack actions at 150
+percent text and above. A libraries-only feed and an empty media feed with an
+active party or invitation keep their shelves or party card while surfacing
+localized Home-specific highlights guidance (No highlights yet with a prompt
+to browse libraries or the no-libraries message) instead of calling populated
+libraries empty or claiming there is nothing to watch while a party is active;
+the true no-row, no-library state keeps its no-libraries guidance. Error state
+keeps Try again, direct Downloads and any maintenance notice; loaded and empty
+states surface maintenance, refresh progress and inline refresh errors, and
+empty content distinguishes no libraries from empty libraries with refresh.
+Cards keep
+metadata, progress, remote artwork (M12) with Port Light placeholders
+(missing-art labels are not shown for existing art), duplicate-safe keys and
+lazy row composition. Interactive controls respect 48dp targets, accessibility
+semantics, large font scale and RTL.
 
-M2 Discovery adds an auth-safe navigation shell with back-stack persistence
-and saved-state-aware per-destination view-model owners managed by the shared
-`DestinationScopeStore` (`DestinationScopes`) in `core:design`. Owners survive
-configuration and Activity recreation, restore pending destination state after
-a saved-state round trip, and clear both scope and saved state when a route is
-popped or on sign-out/account switch, so production `hiltViewModel` lookups for
-signed-in Home and destination routes receive the required saved-state creation
-extras. Home exposes Libraries and
-card/search destinations. Browse lists library entries with server
+The signed-in mobile shell hosts five persistent primary destinations: Home,
+Search, Library, Downloads and Account. Compact widths use a Material 3 bottom
+navigation bar and widths measured at 600dp or more use a persistent
+`NavigationRail` with the same destinations and content; the rail replaces the
+bottom bar rather than the information architecture. Each tab owns a retained
+back stack plus tab-scoped saved-state-aware view-model and saveable-state
+scopes, so the same route opened in independent tabs keeps separate scroll,
+UI and view-model state; only the session-scoped Home load is deliberately
+shared. Switching tabs retains every
+stack, reselecting the active destination pops it to its root and signals a
+scroll-to-top, and Back pops the active stack then returns to Home from a
+non-Home root. The selected destination, per-tab stacks and destination state
+survive configuration and saved-state recreation, while sign-out and account
+switches clear every tab stack and destination scope. Legacy single-stack saved
+navigation state migrates into the owning tabs and persists the migrated stacks
+immediately. Home and Library share one
+session-scoped `HomeViewModel` load so cold start requests `/home` once, and
+only the active destination composition owns foreground work, so inactive tabs
+release Home visibility, Downloads polling and playback ownership while
+retaining their state. The Library hub renders server libraries plus entries to
+Favorites, Collections, Smart Playlists, Genres, People and Parties; Home
+library taps switch to Library and open Browse. It presents an artwork-first,
+lazily composed cover grid from the existing mapped Home library `coverPath`
+values through the scoped bounded artwork loader with Backdrop renditions and
+Port Light fallback for missing or failed art, without adding a server endpoint,
+reloading `/home` or eagerly fetching every cover. `LibraryLayoutMetrics`
+measures the viewport and font scale to choose one readable column on compact
+phones, two on tablet portrait and three on wide tablet, scaling the minimum
+column width up to 150 percent type so wide tablets keep multiple columns at
+200 percent text while phones still use one, and caps the artwork minimum
+height while letting cards grow with wrapped text. Each cover card places its
+wrapping library name and localized type and count metadata over a
+text-height-aware semantic `OverlayScrim` and `OnMedia` pair: the fade
+finishes above the measured text block so every title and metadata line stays
+at the token's protective alpha over arbitrary bright or dark artwork, with a
+48dp floor and no repeated glyph on populated covers. Discover renders the six existing destinations as cohesive icon-led
+tonal tiles with one visible label and the existing accessible action labels
+and callbacks, keeping its heading semantics; the masthead page heading is the
+single visible Library title rather than repeating a Libraries heading. The
+masthead keeps Refresh (disabled while loading or refreshing), and refresh
+progress and inline retry errors render in a dedicated slot between the
+masthead and the grid so they stay visible at the top or while scrolled without
+moving the retained grid content or scroll position and without covering
+covers, while loading, error and empty states retain their actions and Discover
+remains reachable. Reselecting Library scrolls the grid back to its first item, and
+scroll, Back and tab state stay with the retained shell stack. The Home More
+sheet and redundant masthead Search/Account/More controls are removed, primary
+tab roots omit back arrows, and Playback, PartyLive and PartyLobby hide the
+shell navigation.
+
+M2 Discovery adds an auth-safe multi-tab navigation shell with a typed
+`DestinationScopeStore` (`DestinationScopes`) in `core:design` for
+saved-state-aware per-destination view-model owners across every retained tab
+stack. Owners survive configuration and Activity recreation, restore pending
+destination state after a saved-state round trip, and clear both scope and
+saved state when a route is popped or on sign-out/account switch, so production
+`hiltViewModel` lookups for signed-in Home and destination routes receive the
+required saved-state creation extras. Home exposes Libraries and card
+destinations. Browse lists library entries with server
 cursor/offset paging and dedupe; Item, Show and Season detail render verified
 metadata, credits, genres and seasons/episodes; Season keeps loaded metadata
 with independent episode errors/retry; Search supports query fencing, paged
-results, people, suggestion retry and item destinations. Genre keys map to
+results, people, suggestion retry and item destinations. Mobile Search keeps
+editing focus, selection and keyboard for typing and blank submissions; a
+valid explicit submit from the Search button or IME Search action dismisses
+the keyboard so loading and usable results appear without another Back through
+the animated inset transition, retains the query for immediate re-edit and
+ignores duplicate in-flight submits. Genre keys map to
 localized labels with safe fallback; detail screens use Port Light placeholder
 heroes and safe HTTP(S) trailer links. People detail, favorites, collections,
 genres and smart playlists landed in M7; Browse/Favorites filter/sort controls
 and People role/sort controls landed in M11; remote artwork transport landed
 in M12.
+
+Mobile item, show and season detail share a reusable detail presentation:
+`DetailHeroStage`, `DetailHeroIdentity`, `DetailHeroLayout`, `DetailActionGrid`,
+`DetailOverlayChrome`, `DetailStateScaffold` and `DetailLayoutMetrics`. A
+full-bleed backdrop with a generous clear art window and localized theme scrim
+sits behind the poster, title heading, compact hero metadata, overview and
+actions; the backdrop height is derived from the measured viewport rather than
+a wide aspect ratio so phones, wide tablets and compact landscape keep the
+title, primary action and overview in the first viewport at standard text. The
+loaded screens replace the generic top bar with `MarinerOverlayBackButton`: an
+inset-safe, scrimmed 48dp Back control over the artwork, plus a compact title
+chrome that appears only after scrolling while the LazyColumn moves details
+below. The reading column stays bounded to the shared 720dp max width, wide
+landscape poses identity and a narrower actions column side by side when
+measured space and font scale allow, and secondary actions use quiet icon-led
+tonal tiles in one, two or three columns from available width and font scale;
+the last partial row expands evenly instead of stranding a single action, while
+large text collapses to full-width full-label rows. Item detail keeps Play plus
+the existing Download, Subtitles, Favorite, Add to collection and Watch
+together callbacks, busy indicators and inline error live regions against the
+same verified routes; show detail uses the same hero layout for its existing
+Add to collection action and poster-led season cards (2:3 artwork with Port
+Light fallback, localized title, season metadata and overview, one or two
+columns from measured space, empty-season guidance); season detail uses a
+parent show eyebrow, season/year/episode-count hero metadata and artwork-led
+16:9 episode rows with the existing paginated loading, inline error and Load
+more states. Season cards and episode rows sit directly below the hero so
+series selection stays visible on the first viewport where measured space
+allows, followed by overview, genres and metadata sections. Short landscape
+viewports at standard text switch to a deliberate compact detail layout that
+keeps the first season card or episode row with its title, artwork and 48dp
+target inside the safe initial viewport under system insets, while large text
+keeps the regular stacked layout and natural scroll. Show detail hosts its
+adaptive one- or two-column season rows directly in the parent `LazyColumn`
+rather than inside one item, so long shows only compose and load posters for
+visible rows. Episodes map the existing server `MediaItem` fields (backdrop or
+poster artwork, year and overview) and open the existing episode detail route;
+no playback action is invented for shows or seasons. Season metadata binds the
+existing `ShowDetail` and `SeasonDetail` contract fields without API changes.
+Hero metadata uses the existing year, runtime, content-rating and network
+fields (still honoring the `showRatingText` capability), and seasons and
+episodes use collision-free stable identity lazy keys with an explicit
+occurrence suffix on every item, so arbitrary server ids cannot collide and
+insertions elsewhere never shift keys. Backdrop and poster each load once
+through the shared bounded artwork loader, identical path pairs share one
+rendition request, and missing artwork falls back to Port Light. Loading and
+error states keep the shared top bar scaffold, retry action and localized copy,
+and all detail view-model request fencing and duplicate-load suppression are
+unchanged.
 
 M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
 planning from verified technical info/capabilities, progress-save throttling
@@ -227,7 +358,13 @@ that uses `PlaybackMediaRequest` scoped headers or a scoped OkHttp data source.
 `core:api`'s `mediaHttpClient()` re-evaluates credentials/locale headers on
 every request and redirect hop so Media3 playlists/segments never carry
 bearer/device tokens cross-origin or outside the configured mount; static
-header delivery is limited to local/tests. The app playback route opens from
+header delivery is limited to local/tests. Pinned Media3 unstable APIs are
+opted into explicitly with AndroidX `@OptIn(UnstableApi::class)` only on the
+`core:playback` Media3 adapter declarations that use them, with no module-wide
+opt-in, lint exclusion or baseline; public subtitle models keep Media3 role
+flags annotated with `C.RoleFlags` and preserve role combinations such as
+hearing-impaired `ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND` alongside default and
+forced selection flags. The app playback route opens from
 Item detail with `PlaybackGateway`/`PlaybackEngine` seams, Media3 surface and
 controls, direct/HLS planning, resume position, per-attempt
 `client_session_id`, 60-second playlist-readiness polling with bounded 503
@@ -508,14 +645,45 @@ with read-only people, Account/sign-out confirmation, and direct/HLS playback.
 TV Home uses lazy vertical shelves and lazy horizontal rows with stable keyed
 shelf/card identity (disambiguating duplicate keys without renaming real ids);
 lazy composition keeps poster requests bounded to composed cards as shelves
-enter view.
+enter view. Home shelves and Browse library/entry grids share one
+artwork-first `TvMediaCard`: the 16:9 artwork leads, titles reserve two bounded
+lines with ellipsis, subtitle and metadata share a single readable row, and
+progress overlays the artwork edge so short and long titles keep identical
+card heights. Text line slots are measured from the actual styles and content
+instead of hand-multiplying line heights so nonlinear font scaling stays
+exact, and subtitle/metadata allocation is adaptive so a short year keeps its
+natural width and leaves the remainder for full duration or watched metadata.
+Cards use a tonal container with no idle outline, keep the full untruncated
+title and open action in the accessible name, preserve missing-art placeholder
+and progress semantics, and retain the four-dp Port Light focus ring without
+scaling or reflowing cards. Geometry and preview tests cover short and long
+titles at normal, 150% and 200% text, plus RTL Arabic bounds and metadata
+allocation at 150% and 200%.
 Focus is restored by shelf/card identity across content reorder, Back and
 Activity recreation, falling back to the first card of the same shelf, then
 the same card in another shelf, then the first card. Focus ownership preserves
 top navigation/refresh focus through background updates, invalidates pending
 targets removed mid-navigation, handles queued rapid D-pad moves into
 uncomposed shelves, and keeps vertical scroll stable on horizontal same-shelf
-moves (including RTL and clipped large text). TV tokens use custom
+moves (including RTL and clipped large text). Deliberate rail focus is shared
+with active content so late or changed Home shelves never steal focus from the
+rail, while initial feed focus and Back focus identity still restore and
+pending Home focus requests are dropped when the viewer deliberately moves to
+the rail. Returning from a Home-stacked detail or playback route marks a
+content focus restore so a transient rail fallback while the old route is
+disposed never claims deliberate rail ownership and blocks the saved hero or
+card identity; explicit D-pad rail moves still own deliberate focus, and
+non-Home tab fallback such as Search Back keeps the rail focused until the
+viewer enters content. When the viewer moves from the rail back into content, the shell
+hands entry to the active screen's registered identity-aware focus handler
+instead of relying on nearest geometric focus search, so Home returns to the
+remembered shelf and card (scrolling lower offscreen shelves into view with the
+same reorder and removal fallbacks) in both LTR and RTL, while rail navigation
+or background updates before that entry settles still prevent unsolicited
+focus theft. Adaptive multi-column Library and Browse rows resolve horizontal
+D-pad moves to the adjacent item in the same row before the shell can consume
+the toward-rail arrow, in both LTR and RTL and with the row edge handing off to
+the rail. TV tokens use custom
 token-styled focusable surfaces and remote D-pad/center/Back handling with
 explicit initial/fallback focus per screen/state, Account Back cancelling
 sign-out confirmation and Browse/Show/Season focus restoration; Compose for TV
@@ -548,6 +716,97 @@ next-up/autoplay/finish, resume ask/restart/preferences/volume, account
 management beyond sign-out, offline downloads, favorites/collections/genres/
 people/smart playlists, parties, music/album UX and runtime interface-language
 boot (remote artwork landed in M12).
+
+TV remote-first shell slice replaces the Home top bar destination buttons with
+a persistent compact start rail for Home, Search, Library and Account. The rail
+is icon-first while browsing, expands over a scrim without reflowing content to
+show every localized destination label together, keeps the Port Light mark and
+icon column anchored, and draws a single Port Light focus ring only on true
+focus. Selected destinations carry a quiet filled tint, a slim Port Light
+marker and selected semantics; unfocused inactive icons stay unboxed. The rail
+hides during immersive playback. Each rail destination
+owns a retained back stack, view-model scope and saveable state; selecting
+retains stacks, reselecting pops to root, Back pops then returns Home from a
+non-Home root, and sign-out or account switch clears every entry. Legacy
+single-stack saved navigation state migrates immediately into owning rail
+stacks. Rail and content D-pad directions mirror for RTL, a responsive 5%
+viewport safe frame combined with system safe drawing insets (never summed)
+keeps rail brand, markers, rings, icons and labels inside overscan margins
+while content keeps its horizontal safe inset without shrinking vertical
+scroll bounds; the TV Search query uses the explicit non-sensitive
+`MarinerSearchTextField` and hands the toward-rail D-pad key to the selected
+rail only at a native text layout line edge for an unmodified key with
+collapsed selection and no composing input, so mixed Arabic/Latin, trailing
+whitespace and cursor moves stay in the field, and Back dismisses the IME
+before leaving Search with query and results retained. 150% text stays
+bounded, and reduced-motion observation
+is shared through `MarinerTheme` so rail expansion snaps and TV focus scaling
+is disabled when the system animator scale is zero. Home removes the duplicate
+top navigation while keeping Refresh, loading/error/empty focus handoff, lazy
+shelves and focus identity restoration across detail/playback, tab switches and
+Activity recreation. Rail focus ownership is deliberate only after a remote or
+semantic move, not the shell's initial selected-destination autofocus, so the
+first loaded Home feed still takes initial focus while later rail focus stays
+protected. Cinematic TV Home promotes one lead card from the existing `/home`
+response: playable Continue watching with progress, else playable Up next,
+else an eligible Featured show or playable item. The hero renders backdrop art
+(or poster fallback) under an original dark vertical and reading-edge scrim
+mirrored for RTL, with a localized source eyebrow, full wrapping title,
+concise metadata, progress percentage and rounded-up remaining minutes when
+known, and Resume/Play plus Details actions using the existing playback and
+item/show routes. The promoted card is removed from its source shelf so its
+artwork is requested once, while remaining shelves stay lazy, bounded and
+keyed with stable focus identity. TV Home uses the 10-foot `MarinerTvTypography`
+and `MarinerTvSpacing` Compact/LargeText/Standard tiers in `core:design`,
+chosen from the measured viewport height and font scale, with no raw sp/dp
+values in TV screens. The compact tier keeps the hero chrome and first shelf
+inside the shell's 5% overscan safe frame on short viewports, the dedicated
+large-text tier tightens vertical rhythm and card width so 150% system text
+stays readable while the first shelf still fits, and long hero titles ellipsize
+at two lines (one line at 150% text) with the full title retained in semantics.
+TV Home replaces the TV 30% bring-into-view pivot with a safe-frame spec,
+deliberate lower-shelf landing geometry and a matching trailing content inset:
+explicit vertical D-pad, Back and rail returns bring the whole focused shelf
+(heading and card row) inside the shell's 5% overscan safe crop, including
+metadata, focus ring and the final shelf, while same-row horizontal moves keep
+vertical scroll position and stay inside the safe end edge in LTR and RTL.
+Down at the final shelf stays on the current card with no scroll or rail
+opening, while Up, horizontal moves, intentional toward-rail entry and Back
+retain their behavior.
+Lower-shelf landings use one measured inter-shelf spacing of at least the
+viewport's top safe inset for layout and scroll offset alike, so the heading
+lands at the top safe edge with the shelf item starting at or above the
+viewport and hero controls and the previous shelf leave completely even on
+standard and taller viewports; the scroll offset floors that measured
+rounding so a heading never crosses above the safe start. The trailing inset
+is measured from the final lower shelf's content height, so it only fills the
+viewport below that shelf at its landing and taller content shrinks it
+naturally, leaving zero- or one-shelf feeds with only the existing safe bottom
+padding and preventing manual or accessibility scrolling past all content.
+Already-safe hero, Refresh, first-shelf and
+rail-return geometry does not move, initial hero focus keeps the signed-in
+chrome, Refresh and hero title in the safe frame, and shelf spacing keeps the
+next heading from peeking as a clipped sliver above the safe bottom. Refresh
+failure notice spacing tightens so the first shelf heading and metadata stay
+readable without screen-edge text slivers, while unfocused artwork peeks below
+the fold remain scrollable content. Focus identity covers hero actions and
+shelf cards across detail/playback Back, rail return, shelf reorder/removal
+and Activity recreation, refresh stays reachable and focused with a stable
+focus target and ring in both hero and no-hero layouts while busy without
+repeating requests or moving when the loading announcement appears, exposes
+Loading state and live-region semantics, never steals focus after deliberate
+clear, header disposal or navigation during Refresh, keeps focus through
+success, failure and background updates, late Home data never steals deliberate
+rail focus, and reduced motion keeps the Port Light focus ring without scaling.
+`TvFocusableSurface` keeps a single native clickable focus target with
+`focusProperties { canFocus = true }` for TV remote focus rather than stacking
+an extra `focusable()` node and key-up handler beside `clickable()`; that
+duplicate pair let a remote Center key-down shift focus into the inner
+clickable target, dropping the ring and focused semantics while loading and
+after completion even though later keys still activated the button.
+Missing
+artwork falls back to Port Light in the hero and cards, and LTR/RTL preview
+evidence is rendered to `app-tv/build/outputs/tv-home-previews`.
 
 TV playback controls use `TvPlaybackControlsHolder` with an injected monotonic
 clock and explicit activity, eligibility, fallback and accessibility
@@ -620,8 +879,10 @@ server text, and refreshes boot on foreground after a cancelled post-PUT
 refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
 Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
 decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
-power-of-two sampling plus exact cap/aspect downscale, JPEG EXIF orientation
-transform, bounded transient retry with Retry-After floor, foreground/retry
+power-of-two sampling plus exact cap/aspect downscale via AndroidX Core
+`Bitmap.scale`, JPEG EXIF orientation through AndroidX ExifInterface 1.4.2
+rather than the platform parser, bounded transient retry with Retry-After floor,
+foreground/retry
 revision retry, atomic namespace/fetcher updates and sign-out clearing) with
 Port Light/initials placeholders across Home, Browse, detail heroes, cast/crew
 headshots, season rows, Search, Favorites, Collections detail entries, Genres,
@@ -640,7 +901,10 @@ poster metadata; People grid remains unexposed; existing M11/TV deferred items
 remain. `core:design` depends on `core:api` only for theme wire models (allowed
 core-to-core per ADR-001, noted for future neutralization); mobile/TV theme
 repository/loader/built-in copy duplication remains maintainability debt for a
-future shared theme module.
+future shared theme module. AndroidX Core and AndroidX ExifInterface 1.4.2 are
+Apache-2.0 libraries compatible with the dual MIT/Apache-2.0 posture, within
+the ADR-007 AndroidX baseline and pinned in the version catalog, so the
+existing `androidx.` dependency allowlist guard covers them without a new ADR.
 
 `core:session` owns the signed-in lifecycle. `SessionStore` keeps one
 `ActiveSession` owner snapshot containing the session metadata, authenticated

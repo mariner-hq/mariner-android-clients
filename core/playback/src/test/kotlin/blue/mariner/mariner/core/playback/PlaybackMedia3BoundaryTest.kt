@@ -404,6 +404,90 @@ class PlaybackMedia3BoundaryTest {
     }
 
     @Test
+    fun `hearing impaired default subtitle keeps media3 flags through boundary`() {
+        val track = PlaybackSubtitleTrack(
+            id = "en-sdh",
+            mediaItemId = "item-1",
+            format = "vtt",
+            servable = true,
+            isDefault = true,
+            hearingImpaired = true,
+            language = "en",
+            title = "English SDH"
+        )
+        val sideLoad = PlaybackSubtitleSelection.planSideLoad(
+            track,
+            itemId = "item-1",
+            subtitleUrl = "https://media.example.com/api/v1/items/item-1/subtitles/en-sdh"
+        ) as PlaybackSubtitlePlan.SideLoad
+        val request = PlaybackMediaRequest(
+            source = PlaybackSource(
+                "https://media.example.com/api/v1/items/item-1/stream",
+                PlaybackMode.Direct
+            ),
+            subtitleConfigurations = listOf(sideLoad.configuration)
+        )
+
+        val mediaItem = PlaybackMedia3Boundary.createMediaItem(request)
+        val subtitle = mediaItem.localConfiguration?.subtitleConfigurations?.single()
+            ?: error("expected media3 subtitle configuration")
+        assertEquals(
+            C.ROLE_FLAG_SUBTITLE or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND,
+            subtitle.roleFlags
+        )
+        assertTrue((subtitle.roleFlags and C.ROLE_FLAG_SUBTITLE) != 0)
+        assertTrue((subtitle.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0)
+        assertTrue((subtitle.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0)
+        assertTrue((subtitle.selectionFlags and C.SELECTION_FLAG_AUTOSELECT) != 0)
+        assertTrue((subtitle.selectionFlags and C.SELECTION_FLAG_FORCED) == 0)
+
+        val source = PlaybackMedia3Boundary.createMediaSource(request)
+        assertTrue(source is MergingMediaSource)
+        val sourceSubtitle = source.mediaItem.localConfiguration
+            ?.subtitleConfigurations
+            ?.single()
+            ?: error("expected merged media3 subtitle configuration")
+        assertEquals(subtitle.roleFlags, sourceSubtitle.roleFlags)
+        assertEquals(subtitle.selectionFlags, sourceSubtitle.selectionFlags)
+    }
+
+    @Test
+    fun `default subtitle keeps subtitle role without hearing impaired flag through boundary`() {
+        val track = PlaybackSubtitleTrack(
+            id = "en-default",
+            mediaItemId = "item-1",
+            format = "vtt",
+            servable = true,
+            isDefault = true,
+            hearingImpaired = false,
+            language = "en",
+            title = "English"
+        )
+        val sideLoad = PlaybackSubtitleSelection.planSideLoad(
+            track,
+            itemId = "item-1",
+            subtitleUrl = "https://media.example.com/api/v1/items/item-1/subtitles/en-default"
+        ) as PlaybackSubtitlePlan.SideLoad
+        val request = PlaybackMediaRequest(
+            source = PlaybackSource(
+                "https://media.example.com/api/v1/items/item-1/stream",
+                PlaybackMode.Direct
+            ),
+            subtitleConfigurations = listOf(sideLoad.configuration)
+        )
+
+        val subtitle = PlaybackMedia3Boundary.createMediaItem(request)
+            .localConfiguration
+            ?.subtitleConfigurations
+            ?.single()
+            ?: error("expected media3 subtitle configuration")
+        assertEquals(C.ROLE_FLAG_SUBTITLE, subtitle.roleFlags)
+        assertTrue((subtitle.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) == 0)
+        assertTrue((subtitle.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0)
+        assertTrue((subtitle.selectionFlags and C.SELECTION_FLAG_AUTOSELECT) != 0)
+    }
+
+    @Test
     fun `request with subtitle configurations wraps direct and hls sources with merging source`() {
         val subtitle = PlaybackSubtitleConfiguration(
             id = "sub-1",

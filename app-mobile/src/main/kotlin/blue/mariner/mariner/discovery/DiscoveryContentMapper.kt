@@ -66,12 +66,13 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         posterPath = detail.posterUrl.path(),
         backdropPath = detail.backdropUrl.path(),
         metadata = buildList {
-            detail.year?.let { add(metadata(R.string.detail_year, it.toString())) }
+            detail.year?.let { add(metadata(R.string.detail_year, it.toString(), isHero = true)) }
             detail.runtime?.let {
                 add(
                     metadata(
                         R.string.detail_runtime,
-                        context.getString(R.string.detail_runtimeMinutes, it)
+                        context.getString(R.string.detail_runtimeMinutes, it),
+                        isHero = true
                     )
                 )
             }
@@ -81,7 +82,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
                         DetailMetadataUi(
                             label = context.getString(R.string.detail_contentRating),
                             value = it,
-                            isRating = true
+                            isRating = true,
+                            isHero = true
                         )
                     )
                 }
@@ -137,6 +139,9 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
         posterPath = detail.season.posterUrl.path(),
         backdropPath = detail.season.backdropUrl.path(),
+        showTitle = detail.show.title.cleaned(),
+        seasonNumber = detail.season.seasonNumber,
+        year = detail.season.year,
         metadata = buildList {
             detail.show.title.cleaned()?.let { add(metadata(R.string.detail_show, it)) }
             add(metadata(R.string.detail_season, detail.season.seasonNumber.toString()))
@@ -158,7 +163,11 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
             id = item.id,
             title = item.title.cleaned() ?: item.showTitle.cleaned() ?: fallback,
             subtitle = item.overview.cleaned(),
-            episodeNumber = number
+            episodeNumber = number,
+            metadata = listOfNotNull(item.year?.toString()),
+            hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
+            posterPath = item.posterUrl.path(),
+            backdropPath = item.backdropUrl.path()
         )
     }
 
@@ -208,14 +217,15 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
 
     private fun showMetadata(show: ShowMetadata, showRatingText: Boolean): List<DetailMetadataUi> =
         buildList {
-            show.year?.let { add(metadata(R.string.detail_year, it.toString())) }
+            show.year?.let { add(metadata(R.string.detail_year, it.toString(), isHero = true)) }
             if (showRatingText) {
                 show.contentRating.cleaned()?.let {
                     add(
                         DetailMetadataUi(
                             label = context.getString(R.string.detail_contentRating),
                             value = it,
-                            isRating = true
+                            isRating = true,
+                            isHero = true
                         )
                     )
                 }
@@ -236,7 +246,8 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
                 add(
                     metadata(
                         R.string.detail_averageRuntime,
-                        context.getString(R.string.detail_runtimeMinutes, it)
+                        context.getString(R.string.detail_runtimeMinutes, it),
+                        isHero = true
                     )
                 )
             }
@@ -256,6 +267,7 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
             id = season.id,
             title = title,
             subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
+            overview = season.overview.cleaned(),
             posterPath = season.posterUrl.path(),
             backdropPath = season.backdropUrl.path()
         )
@@ -302,8 +314,12 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         )
     }
 
-    private fun metadata(labelRes: Int, value: String): DetailMetadataUi =
-        DetailMetadataUi(label = context.getString(labelRes), value = value)
+    private fun metadata(labelRes: Int, value: String, isHero: Boolean = false): DetailMetadataUi =
+        DetailMetadataUi(
+            label = context.getString(labelRes),
+            value = value,
+            isHero = isHero
+        )
 
     private fun formatScore(value: Double): String? {
         if (!value.isFinite()) return null

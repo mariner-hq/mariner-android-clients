@@ -37,7 +37,7 @@ class DiscoveryStateRetentionTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `destination owners and search browse state survive configuration recreation`() = runTest {
+    fun `tab destination owners retain Search and Browse state across tab switches`() = runTest {
         val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
             SearchResponse(
@@ -60,8 +60,11 @@ class DiscoveryStateRetentionTest {
         val navigation = DiscoveryNavigationViewModel(session, savedState)
         val factory = TestViewModelFactory(context, discovery, session)
 
-        navigation.navigate(DiscoveryDestination.Search)
-        val searchOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        navigation.selectTab(PrimaryDestination.Search)
+        val searchOwner = navigation.ownerFor(
+            PrimaryDestination.Search,
+            DiscoveryDestination.Search
+        )
         val searchViewModel = ViewModelProvider(searchOwner, factory)[SearchViewModel::class.java]
         searchViewModel.onQueryChange("arrival")
         searchViewModel.submit()
@@ -74,48 +77,58 @@ class DiscoveryStateRetentionTest {
             (searchState.result as SearchResultState.Success).items.single().title
         )
 
-        navigation.navigate(DiscoveryDestination.Browse("lib-1", "Movies", "movie"))
-        val browseKey = DiscoveryDestination.Browse("lib-1", "Movies", "movie").key
-        val browseOwner = navigation.ownerFor(browseKey)
+        val browse = DiscoveryDestination.Browse("lib-1", "Movies", "movie")
+        navigation.navigate(browse)
+        assertEquals(PrimaryDestination.Library, navigation.uiState.value.selected)
+        val browseOwner = navigation.ownerFor(PrimaryDestination.Library, browse)
         val browseViewModel = ViewModelProvider(browseOwner, factory)[BrowseViewModel::class.java]
         browseViewModel.load("lib-1", "Movies", "movie")
         browseViewModel.uiState.awaitState { it.state is BrowseState.Loaded }
 
-        // Activity configuration recreation keeps the navigation view model and owner map.
-        assertSame(searchOwner, navigation.ownerFor(DiscoveryDestination.Search.key))
-        assertSame(browseOwner, navigation.ownerFor(browseKey))
-        val recreatedSearch = ViewModelProvider(
-            navigation.ownerFor(DiscoveryDestination.Search.key),
+        navigation.selectTab(PrimaryDestination.Home)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.selectTab(PrimaryDestination.Library)
+
+        // Switching tabs keeps the same owners and view model instances.
+        assertSame(
+            searchOwner,
+            navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
+        )
+        assertSame(browseOwner, navigation.ownerFor(PrimaryDestination.Library, browse))
+        val retainedSearch = ViewModelProvider(
+            navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search),
             factory
         )[SearchViewModel::class.java]
-        val recreatedBrowse = ViewModelProvider(
-            navigation.ownerFor(browseKey),
+        val retainedBrowse = ViewModelProvider(
+            navigation.ownerFor(PrimaryDestination.Library, browse),
             factory
         )[BrowseViewModel::class.java]
-        assertSame(searchViewModel, recreatedSearch)
-        assertSame(browseViewModel, recreatedBrowse)
-        assertEquals("arrival", recreatedSearch.uiState.value.query)
+        assertSame(searchViewModel, retainedSearch)
+        assertSame(browseViewModel, retainedBrowse)
+        assertEquals("arrival", retainedSearch.uiState.value.query)
         assertEquals(
             "For arrival",
-            (recreatedSearch.uiState.value.result as SearchResultState.Success).items.single().title
+            (retainedSearch.uiState.value.result as SearchResultState.Success)
+                .items.single().title
         )
-        val browseContent = recreatedBrowse.uiState.value.state as BrowseState.Loaded
+        val browseContent = retainedBrowse.uiState.value.state as BrowseState.Loaded
         assertEquals(listOf("Movie"), browseContent.entries.map { it.title })
 
-        // Process restoration restores the navigation stack from saved state.
+        // Process restoration keeps selected tab and every retained stack.
         val restored = DiscoveryNavigationViewModel(session, savedState)
+        assertEquals(PrimaryDestination.Library, restored.uiState.value.selected)
         assertEquals(
-            listOf(
-                DiscoveryDestination.Home,
-                DiscoveryDestination.Search,
-                DiscoveryDestination.Browse("lib-1", "Movies", "movie")
-            ),
+            listOf(DiscoveryDestination.Library, browse),
             restored.uiState.value.backStack
         )
+        assertEquals(
+            listOf(DiscoveryDestination.Search),
+            restored.uiState.value.stackFor(PrimaryDestination.Search)
+        )
         assertTrue(restored.back())
-        assertEquals(DiscoveryDestination.Search, restored.uiState.value.current)
+        assertEquals(DiscoveryDestination.Library, restored.uiState.value.current)
         assertTrue(restored.back())
-        assertEquals(DiscoveryDestination.Home, restored.uiState.value.current)
+        assertEquals(PrimaryDestination.Home, restored.uiState.value.selected)
     }
 
     @Test
@@ -125,19 +138,25 @@ class DiscoveryStateRetentionTest {
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         val factory = TestViewModelFactory(context, discovery, session)
 
-        navigation.navigate(DiscoveryDestination.Search)
-        val searchOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        navigation.selectTab(PrimaryDestination.Search)
+        val searchOwner = navigation.ownerFor(
+            PrimaryDestination.Search,
+            DiscoveryDestination.Search
+        )
         ViewModelProvider(searchOwner, factory)[SearchViewModel::class.java]
-        navigation.navigate(DiscoveryDestination.Browse("lib-1", "Movies", "movie"))
-        val browseKey = DiscoveryDestination.Browse("lib-1", "Movies", "movie").key
-        val browseOwner = navigation.ownerFor(browseKey)
+        val browse = DiscoveryDestination.Browse("lib-1", "Movies", "movie")
+        navigation.navigate(browse)
+        val browseOwner = navigation.ownerFor(PrimaryDestination.Library, browse)
         ViewModelProvider(browseOwner, factory)[BrowseViewModel::class.java]
 
         assertTrue(navigation.back())
-        navigation.retainDestinations(navigation.uiState.value.backStack.map { it.key }.toSet())
+        navigation.retainDestinations(navigation.uiState.value.allDestinationKeys)
 
-        assertSame(searchOwner, navigation.ownerFor(DiscoveryDestination.Search.key))
-        val newBrowseOwner = navigation.ownerFor(browseKey)
+        assertSame(
+            searchOwner,
+            navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
+        )
+        val newBrowseOwner = navigation.ownerFor(PrimaryDestination.Library, browse)
         assertNotSame(browseOwner, newBrowseOwner)
     }
 
@@ -155,8 +174,8 @@ class DiscoveryStateRetentionTest {
         val session = FakeSessionGateway()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         val factory = TestViewModelFactory(context, discovery, session)
-        navigation.navigate(DiscoveryDestination.Search)
-        val oldOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        navigation.selectTab(PrimaryDestination.Search)
+        val oldOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         val oldSearch = ViewModelProvider(oldOwner, factory)[SearchViewModel::class.java]
         oldSearch.onQueryChange("arrival")
         oldSearch.submit()
@@ -165,11 +184,12 @@ class DiscoveryStateRetentionTest {
 
         session.sessionState.value = null
         val reset = navigation.uiState.awaitState {
-            it.backStack == listOf(DiscoveryDestination.Home)
+            it.selected == PrimaryDestination.Home &&
+                it.stackFor(PrimaryDestination.Search) == listOf(DiscoveryDestination.Search)
         }
 
         assertEquals(epochBefore + 1, reset.sessionEpoch)
-        val newOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        val newOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         assertNotSame(oldOwner, newOwner)
         val newSearch = ViewModelProvider(newOwner, factory)[SearchViewModel::class.java]
         assertEquals("", newSearch.uiState.value.query)
@@ -177,7 +197,7 @@ class DiscoveryStateRetentionTest {
     }
 
     @Test
-    fun `account switch clears retained destination stores`() = runTest {
+    fun `account switch clears retained destination stores in every tab`() = runTest {
         val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
             SearchResponse(
@@ -190,17 +210,20 @@ class DiscoveryStateRetentionTest {
         val session = FakeSessionGateway()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         val factory = TestViewModelFactory(context, discovery, session)
-        navigation.navigate(DiscoveryDestination.Search)
-        val oldOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        navigation.selectTab(PrimaryDestination.Search)
+        val oldOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         val oldSearch = ViewModelProvider(oldOwner, factory)[SearchViewModel::class.java]
         oldSearch.onQueryChange("arrival")
         oldSearch.submit()
         oldSearch.uiState.awaitState { it.result is SearchResultState.Success }
 
         session.sessionState.value = testSession(userId = "user-2", username = "other")
-        navigation.uiState.awaitState { it.backStack == listOf(DiscoveryDestination.Home) }
+        navigation.uiState.awaitState {
+            it.selected == PrimaryDestination.Home &&
+                it.stackFor(PrimaryDestination.Search) == listOf(DiscoveryDestination.Search)
+        }
 
-        val newOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        val newOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         assertNotSame(oldOwner, newOwner)
         val newSearch = ViewModelProvider(newOwner, factory)[SearchViewModel::class.java]
         assertEquals("", newSearch.uiState.value.query)

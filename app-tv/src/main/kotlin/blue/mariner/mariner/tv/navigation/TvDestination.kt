@@ -1,6 +1,6 @@
 package blue.mariner.mariner.tv.navigation
 
-/** Auth-safe TV destinations held in the signed-in navigation back stack. */
+/** Auth-safe TV destinations held in the signed-in navigation tab stacks. */
 sealed interface TvDestination {
     val key: String
 
@@ -37,14 +37,77 @@ sealed interface TvDestination {
     }
 }
 
-/** Immutable TV navigation state with the current destination on top. */
+/** The four persistent TV rail destinations in start-to-end order. */
+enum class TvPrimaryDestination(val key: String) {
+    Home("tv-tab-home"),
+    Search("tv-tab-search"),
+    Library("tv-tab-library"),
+    Account("tv-tab-account");
+
+    val root: TvDestination
+        get() = when (this) {
+            Home -> TvDestination.Home
+            Search -> TvDestination.Search
+            Library -> TvDestination.Browse
+            Account -> TvDestination.Account
+        }
+}
+
+/** The rail destination that owns a route, or null for active-tab routes. */
+internal fun TvDestination.owningTab(): TvPrimaryDestination? = when (this) {
+    TvDestination.Home -> TvPrimaryDestination.Home
+    TvDestination.Search -> TvPrimaryDestination.Search
+    TvDestination.Browse -> TvPrimaryDestination.Library
+    TvDestination.Account -> TvPrimaryDestination.Account
+    is TvDestination.ItemDetail,
+    is TvDestination.ShowDetail,
+    is TvDestination.SeasonDetail,
+    is TvDestination.Playback -> null
+}
+
+/** Stable view-model scope key for one route inside one retained rail stack. */
+internal fun TvPrimaryDestination.scopeKeyFor(destination: TvDestination): String =
+    "$key:$SCOPE_KEY_SEPARATOR${destination.key}"
+
+private const val SCOPE_KEY_SEPARATOR = ":"
+
+/** Immutable TV navigation state with one retained stack per rail destination. */
 data class TvNavigationState(
-    val backStack: List<TvDestination> = listOf(TvDestination.Home),
+    val selected: TvPrimaryDestination = TvPrimaryDestination.Home,
+    val tabStacks: Map<TvPrimaryDestination, List<TvDestination>> = defaultTabStacks(),
+    val reselectTokens: Map<TvPrimaryDestination, Long> = emptyMap(),
     val sessionEpoch: Long = 0L
 ) {
+    val backStack: List<TvDestination>
+        get() = stackFor(selected)
+
     val current: TvDestination
         get() = backStack.last()
 
     val canGoBack: Boolean
-        get() = backStack.size > 1
+        get() = backStack.size > 1 || selected != TvPrimaryDestination.Home
+
+    /** Immersive playback hides the persistent rail. */
+    val showRail: Boolean
+        get() = current !is TvDestination.Playback
+
+    /** Every retained destination key scoped to the rail stack that owns it. */
+    val allDestinationKeys: Set<String>
+        get() = TvPrimaryDestination.entries.flatMapTo(mutableSetOf()) { tab ->
+            stackFor(tab).map { destination -> tab.scopeKeyFor(destination) }
+        }
+
+    /** Scope key for the active destination in the selected rail stack. */
+    val currentScopeKey: String
+        get() = selected.scopeKeyFor(current)
+
+    fun stackFor(tab: TvPrimaryDestination): List<TvDestination> =
+        tabStacks[tab]?.takeIf { it.isNotEmpty() } ?: listOf(tab.root)
+
+    fun reselectTokenFor(tab: TvPrimaryDestination): Long = reselectTokens[tab] ?: 0L
+
+    companion object {
+        fun defaultTabStacks(): Map<TvPrimaryDestination, List<TvDestination>> =
+            TvPrimaryDestination.entries.associateWith { listOf(it.root) }
+    }
 }

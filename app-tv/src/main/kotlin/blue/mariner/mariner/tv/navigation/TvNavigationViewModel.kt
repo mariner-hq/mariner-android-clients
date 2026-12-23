@@ -17,13 +17,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Owns the TV back stack, persists it and resets it on session/account changes. */
+/** Owns the retained TV rail stacks and resets them on session/account changes. */
 @HiltViewModel
 class TvNavigationViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(TvNavigationState(restoreBackStack()))
+    private val mutableState = MutableStateFlow(restoreState())
     val uiState: StateFlow<TvNavigationState> = mutableState.asStateFlow()
 
     private var observedAccount: TvAccountIdentity? =
@@ -45,25 +45,89 @@ class TvNavigationViewModel @Inject constructor(
         }
     }
 
-    fun navigate(destination: TvDestination) {
+    /** Selects a rail destination, retaining its stack; reselecting pops it to root. */
+    fun selectTab(tab: TvPrimaryDestination) {
         val current = mutableState.value
-        if (current.current == destination) return
-        update(current.copy(backStack = current.backStack + destination))
+        if (tab != current.selected) {
+            update(current.copy(selected = tab))
+            return
+        }
+        val stack = current.stackFor(tab)
+        val nextStack = if (stack.size > 1) stack.take(1) else stack
+        update(
+            current.copy(
+                tabStacks = current.tabStacks + (tab to nextStack),
+                reselectTokens = current.reselectTokens +
+                    (tab to current.reselectTokenFor(tab) + 1)
+            )
+        )
     }
 
+    /** Pushes a route onto the owning rail stack and selects that rail destination. */
+    fun navigate(destination: TvDestination) {
+        val current = mutableState.value
+        val targetTab = destination.owningTab() ?: current.selected
+        if (destination == targetTab.root) {
+            val nextStack = listOf(destination)
+            if (current.selected != targetTab || current.stackFor(targetTab) != nextStack) {
+                update(
+                    current.copy(
+                        selected = targetTab,
+                        tabStacks = current.tabStacks + (targetTab to nextStack)
+                    )
+                )
+            }
+            return
+        }
+        val targetStack = current.stackFor(targetTab)
+        if (targetStack.lastOrNull() == destination) {
+            if (current.selected != targetTab) {
+                update(current.copy(selected = targetTab))
+            }
+            return
+        }
+        update(
+            current.copy(
+                selected = targetTab,
+                tabStacks = current.tabStacks + (targetTab to (targetStack + destination))
+            )
+        )
+    }
+
+    /** Pops the active stack, then returns to Home from a non-Home rail root. */
     fun back(): Boolean {
         val current = mutableState.value
-        if (!current.canGoBack) return false
-        update(current.copy(backStack = current.backStack.dropLast(1)))
-        return true
+        val tab = current.selected
+        val stack = current.stackFor(tab)
+        if (stack.size > 1) {
+            update(current.copy(tabStacks = current.tabStacks + (tab to stack.dropLast(1))))
+            return true
+        }
+        if (tab != TvPrimaryDestination.Home) {
+            update(current.copy(selected = TvPrimaryDestination.Home))
+            return true
+        }
+        return false
+    }
+
+    /** Returns to the Home rail root without changing the session epoch. */
+    fun goHome() {
+        val current = mutableState.value
+        update(
+            current.copy(
+                selected = TvPrimaryDestination.Home,
+                tabStacks = current.tabStacks +
+                    (TvPrimaryDestination.Home to listOf(TvDestination.Home))
+            )
+        )
     }
 
     fun reset() {
         clearDestinationStores()
+        savedStateHandle.remove<ArrayList<String>>(LEGACY_BACK_STACK_KEY)
         val current = mutableState.value
         update(
             TvNavigationState(
-                backStack = listOf(TvDestination.Home),
                 sessionEpoch = current.sessionEpoch + 1
             )
         )
@@ -71,6 +135,9 @@ class TvNavigationViewModel @Inject constructor(
 
     fun ownerFor(destinationKey: String): ViewModelStoreOwner =
         destinationScopes.ownerFor(destinationKey)
+
+    fun ownerFor(tab: TvPrimaryDestination, destination: TvDestination): ViewModelStoreOwner =
+        ownerFor(tab.scopeKeyFor(destination))
 
     fun retainDestinations(activeKeys: Set<String>) {
         destinationScopes.retain(activeKeys)
@@ -86,16 +153,75 @@ class TvNavigationViewModel @Inject constructor(
 
     private fun update(next: TvNavigationState) {
         mutableState.value = next
-        savedStateHandle[BACK_STACK_KEY] = ArrayList(next.backStack.map(::encode))
+        persistState(next)
     }
 
-    private fun restoreBackStack(): List<TvDestination> {
-        val encoded = savedStateHandle.get<ArrayList<String>>(BACK_STACK_KEY)
-        val restored = encoded?.mapNotNull(::decode).orEmpty()
-        if (restored.isEmpty() || restored.first() != TvDestination.Home) {
-            return listOf(TvDestination.Home)
+    private fun persistState(state: TvNavigationState) {
+        savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
+        TvPrimaryDestination.entries.forEach { tab ->
+            savedStateHandle[TAB_STACK_PREFIX + tab.key] =
+                ArrayList(state.stackFor(tab).map(::encode))
         }
-        return restored
+    }
+
+    private fun restoreState(): TvNavigationState {
+        if (hasTabSavedState()) return restoreTabState()
+        val legacy = savedStateHandle.get<ArrayList<String>>(LEGACY_BACK_STACK_KEY)
+        if (!legacy.isNullOrEmpty()) {
+            val migrated = migrateLegacy(legacy.mapNotNull(::decode))
+            savedStateHandle.remove<ArrayList<String>>(LEGACY_BACK_STACK_KEY)
+            persistState(migrated)
+            return migrated
+        }
+        return TvNavigationState()
+    }
+
+    private fun hasTabSavedState(): Boolean = savedStateHandle.contains(SELECTED_TAB_KEY) ||
+        TvPrimaryDestination.entries.any { savedStateHandle.contains(TAB_STACK_PREFIX + it.key) }
+
+    private fun restoreTabState(): TvNavigationState {
+        val selected = savedStateHandle.get<String>(SELECTED_TAB_KEY)
+            ?.let { key -> TvPrimaryDestination.entries.firstOrNull { it.key == key } }
+            ?: TvPrimaryDestination.Home
+        val stacks = TvPrimaryDestination.entries.associateWith { tab ->
+            val encoded = savedStateHandle.get<ArrayList<String>>(TAB_STACK_PREFIX + tab.key)
+            val decoded = encoded?.mapNotNull(::decode).orEmpty()
+            if (decoded.isEmpty() || decoded.first() != tab.root) {
+                listOf(tab.root)
+            } else {
+                decoded
+            }
+        }
+        return TvNavigationState(selected = selected, tabStacks = stacks)
+    }
+
+    private fun migrateLegacy(decoded: List<TvDestination>): TvNavigationState {
+        val stacks = TvPrimaryDestination.entries.associateWith {
+            mutableListOf<TvDestination>(it.root)
+        }
+        var selected = TvPrimaryDestination.Home
+        var active = TvPrimaryDestination.Home
+        decoded.forEach { destination ->
+            val owning = destination.owningTab()
+            if (owning != null) {
+                selected = owning
+                active = owning
+                val stack = stacks.getValue(owning)
+                if (destination == owning.root) {
+                    stack.clear()
+                    stack += owning.root
+                } else if (stack.lastOrNull() != destination) {
+                    stack += destination
+                }
+            } else {
+                val stack = stacks.getValue(active)
+                if (stack.lastOrNull() != destination) stack += destination
+            }
+        }
+        return TvNavigationState(
+            selected = selected,
+            tabStacks = stacks.mapValues { it.value.toList() }
+        )
     }
 
     private fun encode(destination: TvDestination): String = when (destination) {
@@ -145,7 +271,9 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     private companion object {
-        const val BACK_STACK_KEY = "tv_back_stack"
+        const val SELECTED_TAB_KEY = "tv_selected_tab"
+        const val TAB_STACK_PREFIX = "tv_tab_stack_"
+        const val LEGACY_BACK_STACK_KEY = "tv_back_stack"
         const val DESTINATION_STATES_KEY = "tv_destination_states"
         const val FIELD_SEPARATOR = "|"
     }

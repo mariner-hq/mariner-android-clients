@@ -20,99 +20,258 @@ class DiscoveryNavigationViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `starts at Home and navigates with a back stack`() = runTest {
+    fun `starts at Home with five primary roots and navigates on the owning tab`() = runTest {
         val viewModel = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
-        assertEquals(DiscoveryDestination.Home, viewModel.uiState.value.current)
-        assertFalse(viewModel.uiState.value.canGoBack)
+        val initial = viewModel.uiState.value
+        assertEquals(PrimaryDestination.Home, initial.selected)
+        assertEquals(DiscoveryDestination.Home, initial.current)
+        assertFalse(initial.canGoBack)
+        assertEquals(
+            PrimaryDestination.entries,
+            initial.tabStacks.keys.sortedBy { it.ordinal }
+        )
+        PrimaryDestination.entries.forEach { tab ->
+            assertEquals(listOf(tab.root), initial.stackFor(tab))
+        }
+
+        viewModel.navigate(DiscoveryDestination.ItemDetail("item-1"))
+        assertEquals(
+            listOf(DiscoveryDestination.Home, DiscoveryDestination.ItemDetail("item-1")),
+            viewModel.uiState.value.backStack
+        )
 
         val library = DiscoveryDestination.Browse("lib-1", "Movies", "movie")
         viewModel.navigate(library)
-        viewModel.navigate(DiscoveryDestination.ShowDetail("show-1"))
-        viewModel.navigate(DiscoveryDestination.SeasonDetail("season-1"))
-        viewModel.navigate(DiscoveryDestination.ItemDetail("item-1"))
-        viewModel.navigate(DiscoveryDestination.Search)
-
-        val state = viewModel.uiState.value
-        assertEquals(DiscoveryDestination.Search, state.current)
+        assertEquals(PrimaryDestination.Library, viewModel.uiState.value.selected)
         assertEquals(
-            listOf(
-                DiscoveryDestination.Home,
-                library,
-                DiscoveryDestination.ShowDetail("show-1"),
-                DiscoveryDestination.SeasonDetail("season-1"),
-                DiscoveryDestination.ItemDetail("item-1"),
-                DiscoveryDestination.Search
-            ),
-            state.backStack
+            listOf(DiscoveryDestination.Library, library),
+            viewModel.uiState.value.backStack
         )
-        assertTrue(state.canGoBack)
+        assertEquals(
+            listOf(DiscoveryDestination.Home, DiscoveryDestination.ItemDetail("item-1")),
+            viewModel.uiState.value.stackFor(PrimaryDestination.Home)
+        )
 
         assertTrue(viewModel.back())
+        assertEquals(DiscoveryDestination.Library, viewModel.uiState.value.current)
+        assertTrue(viewModel.back())
+        assertEquals(PrimaryDestination.Home, viewModel.uiState.value.selected)
         assertEquals(DiscoveryDestination.ItemDetail("item-1"), viewModel.uiState.value.current)
-        while (viewModel.back()) {
-            // pop until Home
-        }
+        assertTrue(viewModel.back())
         assertEquals(DiscoveryDestination.Home, viewModel.uiState.value.current)
         assertFalse(viewModel.back())
     }
 
     @Test
-    fun `does not duplicate the current destination`() = runTest {
+    fun `switching tabs retains each stack and reselecting active pops to root`() = runTest {
         val viewModel = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        viewModel.navigate(DiscoveryDestination.ItemDetail("home-detail"))
+        viewModel.selectTab(PrimaryDestination.Search)
+        viewModel.navigate(DiscoveryDestination.ItemDetail("search-detail"))
+        assertEquals(
+            listOf(DiscoveryDestination.Search, DiscoveryDestination.ItemDetail("search-detail")),
+            viewModel.uiState.value.backStack
+        )
+
+        viewModel.selectTab(PrimaryDestination.Home)
+        assertEquals(
+            DiscoveryDestination.ItemDetail("home-detail"),
+            viewModel.uiState.value.current
+        )
+        viewModel.selectTab(PrimaryDestination.Search)
+        assertEquals(
+            DiscoveryDestination.ItemDetail("search-detail"),
+            viewModel.uiState.value.current
+        )
+
+        val before = viewModel.uiState.value.reselectTokenFor(PrimaryDestination.Search)
+        viewModel.selectTab(PrimaryDestination.Search)
+        assertEquals(listOf(DiscoveryDestination.Search), viewModel.uiState.value.backStack)
+        assertEquals(
+            before + 1,
+            viewModel.uiState.value.reselectTokenFor(PrimaryDestination.Search)
+        )
+
+        // Reselecting a root tab with no stack still signals a scroll-to-top.
+        viewModel.selectTab(PrimaryDestination.Home)
+        viewModel.selectTab(PrimaryDestination.Home)
+        assertEquals(listOf(DiscoveryDestination.Home), viewModel.uiState.value.backStack)
+        assertEquals(1L, viewModel.uiState.value.reselectTokenFor(PrimaryDestination.Home))
+    }
+
+    @Test
+    fun `primary roots select tabs without duplicating a destination`() = runTest {
+        val viewModel = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        viewModel.selectTab(PrimaryDestination.Search)
         viewModel.navigate(DiscoveryDestination.Search)
-        viewModel.navigate(DiscoveryDestination.Search)
+        assertEquals(listOf(DiscoveryDestination.Search), viewModel.uiState.value.backStack)
+        viewModel.navigate(DiscoveryDestination.ItemDetail("item-1"))
+        viewModel.navigate(DiscoveryDestination.ItemDetail("item-1"))
         assertEquals(2, viewModel.uiState.value.backStack.size)
     }
 
     @Test
-    fun `persists the stack through saved state and restores it for a new view model`() = runTest {
+    fun `library entry opens Browse on the Library tab and back returns to hub`() = runTest {
+        val viewModel = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        val browse = DiscoveryDestination.Browse("lib 1/ä", "My | Library", "tv")
+        viewModel.openInTab(PrimaryDestination.Library, browse)
+        assertEquals(PrimaryDestination.Library, viewModel.uiState.value.selected)
+        assertEquals(
+            listOf(DiscoveryDestination.Library, browse),
+            viewModel.uiState.value.backStack
+        )
+        assertTrue(viewModel.back())
+        assertEquals(DiscoveryDestination.Library, viewModel.uiState.value.current)
+        assertTrue(viewModel.back())
+        assertEquals(PrimaryDestination.Home, viewModel.uiState.value.selected)
+    }
+
+    @Test
+    fun `persists selected tab and every stack through saved state`() = runTest {
         val savedState = SavedStateHandle()
         val first = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
         val browse = DiscoveryDestination.Browse("lib 1/ä", "My | Library", "tv")
-        first.navigate(browse)
-        first.navigate(DiscoveryDestination.ItemDetail("item?1"))
+        val item = DiscoveryDestination.ItemDetail("item?1")
+        first.navigate(item)
+        first.openInTab(PrimaryDestination.Library, browse)
+        first.selectTab(PrimaryDestination.Account)
+        first.navigate(DiscoveryDestination.Preferences)
 
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
+        assertEquals(PrimaryDestination.Account, restored.uiState.value.selected)
         assertEquals(
-            listOf(DiscoveryDestination.Home, browse, DiscoveryDestination.ItemDetail("item?1")),
+            listOf(DiscoveryDestination.Account, DiscoveryDestination.Preferences),
             restored.uiState.value.backStack
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Home, item),
+            restored.uiState.value.stackFor(PrimaryDestination.Home)
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Library, browse),
+            restored.uiState.value.stackFor(PrimaryDestination.Library)
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Search),
+            restored.uiState.value.stackFor(PrimaryDestination.Search)
         )
     }
 
     @Test
-    fun `resets to Home on sign out`() = runTest {
+    fun `migrates legacy single stack saved state into owning tabs`() = runTest {
+        val legacy = SavedStateHandle()
+        val browse = DiscoveryDestination.Browse("lib 1", "Movies", "tv")
+        legacy["discovery_back_stack"] = arrayListOf(
+            DiscoveryDestinationCodec.encode(DiscoveryDestination.Home),
+            DiscoveryDestinationCodec.encode(DiscoveryDestination.ItemDetail("item?1")),
+            DiscoveryDestinationCodec.encode(browse),
+            DiscoveryDestinationCodec.encode(DiscoveryDestination.Parties)
+        )
+        val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), legacy)
+        val state = restored.uiState.value
+        assertEquals(PrimaryDestination.Library, state.selected)
+        assertEquals(
+            listOf(DiscoveryDestination.Home, DiscoveryDestination.ItemDetail("item?1")),
+            state.stackFor(PrimaryDestination.Home)
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Library, browse, DiscoveryDestination.Parties),
+            state.stackFor(PrimaryDestination.Library)
+        )
+    }
+
+    @Test
+    fun `legacy migration persists tab stacks before the next recreation`() = runTest {
+        val legacy = SavedStateHandle()
+        val item = DiscoveryDestination.ItemDetail("item?1")
+        val browse = DiscoveryDestination.Browse("lib 1", "Movies", "tv")
+        legacy["discovery_back_stack"] = arrayListOf(
+            DiscoveryDestinationCodec.encode(DiscoveryDestination.Home),
+            DiscoveryDestinationCodec.encode(item),
+            DiscoveryDestinationCodec.encode(browse),
+            DiscoveryDestinationCodec.encode(DiscoveryDestination.Parties)
+        )
+        val migrated = DiscoveryNavigationViewModel(FakeSessionGateway(), legacy)
+        assertEquals(PrimaryDestination.Library, migrated.uiState.value.selected)
+        assertFalse(legacy.contains("discovery_back_stack"))
+
+        val immediateSave = legacy.savedStateProvider().saveState()
+        assertFalse(immediateSave.containsKey("discovery_back_stack"))
+        val recreated = DiscoveryNavigationViewModel(
+            FakeSessionGateway(),
+            SavedStateHandle.createHandle(immediateSave, null)
+        )
+        val state = recreated.uiState.value
+        assertEquals(PrimaryDestination.Library, state.selected)
+        assertEquals(
+            listOf(DiscoveryDestination.Home, item),
+            state.stackFor(PrimaryDestination.Home)
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Library, browse, DiscoveryDestination.Parties),
+            state.stackFor(PrimaryDestination.Library)
+        )
+    }
+
+    @Test
+    fun `destination scope keys distinguish the same route in different tabs`() = runTest {
+        val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        val item = DiscoveryDestination.ItemDetail("shared")
+        navigation.navigate(item)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(item)
+
+        val homeKey = PrimaryDestination.Home.scopeKeyFor(item)
+        val searchKey = PrimaryDestination.Search.scopeKeyFor(item)
+        assertTrue(homeKey != searchKey)
+        val state = navigation.uiState.value
+        assertTrue(homeKey in state.allDestinationKeys)
+        assertTrue(searchKey in state.allDestinationKeys)
+        assertEquals(PrimaryDestination.entries.size + 2, state.allDestinationKeys.size)
+        assertEquals(searchKey, state.currentScopeKey)
+    }
+
+    @Test
+    fun `resets every tab to its root on sign out`() = runTest {
         val session = FakeSessionGateway()
         val viewModel = DiscoveryNavigationViewModel(session, SavedStateHandle())
         viewModel.navigate(DiscoveryDestination.Browse("lib-1", "Movies", "movie"))
-        viewModel.navigate(DiscoveryDestination.ShowDetail("show-1"))
+        viewModel.selectTab(PrimaryDestination.Account)
+        viewModel.navigate(DiscoveryDestination.Preferences)
 
         session.sessionState.value = null
 
         val reset = viewModel.uiState.awaitState {
-            it.backStack == listOf(DiscoveryDestination.Home)
+            it.selected == PrimaryDestination.Home &&
+                it.allDestinationKeys == PrimaryDestination.entries
+                    .mapTo(mutableSetOf()) { tab -> tab.scopeKeyFor(tab.root) }
         }
         assertEquals(DiscoveryDestination.Home, reset.current)
     }
 
     @Test
-    fun `resets to Home on account change but not on display name refresh`() = runTest {
+    fun `resets every tab on account change but not on display name refresh`() = runTest {
         val session = FakeSessionGateway()
         val viewModel = DiscoveryNavigationViewModel(session, SavedStateHandle())
-        viewModel.navigate(DiscoveryDestination.Search)
+        viewModel.selectTab(PrimaryDestination.Search)
+        viewModel.navigate(DiscoveryDestination.ItemDetail("item-1"))
 
         session.sessionState.value = testSession(displayName = "Renamed")
-        assertEquals(DiscoveryDestination.Search, viewModel.uiState.value.current)
+        assertEquals(PrimaryDestination.Search, viewModel.uiState.value.selected)
+        assertEquals(DiscoveryDestination.ItemDetail("item-1"), viewModel.uiState.value.current)
 
         session.sessionState.value = testSession(userId = "user-2", username = "other")
         val reset = viewModel.uiState.awaitState {
-            it.backStack == listOf(DiscoveryDestination.Home)
+            it.selected == PrimaryDestination.Home &&
+                it.stackFor(PrimaryDestination.Search) == listOf(DiscoveryDestination.Search)
         }
         assertEquals(DiscoveryDestination.Home, reset.current)
     }
 
     @Test
-    fun `destination keys distinguish routes`() {
+    fun `destination keys distinguish routes including Library`() {
         assertTrue(DiscoveryDestination.Home.key.isNotBlank())
+        assertEquals("library", DiscoveryDestination.Library.key)
         assertTrue(
             DiscoveryDestination.ItemDetail("a").key !=
                 DiscoveryDestination.ItemDetail("b").key

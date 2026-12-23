@@ -30,7 +30,7 @@ import blue.mariner.mariner.tv.discovery.TvShowDetailRoute
 import blue.mariner.mariner.tv.home.TvHomeRoute
 import blue.mariner.mariner.tv.playback.TvPlaybackRoute
 
-/** Hosts the signed-in TV navigation stack with retained per-destination stores. */
+/** Hosts the signed-in TV rail shell with retained per-destination stores. */
 @Composable
 fun TvSignedInShell(
     profile: TvSignedInProfile,
@@ -41,102 +41,145 @@ fun TvSignedInShell(
 ) {
     val navigationState by navigationViewModel.uiState.collectAsStateWithLifecycle()
     val destination = navigationState.current
+    val destinationScopeKey = navigationState.currentScopeKey
     val saveableStateHolder = rememberSaveableStateHolder()
+    val focusState = remember { TvNavigationFocusState() }
     val trackedKeys = remember { mutableSetOf<String>() }
     var handledEpoch by remember { mutableLongStateOf(navigationState.sessionEpoch) }
-    val activeKeys = navigationState.backStack.map { it.key }
+    val destinationKeys = navigationState.allDestinationKeys
+    val navigateBack: () -> Unit = {
+        val currentState = navigationViewModel.uiState.value
+        val previousDestination = currentState.backStack.getOrNull(
+            currentState.backStack.lastIndex - 1
+        )
+        val railOwnsDeliberateFocus =
+            focusState.railOwnsDeliberateFocus(currentState.selected)
+        if (
+            shouldRestoreHomeContentFocusOnBack(
+                previousDestination = previousDestination,
+                selected = currentState.selected,
+                railOwnsDeliberateFocus = railOwnsDeliberateFocus
+            )
+        ) {
+            focusState.expectContentFocusOnReturn()
+        }
+        navigationViewModel.back()
+    }
     SideEffect {
-        val activeKeySet = activeKeys.toSet()
         if (handledEpoch != navigationState.sessionEpoch) {
             trackedKeys.forEach(saveableStateHolder::removeState)
             trackedKeys.clear()
             handledEpoch = navigationState.sessionEpoch
+            focusState.clearDeliberateFocus()
+            focusState.clearPendingContentRestore()
         } else {
-            (trackedKeys - activeKeySet).forEach(saveableStateHolder::removeState)
+            (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)
         }
-        navigationViewModel.retainDestinations(activeKeySet)
+        navigationViewModel.retainDestinations(destinationKeys)
         trackedKeys.clear()
-        trackedKeys.addAll(activeKeys)
+        trackedKeys.addAll(destinationKeys)
     }
     BackHandler(
         enabled = navigationState.canGoBack && destination !is TvDestination.Playback
     ) {
-        navigationViewModel.back()
+        navigateBack()
     }
     TvSignedInShellFrame(
         noticeMessage = noticeMessage,
         onDismissNotice = onDismissNotice
     ) {
-        CompositionLocalProvider(
-            LocalViewModelStoreOwner provides navigationViewModel.ownerFor(destination.key)
+        TvNavigationShell(
+            selected = navigationState.selected,
+            showRail = navigationState.showRail,
+            onSelectTab = navigationViewModel::selectTab,
+            focusState = focusState
         ) {
-            saveableStateHolder.SaveableStateProvider(destination.key) {
-                when (val current = destination) {
-                    TvDestination.Home -> TvHomeRoute(
-                        onOpenBrowse = { navigationViewModel.navigate(TvDestination.Browse) },
-                        onOpenSearch = { navigationViewModel.navigate(TvDestination.Search) },
-                        onOpenAccount = { navigationViewModel.navigate(TvDestination.Account) },
-                        onOpenItem = { itemId ->
-                            navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                        },
-                        onOpenShow = { showId ->
-                            navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                        }
-                    )
-                    TvDestination.Browse -> TvBrowseRoute(
-                        onBack = { navigationViewModel.back() },
-                        onOpenItem = { itemId ->
-                            navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                        },
-                        onOpenShow = { showId ->
-                            navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                        }
-                    )
-                    is TvDestination.ItemDetail -> TvItemDetailRoute(
-                        itemId = current.itemId,
-                        onBack = { navigationViewModel.back() },
-                        onPlay = { itemId, title ->
-                            navigationViewModel.navigate(TvDestination.Playback(itemId, title))
-                        }
-                    )
-                    is TvDestination.ShowDetail -> TvShowDetailRoute(
-                        showId = current.showId,
-                        onBack = { navigationViewModel.back() },
-                        onOpenSeason = { seasonId ->
-                            navigationViewModel.navigate(TvDestination.SeasonDetail(seasonId))
-                        }
-                    )
-                    is TvDestination.SeasonDetail -> TvSeasonDetailRoute(
-                        seasonId = current.seasonId,
-                        onBack = { navigationViewModel.back() },
-                        onOpenEpisode = { itemId ->
-                            navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                        }
-                    )
-                    TvDestination.Search -> TvSearchRoute(
-                        onBack = { navigationViewModel.back() },
-                        onOpenItem = { itemId ->
-                            navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                        },
-                        onOpenShow = { showId ->
-                            navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                        }
-                    )
-                    TvDestination.Account -> TvAccountRoute(
-                        profile = profile,
-                        onSignOut = onSignOut,
-                        onBack = { navigationViewModel.back() }
-                    )
-                    is TvDestination.Playback -> TvPlaybackRoute(
-                        itemId = current.itemId,
-                        title = current.title,
-                        onBack = { navigationViewModel.back() }
-                    )
+            CompositionLocalProvider(
+                LocalViewModelStoreOwner provides
+                    navigationViewModel.ownerFor(destinationScopeKey)
+            ) {
+                saveableStateHolder.SaveableStateProvider(destinationScopeKey) {
+                    when (val current = destination) {
+                        TvDestination.Home -> TvHomeRoute(
+                            onOpenItem = { itemId ->
+                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
+                            },
+                            onOpenShow = { showId ->
+                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
+                            },
+                            onPlay = { itemId, title ->
+                                navigationViewModel.navigate(
+                                    TvDestination.Playback(itemId, title)
+                                )
+                            }
+                        )
+                        TvDestination.Browse -> TvBrowseRoute(
+                            onBack = navigateBack,
+                            onOpenItem = { itemId ->
+                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
+                            },
+                            onOpenShow = { showId ->
+                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
+                            }
+                        )
+                        is TvDestination.ItemDetail -> TvItemDetailRoute(
+                            itemId = current.itemId,
+                            onBack = navigateBack,
+                            onPlay = { itemId, title ->
+                                navigationViewModel.navigate(TvDestination.Playback(itemId, title))
+                            }
+                        )
+                        is TvDestination.ShowDetail -> TvShowDetailRoute(
+                            showId = current.showId,
+                            onBack = navigateBack,
+                            onOpenSeason = { seasonId ->
+                                navigationViewModel.navigate(TvDestination.SeasonDetail(seasonId))
+                            }
+                        )
+                        is TvDestination.SeasonDetail -> TvSeasonDetailRoute(
+                            seasonId = current.seasonId,
+                            onBack = navigateBack,
+                            onOpenEpisode = { itemId ->
+                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
+                            }
+                        )
+                        TvDestination.Search -> TvSearchRoute(
+                            onBack = navigateBack,
+                            onOpenItem = { itemId ->
+                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
+                            },
+                            onOpenShow = { showId ->
+                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
+                            }
+                        )
+                        TvDestination.Account -> TvAccountRoute(
+                            profile = profile,
+                            onSignOut = onSignOut,
+                            onBack = navigateBack
+                        )
+                        is TvDestination.Playback -> TvPlaybackRoute(
+                            itemId = current.itemId,
+                            title = current.title,
+                            onBack = navigateBack
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * Back from a route stacked on Home restores the Home feed's saved content
+ * focus unless the viewer deliberately parked focus on the rail.
+ */
+internal fun shouldRestoreHomeContentFocusOnBack(
+    previousDestination: TvDestination?,
+    selected: TvPrimaryDestination,
+    railOwnsDeliberateFocus: Boolean
+): Boolean = previousDestination == TvDestination.Home &&
+    selected == TvPrimaryDestination.Home &&
+    !railOwnsDeliberateFocus
 
 /** Shell frame that renders the global signed-in notice above destination content. */
 @Composable

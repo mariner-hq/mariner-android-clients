@@ -20,6 +20,7 @@ import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.account.TvAccountScreen
 import blue.mariner.mariner.tv.navigation.TvDestination
 import blue.mariner.mariner.tv.navigation.TvNavigationViewModel
+import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,21 +66,25 @@ class TvNavigationViewModelTest {
             val viewModel = TvNavigationViewModel(FakeTvSessionGateway(), saved)
             viewModel.navigate(TvDestination.Search)
             viewModel.navigate(TvDestination.Search)
-            assertEquals(2, viewModel.uiState.value.backStack.size)
+            assertEquals(listOf(TvDestination.Search), viewModel.uiState.value.backStack)
             viewModel.navigate(TvDestination.SeasonDetail("season-1"))
             viewModel.navigate(TvDestination.ShowDetail("show|1"))
             viewModel.navigate(TvDestination.Playback("item 1", "Title / One"))
 
             val restored = TvNavigationViewModel(FakeTvSessionGateway(), saved)
+            assertEquals(TvPrimaryDestination.Search, restored.uiState.value.selected)
             assertEquals(
                 listOf(
-                    TvDestination.Home,
                     TvDestination.Search,
                     TvDestination.SeasonDetail("season-1"),
                     TvDestination.ShowDetail("show|1"),
                     TvDestination.Playback("item 1", "Title / One")
                 ),
                 restored.uiState.value.backStack
+            )
+            assertEquals(
+                listOf(TvDestination.Home),
+                restored.uiState.value.stackFor(TvPrimaryDestination.Home)
             )
         }
 
@@ -96,6 +101,7 @@ class TvNavigationViewModelTest {
         viewModel.retainDestinations(setOf("account"))
         assertNotSame(retained, viewModel.ownerFor("other"))
         assertEquals(TvDestination.Account, viewModel.uiState.value.current)
+        assertEquals(TvPrimaryDestination.Account, viewModel.uiState.value.selected)
 
         sessionGateway.sessionState.value = testTvSession(userId = "user-2", username = "sam")
         val state = viewModel.uiState.awaitTvState { it.current == TvDestination.Home }

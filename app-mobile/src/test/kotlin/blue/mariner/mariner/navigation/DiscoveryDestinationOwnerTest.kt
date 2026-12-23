@@ -13,8 +13,10 @@ import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,16 +31,18 @@ class DiscoveryDestinationOwnerTest {
     @Test
     fun `popping a destination clears its scope and saved state`() = runTest {
         val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
-        navigation.navigate(DiscoveryDestination.Search)
-        val oldOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(DiscoveryDestination.ItemDetail("item/1"))
+        val item = DiscoveryDestination.ItemDetail("item/1")
+        val oldOwner = navigation.ownerFor(PrimaryDestination.Search, item)
         val oldViewModel = createViewModel(oldOwner)
         oldViewModel.value = "popped"
 
         assertTrue(navigation.back())
-        navigation.retainDestinations(navigation.uiState.value.backStack.map { it.key }.toSet())
+        navigation.retainDestinations(navigation.uiState.value.allDestinationKeys)
 
         assertTrue(oldViewModel.cleared)
-        val newOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        val newOwner = navigation.ownerFor(PrimaryDestination.Search, item)
         assertNotSame(oldOwner, newOwner)
         val newViewModel = createViewModel(newOwner)
         assertNotSame(oldViewModel.savedStateHandle, newViewModel.savedStateHandle)
@@ -50,7 +54,7 @@ class DiscoveryDestinationOwnerTest {
         val session = FakeSessionGateway()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         navigation.navigate(DiscoveryDestination.Search)
-        val oldOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        val oldOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         val oldViewModel = createViewModel(oldOwner)
         oldViewModel.value = "signed-in"
 
@@ -58,7 +62,7 @@ class DiscoveryDestinationOwnerTest {
         navigation.uiState.awaitState { it.backStack == listOf(DiscoveryDestination.Home) }
 
         assertTrue(oldViewModel.cleared)
-        val newOwner = navigation.ownerFor(DiscoveryDestination.Search.key)
+        val newOwner = navigation.ownerFor(PrimaryDestination.Search, DiscoveryDestination.Search)
         assertNotSame(oldOwner, newOwner)
         val newViewModel = createViewModel(newOwner)
         assertNotSame(oldViewModel.savedStateHandle, newViewModel.savedStateHandle)
@@ -71,20 +75,24 @@ class DiscoveryDestinationOwnerTest {
         val first = DiscoveryNavigationViewModel(FakeSessionGateway(), firstHandle)
         val search = DiscoveryDestination.Search
         val item = DiscoveryDestination.ItemDetail("item/1")
-        first.navigate(search)
+        first.selectTab(PrimaryDestination.Search)
         first.navigate(item)
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
-        createViewModel(first.ownerFor(item.key)).value = "item-state"
+        createViewModel(first.ownerFor(PrimaryDestination.Search, search)).value = "search-state"
+        createViewModel(first.ownerFor(PrimaryDestination.Search, item)).value = "item-state"
 
         val saved = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), saved)
 
+        assertEquals(PrimaryDestination.Search, restored.uiState.value.selected)
+        assertEquals(listOf(search, item), restored.uiState.value.backStack)
         assertEquals(
-            listOf(DiscoveryDestination.Home, search, item),
-            restored.uiState.value.backStack
+            "search-state",
+            createViewModel(restored.ownerFor(PrimaryDestination.Search, search)).value
         )
-        assertEquals("search-state", createViewModel(restored.ownerFor(search.key)).value)
-        assertEquals("item-state", createViewModel(restored.ownerFor(item.key)).value)
+        assertEquals(
+            "item-state",
+            createViewModel(restored.ownerFor(PrimaryDestination.Search, item)).value
+        )
     }
 
     @Test
@@ -93,32 +101,35 @@ class DiscoveryDestinationOwnerTest {
         val first = DiscoveryNavigationViewModel(FakeSessionGateway(), firstHandle)
         val search = DiscoveryDestination.Search
         val item = DiscoveryDestination.ItemDetail("item/1")
-        first.navigate(search)
+        first.selectTab(PrimaryDestination.Search)
         first.navigate(item)
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
-        createViewModel(first.ownerFor(item.key)).value = "item-state"
+        createViewModel(first.ownerFor(PrimaryDestination.Search, search)).value = "search-state"
+        createViewModel(first.ownerFor(PrimaryDestination.Search, item)).value = "item-state"
 
         val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), restoredHandle)
         assertTrue(restored.back())
         val activeState = restored.uiState.value
         assertEquals(search, activeState.current)
-        restored.retainDestinations(activeState.backStack.map { it.key }.toSet())
+        restored.retainDestinations(activeState.allDestinationKeys)
 
         val afterPopHandle = restoreHandle(restoredHandle.savedStateProvider().saveState())
         val afterPop = DiscoveryNavigationViewModel(FakeSessionGateway(), afterPopHandle)
-        assertEquals(listOf(DiscoveryDestination.Home, search), afterPop.uiState.value.backStack)
-        assertEquals("search-state", createViewModel(afterPop.ownerFor(search.key)).value)
-        assertNull(createViewModel(afterPop.ownerFor(item.key)).value)
+        assertEquals(listOf(search), afterPop.uiState.value.backStack)
+        assertEquals(
+            "search-state",
+            createViewModel(afterPop.ownerFor(PrimaryDestination.Search, search)).value
+        )
+        assertNull(createViewModel(afterPop.ownerFor(PrimaryDestination.Search, item)).value)
     }
 
     @Test
     fun `account reset after restoration clears pending destination state`() = runTest {
         val firstHandle = SavedStateHandle()
         val first = DiscoveryNavigationViewModel(FakeSessionGateway(), firstHandle)
-        first.navigate(DiscoveryDestination.Search)
+        first.selectTab(PrimaryDestination.Search)
         val search = DiscoveryDestination.Search
-        createViewModel(first.ownerFor(search.key)).value = "search-state"
+        createViewModel(first.ownerFor(PrimaryDestination.Search, search)).value = "search-state"
 
         val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
         val session = FakeSessionGateway()
@@ -129,7 +140,112 @@ class DiscoveryDestinationOwnerTest {
         val afterResetHandle = restoreHandle(restoredHandle.savedStateProvider().saveState())
         val afterReset = DiscoveryNavigationViewModel(FakeSessionGateway(), afterResetHandle)
         assertEquals(listOf(DiscoveryDestination.Home), afterReset.uiState.value.backStack)
-        assertNull(createViewModel(afterReset.ownerFor(search.key)).value)
+        assertNull(createViewModel(afterReset.ownerFor(PrimaryDestination.Search, search)).value)
+    }
+
+    @Test
+    fun `same item in Home and Search keeps independent owners and saved state`() = runTest {
+        val firstHandle = SavedStateHandle()
+        val first = DiscoveryNavigationViewModel(FakeSessionGateway(), firstHandle)
+        val item = DiscoveryDestination.ItemDetail("item/1")
+        first.navigate(item)
+        first.selectTab(PrimaryDestination.Search)
+        first.navigate(item)
+
+        val homeOwner = first.ownerFor(PrimaryDestination.Home, item)
+        val searchOwner = first.ownerFor(PrimaryDestination.Search, item)
+        assertNotSame(homeOwner, searchOwner)
+        val homeViewModel = createViewModel(homeOwner)
+        val searchViewModel = createViewModel(searchOwner)
+        homeViewModel.value = "home-state"
+        searchViewModel.value = "search-state"
+        assertNotSame(homeViewModel.savedStateHandle, searchViewModel.savedStateHandle)
+
+        val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
+        val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), restoredHandle)
+        assertEquals(
+            listOf(DiscoveryDestination.Home, item),
+            restored.uiState.value.stackFor(PrimaryDestination.Home)
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Search, item),
+            restored.uiState.value.stackFor(PrimaryDestination.Search)
+        )
+        assertEquals(
+            "home-state",
+            createViewModel(restored.ownerFor(PrimaryDestination.Home, item)).value
+        )
+        assertEquals(
+            "search-state",
+            createViewModel(restored.ownerFor(PrimaryDestination.Search, item)).value
+        )
+    }
+
+    @Test
+    fun `popping same item in one tab disposes only that tab scope`() = runTest {
+        val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        val item = DiscoveryDestination.ItemDetail("item/1")
+        navigation.navigate(item)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(item)
+        val homeOwner = navigation.ownerFor(PrimaryDestination.Home, item)
+        val homeViewModel = createViewModel(homeOwner)
+        homeViewModel.value = "home-state"
+        val searchOwner = navigation.ownerFor(PrimaryDestination.Search, item)
+        val searchViewModel = createViewModel(searchOwner)
+        searchViewModel.value = "search-state"
+
+        assertTrue(navigation.back())
+        navigation.retainDestinations(navigation.uiState.value.allDestinationKeys)
+
+        assertFalse(homeViewModel.cleared)
+        assertTrue(searchViewModel.cleared)
+        assertSame(homeOwner, navigation.ownerFor(PrimaryDestination.Home, item))
+        assertEquals(
+            "home-state",
+            createViewModel(navigation.ownerFor(PrimaryDestination.Home, item)).value
+        )
+        val newSearchOwner = navigation.ownerFor(PrimaryDestination.Search, item)
+        assertNotSame(searchOwner, newSearchOwner)
+        assertNull(createViewModel(newSearchOwner).value)
+    }
+
+    @Test
+    fun `account change clears same item scopes in both tabs`() = runTest {
+        val session = FakeSessionGateway()
+        val handle = SavedStateHandle()
+        val navigation = DiscoveryNavigationViewModel(session, handle)
+        val item = DiscoveryDestination.ItemDetail("item/1")
+        navigation.navigate(item)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(item)
+        val homeOwner = navigation.ownerFor(PrimaryDestination.Home, item)
+        val homeViewModel = createViewModel(homeOwner)
+        homeViewModel.value = "home-state"
+        val searchOwner = navigation.ownerFor(PrimaryDestination.Search, item)
+        val searchViewModel = createViewModel(searchOwner)
+        searchViewModel.value = "search-state"
+
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        navigation.uiState.awaitState {
+            it.selected == PrimaryDestination.Home &&
+                it.stackFor(PrimaryDestination.Home) == listOf(DiscoveryDestination.Home) &&
+                it.stackFor(PrimaryDestination.Search) == listOf(DiscoveryDestination.Search)
+        }
+
+        assertTrue(homeViewModel.cleared)
+        assertTrue(searchViewModel.cleared)
+        val newHomeOwner = navigation.ownerFor(PrimaryDestination.Home, item)
+        val newSearchOwner = navigation.ownerFor(PrimaryDestination.Search, item)
+        assertNotSame(homeOwner, newHomeOwner)
+        assertNotSame(searchOwner, newSearchOwner)
+        assertNull(createViewModel(newHomeOwner).value)
+        assertNull(createViewModel(newSearchOwner).value)
+
+        val restoredHandle = restoreHandle(handle.savedStateProvider().saveState())
+        val recreated = DiscoveryNavigationViewModel(FakeSessionGateway(), restoredHandle)
+        assertNull(createViewModel(recreated.ownerFor(PrimaryDestination.Home, item)).value)
+        assertNull(createViewModel(recreated.ownerFor(PrimaryDestination.Search, item)).value)
     }
 
     private fun restoreHandle(saved: Bundle): SavedStateHandle =

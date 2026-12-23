@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.design
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,6 +156,48 @@ class MarinerComponentsTest {
                 AnnotatedString("https://media.example.com")
             )
         )
+    }
+
+    @Test
+    fun `search field reports edits and keeps controlled selection`() {
+        val state = TextFieldState(initialText = "Arrival", initialSelection = TextRange(3))
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerSearchTextField(
+                    state = state,
+                    label = "Query"
+                )
+            }
+        }
+
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.TextSelectionRange,
+                TextRange(3)
+            )
+        )
+        field.performTextReplacement("Contact")
+        composeRule.waitForIdle()
+        assertEquals("Contact", state.text.toString())
+    }
+
+    @Test
+    fun `search field stays non sensitive and browser editable`() {
+        val state = TextFieldState(initialText = "Arrival")
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerSearchTextField(
+                    state = state,
+                    label = "Query"
+                )
+            }
+        }
+
+        val config = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        assertEquals(AnnotatedString("Arrival"), config[SemanticsProperties.EditableText])
+        assertFalse(config.contains(SemanticsProperties.Password))
+        assertFalse(config.contains(SemanticsProperties.ContentType))
     }
 
     @Test

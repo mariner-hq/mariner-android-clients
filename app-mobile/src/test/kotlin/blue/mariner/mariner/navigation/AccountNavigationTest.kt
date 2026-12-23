@@ -25,13 +25,12 @@ class AccountNavigationTest {
         first.navigate(DiscoveryDestination.Account)
 
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
-        assertEquals(
-            listOf(DiscoveryDestination.Home, DiscoveryDestination.Account),
-            restored.uiState.value.backStack
-        )
+        assertEquals(PrimaryDestination.Account, restored.uiState.value.selected)
+        assertEquals(listOf(DiscoveryDestination.Account), restored.uiState.value.backStack)
         assertEquals(DiscoveryDestination.Account, restored.uiState.value.current)
         assertTrue(restored.uiState.value.canGoBack)
         assertTrue(restored.back())
+        assertEquals(PrimaryDestination.Home, restored.uiState.value.selected)
         assertEquals(DiscoveryDestination.Home, restored.uiState.value.current)
     }
 
@@ -45,16 +44,13 @@ class AccountNavigationTest {
 
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
         assertEquals(
-            listOf(
-                DiscoveryDestination.Home,
-                DiscoveryDestination.Account,
-                DiscoveryDestination.Preferences
-            ),
+            listOf(DiscoveryDestination.Account, DiscoveryDestination.Preferences),
             restored.uiState.value.backStack
         )
         assertTrue(restored.back())
         assertEquals(DiscoveryDestination.Account, restored.uiState.value.current)
         assertTrue(restored.back())
+        assertEquals(PrimaryDestination.Home, restored.uiState.value.selected)
         assertEquals(DiscoveryDestination.Home, restored.uiState.value.current)
     }
 

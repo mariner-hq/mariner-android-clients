@@ -13,23 +13,34 @@ import javax.inject.Inject
 
 /** Maps the server home response into read-only, localized home sections. */
 class HomeContentMapper @Inject constructor(@ApplicationContext private val context: Context) {
-    fun map(response: HomeResponse): HomeContent = HomeContent(
-        hasLibraries = response.libraries.isNotEmpty(),
-        libraries = response.libraries.map(::library),
-        featured = response.featured.mapNotNull(::entryCard),
-        continueWatching = response.continueWatching.map(::mediaCard),
-        upNext = response.upNext.map(::mediaCard),
-        favorites = response.favorites.map(::mediaCard),
-        recentlyAdded = response.recentlyAdded.mapNotNull(::libraryRow)
-    )
+    fun map(response: HomeResponse): HomeContent {
+        val recentlyAdded = response.recentlyAdded.mapNotNull(::libraryRow)
+        val covers = recentlyAdded.associate { row ->
+            row.libraryId to row.entries.firstNotNullOfOrNull { card ->
+                card.posterPath ?: card.backdropPath
+            }
+        }
+        return HomeContent(
+            hasLibraries = response.libraries.isNotEmpty(),
+            libraries = response.libraries.map { library ->
+                library(library, covers[library.id])
+            },
+            featured = response.featured.mapNotNull(::entryCard),
+            continueWatching = response.continueWatching.map(::mediaCard),
+            upNext = response.upNext.map(::mediaCard),
+            favorites = response.favorites.map(::mediaCard),
+            recentlyAdded = recentlyAdded
+        )
+    }
 
-    private fun library(library: MediaLibrary): HomeLibraryUi = HomeLibraryUi(
+    private fun library(library: MediaLibrary, coverPath: String?): HomeLibraryUi = HomeLibraryUi(
         id = library.id,
         name = library.name.cleaned() ?: unknownLibrary(),
         type = library.type,
         typeLabel = libraryTypeLabel(library.type),
         itemCount = library.itemCount,
-        itemCountLabel = libraryCountLabel(library.type, library.itemCount)
+        itemCountLabel = libraryCountLabel(library.type, library.itemCount),
+        coverPath = coverPath
     )
 
     private fun libraryCountLabel(type: String, count: Int): String {
@@ -91,7 +102,11 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             destination = HomeCardDestination.Item,
             canStartParty = eligible,
             posterPath = item.posterUrl.cleaned(),
-            backdropPath = item.backdropUrl.cleaned()
+            backdropPath = item.backdropUrl.cleaned(),
+            overview = item.overview.cleaned(),
+            durationSeconds = item.durationSeconds?.takeIf { it.isFinite() && it > 0.0 },
+            playable = allowParty && eligible,
+            positionSeconds = item.positionSeconds?.takeIf { it.isFinite() && it >= 0.0 }
         )
     }
 
@@ -104,7 +119,9 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         destination = HomeCardDestination.Show,
         canStartParty = false,
         posterPath = show.posterUrl.cleaned(),
-        backdropPath = show.backdropUrl.cleaned()
+        backdropPath = show.backdropUrl.cleaned(),
+        overview = show.overview.cleaned(),
+        playable = false
     )
 
     private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)

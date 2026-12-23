@@ -73,6 +73,7 @@ class TvHomeViewModel @Inject constructor(
 
     private fun startLoad() {
         if (observedAccount == null) return
+        if (loadJob?.isActive == true) return
         val operation = ++generation
         loadJob?.cancel()
         val previous = mutableState.value.state

@@ -176,6 +176,8 @@
     <string name="tvGenres_western">Western</string>
     <string name="tvHome_continueWatching">Weiterschauen</string>
     <string name="tvHome_couldNotLoad">Bibliothek konnte nicht geladen werden</string>
+    <string name="tvHome_details">Details</string>
+    <string name="tvHome_detailsItem">Details zu %1$s</string>
     <string name="tvHome_emptyMessage">Auf diesem Server sind noch keine Bibliotheken verfügbar. Füge in Mariner eine Bibliothek hinzu und aktualisiere.</string>
     <string name="tvHome_emptyNoItems">Diese Bibliothek ist leer. Füge Medien hinzu und schau bald wieder vorbei.</string>
     <string name="tvHome_emptyTitle">Noch nichts zu sehen</string>
@@ -188,11 +190,16 @@
     <string name="tvHome_libraryTypeOther">Sonstiges</string>
     <string name="tvHome_libraryTypeTv">Serien</string>
     <string name="tvHome_loading">Bibliothek wird geladen</string>
+    <string name="tvHome_minutesLeft">Noch %1$d Min.</string>
     <string name="tvHome_openCard">%1$s öffnen</string>
     <string name="tvHome_openLibrary">%1$s öffnen</string>
+    <string name="tvHome_play">Abspielen</string>
+    <string name="tvHome_playItem">Abspielen: %1$s</string>
     <string name="tvHome_progress">%1$d%% angesehen</string>
     <string name="tvHome_recentlyAdded">Kürzlich hinzugefügt</string>
     <string name="tvHome_refreshFailed">Bibliothek konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="tvHome_resume">Fortsetzen</string>
+    <string name="tvHome_resumeItem">Fortsetzen: %1$s</string>
     <string name="tvHome_season">Staffel %1$d</string>
     <string name="tvHome_seasonEpisode">Staffel %1$d, Folge %2$d</string>
     <string name="tvHome_showCount">Serien: %1$d</string>
@@ -267,6 +274,8 @@
     <string name="tvShell_account">Konto</string>
     <string name="tvShell_home">Start</string>
     <string name="tvShell_libraries">Bibliotheken</string>
+    <string name="tvShell_library">Bibliothek</string>
+    <string name="tvShell_navigation">Hauptnavigation</string>
     <string name="tvShell_restoring">Sitzung wird wiederhergestellt</string>
     <string name="tvShell_search">Suche</string>
     <string name="tvShell_signedInAs">Angemeldet als %1$s</string>

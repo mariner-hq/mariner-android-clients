@@ -9,7 +9,6 @@ import android.view.WindowInsets
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.view.WindowCompat
@@ -290,8 +289,7 @@ class SystemBarAppearanceTest {
             expectedBackground = Color(0xFFF8FAFC)
         )
 
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
-            .performClick()
+        harness.selectTab(blue.mariner.mariner.navigation.PrimaryDestination.Account)
         harness.awaitSignedInText(context.getString(R.string.account_title))
         harness.awaitAccountSectionsLoaded()
         harness.scrollToText(context.getString(R.string.common_signOut))

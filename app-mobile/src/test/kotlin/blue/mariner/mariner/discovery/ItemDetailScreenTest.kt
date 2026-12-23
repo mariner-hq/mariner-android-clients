@@ -208,8 +208,9 @@ class ItemDetailScreenTest {
             }
         }
 
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_itemTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.detail_overview))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_genres))
@@ -219,6 +220,59 @@ class ItemDetailScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText("Overview").assertDoesNotExist()
+    }
+
+    @Test
+    fun `loaded hero renders metadata primary play and every secondary action callback`() {
+        val detail = mapper.itemDetail(sampleItemDetail())
+        var played: Pair<String, String>? = null
+        var downloaded: Pair<String, String>? = null
+        var subtitles: Pair<String, String>? = null
+        var favorited = 0
+        var added: Pair<String, String>? = null
+        var started: Pair<String, String>? = null
+        composeRule.setContent {
+            MarinerTheme {
+                ItemDetailScreen(
+                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                    onBack = {},
+                    onRetry = {},
+                    onPlay = { id, title -> played = id to title },
+                    onDownload = { id, title -> downloaded = id to title },
+                    onSubtitles = { id, title -> subtitles = id to title },
+                    onToggleFavorite = { favorited += 1 },
+                    onAddToCollection = { id, title -> added = id to title },
+                    onStartParty = { id, title -> started = id to title }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("2016, 116 min, PG-13").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_play))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.detail_download))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.subtitles_title))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.detail_favorite))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.detail_addToCollection))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.party_startParty))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals("item-1" to "Arrival", played)
+        assertEquals("item-1" to "Arrival", downloaded)
+        assertEquals("item-1" to "Arrival", subtitles)
+        assertEquals(1, favorited)
+        assertEquals("item-1" to "Arrival", added)
+        assertEquals("item-1" to "Arrival", started)
     }
 
     private class RecordingUriHandler : UriHandler {

@@ -50,7 +50,13 @@ import androidx.media3.extractor.text.SubtitleExtractor
  * overlay remains the primary accurate path for HLS offsets.
  */
 object PlaybackMedia3Boundary {
-    /** Builds the HTTP data source factory carrying the request's transport. */
+    /**
+     * Builds the HTTP data source factory carrying the request's transport.
+     *
+     * Opts into Media3's unstable HTTP data source factory API only at this
+     * boundary.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createDataSourceFactory(request: PlaybackMediaRequest): HttpDataSource.Factory {
         val client = request.httpClient
         if (client != null) {
@@ -81,7 +87,11 @@ object PlaybackMedia3Boundary {
      * Requests with subtitle configurations wrap the main source and one
      * WebVTT [ProgressiveMediaSource] per subtitle in a [MergingMediaSource];
      * both use the same scoped data source factory.
+     *
+     * Opts into Media3's unstable media source factories and merging source
+     * only at this boundary.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createMediaSource(request: PlaybackMediaRequest): MediaSource {
         val dataSourceFactory = createDataSourceFactory(request)
         val mediaItem = createMediaItem(request)
@@ -121,7 +131,11 @@ object PlaybackMedia3Boundary {
      * configuration, this also installs a track-selection override for its
      * side-loaded text track once tracks are known, so the app-selected track
      * wins over embedded or default tracks.
+     *
+     * Opts into Media3's unstable player media source attachment at this
+     * boundary.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createPlayer(
         context: Context,
         request: PlaybackMediaRequest,
@@ -192,6 +206,11 @@ object PlaybackMedia3Boundary {
         return builder.build()
     }
 
+    /**
+     * Opts into Media3's unstable format, subtitle extraction and progressive
+     * source APIs only at this side-loaded subtitle boundary.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun createSubtitleMediaSource(
         dataSourceFactory: HttpDataSource.Factory,
         configuration: PlaybackSubtitleConfiguration,

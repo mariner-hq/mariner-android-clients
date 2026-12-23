@@ -15,6 +15,11 @@ sealed interface DiscoveryDestination {
         override val key: String = "home"
     }
 
+    /** Library hub root: libraries plus every discovery destination. */
+    data object Library : DiscoveryDestination {
+        override val key: String = "library"
+    }
+
     data class Browse(val libraryId: String, val libraryName: String, val libraryType: String) :
         DiscoveryDestination {
         override val key: String = "browse:$libraryId"
@@ -124,14 +129,39 @@ sealed interface DiscoveryDestination {
     }
 }
 
-/** Immutable discovery navigation stack with the current destination on top. */
+/** Immutable multi-tab navigation state with one retained stack per primary destination. */
 data class DiscoveryNavigationState(
-    val backStack: List<DiscoveryDestination> = listOf(DiscoveryDestination.Home),
+    val selected: PrimaryDestination = PrimaryDestination.Home,
+    val tabStacks: Map<PrimaryDestination, List<DiscoveryDestination>> = defaultTabStacks(),
+    val reselectTokens: Map<PrimaryDestination, Long> = emptyMap(),
     val sessionEpoch: Long = 0
 ) {
+    val backStack: List<DiscoveryDestination>
+        get() = stackFor(selected)
+
     val current: DiscoveryDestination
         get() = backStack.last()
 
     val canGoBack: Boolean
-        get() = backStack.size > 1
+        get() = backStack.size > 1 || selected != PrimaryDestination.Home
+
+    /** Every retained destination key scoped to the tab stack that owns it. */
+    val allDestinationKeys: Set<String>
+        get() = PrimaryDestination.entries.flatMapTo(mutableSetOf()) { tab ->
+            stackFor(tab).map { destination -> tab.scopeKeyFor(destination) }
+        }
+
+    /** Scope key for the active destination in the selected tab. */
+    val currentScopeKey: String
+        get() = selected.scopeKeyFor(current)
+
+    fun stackFor(tab: PrimaryDestination): List<DiscoveryDestination> =
+        tabStacks[tab]?.takeIf { it.isNotEmpty() } ?: listOf(tab.root)
+
+    fun reselectTokenFor(tab: PrimaryDestination): Long = reselectTokens[tab] ?: 0L
+
+    companion object {
+        fun defaultTabStacks(): Map<PrimaryDestination, List<DiscoveryDestination>> =
+            PrimaryDestination.entries.associateWith { listOf(it.root) }
+    }
 }

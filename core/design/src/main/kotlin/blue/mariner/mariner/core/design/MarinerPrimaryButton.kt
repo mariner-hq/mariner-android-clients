@@ -23,7 +23,8 @@ fun MarinerPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    loading: Boolean = false
+    loading: Boolean = false,
+    leadingIcon: MarinerIcon? = null
 ) {
     Button(
         onClick = onClick,
@@ -47,6 +48,14 @@ fun MarinerPrimaryButton(
                         .clearAndSetSemantics {},
                     color = MarinerPalette.PortLight,
                     strokeWidth = MarinerSpacing.xs / 2
+                )
+                Spacer(modifier = Modifier.width(MarinerSpacing.sm))
+            }
+            if (leadingIcon != null) {
+                MarinerIconGlyph(
+                    icon = leadingIcon,
+                    modifier = Modifier.size(MarinerSpacing.xl),
+                    tint = MarinerPalette.PrimaryActionContent
                 )
                 Spacer(modifier = Modifier.width(MarinerSpacing.sm))
             }

@@ -9,7 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.CastMember
+import blue.mariner.mariner.core.api.HomeResponse
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.Season
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -37,6 +39,7 @@ import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
 import blue.mariner.mariner.tv.discovery.TvShowDetailState
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
+import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeRowUi
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
@@ -135,9 +138,6 @@ class TvArtworkIntegrationTest {
                     ),
                     onRetry = {},
                     onRefresh = {},
-                    onOpenBrowse = {},
-                    onOpenSearch = {},
-                    onOpenAccount = {},
                     onOpenItem = {},
                     onOpenShow = {}
                 )
@@ -155,6 +155,54 @@ class TvArtworkIntegrationTest {
         composeRule.onAllNodesWithContentDescription(
             context.getString(R.string.tvCommon_noArtwork)
         ).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+    }
+
+    @Test
+    fun `home hero loads backdrop artwork once without requesting promoted poster`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val mapper = TvHomeMapper(context, TvDiscoveryMapper(context))
+        val content = mapper.map(
+            HomeResponse(
+                continueWatching = listOf(
+                    MediaItem(
+                        id = "hero-1",
+                        title = "The Long Crossing",
+                        positionSeconds = 30.0,
+                        durationSeconds = 100.0,
+                        posterUrl = "/hero-poster.webp",
+                        backdropUrl = "/hero-backdrop.webp"
+                    )
+                ),
+                favorites = listOf(
+                    MediaItem(
+                        id = "favorite-1",
+                        title = "Amber Coast",
+                        posterUrl = "/favorite-poster.webp"
+                    )
+                )
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvHomeScreen(
+                    state = TvHomeUiState(
+                        displayName = "Alex",
+                        state = TvHomeState.Loaded(content)
+                    ),
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/hero-backdrop.webp", MarinerImageRendition.Backdrop) != null
+        }
+        assertTrue(requests.contains("/hero-backdrop.webp"))
+        assertTrue(!requests.contains("/hero-poster.webp"))
+        composeRule.onNodeWithText("The Long Crossing").assertIsDisplayed()
     }
 
     @Test
@@ -455,9 +503,6 @@ class TvArtworkIntegrationTest {
                     ),
                     onRetry = {},
                     onRefresh = {},
-                    onOpenBrowse = {},
-                    onOpenSearch = {},
-                    onOpenAccount = {},
                     onOpenItem = {},
                     onOpenShow = {}
                 )

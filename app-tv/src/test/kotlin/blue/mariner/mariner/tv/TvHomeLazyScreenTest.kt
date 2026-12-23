@@ -14,12 +14,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -35,6 +38,9 @@ import blue.mariner.mariner.tv.home.TvHomeRowUi
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
+import blue.mariner.mariner.tv.navigation.TvNavigationShell
+import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
+import blue.mariner.mariner.tv.navigation.railItemTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,15 +81,28 @@ class TvHomeLazyScreenTest {
         state = TvHomeState.Loaded(TvHomeContentUi(rows = rows, hasLibraries = true))
     )
 
+    private fun rowsWithLowerShelf(): List<TvHomeRowUi> = listOf(
+        TvHomeRowUi(
+            key = "featured",
+            title = "Featured",
+            cards = (1..3).map { index -> card("featured-$index", "Featured $index") }
+        ),
+        TvHomeRowUi(
+            key = "continue",
+            title = "Continue watching",
+            cards = listOf(
+                card("silent", "The Silent Orbit"),
+                card("silent-2", "Second Movie")
+            )
+        )
+    )
+
     @Composable
     private fun Home(state: TvHomeUiState) {
         TvHomeScreen(
             state = state,
             onRetry = {},
             onRefresh = {},
-            onOpenBrowse = {},
-            onOpenSearch = {},
-            onOpenAccount = {},
             onOpenItem = {},
             onOpenShow = {}
         )
@@ -97,19 +116,6 @@ class TvHomeLazyScreenTest {
     private fun pressFocusedKey(key: Key) {
         composeRule.onNode(isFocused()).performKeyInput { pressKey(key) }
         composeRule.waitForIdle()
-    }
-
-    private fun focusedTopNav(): String? {
-        val labels = listOf(
-            R.string.tvShell_libraries,
-            R.string.tvShell_search,
-            R.string.tvShell_account
-        ).map(context::getString)
-        return labels.firstOrNull { label ->
-            composeRule.onAllNodes(hasText(label) and isFocused())
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
     }
 
     @Test
@@ -129,7 +135,7 @@ class TvHomeLazyScreenTest {
     }
 
     @Test
-    fun `loaded feed takes initial focus from loading navigation`() {
+    fun `loaded feed takes initial focus when loading completes`() {
         var state by mutableStateOf(
             TvHomeUiState(displayName = "Alex", state = TvHomeState.Loading)
         )
@@ -139,8 +145,8 @@ class TvHomeLazyScreenTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_libraries))
-            .assertIsFocused()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_loading))
+            .assertIsDisplayed()
 
         composeRule.runOnIdle {
             state = loaded(listOf(shelf(1, count = 3)))
@@ -152,7 +158,7 @@ class TvHomeLazyScreenTest {
     }
 
     @Test
-    fun `dpad traverses offscreen cards rows and top navigation`() {
+    fun `dpad traverses offscreen cards rows and refresh action`() {
         composeRule.setContent {
             MarinerTheme {
                 Home(loaded((1..5).map { shelf(it, count = 10) }))
@@ -181,19 +187,13 @@ class TvHomeLazyScreenTest {
         pressKeyOn("Shelf 2 Card 8", Key.DirectionUp)
         composeRule.onNodeWithText("Shelf 1 Card 8").assertIsFocused()
 
-        var reachedTopNav = false
-        repeat(3) {
-            pressFocusedKey(Key.DirectionUp)
-            if (focusedTopNav() != null) reachedTopNav = true
-        }
-        assertTrue(reachedTopNav)
-
-        repeat(3) {
-            if (focusedTopNav() != null) pressFocusedKey(Key.DirectionDown)
-        }
-        composeRule.onAllNodes(isFocused() and hasText("Shelf 1 Card 8"))
-            .fetchSemanticsNodes()
-            .let { assertTrue(it.isNotEmpty()) }
+        pressFocusedKey(Key.DirectionUp)
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+            .assertIsFocused()
+        pressFocusedKey(Key.DirectionDown)
+        composeRule.onNode(isFocused()).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+            .assertIsNotFocused()
     }
 
     @Test
@@ -319,35 +319,6 @@ class TvHomeLazyScreenTest {
     }
 
     @Test
-    fun `background content update keeps focus on top navigation controls`() {
-        var state by mutableStateOf(loaded((1..3).map { shelf(it, count = 3) }))
-        composeRule.setContent {
-            MarinerTheme {
-                Home(state)
-            }
-        }
-        composeRule.waitForIdle()
-
-        val controls = listOf(
-            R.string.tvShell_libraries,
-            R.string.tvShell_search,
-            R.string.tvShell_account
-        ).map(context::getString)
-        controls.forEachIndexed { index, label ->
-            composeRule.onNodeWithText(label)
-                .performSemanticsAction(SemanticsActions.RequestFocus)
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText(label).assertIsFocused()
-
-            composeRule.runOnIdle {
-                state = loaded((1..3).map { shelf(it, count = 4 + index) })
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText(label).assertIsFocused()
-        }
-    }
-
-    @Test
     fun `background content update keeps focus on refresh`() {
         var state by mutableStateOf(loaded(listOf(shelf(1, count = 3))))
         composeRule.setContent {
@@ -367,6 +338,37 @@ class TvHomeLazyScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(refresh).assertIsFocused()
+    }
+
+    @Test
+    fun `delayed pending home focus request never steals deliberate rail focus`() {
+        val state = loaded(listOf(shelf(1, count = 4)))
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = TvPrimaryDestination.Home,
+                    showRail = true,
+                    onSelectTab = {}
+                ) {
+                    Home(state)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Shelf 1 Card 1")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Shelf 1 Card 1").performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        composeRule.onNodeWithText("Shelf 1 Card 2").assertIsNotFocused()
     }
 
     @Test
@@ -464,15 +466,16 @@ class TvHomeLazyScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Shelf 1 Card 1").assertIsFocused()
-        composeRule.onNodeWithText("Shelf 3 Card 1").assertDoesNotExist()
+        composeRule.onNodeWithText("Shelf 4 Card 1").assertDoesNotExist()
 
         composeRule.onNodeWithText("Shelf 1 Card 1").performKeyInput {
+            pressKey(Key.DirectionDown)
             pressKey(Key.DirectionDown)
             pressKey(Key.DirectionDown)
             pressKey(Key.DirectionRight)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Shelf 3 Card 2")
+        composeRule.onNodeWithText("Shelf 4 Card 2")
             .assertIsFocused()
             .assertIsDisplayed()
     }
@@ -522,5 +525,192 @@ class TvHomeLazyScreenTest {
         composeRule.onNodeWithText("Shelf 7 Card 4")
             .assertIsFocused()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `rail return restores lower shelf card identity instead of geometric neighbor`() {
+        var selected by mutableStateOf(TvPrimaryDestination.Home)
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = selected,
+                    showRail = true,
+                    onSelectTab = { selected = it }
+                ) {
+                    Home(loaded(rowsWithLowerShelf()))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Featured 1").assertIsFocused()
+
+        pressKeyOn("Featured 1", Key.DirectionDown)
+        composeRule.onNodeWithText("The Silent Orbit").assertIsFocused().assertIsDisplayed()
+        pressKeyOn("The Silent Orbit", Key.DirectionLeft)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("The Silent Orbit").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `rtl rail return restores lower shelf card identity`() {
+        var selected by mutableStateOf(TvPrimaryDestination.Home)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MarinerTheme {
+                    TvNavigationShell(
+                        selected = selected,
+                        showRail = true,
+                        onSelectTab = { selected = it }
+                    ) {
+                        Home(loaded(rowsWithLowerShelf()))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Featured 1").assertIsFocused()
+
+        pressKeyOn("Featured 1", Key.DirectionDown)
+        composeRule.onNodeWithText("The Silent Orbit").assertIsFocused().assertIsDisplayed()
+        pressKeyOn("The Silent Orbit", Key.DirectionRight)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("The Silent Orbit").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `rail return restores identity in reordered offscreen shelf without stealing focus`() {
+        val shelves = (1..8).map { shelf(it) }
+        var rows by mutableStateOf(shelves)
+        var selected by mutableStateOf(TvPrimaryDestination.Home)
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = selected,
+                    showRail = true,
+                    onSelectTab = { selected = it }
+                ) {
+                    Home(loaded(rows))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        repeat(5) { index ->
+            pressKeyOn("Shelf ${index + 1} Card 1", Key.DirectionDown)
+        }
+        composeRule.onNodeWithText("Shelf 6 Card 1").assertIsFocused().assertIsDisplayed()
+        pressKeyOn("Shelf 6 Card 1", Key.DirectionLeft)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        composeRule.runOnIdle {
+            rows = rows.filterNot { it.key == "shelf-6" } + rows.first { it.key == "shelf-6" }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Shelf 6 Card 1").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `rail return follows removal and reorder fallback by identity`() {
+        val first = shelf(1, count = 3)
+        val second = shelf(2, count = 4)
+        val third = shelf(3, count = 3)
+        var rows by mutableStateOf(listOf(first, second, third))
+        var selected by mutableStateOf(TvPrimaryDestination.Home)
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = selected,
+                    showRail = true,
+                    onSelectTab = { selected = it }
+                ) {
+                    Home(loaded(rows))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        pressKeyOn("Shelf 1 Card 1", Key.DirectionDown)
+        composeRule.onNodeWithText("Shelf 2 Card 1").assertIsFocused()
+        pressKeyOn("Shelf 2 Card 1", Key.DirectionLeft)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        val reversedSecond = second.copy(cards = second.cards.reversed())
+        composeRule.runOnIdle {
+            rows = listOf(
+                third,
+                reversedSecond.copy(
+                    cards = reversedSecond.cards.filterNot { it.id == "shelf-2-1" }
+                ),
+                first
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Shelf 2 Card 4").assertIsFocused().assertIsDisplayed()
+
+        pressKeyOn("Shelf 2 Card 4", Key.DirectionLeft)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        composeRule.runOnIdle {
+            rows = listOf(third, first)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Shelf 3 Card 1").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `pending rail content reentry never steals focus after viewer stays on rail`() {
+        val shelves = (1..8).map { shelf(it) }
+        var rows by mutableStateOf(shelves)
+        var selected by mutableStateOf(TvPrimaryDestination.Home)
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = selected,
+                    showRail = true,
+                    onSelectTab = { selected = it }
+                ) {
+                    Home(loaded(rows))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        pressKeyOn("Shelf 1 Card 1", Key.DirectionDown)
+        composeRule.onNodeWithText("Shelf 2 Card 1").assertIsFocused()
+        pressKeyOn("Shelf 2 Card 1", Key.DirectionLeft)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        composeRule.runOnIdle {
+            rows = rows.filterNot { it.key == "shelf-2" } + rows.first { it.key == "shelf-2" }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        composeRule.onAllNodes(hasText("Shelf 1 Card 1") and isFocused()).assertCountEquals(0)
     }
 }

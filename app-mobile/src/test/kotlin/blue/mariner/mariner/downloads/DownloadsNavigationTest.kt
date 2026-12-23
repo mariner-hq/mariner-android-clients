@@ -25,12 +25,12 @@ import blue.mariner.mariner.discovery.ItemDetailViewModel
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleItemDetail
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeScreen
 import blue.mariner.mariner.home.HomeState
 import blue.mariner.mariner.home.HomeUiState
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
+import blue.mariner.mariner.navigation.PrimaryDestination
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -54,9 +54,9 @@ class DownloadsNavigationViewModelTest {
         first.navigate(DiscoveryDestination.DownloadOptions("item 1/ä", "My | Title: 2"))
 
         val restored = DiscoveryNavigationViewModel(session, savedState)
+        assertEquals(PrimaryDestination.Downloads, restored.uiState.value.selected)
         assertEquals(
             listOf(
-                DiscoveryDestination.Home,
                 DiscoveryDestination.Downloads,
                 DiscoveryDestination.DownloadOptions("item 1/ä", "My | Title: 2")
             ),
@@ -65,6 +65,7 @@ class DownloadsNavigationViewModelTest {
         assertTrue(restored.back())
         assertEquals(DiscoveryDestination.Downloads, restored.uiState.value.current)
         assertTrue(restored.back())
+        assertEquals(PrimaryDestination.Home, restored.uiState.value.selected)
         assertEquals(DiscoveryDestination.Home, restored.uiState.value.current)
 
         restored.navigate(DiscoveryDestination.Downloads)
@@ -118,9 +119,6 @@ class DownloadsNavigationTest {
                 )
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
-            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
@@ -233,7 +231,7 @@ class DownloadsNavigationTest {
             DiscoveryDestination.Home -> HomeScreen(
                 state = HomeUiState(
                     displayName = "Alex",
-                    state = HomeState.Loaded(HomeContent(hasLibraries = true))
+                    state = HomeState.Error(context.getString(R.string.errors_offline))
                 ),
                 onRetry = {},
                 onRefresh = {},

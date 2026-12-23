@@ -27,6 +27,7 @@ import blue.mariner.mariner.discovery.sampleItemDetail
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
+import blue.mariner.mariner.navigation.PrimaryDestination
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -210,8 +211,8 @@ class PlaybackStateRetentionTest {
             val engine = FakePlaybackEngine()
             val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
             navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
-            val key = DiscoveryDestination.Playback("item-1", "Arrival").key
-            val owner = navigation.ownerFor(key)
+            val playback = DiscoveryDestination.Playback("item-1", "Arrival")
+            val owner = navigation.ownerFor(PrimaryDestination.Home, playback)
             val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
@@ -233,7 +234,7 @@ class PlaybackStateRetentionTest {
             viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
 
             val recreated = ViewModelProvider(
-                navigation.ownerFor(key),
+                navigation.ownerFor(PrimaryDestination.Home, playback),
                 factory
             )[PlaybackViewModel::class.java]
             assertEquals(viewModel, recreated)
@@ -244,9 +245,7 @@ class PlaybackStateRetentionTest {
 
             engine.positionMs = 20_000L
             navigation.back()
-            navigation.retainDestinations(
-                navigation.uiState.value.backStack.map { it.key }.toSet()
-            )
+            navigation.retainDestinations(navigation.uiState.value.allDestinationKeys)
             awaitCondition { engine.releaseCount == 1 }
             awaitCondition { gateway.endHlsRequests.size == 1 }
             assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
@@ -263,8 +262,8 @@ class PlaybackStateRetentionTest {
         val engine = FakePlaybackEngine()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         navigation.navigate(DiscoveryDestination.Playback("item-1", "Arrival"))
-        val key = DiscoveryDestination.Playback("item-1", "Arrival").key
-        val owner = navigation.ownerFor(key)
+        val playback = DiscoveryDestination.Playback("item-1", "Arrival")
+        val owner = navigation.ownerFor(PrimaryDestination.Home, playback)
         val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
@@ -288,7 +287,7 @@ class PlaybackStateRetentionTest {
         navigation.uiState.awaitState { it.backStack == listOf(DiscoveryDestination.Home) }
         awaitCondition { engine.releaseCount == 1 && gateway.endHlsRequests.size == 1 }
 
-        val newOwner = navigation.ownerFor(key)
+        val newOwner = navigation.ownerFor(PrimaryDestination.Home, playback)
         org.junit.Assert.assertNotSame(owner, newOwner)
         assertEquals(1, engine.releaseCount)
         assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)

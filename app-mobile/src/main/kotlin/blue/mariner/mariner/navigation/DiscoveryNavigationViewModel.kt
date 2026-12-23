@@ -9,23 +9,19 @@ import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.net.URLDecoder
-import java.net.URLEncoder
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Owns the discovery back stack, persists it and resets it on session changes. */
+/** Owns the five retained destination stacks, their scopes and session fences. */
 @HiltViewModel
 class DiscoveryNavigationViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(
-        DiscoveryNavigationState(restoreBackStack())
-    )
+    private val mutableState = MutableStateFlow(restoreState())
     val uiState: StateFlow<DiscoveryNavigationState> = mutableState.asStateFlow()
 
     private var observedAccount: AccountIdentity? =
@@ -47,41 +43,119 @@ class DiscoveryNavigationViewModel @Inject constructor(
         }
     }
 
-    fun navigate(destination: DiscoveryDestination) {
+    /** Switches tabs, retaining every tab stack; reselecting active pops it to root. */
+    fun selectTab(tab: PrimaryDestination) {
         val current = mutableState.value
-        if (current.current == destination) return
-        update(current.copy(backStack = current.backStack + destination))
-    }
-
-    /** Replaces the current destination, keeping the rest of the back stack intact. */
-    fun replaceCurrent(destination: DiscoveryDestination) {
-        val current = mutableState.value
-        if (current.current == destination) return
-        if (current.backStack.isEmpty()) {
-            update(current.copy(backStack = listOf(destination)))
+        if (tab != current.selected) {
+            update(current.copy(selected = tab))
             return
         }
-        update(current.copy(backStack = current.backStack.dropLast(1) + destination))
+        val stack = current.stackFor(tab)
+        val nextStack = if (stack.size > 1) stack.take(1) else stack
+        update(
+            current.copy(
+                tabStacks = current.tabStacks + (tab to nextStack),
+                reselectTokens = current.reselectTokens +
+                    (tab to current.reselectTokenFor(tab) + 1)
+            )
+        )
     }
 
+    /** Pushes a destination onto its owning tab stack and selects that tab. */
+    fun navigate(destination: DiscoveryDestination) {
+        val current = mutableState.value
+        val targetTab = destination.owningTab() ?: current.selected
+        if (destination == targetTab.root) {
+            val nextStacks = current.tabStacks + (targetTab to listOf(destination))
+            if (current.selected != targetTab ||
+                current.stackFor(targetTab) != listOf(destination)
+            ) {
+                update(current.copy(selected = targetTab, tabStacks = nextStacks))
+            }
+            return
+        }
+        val targetStack = current.stackFor(targetTab)
+        if (targetStack.lastOrNull() == destination) {
+            if (current.selected != targetTab) {
+                update(current.copy(selected = targetTab))
+            }
+            return
+        }
+        update(
+            current.copy(
+                selected = targetTab,
+                tabStacks = current.tabStacks + (targetTab to (targetStack + destination))
+            )
+        )
+    }
+
+    /** Switches to [tab] and opens [destination] on top of its retained stack. */
+    fun openInTab(tab: PrimaryDestination, destination: DiscoveryDestination) {
+        val current = mutableState.value
+        val stack = current.stackFor(tab)
+        val nextStack = if (stack.lastOrNull() == destination) {
+            stack
+        } else {
+            stack + destination
+        }
+        update(
+            current.copy(
+                selected = tab,
+                tabStacks = current.tabStacks + (tab to nextStack)
+            )
+        )
+    }
+
+    /** Replaces the current destination, keeping the rest of the active tab stack. */
+    fun replaceCurrent(destination: DiscoveryDestination) {
+        val current = mutableState.value
+        val tab = current.selected
+        val stack = current.stackFor(tab)
+        if (stack.lastOrNull() == destination) return
+        val nextStack = if (stack.isEmpty()) {
+            listOf(destination)
+        } else {
+            stack.dropLast(1) + destination
+        }
+        update(current.copy(tabStacks = current.tabStacks + (tab to nextStack)))
+    }
+
+    /** Pops the active stack, then returns to Home from a non-Home root. */
     fun back(): Boolean {
         val current = mutableState.value
-        if (!current.canGoBack) return false
-        update(current.copy(backStack = current.backStack.dropLast(1)))
-        return true
+        val tab = current.selected
+        val stack = current.stackFor(tab)
+        if (stack.size > 1) {
+            update(
+                current.copy(
+                    tabStacks = current.tabStacks + (tab to stack.dropLast(1))
+                )
+            )
+            return true
+        }
+        if (tab != PrimaryDestination.Home) {
+            update(current.copy(selected = PrimaryDestination.Home))
+            return true
+        }
+        return false
     }
 
     /** Returns to the Home root without changing the session epoch. */
     fun goHome() {
         val current = mutableState.value
-        if (current.backStack == listOf(DiscoveryDestination.Home)) return
-        update(current.copy(backStack = listOf(DiscoveryDestination.Home)))
+        update(
+            current.copy(
+                selected = PrimaryDestination.Home,
+                tabStacks = current.tabStacks +
+                    (PrimaryDestination.Home to listOf(DiscoveryDestination.Home))
+            )
+        )
     }
 
     /** Returns from playback to the current item's detail, replacing or popping cleanly. */
     fun goToItemDetail(itemId: String) {
         val current = mutableState.value
-        val previous = current.backStack.dropLast(1).lastOrNull()
+        val previous = current.stackFor(current.selected).dropLast(1).lastOrNull()
         if (previous == DiscoveryDestination.ItemDetail(itemId)) {
             back()
             return
@@ -94,17 +168,20 @@ class DiscoveryNavigationViewModel @Inject constructor(
         val current = mutableState.value
         update(
             DiscoveryNavigationState(
-                backStack = listOf(DiscoveryDestination.Home),
                 sessionEpoch = current.sessionEpoch + 1
             )
         )
     }
 
-    /** Returns the retained store owner for a destination in the current back stack. */
+    /** Returns the retained store owner for a destination in any tab stack. */
     fun ownerFor(destinationKey: String): ViewModelStoreOwner =
         destinationScopes.ownerFor(destinationKey)
 
-    /** Clears stores for destinations that left the back stack. */
+    /** Returns the retained store owner for [destination] within [tab]'s stack. */
+    fun ownerFor(tab: PrimaryDestination, destination: DiscoveryDestination): ViewModelStoreOwner =
+        ownerFor(tab.scopeKeyFor(destination))
+
+    /** Clears stores for destinations that left every retained tab stack. */
     fun retainDestinations(activeKeys: Set<String>) {
         destinationScopes.retain(activeKeys)
     }
@@ -119,240 +196,76 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     private fun update(next: DiscoveryNavigationState) {
         mutableState.value = next
-        val encoded = ArrayList(next.backStack.map(::encode))
-        savedStateHandle[BACK_STACK_KEY] = encoded
+        persistState(next)
     }
 
-    private fun restoreBackStack(): List<DiscoveryDestination> {
-        val encoded = savedStateHandle.get<ArrayList<String>>(BACK_STACK_KEY)
-        val restored = encoded?.mapNotNull(::decode).orEmpty()
-        if (restored.isEmpty() || restored.first() != DiscoveryDestination.Home) {
-            return listOf(DiscoveryDestination.Home)
+    private fun persistState(state: DiscoveryNavigationState) {
+        savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
+        PrimaryDestination.entries.forEach { tab ->
+            savedStateHandle[TAB_STACK_PREFIX + tab.key] =
+                ArrayList(state.stackFor(tab).map(DiscoveryDestinationCodec::encode))
         }
-        return restored
     }
 
-    private fun encode(destination: DiscoveryDestination): String = when (destination) {
-        DiscoveryDestination.Home -> "home"
-        DiscoveryDestination.Search -> "search"
-        is DiscoveryDestination.Browse -> listOf(
-            "browse",
-            encodeField(destination.libraryId),
-            encodeField(destination.libraryName),
-            encodeField(destination.libraryType)
-        ).joinToString(FIELD_SEPARATOR)
-        is DiscoveryDestination.ItemDetail ->
-            "item$FIELD_SEPARATOR${encodeField(destination.itemId)}"
-        is DiscoveryDestination.DownloadOptions -> listOf(
-            "download-options",
-            encodeField(destination.itemId),
-            encodeField(destination.title)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.Downloads -> "downloads"
-        is DiscoveryDestination.ShowDetail ->
-            "show$FIELD_SEPARATOR${encodeField(destination.showId)}"
-        is DiscoveryDestination.SeasonDetail ->
-            "season$FIELD_SEPARATOR${encodeField(destination.seasonId)}"
-        is DiscoveryDestination.Playback -> listOf(
-            "playback",
-            encodeField(destination.itemId),
-            encodeField(destination.title)
-        ).joinToString(FIELD_SEPARATOR)
-        is DiscoveryDestination.SubtitleManagement -> listOf(
-            "subtitles",
-            encodeField(destination.itemId),
-            encodeField(destination.title)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.Parties -> "parties"
-        is DiscoveryDestination.PartyLobby ->
-            "party$FIELD_SEPARATOR${encodeField(destination.partyId)}"
-        is DiscoveryDestination.PartyLive ->
-            "party-live$FIELD_SEPARATOR${encodeField(destination.partyId)}"
-        DiscoveryDestination.Favorites -> "favorites"
-        DiscoveryDestination.Collections -> "collections"
-        is DiscoveryDestination.CollectionDetail -> listOf(
-            "collection",
-            encodeField(destination.collectionId),
-            encodeField(destination.name)
-        ).joinToString(FIELD_SEPARATOR)
-        is DiscoveryDestination.AddToCollection -> listOf(
-            "add-to-collection",
-            encodeField(destination.kind.name),
-            encodeField(destination.targetId),
-            encodeField(destination.title)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.SmartPlaylists -> "smart-playlists"
-        is DiscoveryDestination.SmartPlaylistDetail -> listOf(
-            "smart-playlist",
-            encodeField(destination.playlistId),
-            encodeField(destination.name)
-        ).joinToString(FIELD_SEPARATOR)
-        is DiscoveryDestination.SmartPlaylistEditor -> listOf(
-            "smart-playlist-editor",
-            encodeOptional(destination.playlistId),
-            encodeOptional(destination.name)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.Genres -> "genres"
-        is DiscoveryDestination.GenreDetail -> listOf(
-            "genre",
-            encodeField(destination.genreId),
-            encodeField(destination.name)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.People -> "people"
-        is DiscoveryDestination.PersonDetail -> listOf(
-            "person",
-            encodeField(destination.personId),
-            encodeField(destination.name)
-        ).joinToString(FIELD_SEPARATOR)
-        DiscoveryDestination.Account -> "account"
-        DiscoveryDestination.Preferences -> "preferences"
+    private fun restoreState(): DiscoveryNavigationState {
+        if (hasTabSavedState()) return restoreTabState()
+        val legacy = savedStateHandle.get<ArrayList<String>>(LEGACY_BACK_STACK_KEY)
+        if (!legacy.isNullOrEmpty()) {
+            savedStateHandle.remove<ArrayList<String>>(LEGACY_BACK_STACK_KEY)
+            val migrated = migrateLegacy(legacy.mapNotNull(DiscoveryDestinationCodec::decode))
+            persistState(migrated)
+            return migrated
+        }
+        return DiscoveryNavigationState()
     }
 
-    private fun decode(value: String): DiscoveryDestination? {
-        val parts = value.split(FIELD_SEPARATOR)
-        return when (parts.firstOrNull()) {
-            "home" -> DiscoveryDestination.Home
-            "search" -> DiscoveryDestination.Search
-            "browse" -> if (parts.size == 4) {
-                DiscoveryDestination.Browse(
-                    libraryId = decodeField(parts[1]),
-                    libraryName = decodeField(parts[2]),
-                    libraryType = decodeField(parts[3])
-                )
+    private fun hasTabSavedState(): Boolean = savedStateHandle.contains(SELECTED_TAB_KEY) ||
+        PrimaryDestination.entries.any { savedStateHandle.contains(TAB_STACK_PREFIX + it.key) }
+
+    private fun restoreTabState(): DiscoveryNavigationState {
+        val selected = savedStateHandle.get<String>(SELECTED_TAB_KEY)
+            ?.let { key -> PrimaryDestination.entries.firstOrNull { it.key == key } }
+            ?: PrimaryDestination.Home
+        val stacks = PrimaryDestination.entries.associateWith { tab ->
+            val encoded = savedStateHandle.get<ArrayList<String>>(TAB_STACK_PREFIX + tab.key)
+            val decoded = encoded?.mapNotNull(DiscoveryDestinationCodec::decode).orEmpty()
+            if (decoded.isEmpty() || decoded.first() != tab.root) {
+                listOf(tab.root)
             } else {
-                null
+                decoded
             }
-            "item" -> parts.getOrNull(1)?.let {
-                DiscoveryDestination.ItemDetail(decodeField(it))
-            }
-            "download-options" -> if (parts.size == 3) {
-                DiscoveryDestination.DownloadOptions(
-                    itemId = decodeField(parts[1]),
-                    title = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "downloads" -> DiscoveryDestination.Downloads
-            "show" -> parts.getOrNull(1)?.let {
-                DiscoveryDestination.ShowDetail(decodeField(it))
-            }
-            "season" -> parts.getOrNull(1)?.let {
-                DiscoveryDestination.SeasonDetail(decodeField(it))
-            }
-            "playback" -> if (parts.size == 3) {
-                DiscoveryDestination.Playback(
-                    itemId = decodeField(parts[1]),
-                    title = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "subtitles" -> if (parts.size == 3) {
-                DiscoveryDestination.SubtitleManagement(
-                    itemId = decodeField(parts[1]),
-                    title = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "parties" -> DiscoveryDestination.Parties
-            "party" -> parts.getOrNull(1)?.let {
-                DiscoveryDestination.PartyLobby(decodeField(it))
-            }
-            "party-live" -> parts.getOrNull(1)?.let {
-                DiscoveryDestination.PartyLive(decodeField(it))
-            }
-            "favorites" -> DiscoveryDestination.Favorites
-            "collections" -> DiscoveryDestination.Collections
-            "collection" -> if (parts.size == 3) {
-                DiscoveryDestination.CollectionDetail(
-                    collectionId = decodeField(parts[1]),
-                    name = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "add-to-collection" -> if (parts.size == 4) {
-                val kind = CollectionPickerTargetKind.entries.firstOrNull {
-                    it.name == decodeField(parts[1])
-                }
-                kind?.let {
-                    DiscoveryDestination.AddToCollection(
-                        kind = it,
-                        targetId = decodeField(parts[2]),
-                        title = decodeField(parts[3])
-                    )
+        }
+        return DiscoveryNavigationState(selected = selected, tabStacks = stacks)
+    }
+
+    private fun migrateLegacy(decoded: List<DiscoveryDestination>): DiscoveryNavigationState {
+        val stacks = PrimaryDestination.entries.associateWith { mutableListOf(it.root) }
+        var selected = PrimaryDestination.Home
+        var active = PrimaryDestination.Home
+        decoded.forEach { destination ->
+            val owning = destination.owningTab()
+            if (owning != null) {
+                selected = owning
+                active = owning
+                if (destination != owning.root) {
+                    val stack = stacks.getValue(owning)
+                    if (stack.lastOrNull() != destination) stack += destination
                 }
             } else {
-                null
+                val stack = stacks.getValue(active)
+                if (stack.lastOrNull() != destination) stack += destination
             }
-            "smart-playlists" -> DiscoveryDestination.SmartPlaylists
-            "smart-playlist" -> if (parts.size == 3) {
-                DiscoveryDestination.SmartPlaylistDetail(
-                    playlistId = decodeField(parts[1]),
-                    name = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "smart-playlist-editor" -> if (parts.size == 3) {
-                DiscoveryDestination.SmartPlaylistEditor(
-                    playlistId = decodeOptional(parts[1]),
-                    name = decodeOptional(parts[2])
-                )
-            } else {
-                null
-            }
-            "genres" -> DiscoveryDestination.Genres
-            "genre" -> if (parts.size == 3) {
-                DiscoveryDestination.GenreDetail(
-                    genreId = decodeField(parts[1]),
-                    name = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "people" -> DiscoveryDestination.People
-            "person" -> if (parts.size == 3) {
-                DiscoveryDestination.PersonDetail(
-                    personId = decodeField(parts[1]),
-                    name = decodeField(parts[2])
-                )
-            } else {
-                null
-            }
-            "account" -> DiscoveryDestination.Account
-            "preferences" -> DiscoveryDestination.Preferences
-            else -> null
         }
-    }
-
-    private fun encodeField(value: String): String = URLEncoder.encode(value, "UTF-8")
-
-    private fun decodeField(value: String): String = try {
-        URLDecoder.decode(value, "UTF-8")
-    } catch (_: IllegalArgumentException) {
-        value
-    }
-
-    private fun encodeOptional(value: String?): String =
-        if (value == null) "" else OPTIONAL_PREFIX + encodeField(value)
-
-    private fun decodeOptional(value: String): String? {
-        if (value.isEmpty()) return null
-        val encoded = if (value.startsWith(OPTIONAL_PREFIX)) {
-            value.removePrefix(OPTIONAL_PREFIX)
-        } else {
-            value
-        }
-        return decodeField(encoded)
+        return DiscoveryNavigationState(
+            selected = selected,
+            tabStacks = stacks.mapValues { it.value.toList() }
+        )
     }
 
     private companion object {
-        const val BACK_STACK_KEY = "discovery_back_stack"
+        const val SELECTED_TAB_KEY = "discovery_selected_tab"
+        const val TAB_STACK_PREFIX = "discovery_tab_stack_"
+        const val LEGACY_BACK_STACK_KEY = "discovery_back_stack"
         const val DESTINATION_STATES_KEY = "discovery_destination_states"
-        const val FIELD_SEPARATOR = "|"
-        const val OPTIONAL_PREFIX = "v"
     }
 }

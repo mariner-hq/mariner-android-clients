@@ -124,18 +124,27 @@ a real server, using airplane mode or a disabled network where noted:
   session, and account switch never shows the previous account's session or
   downloads.
 
-### Mobile Home manual checks
+### Mobile Home and navigation manual checks
 
 Use the installed candidate build on compact phone, phone in landscape and
-tablet: confirm Search and Account are directly reachable from the masthead,
-and More exposes Offline/Downloads, Discover destinations (Favorites,
-Collections, Smart playlists, Genres, People) and Actions with Watch together
-and Refresh; close via Close, system Back and outside tap; Refresh is disabled
-while Home is loading or already refreshing. On a Home load error, confirm Try
-again, direct Downloads and maintenance notices remain usable. Verify media
-order and the leading section, Watch together spotlight or invitation and
-Libraries placement, compact scrolling to the full leading card, next section
-and all More actions, RTL/large font and TalkBack behavior, touch targets and
+tablet: confirm the bottom navigation bar on compact widths and the persistent
+rail at 600dp or more expose Home, Search, Library, Downloads and Account.
+Confirm switching tabs retains each tab stack, search query, filters and scroll
+position; reselecting the active destination pops it to its root or scrolls to
+top; Back pops the active stack then returns to Home; and the selected
+destination and stacks survive rotation and saved-state recreation while
+sign-out and account switch clear them. Confirm the Library hub shows server
+libraries and Favorites, Collections, Smart playlists, Genres, People and
+Watch parties, and that a Home library opens Library Browse. Confirm Home
+shows a visible Refresh action (disabled while loading or already refreshing),
+no More sheet and no redundant masthead Search/Account/More controls, and
+primary tab roots have no back arrow. On a Home load error, confirm Try again,
+direct Downloads and maintenance notices remain usable. Confirm full-screen
+playback and live parties hide the bar or rail and return to the originating
+stack, and that Home and Library issue one `/home` request on cold start.
+Verify media order and the leading section, Watch together spotlight or
+invitation and Libraries placement, compact scrolling to the full leading card
+and next section, RTL/large font and TalkBack behavior, touch targets and
 detail return restoring feed position. Automated Robolectric Compose tests
 cover test-harness reachability only; installed-device layout, scrolling, touch
 and accessibility checks remain manual sign-off.
@@ -154,11 +163,19 @@ Simulator and debug checks do not prove signing, store processing, TV remote
 behavior or device playback; manual checks remain release requirements.
 
 TV Home manual checks apply across Android TV, Google TV and Fire TV:
-rapid D-pad/center/Back on the lazy shelves returns focus to the same shelf
-or card by identity after opening an item and pressing Back (including
-reorder and Activity recreation), horizontal same-shelf moves preserve
-vertical position, and poster requests stay bounded to composed shelves
-and cards as they enter view while scrolling.
+confirm the cinematic backdrop hero shows a legible scrim, title, concise
+metadata, progress and remaining time when present, Resume/Play and Details,
+and that Resume/Play opens playback and Details opens the existing item or show
+route; confirm Back from detail or playback restores focus to the same hero
+action or shelf card by identity. Rapid D-pad/center/Back on the lazy shelves
+keeps deterministic hero, shelf and Refresh movement, horizontal same-shelf
+moves preserve vertical position, refresh focus survives background updates,
+and late Home data never steals deliberate rail focus. Check missing artwork
+falls back to Port Light, long titles wrap without clipping, RTL and 150% text
+stay inside the 5% safe edges with the first shelf visible, focus rings remain
+visible when system animations are off, and artwork requests stay bounded to
+composed shelves and cards as they enter view while scrolling (with the
+promoted hero card requested once).
 
 TV playback manual checks apply to both stores: the Play Store build on
 Android TV and Google TV, and the Amazon build on Fire TV. Start direct and

@@ -48,8 +48,9 @@ class ShowDetailScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText("The Show").assertIsDisplayed()
+        composeRule.onNodeWithText("2020, TV-14, 45 min").assertIsDisplayed()
         composeRule.onNodeWithText("A long running series.").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_network))
             .assertIsDisplayed()
@@ -132,6 +133,62 @@ class ShowDetailScreenTest {
     }
 
     @Test
+    fun `missing artwork and empty seasons show localized fallback guidance`() {
+        val detail = mapper.showDetail(
+            sampleShowDetail().let { show ->
+                show.copy(
+                    show = show.show.copy(posterUrl = null, backdropUrl = null),
+                    seasons = emptyList()
+                )
+            }
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                ShowDetailScreen(
+                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.detail_noSeasons))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `duplicate seasons render without lazy key collisions`() {
+        val season = SeasonUi(
+            id = "season-1",
+            title = "First Season",
+            subtitle = "Season 1, 2020",
+            overview = "A beginning.",
+            posterPath = "/preview/poster-harbor.png"
+        )
+        val detail = mapper.showDetail(sampleShowDetail()).copy(
+            seasons = listOf(season, season)
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                ShowDetailScreen(
+                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("First Season").assertCountEquals(2)
+    }
+
+    @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized show labels and seasons`() {
         val detail = mapper.showDetail(sampleShowDetail())
@@ -147,7 +204,7 @@ class ShowDetailScreenTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.detail_seasons))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_genres))

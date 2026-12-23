@@ -1,17 +1,18 @@
 package blue.mariner.mariner.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -42,20 +42,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerIcon
-import blue.mariner.mariner.core.design.MarinerIconButton
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 
 @Composable
 fun HomeRoute(
     onOpenLibrary: (HomeLibraryUi) -> Unit = {},
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
+    onPlay: (String, String) -> Unit = { _, _ -> },
     onSearch: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenParties: () -> Unit = {},
@@ -68,6 +66,7 @@ fun HomeRoute(
     onOpenAccount: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {},
+    reselectToken: Long = 0L,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,6 +99,7 @@ fun HomeRoute(
         onOpenLibrary = onOpenLibrary,
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
+        onPlay = onPlay,
         onSearch = onSearch,
         onOpenDownloads = onOpenDownloads,
         onOpenParties = onOpenParties,
@@ -112,6 +112,7 @@ fun HomeRoute(
         onOpenAccount = onOpenAccount,
         maintenanceNotice = maintenanceNotice,
         onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+        reselectToken = reselectToken,
         onStartParty = viewModel::startParty
     )
 }
@@ -126,6 +127,7 @@ fun HomeScreen(
     onOpenLibrary: (HomeLibraryUi) -> Unit = {},
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
+    onPlay: (String, String) -> Unit = { _, _ -> },
     onSearch: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenParties: () -> Unit = {},
@@ -137,35 +139,49 @@ fun HomeScreen(
     onOpenPeople: (() -> Unit)? = null,
     onOpenAccount: (() -> Unit)? = null,
     maintenanceNotice: String? = null,
-    onDismissMaintenanceNotice: () -> Unit = {}
+    onDismissMaintenanceNotice: () -> Unit = {},
+    reselectToken: Long = 0L
 ) {
-    var showMore by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    LaunchedEffect(reselectToken) {
+        if (reselectToken != handledReselect) {
+            handledReselect = reselectToken
+            listState.scrollToItem(0)
+        }
+    }
+    val refreshEnabled = when (val contentState = state.state) {
+        HomeState.Loading -> false
+        is HomeState.Error -> true
+        is HomeState.Loaded -> !contentState.isRefreshing
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding(),
+            .safeDrawingPadding()
+            .background(MarinerPalette.Background),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = MarinerSpacing.maxContentWidth)
-                .fillMaxWidth()
-                .fillMaxHeight()
-        ) {
-            HomeMasthead(
-                onSearch = onSearch,
-                onOpenAccount = onOpenAccount,
-                onOpenMore = { showMore = true }
-            )
-            when (val contentState = state.state) {
-                HomeState.Loading -> HomeLoading(
+        when (val contentState = state.state) {
+            HomeState.Loading -> BoundedStateColumn {
+                HomeMasthead(
+                    refreshEnabled = refreshEnabled,
+                    onRefresh = onRefresh
+                )
+                HomeLoading(
                     maintenanceNotice = maintenanceNotice,
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 )
-                is HomeState.Error -> HomeError(
+            }
+            is HomeState.Error -> BoundedStateColumn {
+                HomeMasthead(
+                    refreshEnabled = refreshEnabled,
+                    onRefresh = onRefresh
+                )
+                HomeError(
                     message = contentState.message,
                     onRetry = onRetry,
                     onOpenDownloads = onOpenDownloads,
@@ -175,98 +191,39 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 )
-                is HomeState.Loaded -> HomeLoaded(
-                    state = contentState,
-                    onRefresh = onRefresh,
-                    onOpenLibrary = onOpenLibrary,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow,
-                    partySpotlight = state.partySpotlight,
-                    onOpenParty = onOpenParty,
-                    partyInvite = state.partyInvite,
-                    partyInviteBusy = state.partyInviteBusy,
-                    partyInviteError = state.partyInviteError,
-                    onStartParty = onStartParty,
-                    maintenanceNotice = maintenanceNotice,
-                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
             }
-        }
-        if (showMore) {
-            val refreshEnabled = when (val contentState = state.state) {
-                HomeState.Loading -> false
-                is HomeState.Error -> true
-                is HomeState.Loaded -> !contentState.isRefreshing
-            }
-            HomeMoreSheet(
-                displayName = state.displayName,
+            is HomeState.Loaded -> HomeLoaded(
+                state = contentState,
                 refreshEnabled = refreshEnabled,
-                onDismiss = { showMore = false },
-                onOpenDownloads = onOpenDownloads,
-                onOpenFavorites = onOpenFavorites,
-                onOpenCollections = onOpenCollections,
-                onOpenSmartPlaylists = onOpenSmartPlaylists,
-                onOpenGenres = onOpenGenres,
-                onOpenPeople = onOpenPeople,
-                onOpenParties = onOpenParties,
-                onRefresh = onRefresh
+                onRefresh = onRefresh,
+                onOpenLibrary = onOpenLibrary,
+                onOpenItem = onOpenItem,
+                onOpenShow = onOpenShow,
+                onPlay = onPlay,
+                partySpotlight = state.partySpotlight,
+                onOpenParty = onOpenParty,
+                partyInvite = state.partyInvite,
+                partyInviteBusy = state.partyInviteBusy,
+                partyInviteError = state.partyInviteError,
+                onStartParty = onStartParty,
+                maintenanceNotice = maintenanceNotice,
+                onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                listState = listState,
+                modifier = Modifier.fillMaxSize()
             )
         }
     }
 }
 
 @Composable
-private fun HomeMasthead(
-    onSearch: () -> Unit,
-    onOpenAccount: (() -> Unit)?,
-    onOpenMore: () -> Unit
-) {
-    Row(
+private fun BoundedStateColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
         modifier = Modifier
+            .widthIn(max = MarinerSpacing.maxContentWidth)
             .fillMaxWidth()
-            .padding(
-                start = MarinerSpacing.lg,
-                end = MarinerSpacing.sm,
-                top = MarinerSpacing.xs,
-                bottom = MarinerSpacing.xs
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-    ) {
-        PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.xxl),
-            contentDescription = null
-        )
-        Text(
-            text = stringResource(R.string.home_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MarinerPalette.TextFoam,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = MarinerSpacing.xs)
-                .semantics { heading() }
-        )
-        MarinerIconButton(
-            icon = MarinerIcon.Search,
-            contentDescription = stringResource(R.string.home_search),
-            onClick = onSearch
-        )
-        onOpenAccount?.let { openAccount ->
-            MarinerIconButton(
-                icon = MarinerIcon.Account,
-                contentDescription = stringResource(R.string.home_openAccount),
-                onClick = openAccount
-            )
-        }
-        MarinerIconButton(
-            icon = MarinerIcon.More,
-            contentDescription = stringResource(R.string.home_more),
-            onClick = onOpenMore
-        )
-    }
+            .fillMaxHeight(),
+        content = content
+    )
 }
 
 @Composable

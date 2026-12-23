@@ -1,28 +1,23 @@
 package blue.mariner.mariner.tv.browse
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -35,22 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvErrorState
-import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.components.TvLoadingState
+import blue.mariner.mariner.tv.components.TvMediaCard
 import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
@@ -107,54 +99,16 @@ internal fun LibraryHeader(
 
 @Composable
 internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TvFocusableSurface(
+    TvMediaCard(
+        title = library.name,
+        subtitle = library.typeLabel,
+        metadata = library.countLabel,
+        artworkPath = null,
+        artworkDescription = null,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
         onClickLabel = stringResource(R.string.tvHome_openLibrary, library.name),
-        scaleOnFocus = true
-    ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-                shape = RoundedCornerShape(MarinerRadius.small),
-                color = MarinerPalette.MaritimeInner,
-                border = BorderStroke(
-                    width = MarinerSpacing.xs / 2,
-                    color = MarinerPalette.OutlineVariant
-                )
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PortLightMark(
-                        modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                        contentDescription = null
-                    )
-                }
-            }
-            Text(
-                text = library.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
-            )
-            Text(
-                text = library.typeLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
-            Text(
-                text = library.countLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextMuted
-            )
-        }
-    }
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -203,6 +157,7 @@ internal fun EntriesContent(
                 return
             }
             val gridState = rememberLazyGridState()
+            val rowFocus = remember(gridState) { TvGridRowFocus(gridState) }
             val requesters = remember { mutableMapOf<String, FocusRequester>() }
             var focusedEntryKey by rememberSaveable { mutableStateOf<String?>(null) }
             val entryKeys = state.entries.map { entry -> "${entry.kind.name}-${entry.id}" }
@@ -241,14 +196,21 @@ internal fun EntriesContent(
                     itemsIndexed(
                         items = state.entries,
                         key = { index, entry -> "${entry.kind.name}-${entry.id}-$index" }
-                    ) { _, entry ->
+                    ) { index, entry ->
                         val entryKey = "${entry.kind.name}-${entry.id}"
                         val requester = remember(entryKey) { FocusRequester() }
                         SideEffect { requesters[entryKey] = requester }
+                        DisposableEffect(rowFocus, index, requester) {
+                            rowFocus.register(index, requester)
+                            onDispose { rowFocus.unregister(index, requester) }
+                        }
                         EntryCard(
                             entry = entry,
                             modifier = Modifier
                                 .focusRequester(requester)
+                                .onKeyEvent { event ->
+                                    rowFocus.handleHorizontalKey(event, index)
+                                }
                                 .onFocusChanged {
                                     if (it.isFocused) focusedEntryKey = entryKey
                                 },
@@ -274,59 +236,17 @@ internal fun EntriesContent(
 
 @Composable
 internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TvFocusableSurface(
+    val noArtwork = stringResource(R.string.tvCommon_noArtwork)
+    TvMediaCard(
+        title = entry.title,
+        subtitle = entry.subtitle,
+        metadata = entry.metadata,
+        artworkPath = entry.artworkPath,
+        artworkDescription = if (entry.hasArtwork) null else noArtwork,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
         onClickLabel = stringResource(R.string.tvBrowse_openEntry, entry.title),
-        scaleOnFocus = true
-    ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-                shape = RoundedCornerShape(MarinerRadius.small),
-                color = MarinerPalette.MaritimeInner,
-                border = BorderStroke(
-                    width = MarinerSpacing.xs / 2,
-                    color = MarinerPalette.OutlineVariant
-                )
-            ) {
-                MarinerRemoteImage(
-                    path = entry.artworkPath,
-                    contentDescription = if (entry.hasArtwork) {
-                        null
-                    } else {
-                        stringResource(R.string.tvCommon_noArtwork)
-                    },
-                    rendition = MarinerImageRendition.Card,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
-            )
-            entry.subtitle?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
-            entry.metadata?.takeIf(String::isNotBlank)?.let { metadata ->
-                Text(
-                    text = metadata,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.TextMuted
-                )
-            }
-        }
-    }
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 @Composable

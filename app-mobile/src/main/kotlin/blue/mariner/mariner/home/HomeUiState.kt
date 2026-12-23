@@ -21,8 +21,16 @@ data class HomeCard(
     val destination: HomeCardDestination? = null,
     val canStartParty: Boolean = false,
     val posterPath: String? = null,
-    val backdropPath: String? = null
-)
+    val backdropPath: String? = null,
+    val overview: String? = null,
+    val durationSeconds: Double? = null,
+    val playable: Boolean = true,
+    val positionSeconds: Double? = null
+) {
+    /** True when this card has a verified direct playback route. */
+    val isPlayable: Boolean
+        get() = playable && destination == HomeCardDestination.Item && id.isNotBlank()
+}
 
 /** One library available from the home feed with localized type and count labels. */
 data class HomeLibraryUi(
@@ -31,7 +39,8 @@ data class HomeLibraryUi(
     val type: String,
     val typeLabel: String,
     val itemCount: Int,
-    val itemCountLabel: String
+    val itemCountLabel: String,
+    val coverPath: String? = null
 )
 
 /** One library's recently added row with its localized type label. */

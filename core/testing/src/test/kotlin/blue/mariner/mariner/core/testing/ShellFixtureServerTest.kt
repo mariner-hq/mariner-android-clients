@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.testing
 
 import java.io.IOException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -92,6 +93,39 @@ class ShellFixtureServerTest {
     }
 
     @Test
+    fun `held home response stays pending until updated shelves are published`() {
+        val client = testClient()
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            ShellFixtureServer().start().use { server ->
+                server.holdNextHomeResponse()
+                val response = executor.submit<String> {
+                    client.newCall(homeRequest(server)).execute().use { result ->
+                        assertEquals(200, result.code)
+                        result.body.string()
+                    }
+                }
+                assertTrue(server.awaitHeldHomeRequest(2_000))
+                assertTrue(server.requestsTo("/api/v1/home").isNotEmpty())
+
+                server.publishHomeResponse(ShellWireFixtures.UPDATED_HOME_RESPONSE_JSON)
+                val body = response.get(5, TimeUnit.SECONDS)
+                assertTrue(body.contains("Updated Show"))
+                assertTrue(body.contains("Sample Show"))
+                client.newCall(homeRequest(server)).execute().use { result ->
+                    assertEquals(200, result.code)
+                    assertTrue(result.body.string().contains("Updated Show"))
+                }
+                assertTrue(server.unexpectedRequests.isEmpty())
+                assertTrue(server.missingAuthRequests.isEmpty())
+            }
+        } finally {
+            executor.shutdownNow()
+            client.closeResources()
+        }
+    }
+
+    @Test
     fun `unauthenticated event stream is rejected without opening a stream`() {
         val client = testClient()
         try {
@@ -126,6 +160,13 @@ class ShellFixtureServerTest {
             }
             .get()
             .build()
+
+    private fun homeRequest(server: ShellFixtureServer): Request = Request.Builder()
+        .url("${server.baseUrl()}/api/v1/home")
+        .header("Authorization", "Bearer ${ShellWireFixtures.SESSION_TOKEN}")
+        .header("X-Mariner-Device", ShellWireFixtures.DEVICE_TOKEN)
+        .get()
+        .build()
 
     private fun testClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)

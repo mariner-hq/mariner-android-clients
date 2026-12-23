@@ -23,8 +23,11 @@ under those terms.
 3. Follow the code style and architecture conventions in
    [`AGENTS.md`](AGENTS.md) and the ADRs.
 4. Add or update tests for new behavior and bug fixes.
-5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates
-   are documented in [`docs/testing.md`](docs/testing.md).
+5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates,
+   including the `lint` gate's ktlint and Android debug lint coverage for the
+   mobile shell, both TV flavors and all six Android core modules (`api`,
+   `offline`, `design`, `playback`, `session`, `testing`), are documented in
+   [`docs/testing.md`](docs/testing.md).
 6. To run the app locally, use `./scripts/dev.sh` (or `tv` / `amazon`) as
    described in the [README quickstart](README.md#quickstart).
 7. Keep documentation in sync with behavior and tooling changes.
