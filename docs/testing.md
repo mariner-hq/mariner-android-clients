@@ -133,9 +133,10 @@
   WorkManager unique work/worker execution/ownership/revocation/cancellation,
   scoped streaming transport/Range/206 validation/retry/error mapping, response
   user-ID validation, local-only sign-out/expiry purge ordering and maintenance
-  notices, Downloads polling/actions/pending-purge/options honesty/error/expiry
-  metadata, zero-network local playback/resume persistence/server backoff and
-  fallback, plus accessibility/RTL/large-font screen tests.
+  notices, Downloads polling/actions/pending-purge state publication and
+  no-clobber races/options honesty/error/expiry metadata, zero-network local
+  playback/resume persistence/server backoff and fallback, plus
+  accessibility/RTL/large-font screen tests.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in

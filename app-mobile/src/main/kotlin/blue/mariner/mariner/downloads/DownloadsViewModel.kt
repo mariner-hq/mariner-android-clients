@@ -367,6 +367,7 @@ class DownloadsViewModel @Inject constructor(
         }
         val items = rows.map(contentMapper::map)
         mutableState.update { state ->
+            if (state.content == DownloadsContentState.PendingDeletion) return@update state
             val content = when {
                 items.isNotEmpty() -> DownloadsContentState.Loaded(items)
                 !initialSyncDone -> DownloadsContentState.Loading
@@ -380,7 +381,8 @@ class DownloadsViewModel @Inject constructor(
     private fun updatePolling(operation: Long) {
         val session = currentSession
         val active = rows.any(::isActivePreparation)
-        if (!foreground || pendingPurge || session == null || !active) {
+        val pendingDeletion = mutableState.value.content == DownloadsContentState.PendingDeletion
+        if (!foreground || pendingPurge || session == null || !active || pendingDeletion) {
             stopPolling()
             return
         }
