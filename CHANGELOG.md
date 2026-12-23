@@ -229,6 +229,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   launcher tests run in guards, and local troubleshooting documents hardware
   keyboard focus and using the real server URL instead of the
   `media.example.com` placeholder.
+- Local dev launcher desktop preview on Linux Wayland: when scrcpy is available
+  in `PATH` or `~/.local/bin`, stopped dev AVDs start headless with the host GPU
+  and `-feature -Vulkan`, and the launcher attaches scrcpy to the exact emulator
+  serial with UHID keyboard input, no clipboard autosync, disabled hardware
+  video decoding, a bounded size and private logs. Running headless dev AVDs
+  reattach a closed preview, reuse existing or externally started
+  serial-specific scrcpy processes without duplicate windows, and fail clearly
+  when the viewer cannot start or scrcpy is missing; without scrcpy or outside
+  Linux Wayland, stopped AVDs use the visible emulator window. Fake launcher
+  tests cover the headless, fallback, reattach, duplicate, external detection
+  and failure paths without touching real devices or windows.
 
 ### Fixed
 

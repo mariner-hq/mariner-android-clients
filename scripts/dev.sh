@@ -18,36 +18,44 @@ usage() {
 Usage: ./scripts/dev.sh [mobile|tv|amazon]
        ./scripts/dev.sh --help
 
-Build, start (or reuse) a dedicated Android emulator, install over existing
-data and launch Mariner.
+Build local debug source, start or reuse the dedicated dev emulator, install
+over existing data, launch Mariner and show it on the desktop.
 
 Targets:
   mobile   Phone/tablet debug build (default)
   tv       Android TV Google Play debug build
   amazon   Amazon debug build in the Android TV emulator (not Fire OS)
 
-Persistent dev AVDs are created on first use from installed system images:
-  mariner-dev-phone  (android-35 google_apis x86_64)
-  mariner-dev-tv     (android-36 android-tv x86_64)
+AVDs (created on first use from installed images):
+  mariner-dev-phone  android-35 google_apis x86_64
+  mariner-dev-tv     android-36 android-tv x86_64
 
-The emulator window is left running when the script exits. The script never
-wipes AVD data, uninstalls the app, touches non-emulator devices or downloads
-SDK packages automatically.
+The emulator is left running; the script never wipes data, uninstalls the app,
+touches non-emulator devices or downloads SDK packages. On Linux Wayland with
+scrcpy in PATH or ~/.local/bin, stopped AVDs start headless with host GPU,
+-feature -Vulkan and an scrcpy preview using UHID keyboard input; running
+headless AVDs reattach or reuse that preview without duplicates. Otherwise a
+stopped AVD starts with its visible emulator window.
 
-New and existing stopped dev AVDs are configured with hardware keyboard input
-(hw.keyboard=yes, hw.keyboard.lid=no), GPU enabled and an automatic or host GPU
-mode. Other AVD settings and data are preserved. A running dev AVD is never
-edited; stop it and rerun the script to apply updated settings.
+Stopped AVDs get hw.keyboard=yes, hw.keyboard.lid=no, hw.gpu.enabled=yes and
+hw.gpu.mode=auto or host, preserving other settings and data. Running AVDs are
+never edited; stop and rerun to apply settings.
 
-SDK resolution: sdk.dir in local.properties, then ANDROID_HOME, then
-ANDROID_SDK_ROOT. Missing images report the exact sdkmanager command to run.
+SDK: sdk.dir in local.properties, then ANDROID_HOME, then ANDROID_SDK_ROOT.
+Missing images print the exact sdkmanager command.
 
 Environment:
-  MARINER_DEV_BOOT_TIMEOUT   Seconds allowed for emulator boot (default 240)
-  MARINER_DEV_PM_TIMEOUT     Seconds allowed for package manager (default 90)
-  MARINER_DEV_GPU_MODE       Dev AVD GPU mode: auto (default), host (Linux host
-                             GPU) or software (SwiftShader)
+  MARINER_DEV_BOOT_TIMEOUT   Boot timeout in seconds (default 240)
+  MARINER_DEV_PM_TIMEOUT     Package manager timeout in seconds (default 90)
+  MARINER_DEV_GPU_MODE       auto (default), host (Linux) or software
 EOF
+}
+
+decimal_seconds() {
+    case "$2" in
+        ''|*[!0-9]*) fail "$1 must be a decimal number of seconds" ;;
+    esac
+    printf '%s\n' "$((10#$2))"
 }
 
 TARGET="${1:-mobile}"
@@ -56,44 +64,24 @@ if [ "$#" -gt 1 ]; then
     fail "expected at most one target"
 fi
 case "$TARGET" in
-    -h|--help)
-        usage
-        exit 0
-        ;;
+    -h|--help) usage; exit 0 ;;
     mobile|tv|amazon) ;;
-    *)
-        usage >&2
-        fail "unknown target '$TARGET'"
-        ;;
+    *) usage >&2; fail "unknown target '$TARGET'" ;;
 esac
-case "$BOOT_TIMEOUT" in
-    ''|*[!0-9]*) fail "MARINER_DEV_BOOT_TIMEOUT must be a decimal number of seconds" ;;
-esac
-case "$PM_TIMEOUT" in
-    ''|*[!0-9]*) fail "MARINER_DEV_PM_TIMEOUT must be a decimal number of seconds" ;;
-esac
-BOOT_TIMEOUT=$((10#$BOOT_TIMEOUT))
-PM_TIMEOUT=$((10#$PM_TIMEOUT))
+BOOT_TIMEOUT="$(decimal_seconds MARINER_DEV_BOOT_TIMEOUT "$BOOT_TIMEOUT")"
+PM_TIMEOUT="$(decimal_seconds MARINER_DEV_PM_TIMEOUT "$PM_TIMEOUT")"
 
 resolve_gpu_mode() {
-    local requested="${MARINER_DEV_GPU_MODE:-auto}"
-    case "$requested" in
-        auto)
-            GPU_MODE="auto"
-            ;;
+    case "${MARINER_DEV_GPU_MODE:-auto}" in
+        auto) GPU_MODE="auto" ;;
         host)
             [ "$(uname -s)" = "Linux" ] || fail "MARINER_DEV_GPU_MODE=host is only supported on Linux; use auto or software"
             GPU_MODE="host"
             ;;
-        software|swiftshader_indirect)
-            GPU_MODE="swiftshader_indirect"
-            ;;
-        *)
-            fail "MARINER_DEV_GPU_MODE must be auto, host or software"
-            ;;
+        software|swiftshader_indirect) GPU_MODE="swiftshader_indirect" ;;
+        *) fail "MARINER_DEV_GPU_MODE must be auto, host or software" ;;
     esac
 }
-
 configure_target() {
     case "$TARGET" in
         mobile)
@@ -122,7 +110,6 @@ configure_target() {
     esac
     COMPONENT="$PACKAGE/$PACKAGE.MainActivity"
 }
-
 resolve_sdk() {
     local sdk="" source=""
     if [ -f "$ROOT/local.properties" ]; then
@@ -130,14 +117,8 @@ resolve_sdk() {
         sdk="${sdk%"${sdk##*[![:space:]]}"}"
         [ -n "$sdk" ] && source="$ROOT/local.properties"
     fi
-    if [ -z "$sdk" ] && [ -n "${ANDROID_HOME:-}" ]; then
-        sdk="$ANDROID_HOME"
-        source="ANDROID_HOME"
-    fi
-    if [ -z "$sdk" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
-        sdk="$ANDROID_SDK_ROOT"
-        source="ANDROID_SDK_ROOT"
-    fi
+    if [ -z "$sdk" ] && [ -n "${ANDROID_HOME:-}" ]; then sdk="$ANDROID_HOME"; source="ANDROID_HOME"; fi
+    if [ -z "$sdk" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then sdk="$ANDROID_SDK_ROOT"; source="ANDROID_SDK_ROOT"; fi
     [ -n "$sdk" ] || fail "Android SDK not found; set ANDROID_HOME, ANDROID_SDK_ROOT or sdk.dir in local.properties"
     case "$sdk" in
         "~") sdk="$HOME" ;;
@@ -148,25 +129,28 @@ resolve_sdk() {
     [ -d "$sdk" ] || fail "Android SDK from $source does not exist: $sdk"
     SDK="$sdk"
 }
-
 resolve_tools() {
     ADB="$SDK/platform-tools/adb"
     EMULATOR="$SDK/emulator/emulator"
     [ -x "$ADB" ] || fail "adb not found at $ADB; install Android SDK platform-tools"
     [ -x "$EMULATOR" ] || fail "emulator not found at $EMULATOR; install the Android SDK emulator package"
     AVDMANAGER=""
-    for candidate in \
-        "$SDK/cmdline-tools/latest/bin/avdmanager" \
-        "$SDK"/cmdline-tools/*/bin/avdmanager \
-        "$SDK/tools/bin/avdmanager"; do
-        if [ -x "$candidate" ]; then
-            AVDMANAGER="$candidate"
-            break
-        fi
+    for candidate in "$SDK/cmdline-tools/latest/bin/avdmanager" "$SDK"/cmdline-tools/*/bin/avdmanager "$SDK/tools/bin/avdmanager"; do
+        [ -x "$candidate" ] && { AVDMANAGER="$candidate"; break; }
     done
     [ -n "$AVDMANAGER" ] || fail "avdmanager not found in $SDK/cmdline-tools; install Android SDK command-line tools"
 }
-
+resolve_scrcpy() {
+    SCRCPY="$(command -v scrcpy 2>/dev/null || true)"
+    if [ -z "$SCRCPY" ] && [ -x "${HOME:-}/.local/bin/scrcpy" ]; then
+        SCRCPY="${HOME}/.local/bin/scrcpy"
+    fi
+    if [ -n "$SCRCPY" ] && [ ! -x "$SCRCPY" ]; then SCRCPY=""; fi
+}
+is_linux_wayland() {
+    [ "$(uname -s)" = "Linux" ] || return 1
+    [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]
+}
 require_system_image() {
     [ -d "$SDK/$IMAGE_DIR" ] || {
         local sdkmanager="$SDK/cmdline-tools/latest/bin/sdkmanager"
@@ -174,144 +158,80 @@ require_system_image() {
         fail "system image '$SYSTEM_IMAGE' is not installed; install it explicitly with: $sdkmanager '$SYSTEM_IMAGE'"
     }
 }
-
 build_app() {
     [ -x "$ROOT/gradlew" ] || fail "Gradle wrapper is missing or not executable: $ROOT/gradlew"
     echo "Building $TARGET ($GRADLE_TASK)..."
-    if ! "$ROOT/gradlew" "$GRADLE_TASK"; then
-        fail "Gradle build failed for $GRADLE_TASK"
-    fi
+    "$ROOT/gradlew" "$GRADLE_TASK" || fail "Gradle build failed for $GRADLE_TASK"
     [ -f "$ROOT/$APK" ] || fail "Debug APK not found after build: $APK"
 }
-
 avd_exists() {
     "$AVDMANAGER" list avd -c 2>/dev/null | tr -d '\r' | grep -Fx "$AVD_NAME" >/dev/null
 }
-
 ensure_avd() {
-    if avd_exists; then
-        return 0
-    fi
+    avd_exists && return 0
     echo "Creating persistent dev AVD '$AVD_NAME' from $SYSTEM_IMAGE..."
-    if ! printf 'no\n' | "$AVDMANAGER" create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device "$AVD_DEVICE"; then
-        fail "Could not create dev AVD '$AVD_NAME'; check the system image and avdmanager output above"
-    fi
+    printf 'no\n' | "$AVDMANAGER" create avd --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device "$AVD_DEVICE" \
+        || fail "Could not create dev AVD '$AVD_NAME'; check the system image and avdmanager output above"
 }
-
 avd_config_path() {
-    local avd_home
-    if [ -n "${ANDROID_AVD_HOME:-}" ]; then
-        avd_home="$ANDROID_AVD_HOME"
-    elif [ -n "${ANDROID_USER_HOME:-}" ]; then
-        avd_home="$ANDROID_USER_HOME/avd"
-    elif [ -n "${ANDROID_EMULATOR_HOME:-}" ]; then
-        avd_home="$ANDROID_EMULATOR_HOME/avd"
-    elif [ -n "${ANDROID_SDK_HOME:-}" ]; then
-        avd_home="$ANDROID_SDK_HOME/.android/avd"
-    else
-        avd_home="$HOME/.android/avd"
-    fi
-    printf '%s/%s.avd/config.ini\n' "$avd_home" "$AVD_NAME"
+    local base="${ANDROID_AVD_HOME:-}"
+    if [ -z "$base" ] && [ -n "${ANDROID_USER_HOME:-}" ]; then base="$ANDROID_USER_HOME/avd"; fi
+    if [ -z "$base" ] && [ -n "${ANDROID_EMULATOR_HOME:-}" ]; then base="$ANDROID_EMULATOR_HOME/avd"; fi
+    if [ -z "$base" ] && [ -n "${ANDROID_SDK_HOME:-}" ]; then base="$ANDROID_SDK_HOME/.android/avd"; fi
+    printf '%s/%s.avd/config.ini\n' "${base:-$HOME/.android/avd}" "$AVD_NAME"
 }
-
 config_value() {
-    local config="$1" key="$2"
-    awk -v key="$key" '
+    awk -v key="$2" -F= '
+        /^[[:space:]]*#/ { next }
+        NF < 2 { next }
         {
-            line = $0
-            sub(/\r$/, "", line)
-            if (line ~ /^[[:space:]]*#/) next
-            pos = index(line, "=")
-            if (pos == 0) next
-            name = substr(line, 1, pos - 1)
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+            name = $1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
             if (name != key) next
-            value = substr(line, pos + 1)
+            value = substr($0, index($0, "=") + 1); sub(/\r$/, "", value)
             gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
-            result = value
-            seen = 1
+            result = value; seen = 1
         }
         END { if (seen) print result }
-    ' "$config"
+    ' "$1"
 }
-
 avd_config_matches() {
     local config="$1" mode
-    [ "$(config_value "$config" hw.keyboard)" = "yes" ] || return 1
-    [ "$(config_value "$config" hw.keyboard.lid)" = "no" ] || return 1
-    [ "$(config_value "$config" hw.gpu.enabled)" = "yes" ] || return 1
+    [ "$(config_value "$config" hw.keyboard)" = yes ] || return 1
+    [ "$(config_value "$config" hw.keyboard.lid)" = no ] || return 1
+    [ "$(config_value "$config" hw.gpu.enabled)" = yes ] || return 1
     mode="$(config_value "$config" hw.gpu.mode)"
-    if [ "$GPU_MODE" = "auto" ]; then
-        case "$mode" in
-            auto|host) return 0 ;;
-            *) return 1 ;;
-        esac
+    if [ "$GPU_MODE" = auto ]; then
+        [ "$mode" = auto ] || [ "$mode" = host ]
+    else
+        [ "$mode" = "$GPU_MODE" ]
     fi
-    [ "$mode" = "$GPU_MODE" ]
 }
-
 write_avd_config() {
     local config="$1" tmp
     tmp="$(mktemp "$(dirname "$config")/.config.ini.XXXXXX")" || fail "Could not create a temporary config for dev AVD '$AVD_NAME'"
-    if ! cp -p "$config" "$tmp"; then
-        rm -f "$tmp"
-        fail "Could not prepare dev AVD config '$config'"
-    fi
-    if ! awk -v gpu_mode="$GPU_MODE" '
-        function emit(key, value) { print key "=" value }
+    cp -p "$config" "$tmp" || { rm -f "$tmp"; fail "Could not prepare dev AVD config '$config'"; }
+    awk -v gpu="$GPU_MODE" '
+        BEGIN {
+            want["hw.keyboard"] = "yes"; want["hw.keyboard.lid"] = "no"
+            want["hw.gpu.enabled"] = "yes"; want["hw.gpu.mode"] = gpu
+        }
+        function set(k) { if (!seen[k]++) print k "=" want[k] }
+        /^[[:space:]]*#/ { print; next }
         {
-            raw = $0
-            line = raw
-            sub(/\r$/, "", line)
-            if (line ~ /^[[:space:]]*#/) {
-                print raw
-                next
-            }
-            pos = index(line, "=")
-            if (pos == 0) {
-                print raw
-                next
-            }
-            name = substr(line, 1, pos - 1)
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
-            if (name == "hw.keyboard") {
-                if (!seen["hw.keyboard"]++) emit("hw.keyboard", "yes")
-                next
-            }
-            if (name == "hw.keyboard.lid") {
-                if (!seen["hw.keyboard.lid"]++) emit("hw.keyboard.lid", "no")
-                next
-            }
-            if (name == "hw.gpu.enabled") {
-                if (!seen["hw.gpu.enabled"]++) emit("hw.gpu.enabled", "yes")
-                next
-            }
-            if (name == "hw.gpu.mode") {
-                if (!seen["hw.gpu.mode"]++) emit("hw.gpu.mode", gpu_mode)
-                next
-            }
+            raw = $0; line = raw; sub(/\r$/, "", line); pos = index(line, "=")
+            if (pos == 0) { print raw; next }
+            k = substr(line, 1, pos - 1); gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+            if (k in want) { set(k); next }
             print raw
         }
         END {
-            if (!seen["hw.keyboard"]) emit("hw.keyboard", "yes")
-            if (!seen["hw.keyboard.lid"]) emit("hw.keyboard.lid", "no")
-            if (!seen["hw.gpu.enabled"]) emit("hw.gpu.enabled", "yes")
-            if (!seen["hw.gpu.mode"]) emit("hw.gpu.mode", gpu_mode)
+            set("hw.keyboard"); set("hw.keyboard.lid")
+            set("hw.gpu.enabled"); set("hw.gpu.mode")
         }
-    ' "$config" > "$tmp"; then
-        rm -f "$tmp"
-        fail "Could not update dev AVD config '$config'"
-    fi
-    if cmp -s "$config" "$tmp"; then
-        rm -f "$tmp"
-        return 0
-    fi
-    if ! mv "$tmp" "$config"; then
-        rm -f "$tmp"
-        fail "Could not replace dev AVD config '$config'"
-    fi
+    ' "$config" > "$tmp" || { rm -f "$tmp"; fail "Could not update dev AVD config '$config'"; }
+    if cmp -s "$config" "$tmp"; then rm -f "$tmp"; return 0; fi
+    mv "$tmp" "$config" || { rm -f "$tmp"; fail "Could not replace dev AVD config '$config'"; }
 }
-
 ensure_avd_config() {
     local config running_serial
     config="$(avd_config_path)"
@@ -327,11 +247,9 @@ ensure_avd_config() {
         write_avd_config "$config"
     fi
 }
-
 adb_emulator_serials() {
     "$ADB" devices 2>/dev/null | tr -d '\r' | awk 'NR > 1 && $1 ~ /^emulator-/ { print $1 }'
 }
-
 avd_running_serial() {
     local serial name
     while IFS= read -r serial; do
@@ -344,7 +262,6 @@ avd_running_serial() {
     done < <(adb_emulator_serials)
     return 1
 }
-
 assert_emulator_identity() {
     local name
     name="$("$ADB" -s "$SERIAL" emu avd name 2>/dev/null | tr -d '\r' | sed -n '1p' || true)"
@@ -352,23 +269,58 @@ assert_emulator_identity() {
         fail "Emulator $SERIAL is no longer '$AVD_NAME'; refusing to install or launch"
     fi
 }
-
+emulator_is_headless() {
+    ps -ww -eo args= 2>/dev/null | awk -v avd="$AVD_NAME" '
+        {
+            has_avd = 0
+            for (i = 1; i < NF; i++)
+                if (($i == "-avd" || $i == "--avd") && $(i + 1) == avd) has_avd = 1
+            if (!has_avd) next
+            for (i = 1; i <= NF; i++)
+                if ($i == "-no-window" || $i == "--no-window") found = 1
+        }
+        END { exit found ? 0 : 1 }
+    '
+}
+scrcpy_preview_pid() {
+    ps -ww -eo pid=,args= 2>/dev/null | awk -v serial="$1" '
+        {
+            cmd = $2; sub(/^.*\//, "", cmd)
+            if (cmd != "scrcpy") next
+            for (i = 2; i <= NF; i++) {
+                if (($i == "-s" || $i == "--serial") && $(i + 1) == serial) found = $1
+                if ($i == "--serial=" serial) found = $1
+            }
+        }
+        END { if (found) print found }
+    '
+}
 ensure_emulator() {
     if SERIAL="$(avd_running_serial)"; then
         echo "Reusing running emulator $SERIAL ($AVD_NAME)"
         EMULATOR_PID=""
+        if emulator_is_headless; then HEADLESS=1; else HEADLESS=0; fi
         return 0
     fi
+    local -a args=(-avd "$AVD_NAME")
+    if [ "$PREFER_HEADLESS" = 1 ]; then
+        HEADLESS=1
+        local gpu="host"
+        [ "$GPU_MODE" = swiftshader_indirect ] && gpu="swiftshader_indirect"
+        args+=(-no-window -gpu "$gpu" -feature -Vulkan)
+        echo "Starting headless emulator '$AVD_NAME' with scrcpy preview..."
+    else
+        HEADLESS=0
+        echo "Starting emulator '$AVD_NAME'..."
+    fi
     EMULATOR_LOG="$(mktemp "${TMPDIR:-/tmp}/mariner-dev-$AVD_NAME.XXXXXX")" || fail "Could not create a private emulator log"
-    echo "Starting emulator '$AVD_NAME'..."
-    nohup "$EMULATOR" -avd "$AVD_NAME" >"$EMULATOR_LOG" 2>&1 </dev/null &
+    chmod 600 "$EMULATOR_LOG" 2>/dev/null || true
+    nohup "$EMULATOR" "${args[@]}" >"$EMULATOR_LOG" 2>&1 </dev/null &
     EMULATOR_PID=$!
     disown "$EMULATOR_PID" 2>/dev/null || true
     local deadline=$((SECONDS + BOOT_TIMEOUT))
     while :; do
-        if SERIAL="$(avd_running_serial)"; then
-            return 0
-        fi
+        if SERIAL="$(avd_running_serial)"; then return 0; fi
         if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
             tail -n 30 "$EMULATOR_LOG" >&2 2>/dev/null || true
             fail "Emulator exited before '$AVD_NAME' appeared in adb; log: $EMULATOR_LOG"
@@ -380,7 +332,6 @@ ensure_emulator() {
         sleep 1
     done
 }
-
 wait_for_boot() {
     local deadline=$((SECONDS + BOOT_TIMEOUT)) state boot
     while :; do
@@ -389,30 +340,42 @@ wait_for_boot() {
         fi
         state="$("$ADB" -s "$SERIAL" get-state 2>/dev/null || true)"
         boot="$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]' || true)"
-        if [ "$state" = "device" ] && [ "$boot" = "1" ]; then
-            return 0
-        fi
-        if (( SECONDS >= deadline )); then
-            fail "Timed out after ${BOOT_TIMEOUT}s waiting for emulator $SERIAL ($AVD_NAME) to boot"
-        fi
+        [ "$state" = device ] && [ "$boot" = 1 ] && return 0
+        (( SECONDS >= deadline )) && fail "Timed out after ${BOOT_TIMEOUT}s waiting for emulator $SERIAL ($AVD_NAME) to boot"
         sleep 1
     done
 }
-
 wait_for_package_manager() {
     local deadline=$((SECONDS + PM_TIMEOUT)) path
     while :; do
         path="$("$ADB" -s "$SERIAL" shell pm path android 2>/dev/null | tr -d '\r' || true)"
-        if printf '%s\n' "$path" | grep -Eq '^package:/'; then
-            return 0
-        fi
-        if (( SECONDS >= deadline )); then
-            fail "Timed out after ${PM_TIMEOUT}s waiting for package manager on emulator $SERIAL ($AVD_NAME)"
-        fi
+        printf '%s\n' "$path" | grep -Eq '^package:/' && return 0
+        (( SECONDS >= deadline )) && fail "Timed out after ${PM_TIMEOUT}s waiting for package manager on emulator $SERIAL ($AVD_NAME)"
         sleep 1
     done
 }
-
+ensure_preview() {
+    [ "$HEADLESS" = 1 ] || return 0
+    if [ -n "$(scrcpy_preview_pid "$SERIAL" || true)" ]; then
+        echo "Reusing scrcpy preview for $SERIAL"
+        return 0
+    fi
+    [ -n "$SCRCPY" ] || fail "Emulator $SERIAL ($AVD_NAME) is headless and scrcpy is not available; install scrcpy or stop it with '$ADB -s $SERIAL emu kill' and rerun for a visible window"
+    SCRCPY_LOG="$(mktemp "${TMPDIR:-/tmp}/mariner-dev-scrcpy-$AVD_NAME.XXXXXX")" || fail "Could not create a private scrcpy log"
+    chmod 600 "$SCRCPY_LOG" 2>/dev/null || true
+    echo "Attaching scrcpy preview to $SERIAL..."
+    nohup "$SCRCPY" "--serial=$SERIAL" --keyboard=uhid --no-clipboard-autosync \
+        --hwdec=disabled --max-size=1280 "--window-title=Mariner $TARGET ($AVD_NAME)" \
+        >"$SCRCPY_LOG" 2>&1 </dev/null &
+    local pid=$!
+    disown "$pid" 2>/dev/null || true
+    sleep 1
+    if ! kill -0 "$pid" 2>/dev/null || [ -z "$(scrcpy_preview_pid "$SERIAL" || true)" ]; then
+        tail -n 30 "$SCRCPY_LOG" >&2 2>/dev/null || true
+        fail "scrcpy preview failed to start for emulator $SERIAL; emulator left running; log: $SCRCPY_LOG"
+    fi
+    echo "scrcpy preview attached to $SERIAL."
+}
 install_and_launch() {
     local output
     assert_emulator_identity
@@ -425,7 +388,6 @@ install_and_launch() {
     if printf '%s\n' "$output" | grep -E '^Failure' >/dev/null; then
         fail "Could not install $APK on emulator $SERIAL; emulator left running"
     fi
-
     assert_emulator_identity
     echo "Launching $COMPONENT on $SERIAL..."
     if ! output="$("$ADB" -s "$SERIAL" shell am start -W -n "$COMPONENT" 2>&1)"; then
@@ -442,6 +404,9 @@ resolve_sdk
 configure_target
 resolve_gpu_mode
 resolve_tools
+resolve_scrcpy
+PREFER_HEADLESS=0
+if is_linux_wayland && [ -n "$SCRCPY" ]; then PREFER_HEADLESS=1; fi
 require_system_image
 ensure_avd
 ensure_avd_config
@@ -449,5 +414,10 @@ build_app
 ensure_emulator
 wait_for_boot
 wait_for_package_manager
+ensure_preview
 install_and_launch
-echo "Mariner $TARGET is running on $SERIAL ($AVD_NAME); emulator left running."
+if [ "$HEADLESS" = 1 ]; then
+    echo "Mariner $TARGET is running on $SERIAL ($AVD_NAME) with scrcpy preview; emulator left running."
+else
+    echo "Mariner $TARGET is running on $SERIAL ($AVD_NAME); emulator left running."
+fi
