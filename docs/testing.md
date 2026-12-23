@@ -224,6 +224,21 @@
   string parity. Deferred TV surfaces are not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.
+- TV playback control tests cover `TvPlaybackControlsHolder` with an injected
+  clock (idle deadline boundaries, progress ticks not resetting the deadline,
+  interaction extending it, ineligible reveal and persistent visibility, 6
+  second fallback notice and fallback entry reveal, touch exploration reveal
+  and disabled auto-hide, recommended and infinite accessibility timeouts).
+  Robolectric Compose tests cover focus restore without activation on
+  directional/held Center reveal, repeated hide/reveal with rapid input,
+  paused/buffering/error visibility and focus, hidden versus revealed media
+  keys with held-repeat suppression, Back and Close exit, production touch
+  exploration listener timeout recalculation, and remote/semantics slider seek
+  and exit reachability. These are Robolectric JVM tests of deterministic
+  state, key handling, focus and simulated accessibility behavior in the test
+  harness; they do not prove physical TV/Fire TV remote input, real
+  accessibility services or uninterrupted video rendering, which remain
+  physical-device checks in `docs/release.md`.
 - M11 discovery-polish tests cover shared filter/sort draft validation and 422
   recovery (Browse/Favorites/Person credits reset to filter-free default
   sorts), account-fenced genre/library/person-search/person-name lookups with
