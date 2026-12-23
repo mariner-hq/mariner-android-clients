@@ -38,6 +38,21 @@ The shared server contract lives in the [Mariner repository](https://github.com/
 
 ## Development
 
+### Quickstart
+
+With an installed Android SDK image for `system-images;android-35;google_apis;x86_64` and `system-images;android-36;android-tv;x86_64`:
+
+```sh
+./scripts/dev.sh          # phone/tablet debug build in mariner-dev-phone
+./scripts/dev.sh tv       # Google Play Android TV debug build in mariner-dev-tv
+./scripts/dev.sh amazon   # Amazon Fire TV debug build in mariner-dev-tv
+./scripts/dev.sh --help
+```
+
+The first run creates the persistent dev AVDs with `avdmanager`; later runs reuse the running emulator for that target. Each run builds with the Gradle wrapper, waits with bounded timeouts for boot and the package manager, installs with `adb -s <emulator> install -r` to preserve app data and launches the app, then exits while leaving the emulator window running. The script never wipes AVDs, uninstalls apps or downloads missing SDK packages; if a required image is absent it fails with the exact `sdkmanager` command to run. The script resolves the SDK from `sdk.dir` in `local.properties`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`.
+
+### Build and verify
+
 Requirements: JDK 25, Android SDK with platform 37.2 and build-tools 37.0.0, and the committed Gradle wrapper.
 
 ```sh

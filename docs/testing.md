@@ -330,6 +330,20 @@ assemble/release gates, `--scope=docs` runs guards only, and `--scope=all` or
 A task is not done until applicable gates pass. Never disable a check to
 silence a warning; fix the violation or amend the ADR and guard together.
 
+## Local dev launcher
+
+`./scripts/dev.sh [mobile|tv|amazon]` is a local-only helper, not a CI gate or
+emulator instrumentation. It resolves the Android SDK from `sdk.dir` in
+`local.properties`, `ANDROID_HOME` or `ANDROID_SDK_ROOT`, builds the selected
+debug variant with the Gradle wrapper, creates or reuses the dedicated
+`mariner-dev-phone` or `mariner-dev-tv` AVD, waits with bounded timeouts for
+boot and package manager readiness, installs with `adb -s <serial> install -r`
+to preserve app data and launches the matching `MainActivity`, leaving the
+emulator running. It never wipes AVDs, uninstalls the app, touches
+non-emulator devices or downloads SDK packages. `--help` lists targets,
+persistent AVD names, SDK resolution order and timeout overrides; a missing
+system image fails with the explicit `sdkmanager` command.
+
 ## CI
 
 `.github/workflows/verify.yml` runs on `ubuntu-latest` with Temurin JDK 25,

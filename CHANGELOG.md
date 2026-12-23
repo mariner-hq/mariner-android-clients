@@ -217,6 +217,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   together and Refresh, ordered media sections with Watch together and
   Libraries after the leading section, accessible refresh/error feedback and
   compact/RTL/large-font reachability.
+- Local dev launcher (`./scripts/dev.sh [mobile|tv|amazon]`): debug build with
+  the Gradle wrapper, persistent dedicated phone/TV AVD creation or exact
+  reuse, bounded boot and package-manager waits, data-preserving `-r` install,
+  activity launch and a clear `--help`/error contract.
 
 ### Fixed
 
