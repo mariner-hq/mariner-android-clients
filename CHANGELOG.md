@@ -8,6 +8,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Mobile sign-in keyboard layout: with the IME open, the decorative horizon,
+  brand, tagline and heading collapse, scrolling clips to safe bounds, compact
+  normal text keeps credentials and Connect above the keyboard, and large text
+  scrolls naturally. The first step no longer repeats the Mariner title,
+  prompts use the muted theme token, and the remote cleartext warning shows
+  the normalized effective HTTP address on both steps without query, fragment
+  or credential leakage or downgrade advice. TV and mobile credentials
+  summaries show normalized addresses without query, fragment or embedded
+  credentials and never echo invalid input, while login state diagnostics
+  redact address, username and password.
+
 - Foundation hardening adapted from the Apple client: mount-scoped API
   credentials, retry policy, contextual 401 mapping, clear-text remote warning,
   Android Keystore encrypted session persistence, server/account-scoped offline
@@ -243,6 +254,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- TV sign-in with the keyboard open now reserves the IME-safe viewport for the
+  focused field, warning or validation error and Connect with token margins. The
+  measured server summary yields when it cannot fit, returns when the keyboard
+  closes, and keyboard-open overflow keeps the focused field fully visible with
+  token margins in short viewports while other actions stay reachable by
+  scrolling across default, Arabic RTL and 150 percent text. Geometry tests use
+  the real localized credential error and inset bounds and assert focus,
+  unclipped field height, warning, action touch targets and comfortable margins
+  above the keyboard.
 - Unknown host failures, including wrapped causes, on mobile and TV now show the
   localized connection and server address guidance instead of claiming the
   device is offline, while timeout and certificate messages stay specific and

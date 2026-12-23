@@ -197,9 +197,11 @@
     <string name="tvHome_seasonEpisode">Saison %1$d, épisode %2$d</string>
     <string name="tvHome_showCount">Séries : %1$d</string>
     <string name="tvHome_upNext">À suivre</string>
+    <string name="tvLogin_changeServer">Changer de serveur</string>
     <string name="tvLogin_cleartextWarning">Ce serveur utilise une connexion HTTP non chiffrée. Utilisez HTTPS, sauf s\'il s\'agit d\'un réseau local de confiance.</string>
     <string name="tvLogin_connect">Se connecter</string>
     <string name="tvLogin_connecting">Connexion…</string>
+    <string name="tvLogin_continue">Continuer</string>
     <string name="tvLogin_invalidServer">Saisissez une adresse de serveur valide</string>
     <string name="tvLogin_missingFields">Saisissez l\'adresse du serveur, le nom d\'utilisateur et le mot de passe pour continuer.</string>
     <string name="tvLogin_password">Mot de passe</string>

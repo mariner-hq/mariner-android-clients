@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -69,7 +70,9 @@ class PlaybackScreenHardeningTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
         ).fetchSemanticsNodes()
         assertTrue(progressNodes.isEmpty())
-        composeRule.onNodeWithText(context.getString(R.string.playback_play)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_playDescription)
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -97,6 +100,11 @@ class PlaybackScreenHardeningTest {
                 )
             }
         }
+        composeRule.onNodeWithText(context.getString(R.string.playback_hdrToneMapped))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
         composeRule.onNodeWithText(context.getString(R.string.playback_hdrToneMapped))
             .assertIsDisplayed()
 
@@ -183,14 +191,26 @@ class PlaybackScreenHardeningTest {
         }
 
         composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        )
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeAdaptive))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonProbePending))
-            .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.playback_play))
-            .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+            .performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_playDescription)
+        )
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, toggles)
     }

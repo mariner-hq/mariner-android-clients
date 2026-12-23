@@ -2,11 +2,13 @@ package blue.mariner.mariner.playback
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -18,32 +20,61 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 
+/** Compact in-player notice shown only while adaptive fallback is active. */
 @Composable
-internal fun PlaybackModeSummary(state: PlaybackUiState, compact: Boolean = false) {
-    val mode = state.mode ?: return
-    val verticalPadding = if (compact) MarinerSpacing.sm else MarinerSpacing.md
+internal fun PlaybackFallbackNotice(state: PlaybackUiState, modifier: Modifier = Modifier) {
+    if (!state.isFallback) return
+    val media = playbackMediaColors()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.lg, vertical = verticalPadding)
-            .semantics(mergeDescendants = true) {},
+            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         Text(
-            text = stringResource(R.string.playback_modeLabel),
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.TextMuted
+            text = stringResource(R.string.playback_fallbackTitle),
+            style = MaterialTheme.typography.titleMedium,
+            color = media.content
         )
         Text(
-            text = stringResource(modeLabelResource(mode)),
-            style = MaterialTheme.typography.labelLarge,
-            color = MarinerPalette.PortLight
+            text = stringResource(R.string.playback_fallbackMessage),
+            style = MaterialTheme.typography.bodySmall,
+            color = media.mutedContent
         )
+    }
+}
+
+/** Technical playback mode details shown inside player settings. */
+@Composable
+internal fun PlaybackModeDetails(state: PlaybackUiState, modifier: Modifier = Modifier) {
+    val mode = state.mode ?: return
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            Text(
+                text = stringResource(R.string.playback_modeLabel),
+                style = MaterialTheme.typography.labelMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+            Text(
+                text = stringResource(modeLabelResource(mode)),
+                style = MaterialTheme.typography.labelLarge,
+                color = MarinerPalette.OnSurface
+            )
+        }
         if (isToneMappedFallback(state)) {
             Text(
                 text = stringResource(R.string.playback_hdrToneMapped),
                 style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.Warning,
+                color = MarinerPalette.OnSurfaceVariant,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
@@ -69,7 +100,7 @@ internal fun PlaybackModeSummary(state: PlaybackUiState, compact: Boolean = fals
                 style = MaterialTheme.typography.bodySmall,
                 color = MarinerPalette.OnSurfaceVariant
             )
-        } else if (!compact) {
+        } else {
             state.reason?.let { reason ->
                 Text(
                     text = stringResource(reasonMessageResource(reason)),

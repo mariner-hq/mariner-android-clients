@@ -178,6 +178,29 @@ object ShellWireFixtures {
         }
     """.trimIndent()
 
+    val STATS_RESPONSE_JSON: String = """
+        {
+          "total_watched_seconds": 0,
+          "total_completed_items": 0,
+          "total_plays": 0,
+          "monthly": []
+        }
+    """.trimIndent()
+
+    const val THEME_NAME = "Fixture Theme"
+
+    val THEMES_RESPONSE_JSON: String = """
+        [
+          {
+            "id": "fixture-theme",
+            "name": "$THEME_NAME",
+            "description": "Deterministic shell fixture theme",
+            "source": "custom",
+            "active": true
+          }
+        ]
+    """.trimIndent()
+
     val LOGOUT_RESPONSE_JSON: String = """{"status":"logged_out"}"""
 
     const val LOCALE_BOOT_SCRIPT: String =

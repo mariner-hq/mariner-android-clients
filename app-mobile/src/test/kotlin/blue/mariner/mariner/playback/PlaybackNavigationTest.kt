@@ -145,9 +145,16 @@ class PlaybackRouteNavigationTest {
             playbackViewModel.uiState.value.phase == PlaybackUiPhase.Ready
         }
         composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_modeLabel))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeDirect))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+            .performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
             .performClick()
         composeRule.waitForIdle()

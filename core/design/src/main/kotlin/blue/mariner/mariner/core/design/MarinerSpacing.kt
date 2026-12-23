@@ -13,4 +13,13 @@ object MarinerSpacing {
     val xxl: Dp = 24.dp
     val minTouchTarget: Dp = 48.dp
     val maxContentWidth: Dp = 720.dp
+
+    /** Shared bounded metrics for adaptive auth and first-run surfaces. */
+    val authFormMaxWidth: Dp = 480.dp
+    val authBrandMaxWidth: Dp = 240.dp
+    val authBrandMinWidth: Dp = 140.dp
+    val authContentMinWidth: Dp = 300.dp
+    val authHorizontalMinWidth: Dp = 540.dp
+    val authMarkMaxSize: Dp = 126.dp
+    val authMarkMinSize: Dp = 56.dp
 }

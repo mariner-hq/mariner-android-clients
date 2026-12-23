@@ -197,9 +197,11 @@
     <string name="tvHome_seasonEpisode">الموسم %1$d، الحلقة %2$d</string>
     <string name="tvHome_showCount">المسلسلات: %1$d</string>
     <string name="tvHome_upNext">التالي</string>
+    <string name="tvLogin_changeServer">تغيير الخادم</string>
     <string name="tvLogin_cleartextWarning">يستخدم هذا الخادم اتصال HTTP غير مشفر. استخدم HTTPS ما لم تكن هذه شبكة محلية موثوقة.</string>
     <string name="tvLogin_connect">اتصال</string>
     <string name="tvLogin_connecting">جارٍ الاتصال…</string>
+    <string name="tvLogin_continue">متابعة</string>
     <string name="tvLogin_invalidServer">أدخل عنوان خادم صالحًا</string>
     <string name="tvLogin_missingFields">أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة.</string>
     <string name="tvLogin_password">كلمة المرور</string>

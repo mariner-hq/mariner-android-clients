@@ -7,7 +7,6 @@ import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
-import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
@@ -104,11 +103,7 @@ class PlaybackHlsCleanupTest {
     @Test
     fun `same server session id late start cleanup keeps B reader owned until close`() = runTest {
         val gateway = hlsGateway()
-        val readers = Collections.synchronizedMap(mutableMapOf<String, MutableSet<String>>())
-        val readerLock = Any()
-        fun readersFor(sessionId: String): Set<String> = synchronized(readerLock) {
-            readers[sessionId]?.toSet().orEmpty()
-        }
+        val readers = SharedSessionReaders()
         val startAEntered = CompletableDeferred<Unit>()
         val releaseA = CompletableDeferred<Unit>()
         var calls = 0
@@ -119,19 +114,20 @@ class PlaybackHlsCleanupTest {
                 startAEntered.complete(Unit)
                 releaseA.await()
             }
-            synchronized(readerLock) {
-                readers.getOrPut("shared-session") { mutableSetOf() }.add(clientId)
-            }
+            readers.attach("shared-session", clientId)
             hlsResponse(request, sessionId = "shared-session")
         }
+        val finalDetachEntered = CompletableDeferred<Unit>()
+        val releaseFinalDetach = CompletableDeferred<Unit>()
+        val finalDetachFinished = CompletableDeferred<Unit>()
         gateway.endHlsHandler = { sessionId, clientSessionId ->
-            val attached = synchronized(readerLock) { readers[sessionId] }
-            if (attached != null) {
-                attached.remove(clientSessionId.orEmpty())
-                if (attached.isEmpty()) {
-                    synchronized(readerLock) { readers.remove(sessionId) }
-                }
+            val clientId = clientSessionId.orEmpty()
+            if (clientId == "client-2") {
+                finalDetachEntered.complete(Unit)
+                releaseFinalDetach.await()
             }
+            readers.detach(sessionId, clientId)
+            if (clientId == "client-2") finalDetachFinished.complete(Unit)
         }
         val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.createPlaybackViewModel(
@@ -147,59 +143,61 @@ class PlaybackHlsCleanupTest {
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
-        assertEquals(setOf("client-2"), readersFor("shared-session"))
+        assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
 
         releaseA.complete(Unit)
         awaitCondition {
             gateway.endHlsRequests.size == 1 &&
-                readersFor("shared-session") == setOf("client-2")
+                readers.snapshot("shared-session") == setOf("client-2")
         }
 
         assertEquals("shared-session", gateway.endHlsRequests.single().sessionId)
         assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
-        assertEquals(setOf("client-2"), readersFor("shared-session"))
+        assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
         assertTrue(viewModel.uiState.value.isPlaying)
         assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
 
         viewModel.close()
-        awaitCondition { gateway.endHlsRequests.size == 2 }
+        awaitCondition { finalDetachEntered.isCompleted }
+        try {
+            assertEquals(2, gateway.endHlsRequests.size)
+            assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
+        } finally {
+            releaseFinalDetach.complete(Unit)
+        }
+        awaitCondition { finalDetachFinished.isCompleted }
+
+        assertEquals("shared-session", gateway.endHlsRequests.last().sessionId)
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
-        assertTrue(readersFor("shared-session").isEmpty())
+        assertTrue(readers.snapshot("shared-session").isEmpty())
     }
 
     @Test
     fun `delayed delete for old reader does not detach same id replacement reader`() = runTest {
         val gateway = hlsGateway()
-        val readers = Collections.synchronizedMap(mutableMapOf<String, MutableSet<String>>())
-        val readerLock = Any()
-        fun readersFor(sessionId: String): Set<String> = synchronized(readerLock) {
-            readers[sessionId]?.toSet().orEmpty()
-        }
+        val readers = SharedSessionReaders()
         gateway.startHlsHandler = { request ->
-            synchronized(readerLock) {
-                readers.getOrPut("shared-session") { mutableSetOf() }
-                    .add(request.clientSessionId.orEmpty())
-            }
+            readers.attach("shared-session", request.clientSessionId.orEmpty())
             hlsResponse(request, sessionId = "shared-session")
         }
         val deleteStarted = CompletableDeferred<Unit>()
         val deleteGate = CompletableDeferred<Unit>()
         val deleteFinished = CompletableDeferred<Unit>()
-        var deleteCalls = 0
+        val finalDetachEntered = CompletableDeferred<Unit>()
+        val releaseFinalDetach = CompletableDeferred<Unit>()
+        val finalDetachFinished = CompletableDeferred<Unit>()
         gateway.endHlsHandler = { sessionId, clientSessionId ->
-            deleteCalls += 1
-            if (deleteCalls == 1) {
+            val clientId = clientSessionId.orEmpty()
+            if (clientId == "client-1") {
                 deleteStarted.complete(Unit)
                 deleteGate.await()
+            } else if (clientId == "client-2") {
+                finalDetachEntered.complete(Unit)
+                releaseFinalDetach.await()
             }
-            val attached = synchronized(readerLock) { readers[sessionId] }
-            if (attached != null) {
-                attached.remove(clientSessionId.orEmpty())
-                if (attached.isEmpty()) {
-                    synchronized(readerLock) { readers.remove(sessionId) }
-                }
-            }
-            if (deleteCalls == 1) deleteFinished.complete(Unit)
+            readers.detach(sessionId, clientId)
+            if (clientId == "client-1") deleteFinished.complete(Unit)
+            if (clientId == "client-2") finalDetachFinished.complete(Unit)
         }
         val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.createPlaybackViewModel(
@@ -215,28 +213,35 @@ class PlaybackHlsCleanupTest {
 
         viewModel.onBackground()
         awaitCondition { deleteStarted.isCompleted }
-        assertEquals(setOf("client-1"), readersFor("shared-session"))
+        assertEquals(setOf("client-1"), readers.snapshot("shared-session"))
         viewModel.onForeground()
         viewModel.togglePlayPause()
         awaitCondition { engine.prepares.size == 2 }
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
-        assertEquals(setOf("client-1", "client-2"), readersFor("shared-session"))
+        assertEquals(setOf("client-1", "client-2"), readers.snapshot("shared-session"))
         assertTrue(viewModel.uiState.value.isPlaying)
 
         deleteGate.complete(Unit)
         awaitCondition { deleteFinished.isCompleted }
-        assertEquals(setOf("client-2"), readersFor("shared-session"))
+        assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
         assertTrue(viewModel.uiState.value.isPlaying)
         assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
         assertEquals(0, engine.playCalls)
         assertEquals("client-1", gateway.endHlsRequests.single().clientSessionId)
 
         viewModel.close()
-        awaitCondition { gateway.endHlsRequests.size == 2 }
+        awaitCondition { finalDetachEntered.isCompleted }
+        try {
+            assertEquals(2, gateway.endHlsRequests.size)
+            assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
+        } finally {
+            releaseFinalDetach.complete(Unit)
+        }
+        awaitCondition { finalDetachFinished.isCompleted }
         assertEquals("shared-session", gateway.endHlsRequests.last().sessionId)
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
-        assertTrue(readersFor("shared-session").isEmpty())
+        assertTrue(readers.snapshot("shared-session").isEmpty())
     }
 
     @Test
@@ -540,5 +545,28 @@ class PlaybackHlsCleanupTest {
         assertTrue(engine.prepares.isEmpty())
         assertTrue(gateway.endHlsRequests.isEmpty())
         viewModel.close()
+    }
+}
+
+private class SharedSessionReaders {
+    private val lock = Any()
+    private val readers = mutableMapOf<String, MutableSet<String>>()
+
+    fun snapshot(sessionId: String): Set<String> = synchronized(lock) {
+        readers[sessionId]?.toSet().orEmpty()
+    }
+
+    fun attach(sessionId: String, clientSessionId: String) {
+        synchronized(lock) {
+            readers.getOrPut(sessionId) { mutableSetOf() }.add(clientSessionId)
+        }
+    }
+
+    fun detach(sessionId: String, clientSessionId: String) {
+        synchronized(lock) {
+            val attached = readers[sessionId] ?: return
+            attached.remove(clientSessionId)
+            if (attached.isEmpty()) readers.remove(sessionId)
+        }
     }
 }

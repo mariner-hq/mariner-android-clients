@@ -39,6 +39,68 @@ object MarinerPalette {
     val OnMedia: Color get() = token("on-media")
     val Accent: Color get() = token("accent-sea-glass")
     val OnPrimary: Color get() = token("on-primary")
+
+    /**
+     * Resolved container for an enabled primary action. Valid server pairs
+     * keep the server `primary`; otherwise it is the opaque pair container
+     * that matches [PrimaryActionContent]. Shared by mobile and TV.
+     */
+    val PrimaryActionContainer: Color
+        get() = primaryActionColors(MarinerThemeRuntime.current).container
+
+    /**
+     * Accessible foreground for an enabled primary action container. Valid
+     * server pairs are preserved verbatim; a low-contrast `on-primary` falls
+     * back to the strongest contrasting semantic foreground token, then to a
+     * trusted black/white extreme, without rewriting the resolved theme tokens
+     * globally.
+     */
+    val PrimaryActionContent: Color
+        get() = primaryActionColors(MarinerThemeRuntime.current).content
+
+    internal fun primaryActionColors(snapshot: MarinerThemeSnapshot): PrimaryActionColors =
+        snapshot.resolvedPrimaryActionColors
+
+    internal fun primaryActionContent(snapshot: MarinerThemeSnapshot): Color =
+        primaryActionColors(snapshot).content
+
+    internal fun resolvePrimaryActionColors(snapshot: MarinerThemeSnapshot): PrimaryActionColors {
+        val container = token(snapshot, "primary")
+        val preferred = token(snapshot, "on-primary")
+        val alternatives = PRIMARY_ACTION_CONTENT_TOKENS.map { token(snapshot, it) }
+        val backdrops = if (container.alpha >= 1f) {
+            emptyList()
+        } else {
+            buildList {
+                for (name in PRIMARY_ACTION_BACKDROP_TOKENS) add(token(snapshot, name))
+                add(MarinerContrast.TrustedBlack)
+                add(MarinerContrast.TrustedWhite)
+            }
+        }
+        val resolved = MarinerContrast.resolveAccessibleForeground(
+            background = container,
+            preferred = preferred,
+            alternatives = alternatives,
+            backdrops = backdrops
+        )
+        if (resolved.meetsMinimum) {
+            return PrimaryActionColors(container = container, content = resolved.color)
+        }
+        return opaqueActionFallback(isLight = snapshot.isLight)
+    }
+
+    private fun opaqueActionFallback(isLight: Boolean): PrimaryActionColors = if (isLight) {
+        PrimaryActionColors(
+            container = MarinerContrast.TrustedBlack,
+            content = MarinerContrast.TrustedWhite
+        )
+    } else {
+        PrimaryActionColors(
+            container = MarinerContrast.TrustedWhite,
+            content = MarinerContrast.TrustedBlack
+        )
+    }
+
     val Outline: Color get() = token("outline")
     val OutlineVariant: Color get() = token("outline-variant")
     val Error: Color get() = token("error")
@@ -70,4 +132,32 @@ object MarinerPalette {
                     brandPortLightGlow
                 }
         }
+
+    private val PRIMARY_ACTION_CONTENT_TOKENS = listOf(
+        "primary-foreground",
+        "on-primary-fixed",
+        "on-primary-fixed-variant",
+        "on-primary-container",
+        "on-surface",
+        "on-background",
+        "text-foam",
+        "on-surface-variant",
+        "muted-foreground",
+        "on-secondary",
+        "on-tertiary",
+        "inverse-on-surface"
+    )
+
+    private val PRIMARY_ACTION_BACKDROP_TOKENS = listOf(
+        "background",
+        "surface",
+        "card",
+        "surface-container-lowest",
+        "surface-container-low",
+        "surface-container",
+        "surface-container-high",
+        "surface-container-highest"
+    )
 }
+
+internal data class PrimaryActionColors(val container: Color, val content: Color)

@@ -535,9 +535,11 @@
     <string name="home_title">Start</string>
     <string name="home_unknownTitle">Ohne Titel</string>
     <string name="home_upNext">Als Nächstes</string>
-    <string name="login_cleartextWarning">Dieser Server verwendet eine unverschlüsselte HTTP-Verbindung. Verwende HTTPS, sofern es kein vertrauenswürdiges lokales Netzwerk ist.</string>
+    <string name="login_changeServer">Server ändern</string>
+    <string name="login_cleartextWarning">Verbindung über unverschlüsseltes HTTP. Anmeldedaten werden ohne Verschlüsselung gesendet.</string>
     <string name="login_connect">Verbinden</string>
     <string name="login_connecting">Verbindung wird hergestellt…</string>
+    <string name="login_continue">Weiter</string>
     <string name="login_invalidServer">Gib eine gültige Serveradresse ein</string>
     <string name="login_missingFields">Gib Serveradresse, Benutzername und Passwort ein, um fortzufahren.</string>
     <string name="login_password">Passwort</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">Gespeicherte Sitzungsdaten konnten nicht sicher gelesen werden. Melde dich erneut an.</string>
     <string name="login_signOutClearFailed">Auf diesem Gerät abgemeldet, aber gespeicherte Sitzungsdaten konnten nicht vollständig gelöscht werden.</string>
     <string name="login_tagline">Deine selbst gehosteten Medien an einem ruhigen Ort.</string>
-    <string name="login_title">Bei Mariner anmelden</string>
+    <string name="login_title">Anmelden</string>
     <string name="login_username">Benutzername</string>
     <string name="login_usernamePlaceholder">Dein Benutzername</string>
     <string name="onboarding_back">Zurück</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">Kapitel werden noch analysiert.</string>
     <string name="playback_chaptersTitle">Kapitel</string>
     <string name="playback_close">Schließen</string>
+    <string name="playback_controlsShow">Wiedergabesteuerung anzeigen</string>
     <string name="playback_durationUnknown">Unbekannte Dauer</string>
     <string name="playback_ended">Wiedergabe beendet</string>
     <string name="playback_endedMessage">Du hast das Ende dieses Eintrags erreicht.</string>

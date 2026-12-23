@@ -535,9 +535,11 @@
     <string name="home_title">الرئيسية</string>
     <string name="home_unknownTitle">بلا عنوان</string>
     <string name="home_upNext">التالي</string>
-    <string name="login_cleartextWarning">يستخدم هذا الخادم اتصال HTTP غير مشفر. استخدم HTTPS ما لم تكن هذه شبكة محلية موثوقة.</string>
+    <string name="login_changeServer">تغيير الخادم</string>
+    <string name="login_cleartextWarning">يتصل هذا الجهاز عبر HTTP غير مشفّر. تُرسل بيانات الدخول دون تشفير.</string>
     <string name="login_connect">اتصال</string>
     <string name="login_connecting">جارٍ الاتصال…</string>
+    <string name="login_continue">متابعة</string>
     <string name="login_invalidServer">أدخل عنوان خادم صالحًا</string>
     <string name="login_missingFields">أدخل عنوان الخادم واسم المستخدم وكلمة المرور للمتابعة.</string>
     <string name="login_password">كلمة المرور</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">تعذّر قراءة بيانات الجلسة المحفوظة بأمان. سجّل الدخول مرة أخرى.</string>
     <string name="login_signOutClearFailed">تم تسجيل الخروج على هذا الجهاز، لكن تعذّر مسح بيانات الجلسة المحفوظة بالكامل.</string>
     <string name="login_tagline">وسائطك المستضافة ذاتيًا في مكان واحد هادئ.</string>
-    <string name="login_title">تسجيل الدخول إلى Mariner</string>
+    <string name="login_title">تسجيل الدخول</string>
     <string name="login_username">اسم المستخدم</string>
     <string name="login_usernamePlaceholder">اسم المستخدم</string>
     <string name="onboarding_back">رجوع</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">لا تزال الفصول قيد التحليل.</string>
     <string name="playback_chaptersTitle">الفصول</string>
     <string name="playback_close">إغلاق</string>
+    <string name="playback_controlsShow">إظهار عناصر التحكم في التشغيل</string>
     <string name="playback_durationUnknown">مدة غير معروفة</string>
     <string name="playback_ended">انتهى التشغيل</string>
     <string name="playback_endedMessage">لقد وصلت إلى نهاية هذا العنصر.</string>

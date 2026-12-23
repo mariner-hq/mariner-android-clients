@@ -101,10 +101,16 @@ class ProductionTvShellSmokeTest {
         val scenario = launch()
         awaitLogin()
 
+        val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
+        serverField.performTextInput(server.baseUrl())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
         val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields[0].performTextInput(server.baseUrl())
-        fields[1].performTextInput(ShellWireFixtures.USERNAME)
-        fields[2].performTextInput(ShellWireFixtures.PASSWORD)
+        fields[0].performTextInput(ShellWireFixtures.USERNAME)
+        fields[1].performTextInput(ShellWireFixtures.PASSWORD)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
             .assertIsEnabled()
@@ -252,6 +258,7 @@ class ProductionTvShellSmokeTest {
     private fun awaitSignedInText(text: String, allowTransientLogin: Boolean = false) {
         val loginTitle = context.getString(R.string.tvLogin_title)
         val connectText = context.getString(R.string.tvLogin_connect)
+        val continueText = context.getString(R.string.tvLogin_continue)
         val sessionNotices = listOf(
             R.string.tvLogin_sessionExpired,
             R.string.tvLogin_sessionNotSaved,
@@ -272,7 +279,7 @@ class ProductionTvShellSmokeTest {
                     return@waitUntil true
                 }
                 val loginVisible = hasText(loginTitle)
-                val loginReady = hasText(connectText)
+                val loginReady = hasText(connectText) || hasText(continueText)
                 val bounced = loginVisible && (loginReady || !allowTransientLogin)
                 if (bounced) {
                     failure = AssertionError(

@@ -535,9 +535,11 @@
     <string name="home_title">Accueil</string>
     <string name="home_unknownTitle">Sans titre</string>
     <string name="home_upNext">À suivre</string>
-    <string name="login_cleartextWarning">Ce serveur utilise une connexion HTTP non chiffrée. Utilisez HTTPS, sauf s\'il s\'agit d\'un réseau local de confiance.</string>
+    <string name="login_changeServer">Changer de serveur</string>
+    <string name="login_cleartextWarning">Connexion via HTTP non chiffré. Les identifiants sont envoyés sans chiffrement.</string>
     <string name="login_connect">Se connecter</string>
     <string name="login_connecting">Connexion…</string>
+    <string name="login_continue">Continuer</string>
     <string name="login_invalidServer">Saisissez une adresse de serveur valide</string>
     <string name="login_missingFields">Saisissez l\'adresse du serveur, le nom d\'utilisateur et le mot de passe pour continuer.</string>
     <string name="login_password">Mot de passe</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">Les données de session enregistrées n’ont pas pu être lues en toute sécurité. Reconnectez-vous.</string>
     <string name="login_signOutClearFailed">Déconnecté sur cet appareil, mais les données de session enregistrées n’ont pas pu être entièrement effacées.</string>
     <string name="login_tagline">Vos médias auto-hébergés, réunis au même endroit.</string>
-    <string name="login_title">Se connecter à Mariner</string>
+    <string name="login_title">Se connecter</string>
     <string name="login_username">Nom d\'utilisateur</string>
     <string name="login_usernamePlaceholder">Votre nom d\'utilisateur</string>
     <string name="onboarding_back">Retour</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">Les chapitres sont en cours d\'analyse.</string>
     <string name="playback_chaptersTitle">Chapitres</string>
     <string name="playback_close">Fermer</string>
+    <string name="playback_controlsShow">Afficher les commandes de lecture</string>
     <string name="playback_durationUnknown">Durée inconnue</string>
     <string name="playback_ended">Lecture terminée</string>
     <string name="playback_endedMessage">Vous avez atteint la fin de cet élément.</string>

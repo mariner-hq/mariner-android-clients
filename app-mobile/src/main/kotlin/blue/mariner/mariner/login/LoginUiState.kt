@@ -8,7 +8,8 @@ data class LoginUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val noticeMessage: String? = null,
-    val isCleartextRemote: Boolean = false
+    val isCleartextRemote: Boolean = false,
+    val failureTarget: LoginField? = null
 ) {
     val canSubmit: Boolean
         get() = serverAddress.isNotBlank() &&
@@ -17,8 +18,8 @@ data class LoginUiState(
             !isSubmitting
 
     override fun toString(): String =
-        "LoginUiState(serverAddress=$serverAddress, username=$username, " +
+        "LoginUiState(serverAddress=<redacted>, username=<redacted>, " +
             "password=<redacted>, isSubmitting=$isSubmitting, " +
             "errorMessage=$errorMessage, noticeMessage=$noticeMessage, " +
-            "isCleartextRemote=$isCleartextRemote)"
+            "isCleartextRemote=$isCleartextRemote, failureTarget=$failureTarget)"
 }

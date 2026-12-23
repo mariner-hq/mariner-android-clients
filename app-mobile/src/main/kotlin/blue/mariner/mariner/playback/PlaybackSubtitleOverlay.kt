@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 
@@ -24,9 +23,16 @@ import blue.mariner.mariner.core.design.MarinerSpacing
  * stay aligned. Colours and spacing use shared Mariner tokens.
  */
 @Composable
-internal fun PlaybackSubtitleOverlay(text: String?, modifier: Modifier = Modifier) {
+internal fun PlaybackSubtitleOverlay(
+    text: String?,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
     val display = text?.trim().orEmpty()
     if (display.isEmpty()) return
+    val media = playbackMediaColors()
+    val outerVerticalPadding = if (compact) MarinerSpacing.xs else MarinerSpacing.md
+    val innerVerticalPadding = if (compact) MarinerSpacing.xs else MarinerSpacing.sm
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
@@ -34,20 +40,20 @@ internal fun PlaybackSubtitleOverlay(text: String?, modifier: Modifier = Modifie
         Surface(
             modifier = Modifier.padding(
                 horizontal = MarinerSpacing.lg,
-                vertical = MarinerSpacing.md
+                vertical = outerVerticalPadding
             ),
             shape = RoundedCornerShape(MarinerRadius.small),
-            color = MarinerPalette.MaritimeOuter.copy(alpha = SUBTITLE_SCRIM_ALPHA)
+            color = media.scrim.copy(alpha = SUBTITLE_SCRIM_ALPHA)
         ) {
             Text(
                 text = display,
                 style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnMedia,
+                color = media.content,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(
                         horizontal = MarinerSpacing.md,
-                        vertical = MarinerSpacing.sm
+                        vertical = innerVerticalPadding
                     )
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )

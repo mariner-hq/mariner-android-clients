@@ -46,6 +46,10 @@ class MarinerThemeSnapshot(
 
     val isLight: Boolean get() = colorScheme == "light"
 
+    internal val resolvedPrimaryActionColors: PrimaryActionColors by lazy {
+        MarinerPalette.resolvePrimaryActionColors(this)
+    }
+
     val showRatingText: Boolean get() = capabilities.showRatingText
 
     /** Resolved colour for a server palette token, or null when unavailable. */

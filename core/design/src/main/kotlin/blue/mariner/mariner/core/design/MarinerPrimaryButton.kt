@@ -31,8 +31,8 @@ fun MarinerPrimaryButton(
         enabled = enabled && !loading,
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MarinerPalette.Primary,
-            contentColor = MarinerPalette.OnPrimary,
+            containerColor = MarinerPalette.PrimaryActionContainer,
+            contentColor = MarinerPalette.PrimaryActionContent,
             disabledContainerColor = MarinerPalette.SurfaceContainerHigh,
             disabledContentColor = MarinerPalette.TextMuted
         )

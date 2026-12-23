@@ -5,8 +5,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -24,8 +26,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,6 +148,12 @@ class MarinerComponentsTest {
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
         composeRule.onNode(hasSetTextAction()).performTextInput("https://media.example.com")
         assertEquals("https://media.example.com", value)
+        composeRule.onNode(hasSetTextAction()).assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.EditableText,
+                AnnotatedString("https://media.example.com")
+            )
+        )
     }
 
     @Test
@@ -193,6 +205,109 @@ class MarinerComponentsTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("secret")
         composeRule.waitForIdle()
         assertEquals("secret", value)
+    }
+
+    @Test
+    fun `password field masks accessible text while preserving edits actions and autofill`() {
+        val initialSecret = "initial-secret"
+        var value by mutableStateOf(initialSecret)
+        var actions = 0
+        composeRule.setContent {
+            MarinerTheme {
+                MarinerTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = "Password",
+                    isPassword = true,
+                    imeAction = ImeAction.Done,
+                    onImeAction = { actions += 1 },
+                    contentType = ContentType.Password
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assertIsDisplayed()
+        composeRule.onNodeWithText("Password").assertIsDisplayed()
+        val config = field.fetchSemanticsNode().config
+        val maskedInitial = AnnotatedString("\u2022".repeat(initialSecret.length))
+        assertEquals(maskedInitial, config[SemanticsProperties.EditableText])
+        assertEquals(maskedInitial, config[SemanticsProperties.InputText])
+        assertFalse(config[SemanticsProperties.EditableText].text.contains(initialSecret))
+        assertTrue(config.contains(SemanticsProperties.Password))
+        assertEquals(true, config[SemanticsProperties.IsPasswordObfuscated])
+        assertEquals(ContentType.Password, config[SemanticsProperties.ContentType])
+        assertTrue(config.contains(SemanticsProperties.FillableData))
+        assertTrue(config.contains(SemanticsProperties.ContentDataType))
+        assertTrue(config.contains(SemanticsActions.OnFillData))
+        assertTrue(config.contains(SemanticsActions.SetText))
+        assertTrue(config.contains(SemanticsActions.InsertTextAtCursor))
+        assertTrue(config.contains(SemanticsActions.OnImeAction))
+
+        val replacementSecret = "new-secret"
+        field.performTextReplacement(replacementSecret)
+        composeRule.waitForIdle()
+        assertEquals(replacementSecret, value)
+        val maskedReplacement = AnnotatedString("\u2022".repeat(replacementSecret.length))
+        val updated = field.fetchSemanticsNode().config
+        assertEquals(maskedReplacement, updated[SemanticsProperties.EditableText])
+        assertEquals(maskedReplacement, updated[SemanticsProperties.InputText])
+        assertFalse(updated[SemanticsProperties.EditableText].text.contains(replacementSecret))
+
+        field.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, actions)
+    }
+
+    @Test
+    fun `focused password field masks accessible text and keeps mask length in sync`() {
+        val focusRequester = FocusRequester()
+        var value by mutableStateOf("")
+        composeRule.setContent {
+            MarinerTheme {
+                Column {
+                    MarinerTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        label = "Password",
+                        isPassword = true,
+                        focusRequester = focusRequester
+                    )
+                    LaunchedEffect(Unit) {
+                        focusRequester.requestFocus()
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        assertEquals(
+            AnnotatedString(""),
+            field.fetchSemanticsNode().config[SemanticsProperties.EditableText]
+        )
+
+        val secret = "typed-secret"
+        field.performTextInput(secret)
+        composeRule.waitForIdle()
+        assertEquals(secret, value)
+        field.assertIsFocused()
+        val config = field.fetchSemanticsNode().config
+        val masked = AnnotatedString("\u2022".repeat(secret.length))
+        assertEquals(masked, config[SemanticsProperties.EditableText])
+        assertEquals(masked, config[SemanticsProperties.InputText])
+        assertFalse(config[SemanticsProperties.EditableText].text.contains(secret))
+        assertTrue(config.contains(SemanticsProperties.IsEditable))
+
+        field.performTextReplacement("")
+        composeRule.waitForIdle()
+        assertEquals("", value)
+        assertEquals(
+            AnnotatedString(""),
+            field.fetchSemanticsNode().config[SemanticsProperties.EditableText]
+        )
     }
 
     @Test

@@ -133,6 +133,17 @@ XML colour and theme resources, `MarinerTypography`, `MarinerSpacing`
 (including the 48dp minimum touch target), `MarinerRadius` and the Port Light
 vector mark and app icon. Apps use `MarinerTheme`, `MarinerPalette` and shared
 tokens; raw colour or typography literals belong only in `core:design`.
+`MarinerContrast` owns composited WCAG checks, keeping valid server
+`on-primary` pairs and choosing the strongest accessible semantic foreground
+when an enabled primary action pair falls below 4.5:1. If every semantic
+foreground fails, it falls back to trusted black/white extremes, and when no
+foreground can pass over a translucent container on bright and dark video it
+uses a safe opaque black/white action pair without rewriting resolved
+theme tokens. The resolved pair is cached once per immutable
+`MarinerThemeSnapshot` with an opaque-container fast path and is shared by
+mobile and TV primary actions. Playback chrome gradients fade their dark
+scrims to transparent beyond the control region while keeping content support
+at or above the chrome minimum alpha and leaving idle playback transparent.
 
 Localization resources for `en` (default), `ar`, `de`, `es`, `fr` and `pt`
 are generated for both apps from `localization/catalog.json` by
@@ -152,8 +163,27 @@ shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
 discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.
 Login exposes server/username/password fields, remembered address, cleartext
-warning, inline errors and typed session notices. Mobile Home renders a
-masthead with direct Search, optional Account and More above loading, error,
+warning, inline errors and typed session notices. Field prompts use the shared
+muted theme token like the Apple sign-in hints. While the keyboard is visible,
+the decorative Port Light horizon, brand, tagline and form heading collapse,
+scrolling clips to safe drawing and IME bounds, the form tightens its vertical
+spacing so username, password and Connect stay above the IME at compact sizes,
+and large text scrolls naturally. The first-step heading does not repeat the
+Mariner title. Server entry validates with the production `ServerAddress` rules
+before advancing, typed failure targets from `LoginViewModel` route
+address/connection errors back to a focused, editable server field while wrong
+credentials stay on credentials. The remote cleartext warning derives from the
+shared normalized effective HTTP address on both steps, including inferred
+schemes, and displays that safe address without query, fragment or embedded
+credentials; loopback and `.local` hosts remain exempt and guidance never
+suggests a downgrade. Credentials summaries show only the normalized address
+and never echo invalid input, while editable fields keep the address as
+entered and login state diagnostics redact address, username and password. The
+remembered address never overwrites an edit, and the password
+stays in the view model and clears atomically only when the normalized server
+changes. System Back returns from credentials to server without restoring a
+stale step, and the next Back exits natively. Mobile Home renders a masthead with
+direct Search, optional Account and More above loading, error,
 empty and loaded states. Loaded content orders non-empty media sections as
 Continue watching, Featured, Up next, Favorites and Recently added: the first
 available media section leads (wide cards for Continue watching, poster cards
@@ -390,6 +420,10 @@ concurrent mutation fences, current-session revoke protection, password-change
 reload of devices/sessions, rename/merge session refresh, 30-second ticking
 localized relative activity labels, sub-hour duration formatting, locale-fresh
 formatting, and IME Next/Done plus client 8-character password validation.
+While the user is scrolled to the end, late stats/device/session growth keeps
+the bottom anchored so Sign out does not move under a tap; first load,
+mid-scroll positions, viewport-only changes and restored scroll positions remain
+untouched.
 Change-password 401 ambiguity is resolved by probing `GET /api/v1/auth/me`:
 valid session yields a wrong-password form error, invalid session routes
 expiry, and probe failures stay typed without false sign-out. Mobile sign-out
@@ -485,7 +519,14 @@ moves (including RTL and clipped large text). TV tokens use custom
 token-styled focusable surfaces and remote D-pad/center/Back handling with
 explicit initial/fallback focus per screen/state, Account Back cancelling
 sign-out confirmation and Browse/Show/Season focus restoration; Compose for TV
-dependency is retained for platform compatibility. TV playback
+dependency is retained for platform compatibility. TV sign-in reserves the
+IME-safe viewport for the focused field, validation warning or error and
+Connect with token margins; when the keyboard leaves too little room, the
+measured server summary yields to that priority content and returns when the
+keyboard closes or space allows. Keyboard-open overflow keeps the focused field
+fully visible with token margins, scrolling down only as far as the focused
+field allows so the error and primary action stay visible when possible, while
+other actions stay reachable by scrolling. TV playback
 uses Media3 ExoPlayer and core:playback rules/boundary with scoped
 `core:api` MediaRequestResolver transport: direct/HLS planning, saved
 resume/completed handling, unique client session id, bounded HLS start 503

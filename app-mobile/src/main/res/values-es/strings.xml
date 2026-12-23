@@ -535,9 +535,11 @@
     <string name="home_title">Inicio</string>
     <string name="home_unknownTitle">Sin título</string>
     <string name="home_upNext">A continuación</string>
-    <string name="login_cleartextWarning">Este servidor usa una conexión HTTP sin cifrar. Usa HTTPS salvo que sea una red local de confianza.</string>
+    <string name="login_changeServer">Cambiar servidor</string>
+    <string name="login_cleartextWarning">Conecta mediante HTTP sin cifrar. Las credenciales se envían sin cifrado.</string>
     <string name="login_connect">Conectar</string>
     <string name="login_connecting">Conectando…</string>
+    <string name="login_continue">Continuar</string>
     <string name="login_invalidServer">Introduce una dirección de servidor válida</string>
     <string name="login_missingFields">Introduce la dirección del servidor, el nombre de usuario y la contraseña para continuar.</string>
     <string name="login_password">Contraseña</string>
@@ -550,7 +552,7 @@
     <string name="login_sessionRestoreFailed">No se pudieron leer de forma segura los datos de la sesión guardada. Inicia sesión de nuevo.</string>
     <string name="login_signOutClearFailed">Sesión cerrada en este dispositivo, pero no se pudieron borrar por completo los datos guardados.</string>
     <string name="login_tagline">Tus medios autoalojados, en un solo lugar tranquilo.</string>
-    <string name="login_title">Iniciar sesión en Mariner</string>
+    <string name="login_title">Iniciar sesión</string>
     <string name="login_username">Nombre de usuario</string>
     <string name="login_usernamePlaceholder">Tu nombre de usuario</string>
     <string name="onboarding_back">Atrás</string>
@@ -701,6 +703,7 @@
     <string name="playback_chaptersPending">Los capítulos se siguen analizando.</string>
     <string name="playback_chaptersTitle">Capítulos</string>
     <string name="playback_close">Cerrar</string>
+    <string name="playback_controlsShow">Mostrar controles de reproducción</string>
     <string name="playback_durationUnknown">Duración desconocida</string>
     <string name="playback_ended">Reproducción finalizada</string>
     <string name="playback_endedMessage">Has llegado al final de este elemento.</string>

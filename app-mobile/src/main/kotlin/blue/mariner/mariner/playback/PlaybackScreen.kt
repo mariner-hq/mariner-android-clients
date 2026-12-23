@@ -1,39 +1,24 @@
 package blue.mariner.mariner.playback
 
+import android.content.Context
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTopBar
 
 /** Auth-safe playback destination; owns lifecycle cleanup and background saves. */
 @Composable
@@ -49,6 +34,7 @@ fun PlaybackRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var videoBounds by remember { mutableStateOf<Rect?>(null) }
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
     LaunchedEffect(lifecycleOwner, viewModel, onPlayNext, onGoHome, onOpenDetails) {
         viewModel.events.collect { event ->
@@ -94,24 +80,109 @@ fun PlaybackRoute(
             onPlayNext(nextId, nextTitle)
         },
         playerSurface = { modifier ->
-            PlaybackSurface(engine = viewModel.playbackEngine, modifier = modifier)
-        }
+            PlaybackSurface(
+                engine = viewModel.playbackEngine,
+                modifier = modifier,
+                onVideoBoundsChanged = { videoBounds = it }
+            )
+        },
+        videoBounds = videoBounds
     )
 }
 
-private class PlaybackScreenActions(
+internal class PlaybackScreenCallbacks(
     val onClose: () -> Unit,
     val onRetry: () -> Unit,
     val onTogglePlayPause: () -> Unit,
     val onSeek: (Long) -> Unit,
     val onReplay: () -> Unit,
+    val onResumeFromPrompt: () -> Unit,
+    val onRestartFromPrompt: () -> Unit,
+    val onDismissNextUp: () -> Unit,
+    val onSelectSubtitle: (String?) -> Unit,
+    val onReloadSubtitles: () -> Unit,
+    val onSkipMarker: () -> Unit,
+    val onPreviousChapter: () -> Unit,
+    val onNextChapter: () -> Unit,
+    val onSeekChapter: (Int) -> Unit,
     val onPreviewTrickplay: (Long) -> Unit,
+    val onClearTrickplayPreview: () -> Unit,
+    val onManageSubtitles: () -> Unit,
+    val onPlayNext: (String, String) -> Unit
+)
+
+internal class PlaybackScreenActions(
+    val onClose: () -> Unit,
+    val onRetry: () -> Unit,
+    val onTogglePlayPause: () -> Unit,
+    val onSeek: (Long) -> Unit,
+    val onReplay: () -> Unit,
     val onClearTrickplayPreview: () -> Unit,
     val onPlayNext: (String, String) -> Unit,
     val onResumeFromPrompt: () -> Unit,
     val onRestartFromPrompt: () -> Unit,
     val onDismissNextUp: () -> Unit,
     val extras: PlaybackExtrasActions
+)
+
+internal fun playbackScreenActions(
+    callbacks: PlaybackScreenCallbacks,
+    controls: PlaybackControlsVisibility,
+    onOpenSettings: () -> Unit
+): PlaybackScreenActions = PlaybackScreenActions(
+    onClose = callbacks.onClose,
+    onRetry = {
+        controls.onInteraction()
+        callbacks.onRetry()
+    },
+    onTogglePlayPause = {
+        controls.onInteraction()
+        callbacks.onTogglePlayPause()
+    },
+    onSeek = { positionMs ->
+        controls.onInteraction()
+        callbacks.onSeek(positionMs)
+    },
+    onReplay = {
+        controls.onInteraction()
+        callbacks.onReplay()
+    },
+    onClearTrickplayPreview = callbacks.onClearTrickplayPreview,
+    onPlayNext = callbacks.onPlayNext,
+    onResumeFromPrompt = {
+        controls.onInteraction()
+        callbacks.onResumeFromPrompt()
+    },
+    onRestartFromPrompt = {
+        controls.onInteraction()
+        callbacks.onRestartFromPrompt()
+    },
+    onDismissNextUp = callbacks.onDismissNextUp,
+    extras = PlaybackExtrasActions(
+        onOpenSettings = {
+            onOpenSettings()
+            controls.onInteraction()
+        },
+        onSelectSubtitle = callbacks.onSelectSubtitle,
+        onReloadSubtitles = callbacks.onReloadSubtitles,
+        onManageSubtitles = callbacks.onManageSubtitles,
+        onSkipMarker = {
+            controls.onInteraction()
+            callbacks.onSkipMarker()
+        },
+        onPreviousChapter = {
+            controls.onInteraction()
+            callbacks.onPreviousChapter()
+        },
+        onNextChapter = {
+            controls.onInteraction()
+            callbacks.onNextChapter()
+        },
+        onSeekChapter = { index ->
+            controls.onInteraction()
+            callbacks.onSeekChapter(index)
+        }
+    )
 )
 
 @Composable
@@ -136,228 +207,57 @@ fun PlaybackScreen(
     onClearTrickplayPreview: () -> Unit = {},
     onManageSubtitles: () -> Unit = {},
     onPlayNext: (String, String) -> Unit = { _, _ -> },
-    playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
+    playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) },
+    videoBounds: Rect? = null
 ) {
-    var showSettings by rememberSaveable(state.itemId) { mutableStateOf(false) }
-    val actions = PlaybackScreenActions(
-        onClose = onClose,
-        onRetry = onRetry,
-        onTogglePlayPause = onTogglePlayPause,
-        onSeek = onSeek,
-        onReplay = onReplay,
-        onPreviewTrickplay = onPreviewTrickplay,
-        onClearTrickplayPreview = onClearTrickplayPreview,
-        onPlayNext = onPlayNext,
-        onResumeFromPrompt = onResumeFromPrompt,
-        onRestartFromPrompt = onRestartFromPrompt,
-        onDismissNextUp = onDismissNextUp,
-        extras = PlaybackExtrasActions(
-            onOpenSettings = { showSettings = true },
-            onCloseSettings = { showSettings = false },
+    val context = LocalContext.current
+    val accessibilityManager = remember(context) {
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    }
+    var touchExplorationEnabled by remember {
+        mutableStateOf(accessibilityManager?.isTouchExplorationEnabled == true)
+    }
+    DisposableEffect(accessibilityManager) {
+        val listener = object : AccessibilityManager.TouchExplorationStateChangeListener {
+            override fun onTouchExplorationStateChanged(enabled: Boolean) {
+                touchExplorationEnabled = enabled
+            }
+        }
+        accessibilityManager?.addTouchExplorationStateChangeListener(listener)
+        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true
+        onDispose {
+            accessibilityManager?.removeTouchExplorationStateChangeListener(listener)
+        }
+    }
+    val controls = remember(state.itemId) {
+        PlaybackControlsVisibility(clockMs = { SystemClock.elapsedRealtime() })
+    }
+    PlaybackScreenContent(
+        state = state,
+        callbacks = PlaybackScreenCallbacks(
+            onClose = onClose,
+            onRetry = onRetry,
+            onTogglePlayPause = onTogglePlayPause,
+            onSeek = onSeek,
+            onReplay = onReplay,
+            onResumeFromPrompt = onResumeFromPrompt,
+            onRestartFromPrompt = onRestartFromPrompt,
+            onDismissNextUp = onDismissNextUp,
             onSelectSubtitle = onSelectSubtitle,
             onReloadSubtitles = onReloadSubtitles,
-            onManageSubtitles = onManageSubtitles,
             onSkipMarker = onSkipMarker,
             onPreviousChapter = onPreviousChapter,
             onNextChapter = onNextChapter,
-            onSeekChapter = onSeekChapter
-        )
+            onSeekChapter = onSeekChapter,
+            onPreviewTrickplay = onPreviewTrickplay,
+            onClearTrickplayPreview = onClearTrickplayPreview,
+            onManageSubtitles = onManageSubtitles,
+            onPlayNext = onPlayNext
+        ),
+        controls = controls,
+        touchExplorationEnabled = touchExplorationEnabled,
+        modifier = modifier,
+        playerSurface = playerSurface,
+        videoBounds = videoBounds
     )
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-    ) {
-        val landscape = maxWidth > maxHeight
-        val portraitPlayerMinHeight = minOf(maxWidth * 9f / 16f, maxHeight * 0.45f)
-        Column(modifier = Modifier.fillMaxSize()) {
-            MarinerTopBar(
-                title = state.title.trim().ifEmpty { stringResource(R.string.playback_title) },
-                backContentDescription = stringResource(R.string.playback_close),
-                onBack = onClose
-            )
-            if (landscape) {
-                LandscapePlaybackBody(
-                    state = state,
-                    actions = actions,
-                    showSettings = showSettings,
-                    playerSurface = playerSurface
-                )
-            } else {
-                PortraitPlaybackBody(
-                    state = state,
-                    actions = actions,
-                    showSettings = showSettings,
-                    playerSurface = playerSurface,
-                    playerMinHeight = portraitPlayerMinHeight
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.LandscapePlaybackBody(
-    state: PlaybackUiState,
-    actions: PlaybackScreenActions,
-    showSettings: Boolean,
-    playerSurface: @Composable (Modifier) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1.2f)
-                .fillMaxHeight()
-                .background(MarinerPalette.SurfaceContainerLowest),
-            contentAlignment = Alignment.Center
-        ) {
-            playerSurface(Modifier.matchParentSize())
-            PlaybackPlayerOverlay(
-                state = state,
-                actions = actions,
-                landscape = true
-            )
-            PlaybackSubtitleOverlay(
-                text = state.extras.subtitleOverlayText,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-        Column(
-            modifier = Modifier
-                .weight(0.8f)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-        ) {
-            PlaybackModeSummary(state, compact = true)
-            PlaybackPlayerExtras(
-                state = state,
-                showSettings = showSettings,
-                actions = actions.extras
-            )
-            PlaybackControlsIfActive(state, actions)
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.PortraitPlaybackBody(
-    state: PlaybackUiState,
-    actions: PlaybackScreenActions,
-    showSettings: Boolean,
-    playerSurface: @Composable (Modifier) -> Unit,
-    playerMinHeight: Dp
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = playerMinHeight)
-                .background(MarinerPalette.SurfaceContainerLowest),
-            contentAlignment = Alignment.Center
-        ) {
-            playerSurface(Modifier.matchParentSize())
-            PlaybackPlayerOverlay(
-                state = state,
-                actions = actions,
-                landscape = false
-            )
-            PlaybackSubtitleOverlay(
-                text = state.extras.subtitleOverlayText,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-        PlaybackModeSummary(state)
-        PlaybackPlayerExtras(state = state, showSettings = showSettings, actions = actions.extras)
-        PlaybackControlsIfActive(state, actions)
-    }
-}
-
-@Composable
-private fun BoxScope.PlaybackPlayerOverlay(
-    state: PlaybackUiState,
-    actions: PlaybackScreenActions,
-    landscape: Boolean
-) {
-    val resumePrompt = state.resumePrompt
-    if (resumePrompt != null) {
-        ScrollingOverlayHost(landscape) {
-            PlaybackResumePromptOverlay(
-                prompt = resumePrompt,
-                onResume = actions.onResumeFromPrompt,
-                onRestart = actions.onRestartFromPrompt,
-                onClose = actions.onClose,
-                modifier = Modifier.padding(MarinerSpacing.lg)
-            )
-        }
-        return
-    }
-    val phase = state.phase
-    when (phase) {
-        PlaybackUiPhase.Idle, PlaybackUiPhase.Ready -> Unit
-        PlaybackUiPhase.Loading -> PlaybackLoadingOverlay(
-            if (landscape) Modifier.fillMaxSize() else Modifier
-        )
-        PlaybackUiPhase.Buffering -> PlaybackBufferingOverlay(
-            if (landscape) Modifier.fillMaxSize() else Modifier
-        )
-        PlaybackUiPhase.Ended -> ScrollingOverlayHost(landscape) {
-            PlaybackEndedOverlay(
-                onReplay = actions.onReplay,
-                modifier = Modifier.padding(MarinerSpacing.lg),
-                nextUp = state.extras.nextUp.takeIf { state.extras.available },
-                onPlayNext = { next ->
-                    actions.onPlayNext(next.itemId, next.title.orEmpty())
-                },
-                onClose = actions.onClose,
-                nextUpRemainingSeconds = state.extras.nextUpRemainingSeconds,
-                onDismissNextUp = actions.onDismissNextUp
-            )
-        }
-        is PlaybackUiPhase.Failed -> ScrollingOverlayHost(landscape) {
-            PlaybackErrorOverlay(
-                message = phase.message,
-                onRetry = actions.onRetry,
-                onClose = actions.onClose,
-                modifier = Modifier.padding(MarinerSpacing.lg)
-            )
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.ScrollingOverlayHost(landscape: Boolean, content: @Composable () -> Unit) {
-    if (landscape) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center
-        ) {
-            content()
-        }
-    } else {
-        content()
-    }
-}
-
-@Composable
-private fun PlaybackControlsIfActive(state: PlaybackUiState, actions: PlaybackScreenActions) {
-    if (state.phase == PlaybackUiPhase.Ready || state.phase == PlaybackUiPhase.Buffering) {
-        PlaybackControls(
-            state = state,
-            onTogglePlayPause = actions.onTogglePlayPause,
-            onSeek = actions.onSeek,
-            onSeekPreview = actions.onPreviewTrickplay,
-            onClearSeekPreview = actions.onClearTrickplayPreview
-        )
-    }
 }
