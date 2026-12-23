@@ -1,18 +1,29 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
+import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -253,6 +264,75 @@ class DownloadsHardeningViewModelTest {
     }
 
     @Test
+    fun `pending purge state is not overwritten by concurrent catalogue row publish`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val restoreStarted = CompletableDeferred<Unit>()
+        val restoreGate = CompletableDeferred<Unit>()
+        val observedRows = MutableSharedFlow<List<OfflineDownloadEntity>>()
+        gateway.observeProvider = { observedRows }
+        gateway.restoreHandler = {
+            restoreStarted.complete(Unit)
+            restoreGate.await()
+            OfflineRestoreResult(
+                ready = emptyList(),
+                removedItemIds = emptyList(),
+                pendingDeletionItemIds = listOf("item-1"),
+                pendingPurge = true
+            )
+        }
+        gateway.pendingPurgeHandler = { true }
+        val rowReadStarted = CountDownLatch(1)
+        val releaseRowRead = CountDownLatch(1)
+        val firstRead = AtomicBoolean(true)
+        val gatedRows = object : AbstractList<OfflineDownloadEntity>() {
+            override val size: Int = 1
+
+            override fun get(index: Int): OfflineDownloadEntity {
+                if (firstRead.compareAndSet(true, false)) {
+                    rowReadStarted.countDown()
+                    check(releaseRowRead.await(5, TimeUnit.SECONDS)) {
+                        "Timed out waiting to release catalogue row read"
+                    }
+                }
+                return sampleDownloadEntity(
+                    itemId = "item-1",
+                    localState = DownloadLocalState.DELETING,
+                    deletionRequestedAt = 1L
+                )
+            }
+        }
+        val publisher = Executors.newSingleThreadExecutor()
+        val viewModel = createViewModel(gateway)
+        val viewModelJob = viewModel.viewModelScope.coroutineContext[Job]
+        try {
+            restoreStarted.await()
+            val publish = publisher.submit {
+                runBlocking {
+                    observedRows.emit(gatedRows)
+                }
+            }
+            assertTrue(rowReadStarted.await(5, TimeUnit.SECONDS))
+            restoreGate.complete(Unit)
+            viewModel.uiState.awaitState {
+                it.content == DownloadsContentState.PendingDeletion
+            }
+            releaseRowRead.countDown()
+            publish.get(5, TimeUnit.SECONDS)
+            assertEquals(
+                DownloadsContentState.PendingDeletion,
+                viewModel.uiState.value.content
+            )
+            assertTrue(gateway.syncRequests.isEmpty())
+        } finally {
+            releaseRowRead.countDown()
+            restoreGate.complete(Unit)
+            publisher.shutdownNow()
+            publisher.awaitTermination(5, TimeUnit.SECONDS)
+            runBlocking { viewModelJob?.cancelAndJoin() }
+        }
+    }
+
+    @Test
     fun `expired local playback rejection reconciles the local catalogue`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         val file = java.nio.file.Files.createTempFile("expired-copy", ".mp4").toFile()
@@ -324,7 +404,7 @@ class DownloadsHardeningViewModelTest {
 
     private fun createViewModel(gateway: FakeOfflineDownloadsGateway): DownloadsViewModel =
         DownloadsViewModel(
-            sessionGateway = blue.mariner.mariner.discovery.FakeSessionGateway(),
+            sessionGateway = FakeSessionGateway(),
             downloadsGateway = gateway,
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context),
