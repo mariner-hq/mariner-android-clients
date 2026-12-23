@@ -1,6 +1,7 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,10 +19,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,11 +34,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.design.MarinerTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -231,8 +236,10 @@ class HomeLayoutTest {
         assertEquals(1, openedDownloads)
         composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
             .performClick()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
-            .performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_openParties),
+            substring = true
+        ).performScrollTo().performClick()
         assertEquals(1, openedParties)
     }
 
@@ -359,6 +366,92 @@ class HomeLayoutTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp")
+    fun `short landscape viewport keeps resume artwork 16 by 9 and title above fold`() {
+        val title = "Episode One: The Long Crossing to the Outer Breakwater"
+        val content = homeContent(
+            continueWatching = listOf(resumeCard(title)),
+            featured = listOf(itemCard("Featured One", "f1"))
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 28.dp, bottom = 24.dp)
+                ) {
+                    HomeScreen(
+                        state = HomeUiState(
+                            displayName = "Alex",
+                            state = HomeState.Loaded(content)
+                        ),
+                        onRetry = {},
+                        onRefresh = {}
+                    )
+                }
+            }
+        }
+        val density = context.resources.displayMetrics.density
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val feed = composeRule.onNodeWithTag("home-feed").fetchSemanticsNode().boundsInRoot
+        val artwork = composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.home_noPosterDescription),
+            useUnmergedTree = true
+        )[0].fetchSemanticsNode().boundsInRoot
+        val titleBounds = composeRule.onNodeWithText(title, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val cardWidth = composeRule.onNodeWithText(title)
+            .fetchSemanticsNode().boundsInRoot.width
+        val lineHeight = MarinerTypography.titleMedium.lineHeight.value * density
+        assertTrue(artwork.width >= MarinerSpacing.minTouchTarget.value * 5f * density - 1f)
+        assertTrue(artwork.width <= root.width * 0.6f)
+        assertEquals(16f / 9f, artwork.width / artwork.height, 0.05f)
+        assertTrue(cardWidth >= MarinerSpacing.minTouchTarget.value * 5f * density - 1f)
+        assertTrue(titleBounds.top >= feed.top)
+        assertTrue(titleBounds.bottom <= feed.bottom + 1f)
+        assertTrue(titleBounds.height >= lineHeight - 1f)
+        assertTrue(titleBounds.left >= artwork.left && titleBounds.right <= root.right + 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1200dp")
+    fun `compact recent-only home without interposed content uses one recently added heading`() {
+        val rows = (0 until 2).map { index ->
+            HomeLibraryRowUi(
+                libraryId = "recent-lib-$index",
+                title = "Recent Library $index",
+                typeLabel = context.getString(R.string.home_libraryTypeMovie),
+                entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
+            )
+        }
+        composeRule.setContent {
+            MarinerTheme {
+                HomeScreen(
+                    state = HomeUiState(
+                        displayName = "Alex",
+                        state = HomeState.Loaded(
+                            HomeContent(
+                                hasLibraries = false,
+                                recentlyAdded = rows
+                            )
+                        )
+                    ),
+                    onRetry = {},
+                    onRefresh = {}
+                )
+            }
+        }
+        val recentTitle = context.getString(R.string.home_recentlyAdded)
+        composeRule.onAllNodesWithText(recentTitle).assertCountEquals(1)
+        val recentHeadings = composeRule.onAllNodes(
+            hasText(recentTitle) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        )
+        assertEquals(1, recentHeadings.fetchSemanticsNodes().size)
+        assertTrue(topOf("Recent Library 0") < topOf("Recent Library 1"))
+        composeRule.onNodeWithText("Recent Library 1").assertIsDisplayed()
     }
 
     @Test
@@ -539,17 +632,15 @@ class HomeLayoutTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(message).assertIsDisplayed()
-        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
-            .assertIsDisplayed()
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.LiveRegion,
-                    LiveRegionMode.Polite
-                )
+        composeRule.onNode(
+            hasText(message) and SemanticsMatcher.expectValue(
+                SemanticsProperties.LiveRegion,
+                LiveRegionMode.Polite
             )
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
             .assertIsDisplayed()
+            .assertHasClickAction()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, refreshes)
@@ -613,17 +704,29 @@ class HomeLayoutTest {
                     LiveRegionMode.Polite
                 )
             )
-        composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(failure).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(
+            hasText(notice) and SemanticsMatcher.expectValue(
+                SemanticsProperties.LiveRegion,
+                LiveRegionMode.Polite
+            )
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(
+            hasText(failure) and SemanticsMatcher.expectValue(
+                SemanticsProperties.LiveRegion,
+                LiveRegionMode.Polite
+            )
+        ).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
             .performScrollTo()
             .assertIsDisplayed()
+            .assertHasClickAction()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, refreshes)
         composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
             .performScrollTo()
             .assertIsDisplayed()
+            .assertHasClickAction()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, dismissals)

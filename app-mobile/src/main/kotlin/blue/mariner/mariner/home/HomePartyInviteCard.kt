@@ -36,7 +36,8 @@ internal fun HomePartyInviteCard(
     busy: Boolean,
     errorMessage: String?,
     onStartParty: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    matchesLeadingMedia: Boolean = false
 ) {
     val title = invite.title.trim().ifEmpty { stringResource(R.string.detail_untitled) }
     val sourceLabel = when (invite.source) {
@@ -44,13 +45,17 @@ internal fun HomePartyInviteCard(
         HomeTogetherSource.UpNext -> stringResource(R.string.home_upNext)
         HomeTogetherSource.Featured -> stringResource(R.string.home_featured)
     }
-    val contextText = listOfNotNull(
-        sourceLabel,
-        invite.subtitle?.trim()?.takeIf {
-            it.isNotEmpty()
-        }
-    )
-        .joinToString(stringResource(R.string.common_listSeparator))
+    val contextText = if (matchesLeadingMedia) {
+        null
+    } else {
+        listOfNotNull(
+            sourceLabel,
+            invite.subtitle?.trim()?.takeIf {
+                it.isNotEmpty()
+            }
+        )
+            .joinToString(stringResource(R.string.common_listSeparator))
+    }
     val buttonText = if (busy) {
         stringResource(R.string.party_startingParty)
     } else {
@@ -102,11 +107,13 @@ internal fun HomePartyInviteCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = MarinerPalette.TextFoam
                     )
-                    Text(
-                        text = contextText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
+                    contextText?.let { context ->
+                        Text(
+                            text = context,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MarinerPalette.TextMuted
+                        )
+                    }
                 }
             }
             MarinerPrimaryButton(

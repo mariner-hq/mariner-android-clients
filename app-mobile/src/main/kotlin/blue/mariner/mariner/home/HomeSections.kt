@@ -28,12 +28,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
@@ -125,8 +127,15 @@ internal fun HomeLoaded(
         }
     }
     val primaryRail = rails.firstOrNull()
-    val primaryRecent = primaryRail?.takeIf { it.rows.isNotEmpty() }
-    val primaryRecentRowKeys = primaryRecent?.let { rail ->
+    val leadingMediaId = primaryRail?.let { rail ->
+        rail.cards.firstOrNull()?.id ?: rail.rows.firstOrNull()?.entries?.firstOrNull()?.id
+    }
+    val inviteMatchesLeading = partyInvite?.itemId == leadingMediaId
+    val hasInterposedContent = partySpotlight != null ||
+        partyInvite != null ||
+        content.libraries.isNotEmpty()
+    val splitRecent = primaryRail?.takeIf { it.rows.isNotEmpty() && hasInterposedContent }
+    val splitRecentRowKeys = splitRecent?.let { rail ->
         homeItemKeys("rail-${rail.key}-row", rail.rows.map { it.libraryId })
     }
     val remainingRails = if (primaryRail == null) emptyList() else rails.drop(1)
@@ -145,89 +154,94 @@ internal fun HomeLoaded(
                     maxHeight = maxFeedbackHeight
                 )
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("home-feed"),
-                contentPadding = PaddingValues(
-                    start = MarinerSpacing.lg,
-                    end = MarinerSpacing.lg,
-                    top = MarinerSpacing.sm,
-                    bottom = MarinerSpacing.xxl
-                ),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
-            ) {
-                if (primaryRecent != null && primaryRecentRowKeys != null) {
-                    item(key = "rail-${primaryRecent.key}-title") {
-                        SectionTitle(text = primaryRecent.title)
-                    }
-                    item(key = primaryRecentRowKeys[0]) {
-                        HomeRecentlyAddedRow(
-                            row = primaryRecent.rows[0],
-                            onOpenItem = onOpenItem,
-                            onOpenShow = onOpenShow
-                        )
-                    }
-                } else {
-                    primaryRail?.let { rail ->
-                        homeMediaRailItems(
-                            rail = rail,
-                            onOpenItem = onOpenItem,
-                            onOpenShow = onOpenShow
-                        )
-                    }
-                }
-                if (partySpotlight != null) {
-                    item(key = "spotlight") {
-                        PartySpotlightCard(
-                            room = partySpotlight,
-                            onOpen = { onOpenParty(partySpotlight.id) }
-                        )
-                    }
-                } else if (partyInvite != null) {
-                    item(key = "invite") {
-                        HomePartyInviteCard(
-                            invite = partyInvite,
-                            busy = partyInviteBusy,
-                            errorMessage = partyInviteError,
-                            onStartParty = onStartParty
-                        )
-                    }
-                }
-                if (content.libraries.isNotEmpty()) {
-                    item(key = "libraries") {
-                        HomeLibrariesRail(
-                            libraries = content.libraries,
-                            onOpenLibrary = onOpenLibrary
-                        )
-                    }
-                }
-                if (primaryRecent != null && primaryRecentRowKeys != null) {
-                    val trailingRows = primaryRecent.rows.drop(1)
-                    if (trailingRows.isNotEmpty()) {
-                        item(key = "rail-${primaryRecent.key}-title-rest") {
-                            SectionTitle(text = primaryRecent.title)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val feedHeight = maxHeight
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("home-feed"),
+                    contentPadding = PaddingValues(
+                        start = MarinerSpacing.lg,
+                        end = MarinerSpacing.lg,
+                        top = MarinerSpacing.sm,
+                        bottom = MarinerSpacing.xxl
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+                ) {
+                    if (splitRecent != null && splitRecentRowKeys != null) {
+                        item(key = "rail-${splitRecent.key}-title") {
+                            SectionTitle(text = splitRecent.title)
                         }
-                        itemsIndexed(
-                            items = trailingRows,
-                            key = { index, _ -> primaryRecentRowKeys[index + 1] }
-                        ) { _, row ->
+                        item(key = splitRecentRowKeys[0]) {
                             HomeRecentlyAddedRow(
-                                row = row,
+                                row = splitRecent.rows[0],
+                                onOpenItem = onOpenItem,
+                                onOpenShow = onOpenShow
+                            )
+                        }
+                    } else {
+                        primaryRail?.let { rail ->
+                            homeMediaRailItems(
+                                rail = rail,
+                                viewportHeight = feedHeight,
                                 onOpenItem = onOpenItem,
                                 onOpenShow = onOpenShow
                             )
                         }
                     }
-                }
-                remainingRails.forEach { rail ->
-                    homeMediaRailItems(
-                        rail = rail,
-                        onOpenItem = onOpenItem,
-                        onOpenShow = onOpenShow
-                    )
+                    if (partySpotlight != null) {
+                        item(key = "spotlight") {
+                            PartySpotlightCard(
+                                room = partySpotlight,
+                                onOpen = { onOpenParty(partySpotlight.id) }
+                            )
+                        }
+                    } else if (partyInvite != null) {
+                        item(key = "invite") {
+                            HomePartyInviteCard(
+                                invite = partyInvite,
+                                busy = partyInviteBusy,
+                                errorMessage = partyInviteError,
+                                onStartParty = onStartParty,
+                                matchesLeadingMedia = inviteMatchesLeading
+                            )
+                        }
+                    }
+                    if (content.libraries.isNotEmpty()) {
+                        item(key = "libraries") {
+                            HomeLibrariesRail(
+                                libraries = content.libraries,
+                                onOpenLibrary = onOpenLibrary
+                            )
+                        }
+                    }
+                    if (splitRecent != null && splitRecentRowKeys != null) {
+                        val trailingRows = splitRecent.rows.drop(1)
+                        if (trailingRows.isNotEmpty()) {
+                            item(key = "rail-${splitRecent.key}-title-rest") {
+                                SectionTitle(text = splitRecent.title)
+                            }
+                            itemsIndexed(
+                                items = trailingRows,
+                                key = { index, _ -> splitRecentRowKeys[index + 1] }
+                            ) { _, row ->
+                                HomeRecentlyAddedRow(
+                                    row = row,
+                                    onOpenItem = onOpenItem,
+                                    onOpenShow = onOpenShow
+                                )
+                            }
+                        }
+                    }
+                    remainingRails.forEach { rail ->
+                        homeMediaRailItems(
+                            rail = rail,
+                            viewportHeight = feedHeight,
+                            onOpenItem = onOpenItem,
+                            onOpenShow = onOpenShow
+                        )
+                    }
                 }
             }
         }
@@ -380,6 +394,7 @@ internal fun SectionTitle(text: String) {
 
 private fun LazyListScope.homeMediaRailItems(
     rail: HomeMediaRail,
+    viewportHeight: Dp,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
@@ -387,6 +402,7 @@ private fun LazyListScope.homeMediaRailItems(
         item(key = "rail-${rail.key}") {
             HomeMediaRailSection(
                 rail = rail,
+                viewportHeight = viewportHeight,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow
             )
@@ -412,17 +428,27 @@ private fun LazyListScope.homeMediaRailItems(
 @Composable
 private fun HomeMediaRailSection(
     rail: HomeMediaRail,
+    viewportHeight: Dp,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
     val cardKeys = homeItemKeys("${rail.key}-card", rail.cards.map { it.id })
+    val density = LocalDensity.current
+    val sectionTitleHeight = with(density) {
+        MaterialTheme.typography.titleLarge.lineHeight.toDp()
+    }
+    val cardTitleHeight = with(density) {
+        MaterialTheme.typography.titleMedium.lineHeight.toDp()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
         SectionTitle(text = rail.title)
         if (rail.wide) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val cardWidth = minOf(
-                    maxWidth * 0.86f,
-                    MarinerSpacing.minTouchTarget * 7.5f
+                val cardWidth = wideRailCardWidth(
+                    maxWidth = maxWidth,
+                    viewportHeight = viewportHeight,
+                    sectionTitleHeight = sectionTitleHeight,
+                    cardTitleHeight = cardTitleHeight
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
                     itemsIndexed(
@@ -453,4 +479,19 @@ private fun HomeMediaRailSection(
             }
         }
     }
+}
+
+private fun wideRailCardWidth(
+    maxWidth: Dp,
+    viewportHeight: Dp,
+    sectionTitleHeight: Dp,
+    cardTitleHeight: Dp
+): Dp {
+    val widthCap = minOf(maxWidth * 0.86f, MarinerSpacing.minTouchTarget * 7.5f)
+    val reservedHeight = MarinerSpacing.sm + sectionTitleHeight + MarinerSpacing.sm +
+        MarinerSpacing.sm + cardTitleHeight + MarinerSpacing.xs
+    val heightCapDp = (viewportHeight - reservedHeight)
+        .coerceAtLeast(MarinerSpacing.minTouchTarget * 2f)
+    val heightCapWidth = heightCapDp * 16f / 9f
+    return minOf(widthCap, heightCapWidth.coerceAtLeast(MarinerSpacing.minTouchTarget * 5f))
 }

@@ -68,8 +68,10 @@ class HomeAccountEntryTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
         ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_openParties),
+            substring = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
     }
 

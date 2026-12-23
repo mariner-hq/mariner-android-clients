@@ -103,8 +103,15 @@ class HomeMoreSheetTest {
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            composeRule.onNodeWithContentDescription(context.getString(descriptionRes))
-                .performScrollTo()
+            composeRule.onNodeWithContentDescription(
+                context.getString(labelRes),
+                substring = true,
+                ignoreCase = true
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(
+                context.getString(descriptionRes),
+                substring = true
+            ).performScrollTo()
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .performClick()
@@ -142,8 +149,10 @@ class HomeMoreSheetTest {
             R.string.party_openParties,
             R.string.home_refreshDescription
         ).forEach { res ->
-            composeRule.onNodeWithContentDescription(context.getString(res))
-                .performScrollTo()
+            composeRule.onNodeWithContentDescription(
+                context.getString(res),
+                substring = true
+            ).performScrollTo()
                 .assertIsDisplayed()
         }
         listOf(
@@ -260,8 +269,10 @@ class HomeMoreSheetTest {
             R.string.party_openParties,
             R.string.home_refreshDescription
         ).forEach { descriptionRes ->
-            composeRule.onNodeWithContentDescription(context.getString(descriptionRes))
-                .performScrollTo()
+            composeRule.onNodeWithContentDescription(
+                context.getString(descriptionRes),
+                substring = true
+            ).performScrollTo()
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)

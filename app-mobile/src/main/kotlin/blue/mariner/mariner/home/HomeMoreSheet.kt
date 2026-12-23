@@ -229,6 +229,11 @@ private fun MoreRow(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
+    val accessibleName = if (description.contains(label, ignoreCase = true)) {
+        description
+    } else {
+        listOf(label, description).joinToString(stringResource(R.string.common_listSeparator))
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,7 +244,7 @@ private fun MoreRow(
                 onClick = onClick
             )
             .semantics(mergeDescendants = true) {
-                contentDescription = description
+                contentDescription = accessibleName
                 if (!enabled) disabled()
             }
             .padding(horizontal = MarinerSpacing.md, vertical = MarinerSpacing.sm),
