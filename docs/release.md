@@ -124,6 +124,22 @@ a real server, using airplane mode or a disabled network where noted:
   session, and account switch never shows the previous account's session or
   downloads.
 
+### Mobile Home manual checks
+
+Use the installed candidate build on compact phone, phone in landscape and
+tablet: confirm Search and Account are directly reachable from the masthead,
+and More exposes Offline/Downloads, Discover destinations (Favorites,
+Collections, Smart playlists, Genres, People) and Actions with Watch together
+and Refresh; close via Close, system Back and outside tap; Refresh is disabled
+while Home is loading or already refreshing. On a Home load error, confirm Try
+again, direct Downloads and maintenance notices remain usable. Verify media
+order and the leading section, Watch together spotlight or invitation and
+Libraries placement, compact scrolling to the full leading card, next section
+and all More actions, RTL/large font and TalkBack behavior, touch targets and
+detail return restoring feed position. Automated Robolectric Compose tests
+cover test-harness reachability only; installed-device layout, scrolling, touch
+and accessibility checks remain manual sign-off.
+
 TV intentionally does not request HDR; delivered SDR is expected and no
 delivered-mode/tone-map notice is implemented. TV subtitles/burn-in, markers,
 trickplay, next-up/autoplay, resume prompt/preferences/volume, account management

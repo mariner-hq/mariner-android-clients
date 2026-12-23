@@ -140,7 +140,13 @@ class ProductionShellSmokeTest {
 
         awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .assertIsDisplayed()
+            .performClick()
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_close))
+            .performClick()
+        composeRule.onNodeWithText("Alex").assertDoesNotExist()
         awaitEventStreamOpens(1)
         assertNotNull(
             "Expected the signed-in session to configure the shared artwork loader",

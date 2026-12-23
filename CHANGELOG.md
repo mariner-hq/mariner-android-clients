@@ -209,6 +209,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs, the purge removes only the signed-out account's downloaded copies on
   this device, and failed or pending local cleanup surfaces in a signed-out
   maintenance notice.
+- Mobile Home media-first redesign: direct Search and Account in the masthead,
+  grouped More sheet for Offline/Downloads, Discover destinations, Watch
+  together and Refresh, ordered media sections with Watch together and
+  Libraries after the leading section, accessible refresh/error feedback and
+  compact/RTL/large-font reachability.
 
 ### Fixed
 

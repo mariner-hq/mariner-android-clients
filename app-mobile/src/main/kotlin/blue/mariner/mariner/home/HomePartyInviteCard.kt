@@ -1,6 +1,5 @@
 package blue.mariner.mariner.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,11 +64,7 @@ internal fun HomePartyInviteCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.large),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -89,11 +84,7 @@ internal fun HomePartyInviteCard(
                 Surface(
                     modifier = Modifier.size(MarinerSpacing.minTouchTarget * 1.5f),
                     shape = RoundedCornerShape(MarinerRadius.medium),
-                    color = MarinerPalette.MaritimeInner,
-                    border = BorderStroke(
-                        width = MarinerSpacing.xs / 2,
-                        color = MarinerPalette.OutlineVariant
-                    )
+                    color = MarinerPalette.MaritimeInner
                 ) {
                     MarinerRemoteImage(
                         path = invite.posterPath,

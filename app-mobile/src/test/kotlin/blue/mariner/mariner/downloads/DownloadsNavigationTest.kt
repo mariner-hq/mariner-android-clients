@@ -119,9 +119,12 @@ class DownloadsNavigationTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
-        ).performClick()
+        ).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
         composeRule.onNodeWithText(context.getString(R.string.downloads_title))

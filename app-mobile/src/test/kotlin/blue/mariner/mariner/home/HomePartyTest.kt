@@ -79,6 +79,8 @@ class HomePartyTest {
             }
         }
 
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
@@ -110,6 +112,8 @@ class HomePartyTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
             .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
             .assertIsDisplayed()
     }

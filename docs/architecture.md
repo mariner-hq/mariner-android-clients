@@ -152,12 +152,24 @@ shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
 discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.
 Login exposes server/username/password fields, remembered address, cleartext
-warning, inline errors and typed session notices. Read-only Home renders
-loading/error/empty/loaded states with refresh, localized status errors, card
-metadata and remote artwork (M12) with Port Light placeholders; artwork URL
-presence is tracked so missing-art labels are not shown for existing art.
-Interactive controls respect 48dp targets,
-accessibility semantics, large font scale and RTL.
+warning, inline errors and typed session notices. Mobile Home renders a
+masthead with direct Search, optional Account and More above loading, error,
+empty and loaded states. Loaded content orders non-empty media sections as
+Continue watching, Featured, Up next, Favorites and Recently added: the first
+available media section leads (wide cards for Continue watching, poster cards
+otherwise, or the first library row when Recently added leads), followed by a
+Watch together spotlight or invitation when present and the Libraries rail,
+then remaining sections/rows. More opens a modal bottom sheet with display
+name, Offline/Downloads, optional Discover destinations and Actions with Watch
+together and Refresh (disabled during loading or refresh); row actions dismiss
+before navigating, and Close, Back or outside tap dismisses. Error state keeps
+Try again, direct Downloads and any maintenance notice; loaded and empty states
+surface maintenance, refresh progress and inline refresh errors, and empty
+content distinguishes no libraries from empty libraries with refresh. Cards
+keep metadata, progress, remote artwork (M12) with Port Light placeholders
+(missing-art labels are not shown for existing art) and duplicate-safe keys for
+lazy rows. Interactive controls respect 48dp targets, accessibility semantics,
+large font scale and RTL.
 
 M2 Discovery adds an auth-safe navigation shell with back-stack persistence
 and saved-state-aware per-destination view-model owners managed by the shared

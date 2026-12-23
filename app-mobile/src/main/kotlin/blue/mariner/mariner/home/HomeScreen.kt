@@ -1,21 +1,32 @@
 package blue.mariner.mariner.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,11 +42,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconButton
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PortLightMark
 
 @Composable
 fun HomeRoute(
@@ -125,249 +139,280 @@ fun HomeScreen(
     maintenanceNotice: String? = null,
     onDismissMaintenanceNotice: () -> Unit = {}
 ) {
-    Column(
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        HomeHeader(
-            displayName = state.displayName,
-            onSearch = onSearch,
-            onOpenDownloads = onOpenDownloads,
-            onOpenParties = onOpenParties,
-            onOpenFavorites = onOpenFavorites,
-            onOpenCollections = onOpenCollections,
-            onOpenSmartPlaylists = onOpenSmartPlaylists,
-            onOpenGenres = onOpenGenres,
-            onOpenPeople = onOpenPeople,
-            onOpenAccount = onOpenAccount,
-            maintenanceNotice = maintenanceNotice,
-            onDismissMaintenanceNotice = onDismissMaintenanceNotice
-        )
-        when (val contentState = state.state) {
-            HomeState.Loading -> HomeLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+        Column(
+            modifier = Modifier
+                .widthIn(max = MarinerSpacing.maxContentWidth)
+                .fillMaxWidth()
+                .fillMaxHeight()
+        ) {
+            HomeMasthead(
+                onSearch = onSearch,
+                onOpenAccount = onOpenAccount,
+                onOpenMore = { showMore = true }
             )
-            is HomeState.Error -> HomeError(
-                message = contentState.message,
-                onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is HomeState.Loaded -> HomeLoaded(
-                state = contentState,
-                onRefresh = onRefresh,
-                onOpenLibrary = onOpenLibrary,
-                onOpenItem = onOpenItem,
-                onOpenShow = onOpenShow,
-                partySpotlight = state.partySpotlight,
-                onOpenParty = onOpenParty,
-                partyInvite = state.partyInvite,
-                partyInviteBusy = state.partyInviteBusy,
-                partyInviteError = state.partyInviteError,
-                onStartParty = onStartParty,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+            when (val contentState = state.state) {
+                HomeState.Loading -> HomeLoading(
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                is HomeState.Error -> HomeError(
+                    message = contentState.message,
+                    onRetry = onRetry,
+                    onOpenDownloads = onOpenDownloads,
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                is HomeState.Loaded -> HomeLoaded(
+                    state = contentState,
+                    onRefresh = onRefresh,
+                    onOpenLibrary = onOpenLibrary,
+                    onOpenItem = onOpenItem,
+                    onOpenShow = onOpenShow,
+                    partySpotlight = state.partySpotlight,
+                    onOpenParty = onOpenParty,
+                    partyInvite = state.partyInvite,
+                    partyInviteBusy = state.partyInviteBusy,
+                    partyInviteError = state.partyInviteError,
+                    onStartParty = onStartParty,
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+        }
+        if (showMore) {
+            val refreshEnabled = when (val contentState = state.state) {
+                HomeState.Loading -> false
+                is HomeState.Error -> true
+                is HomeState.Loaded -> !contentState.isRefreshing
+            }
+            HomeMoreSheet(
+                displayName = state.displayName,
+                refreshEnabled = refreshEnabled,
+                onDismiss = { showMore = false },
+                onOpenDownloads = onOpenDownloads,
+                onOpenFavorites = onOpenFavorites,
+                onOpenCollections = onOpenCollections,
+                onOpenSmartPlaylists = onOpenSmartPlaylists,
+                onOpenGenres = onOpenGenres,
+                onOpenPeople = onOpenPeople,
+                onOpenParties = onOpenParties,
+                onRefresh = onRefresh
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeHeader(
-    displayName: String,
+private fun HomeMasthead(
     onSearch: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenParties: () -> Unit,
-    onOpenFavorites: (() -> Unit)?,
-    onOpenCollections: (() -> Unit)?,
-    onOpenSmartPlaylists: (() -> Unit)?,
-    onOpenGenres: (() -> Unit)?,
-    onOpenPeople: (() -> Unit)?,
     onOpenAccount: (() -> Unit)?,
-    maintenanceNotice: String?,
-    onDismissMaintenanceNotice: () -> Unit
+    onOpenMore: () -> Unit
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            .padding(
+                start = MarinerSpacing.lg,
+                end = MarinerSpacing.sm,
+                top = MarinerSpacing.xs,
+                bottom = MarinerSpacing.xs
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        PortLightMark(
+            modifier = Modifier.size(MarinerSpacing.xxl),
+            contentDescription = null
+        )
+        Text(
+            text = stringResource(R.string.home_title),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MarinerPalette.TextFoam,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = MarinerSpacing.xs)
+                .semantics { heading() }
+        )
+        MarinerIconButton(
+            icon = MarinerIcon.Search,
+            contentDescription = stringResource(R.string.home_search),
+            onClick = onSearch
+        )
+        onOpenAccount?.let { openAccount ->
+            MarinerIconButton(
+                icon = MarinerIcon.Account,
+                contentDescription = stringResource(R.string.home_openAccount),
+                onClick = openAccount
+            )
+        }
+        MarinerIconButton(
+            icon = MarinerIcon.More,
+            contentDescription = stringResource(R.string.home_more),
+            onClick = onOpenMore
+        )
+    }
+}
+
+@Composable
+internal fun MaintenanceNotice(
+    message: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dismissLabel = stringResource(R.string.common_dismiss)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(
+                start = MarinerSpacing.md,
+                end = MarinerSpacing.sm,
+                top = MarinerSpacing.sm,
+                bottom = MarinerSpacing.xs
+            ),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
             Text(
-                text = stringResource(R.string.home_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MarinerPalette.TextFoam,
-                modifier = Modifier.semantics { heading() }
-            )
-            if (displayName.isNotBlank()) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(
-                space = MarinerSpacing.sm,
-                alignment = Alignment.End
-            ),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-        ) {
-            MarinerSecondaryButton(
-                text = stringResource(R.string.home_search),
-                onClick = onSearch
-            )
-            val downloadsDescription = stringResource(R.string.home_downloadsDescription)
-            MarinerSecondaryButton(
-                text = stringResource(R.string.home_downloads),
-                onClick = onOpenDownloads,
-                modifier = Modifier.semantics {
-                    contentDescription = downloadsDescription
-                }
-            )
-            onOpenAccount?.let { openAccount ->
-                val accountDescription = stringResource(R.string.home_openAccount)
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.account_title),
-                    onClick = openAccount,
-                    modifier = Modifier.semantics {
-                        contentDescription = accountDescription
-                    }
-                )
-            }
-        }
-        val discoveryEntries = listOfNotNull(
-            onOpenFavorites?.let { action ->
-                DiscoveryEntryButton(
-                    label = stringResource(R.string.favorites_title),
-                    description = stringResource(R.string.home_openFavorites),
-                    onClick = action
-                )
-            },
-            onOpenCollections?.let { action ->
-                DiscoveryEntryButton(
-                    label = stringResource(R.string.collections_title),
-                    description = stringResource(R.string.home_openCollections),
-                    onClick = action
-                )
-            },
-            onOpenSmartPlaylists?.let { action ->
-                DiscoveryEntryButton(
-                    label = stringResource(R.string.smartPlaylists_title),
-                    description = stringResource(R.string.home_openSmartPlaylists),
-                    onClick = action
-                )
-            },
-            onOpenGenres?.let { action ->
-                DiscoveryEntryButton(
-                    label = stringResource(R.string.genres_title),
-                    description = stringResource(R.string.home_openGenres),
-                    onClick = action
-                )
-            },
-            onOpenPeople?.let { action ->
-                DiscoveryEntryButton(
-                    label = stringResource(R.string.people_title),
-                    description = stringResource(R.string.home_openPeople),
-                    onClick = action
-                )
-            }
-        )
-        if (discoveryEntries.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                discoveryEntries.forEach { entry ->
-                    val label = entry.label
-                    val description = entry.description
-                    val action = entry.onClick
-                    MarinerSecondaryButton(
-                        text = label,
-                        onClick = action,
-                        modifier = Modifier.semantics {
-                            contentDescription = description
-                        }
-                    )
-                }
-            }
-        }
-        val partiesDescription = stringResource(R.string.party_openParties)
-        MarinerSecondaryButton(
-            text = stringResource(R.string.party_watchTogether),
-            onClick = onOpenParties,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = partiesDescription }
-        )
-        if (maintenanceNotice != null) {
-            Text(
-                text = maintenanceNotice,
+                text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.Error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                color = MarinerPalette.Error
             )
-            MarinerSecondaryButton(
-                text = stringResource(R.string.common_dismiss),
-                onClick = onDismissMaintenanceNotice
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                HomeTextAction(
+                    text = dismissLabel,
+                    onClick = onDismiss
+                )
+            }
         }
     }
 }
 
-private data class DiscoveryEntryButton(
-    val label: String,
-    val description: String,
-    val onClick: () -> Unit
-)
-
 @Composable
-private fun HomeLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
+internal fun HomeTextAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    enabled: Boolean = true
+) {
+    val label = description
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .then(
+                if (label != null) {
+                    Modifier.semantics { contentDescription = label }
+                } else {
+                    Modifier
+                }
+            ),
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = MarinerPalette.PortLight,
+            disabledContentColor = MarinerPalette.TextMuted
         )
     ) {
-        MarinerLoading(contentDescription = stringResource(R.string.home_loadingAccessibility))
         Text(
-            text = stringResource(R.string.home_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun HomeError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+private fun HomeLoading(
+    maintenanceNotice: String?,
+    onDismissMaintenanceNotice: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        MarinerMessage(
-            title = stringResource(R.string.home_couldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            maintenanceNotice?.let { notice ->
+                MaintenanceNotice(
+                    message = notice,
+                    onDismiss = onDismissMaintenanceNotice
+                )
+            }
+            MarinerLoading(contentDescription = stringResource(R.string.home_loadingAccessibility))
+            Text(
+                text = stringResource(R.string.home_loading),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeError(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    maintenanceNotice: String?,
+    onDismissMaintenanceNotice: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(MarinerSpacing.lg),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            maintenanceNotice?.let { notice ->
+                MaintenanceNotice(
+                    message = notice,
+                    onDismiss = onDismissMaintenanceNotice
+                )
+            }
+            MarinerMessage(
+                title = stringResource(R.string.home_couldNotLoad),
+                message = message,
+                actionText = stringResource(R.string.common_tryAgain),
+                onAction = onRetry
+            )
+            HomeTextAction(
+                text = stringResource(R.string.home_downloads),
+                onClick = onOpenDownloads,
+                description = stringResource(R.string.home_downloadsDescription)
+            )
+        }
     }
 }

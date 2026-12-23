@@ -84,6 +84,18 @@
   remembered address, cleartext warning, stale account switch, navigation
   callbacks, accessibility semantics, large font and RTL behavior without
   hardcoded strings.
+- Mobile Home layout and More-sheet tests cover media-section order and
+  leading-section selection, wide Continue watching cards, Watch together
+  spotlight/invitation and Libraries placement (including split Recently added
+  rows), masthead Search/Account/More, grouped sheet callbacks, dismissal,
+  disabled Refresh, compact/landscape reachability of complete cards and next
+  sections, error/empty retry/Downloads recovery, maintenance/refresh feedback
+  and scroll anchoring, tablet max-width centering, RTL/large-font behavior,
+  bounded library chips, lazy recent rows, feed scroll restoration and
+  duplicate-id key stability. These are Robolectric Compose tests of
+  reachability in the JVM test harness, not installed-device layout, touch,
+  TalkBack or physical-device checks; manual installed checks remain in
+  `docs/release.md`.
 - M3 playback tests cover planner/progress/state-machine rules, Media3 source
   and OkHttp data-source scoping/Range/redirect behavior, API playback
   endpoints/HLS status/DTO defaults, ViewModel/controller direct/HLS planning,

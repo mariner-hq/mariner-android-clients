@@ -29,8 +29,9 @@ class HomeAccountEntryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `home header exposes optional account entry without sign out`() {
+    fun `home masthead exposes account search and more with secondary entries kept in sheet`() {
         var accounts = 0
+        var searches = 0
         composeRule.setContent {
             MarinerTheme {
                 HomeScreen(
@@ -40,6 +41,7 @@ class HomeAccountEntryTest {
                     ),
                     onRetry = {},
                     onRefresh = {},
+                    onSearch = { searches += 1 },
                     onOpenAccount = { accounts += 1 }
                 )
             }
@@ -52,10 +54,20 @@ class HomeAccountEntryTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
             .performClick()
         assertEquals(2, accounts)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_search))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, searches)
+        composeRule.onNodeWithText("Alex").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText("Alex").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
-        )
-            .assertIsDisplayed()
+        ).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.party_openParties))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_signOut)).assertDoesNotExist()
@@ -74,6 +86,10 @@ class HomeAccountEntryTest {
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.home_openAccount))
             .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_search))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_more))
+            .assertIsDisplayed()
     }
 
     @Test
