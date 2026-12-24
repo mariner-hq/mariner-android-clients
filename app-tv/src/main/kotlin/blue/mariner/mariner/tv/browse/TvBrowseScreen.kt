@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +83,7 @@ fun TvBrowseScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MarinerPalette.Background)
             .safeDrawingPadding()
     ) {
         TvTopBar(

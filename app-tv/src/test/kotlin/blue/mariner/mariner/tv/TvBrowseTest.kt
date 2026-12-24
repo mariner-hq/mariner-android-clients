@@ -10,9 +10,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,7 +28,6 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.tv.browse.TvBrowseScreen
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
 import blue.mariner.mariner.tv.browse.TvBrowseViewModel
 import blue.mariner.mariner.tv.browse.TvEntriesState
@@ -35,8 +37,10 @@ import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import blue.mariner.mariner.tv.navigation.TvDestination
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
+import blue.mariner.mariner.tv.navigation.contentFrame
 import blue.mariner.mariner.tv.navigation.railItemTag
 import java.net.ConnectException
 import kotlinx.coroutines.CompletableDeferred
@@ -222,7 +226,7 @@ class TvBrowseViewModelTest {
         viewModel.loadMore()
         val second = viewModel.uiState.awaitTvState {
             (it.entries as? TvEntriesState.Loaded)?.entries?.size == 3 &&
-                (it.entries as? TvEntriesState.Loaded)?.isLoadingMore == false
+                !it.entries.isLoadingMore
         }.entries as TvEntriesState.Loaded
         assertEquals(listOf("movie-1", "show-1", "movie-2"), second.entries.map { it.id })
         assertFalse(second.hasMore)
@@ -316,24 +320,28 @@ class TvBrowseScreenTest {
         val opened = mutableListOf<String>()
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
-                        libraries = TvLibrariesState.Loaded(listOf(library)),
+                        libraries = TvLibrariesState.Loaded(
+                            listOf(
+                                library,
+                                TvLibraryUi("lib-2", "Series", "tv", "TV shows", "Shows: 2"),
+                                TvLibraryUi("lib-3", "Music", "audio", "Music", "Items: 7")
+                            )
+                        ),
                         entries = TvEntriesState.None
                     ),
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = { opened += it.id },
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onOpenLibrary = { opened += it.id }
                 )
             }
         }
         composeRule.waitForIdle()
+        composeRule.captureTvPreview("tv-browse", "libraries.png", 960, 540, 4)
+        composeRule.onAllNodesWithText("Movies", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("TV shows", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Shows: 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Music").assertIsDisplayed()
         composeRule.onNodeWithText("Movies").assertIsDisplayed().assertIsFocused()
         composeRule.onNodeWithText("Items: 4").assertIsDisplayed()
         composeRule.onNodeWithText("Movies").performKeyInput {
@@ -352,7 +360,7 @@ class TvBrowseScreenTest {
         var loadMore = 0
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
                         libraries = TvLibrariesState.Loaded(emptyList()),
                         selectedLibrary = TvLibraryUi(
@@ -370,12 +378,6 @@ class TvBrowseScreenTest {
                             nextCursor = "next"
                         )
                     ),
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = {},
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
                     onLoadMore = { loadMore += 1 },
                     onOpenItem = { items += it },
                     onOpenShow = { shows += it }
@@ -398,7 +400,7 @@ class TvBrowseScreenTest {
         var refresh = 0
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
                         libraries = TvLibrariesState.Loaded(emptyList()),
                         selectedLibrary = TvLibraryUi(
@@ -416,14 +418,7 @@ class TvBrowseScreenTest {
                         )
                     ),
                     onBack = { backs += 1 },
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = {},
-                    onRetryEntries = {},
-                    onRefreshEntries = { refresh += 1 },
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onRefreshEntries = { refresh += 1 }
                 )
             }
         }
@@ -443,19 +438,11 @@ class TvBrowseScreenTest {
         var refresh = 0
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
                         libraries = TvLibrariesState.Loaded(emptyList())
                     ),
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = { refresh += 1 },
-                    onOpenLibrary = {},
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onRefreshLibraries = { refresh += 1 }
                 )
             }
         }
@@ -480,20 +467,12 @@ class TvBrowseScreenTest {
                 val holder = rememberSaveableStateHolder()
                 if (showing) {
                     holder.SaveableStateProvider("browse-libraries") {
-                        TvBrowseScreen(
+                        BrowseScreenFixture(
                             state = TvBrowseUiState(
                                 libraries = TvLibrariesState.Loaded(libraries),
                                 selectedLibrary = selected
                             ),
-                            onBack = {},
-                            onRetryLibraries = {},
-                            onRefreshLibraries = {},
-                            onOpenLibrary = { selected = it },
-                            onRetryEntries = {},
-                            onRefreshEntries = {},
-                            onLoadMore = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
+                            onOpenLibrary = { selected = it }
                         )
                     }
                 } else {
@@ -524,166 +503,62 @@ class TvBrowseScreenTest {
 
     @Test
     fun `library row moves horizontally before shell takes toward-rail left`() {
-        val libraries = listOf("First", "Second", "Third").mapIndexed { index, name ->
-            TvLibraryUi("lib-${index + 1}", name, "movie", "Movies", "Items: 4")
-        }
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Library,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    TvBrowseScreen(
-                        state = TvBrowseUiState(
-                            libraries = TvLibrariesState.Loaded(libraries)
-                        ),
-                        onBack = {},
-                        onRetryLibraries = {},
-                        onRefreshLibraries = {},
-                        onOpenLibrary = {},
-                        onRetryEntries = {},
-                        onRefreshEntries = {},
-                        onLoadMore = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Second")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Second").performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First").assertIsFocused()
-        composeRule.onNodeWithText("First").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Second").assertIsFocused()
-
-        composeRule.onNodeWithText("First")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First").performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library)).assertIsFocused()
+        assertRowNavigation(libraryRow(), LayoutDirection.Ltr)
     }
 
     @Test
     fun `rtl library row moves both directions before shell takes toward-rail right`() {
+        assertRowNavigation(libraryRow(), LayoutDirection.Rtl)
+    }
+
+    private fun libraryRow(): TvBrowseUiState {
         val libraries = listOf("First", "Second", "Third").mapIndexed { index, name ->
-            TvLibraryUi("lib-${index + 1}", name, "movie", "Movies", "Items: 4")
+            TvLibraryUi("lib-$index", name, "movie", "Movies", "Items: 4")
         }
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Library,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        TvBrowseScreen(
-                            state = TvBrowseUiState(
-                                libraries = TvLibrariesState.Loaded(libraries)
-                            ),
-                            onBack = {},
-                            onRetryLibraries = {},
-                            onRefreshLibraries = {},
-                            onOpenLibrary = {},
-                            onRetryEntries = {},
-                            onRefreshEntries = {},
-                            onLoadMore = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("First").performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Second").assertIsFocused()
-        composeRule.onNodeWithText("Second").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First").assertIsFocused()
-
-        composeRule.onNodeWithText("First").performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library)).assertIsFocused()
+        return TvBrowseUiState(libraries = TvLibrariesState.Loaded(libraries))
     }
 
     @Test
     fun `rtl entries row moves horizontally before shell takes toward-rail right`() {
-        val entries = listOf("First entry", "Second entry", "Third entry", "Fourth entry")
-            .mapIndexed { index, title ->
-                TvEntryUi("entry-$index", TvEntryKind.Item, title)
-            }
+        val entries = listOf("First", "Second", "Third", "Fourth").mapIndexed { index, title ->
+            TvEntryUi("entry-$index", TvEntryKind.Item, title)
+        }
+        val state = TvBrowseUiState(
+            libraries = TvLibrariesState.Loaded(emptyList()),
+            selectedLibrary = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4"),
+            entries = TvEntriesState.Loaded(
+                entries = entries,
+                total = entries.size.toLong(),
+                nextOffset = entries.size.toLong(),
+                hasMore = false
+            )
+        )
+        assertRowNavigation(state, LayoutDirection.Rtl)
+    }
+
+    private fun assertRowNavigation(state: TvBrowseUiState, direction: LayoutDirection) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 MarinerTheme {
                     TvNavigationShell(
                         selected = TvPrimaryDestination.Library,
+                        contentFrame = TvDestination.Browse.contentFrame,
                         showRail = true,
                         onSelectTab = {}
                     ) {
-                        TvBrowseScreen(
-                            state = TvBrowseUiState(
-                                libraries = TvLibrariesState.Loaded(emptyList()),
-                                selectedLibrary = TvLibraryUi(
-                                    "lib-1",
-                                    "Movies",
-                                    "movie",
-                                    "Movies",
-                                    "Items: 4"
-                                ),
-                                entries = TvEntriesState.Loaded(
-                                    entries = entries,
-                                    total = 4,
-                                    nextOffset = 4,
-                                    hasMore = false
-                                )
-                            ),
-                            onBack = {},
-                            onRetryLibraries = {},
-                            onRefreshLibraries = {},
-                            onOpenLibrary = {},
-                            onRetryEntries = {},
-                            onRefreshEntries = {},
-                            onLoadMore = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
+                        BrowseScreenFixture(state)
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First entry")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("First entry").performKeyInput {
-            pressKey(Key.DirectionLeft)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Second entry").assertIsFocused()
-        composeRule.onNodeWithText("Second entry").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("First entry").assertIsFocused()
-
-        composeRule.onNodeWithText("First entry").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
+        val rtl = direction == LayoutDirection.Rtl
+        val toward = if (rtl) Key.DirectionRight else Key.DirectionLeft
+        val away = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        val first = composeRule.onNodeWithText("First")
+        val second = composeRule.onNodeWithText("Second")
+        first.assertIsFocused().performKeyInput { pressKey(away) }
+        second.assertIsFocused().performKeyInput { pressKey(toward) }
+        first.assertIsFocused().performKeyInput { pressKey(toward) }
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library)).assertIsFocused()
     }
 
@@ -707,17 +582,8 @@ class TvBrowseScreenTest {
                 val holder = rememberSaveableStateHolder()
                 if (showing) {
                     holder.SaveableStateProvider("browse-entries") {
-                        TvBrowseScreen(
-                            state = state,
-                            onBack = {},
-                            onRetryLibraries = {},
-                            onRefreshLibraries = {},
-                            onOpenLibrary = {},
-                            onRetryEntries = {},
-                            onRefreshEntries = {},
-                            onLoadMore = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
+                        BrowseScreenFixture(
+                            state = state
                         )
                     }
                 } else {

@@ -33,14 +33,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
-import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_RING_WIDTH
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_SEPARATOR_WIDTH
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_TOTAL_WIDTH
@@ -61,6 +59,7 @@ import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
+import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.File
@@ -130,7 +129,7 @@ class TvActionControlContrastTest {
                         selected = TvPrimaryDestination.Home,
                         showRail = true,
                         onSelectTab = {},
-                        bleedContent = true
+                        contentFrame = TvContentFrame.Bleed
                     ) {
                         TvHomeScreen(
                             state = state,
@@ -146,14 +145,11 @@ class TvActionControlContrastTest {
         composeRule.waitForIdle()
         val playLabel = context.getString(R.string.tvHome_resume)
         val detailsLabel = context.getString(R.string.tvHome_details)
-        for (scenario in proofScenarios()) {
+        for (scenario in tvContrastCases(includeActionArt = true)) {
             composeRule.applyTheme(scenario.snapshot)
-            state = homeState(
-                withArtwork = scenario.withArtwork,
-                bright = scenario.bright
-            )
+            state = homeState(scenario.brightPhoto)
             composeRule.waitForIdle()
-            if (scenario.withArtwork) {
+            if (scenario.brightPhoto) {
                 composeRule.waitForArtwork(requested)
             }
             clearFocus(focusManager)
@@ -253,7 +249,11 @@ class TvActionControlContrastTest {
                 playUnfocusedSemantics.width > 0f && playUnfocusedSemantics.height > 0f
             )
         }
-        writeMetrics("measurements-tv-action-focus.json")
+        writeContrastMetrics(
+            "action-contrast-previews",
+            "measurements-tv-action-focus.json",
+            recorded
+        )
     }
 
     @Test
@@ -309,7 +309,7 @@ class TvActionControlContrastTest {
             }
         }
         composeRule.waitForIdle()
-        for (scenario in proofScenarios()) {
+        for (scenario in tvContrastCases(includeActionArt = true)) {
             composeRule.applyTheme(scenario.snapshot)
             clearFocus(focusManager)
 
@@ -414,7 +414,11 @@ class TvActionControlContrastTest {
             )
             clearFocus(focusManager)
         }
-        writeMetrics("measurements-tv-detail-actions.json")
+        writeContrastMetrics(
+            "action-contrast-previews",
+            "measurements-tv-detail-actions.json",
+            recorded
+        )
     }
 
     @Test
@@ -447,14 +451,11 @@ class TvActionControlContrastTest {
             }
         }
         composeRule.waitForIdle()
-        for (scenario in proofScenarios()) {
+        for (scenario in tvContrastCases(includeActionArt = true)) {
             composeRule.applyTheme(scenario.snapshot)
-            state = itemDetailState(
-                withArtwork = scenario.withArtwork,
-                bright = scenario.bright
-            )
+            state = itemDetailState(scenario.brightPhoto)
             composeRule.waitForIdle()
-            if (scenario.withArtwork) {
+            if (scenario.brightPhoto) {
                 composeRule.waitForArtwork(requested)
             }
             clearFocus(focusManager)
@@ -502,107 +503,58 @@ class TvActionControlContrastTest {
             )
             clearFocus(focusManager)
         }
-        writeMetrics("measurements-tv-action-focus-detail.json")
+        writeContrastMetrics(
+            "action-contrast-previews",
+            "measurements-tv-action-focus-detail.json",
+            recorded
+        )
     }
 
-    private fun homeState(withArtwork: Boolean, bright: Boolean = false): TvHomeUiState =
-        TvHomeUiState(
-            displayName = "Alex",
-            state = TvHomeState.Loaded(
-                TvHomeContentUi(
-                    spotlight = TvHomeSpotlightUi(
-                        id = "hero",
-                        title = "Arrival",
-                        kind = TvEntryKind.Item,
-                        source = TvHomeSpotlightSource.ContinueWatching,
-                        metadata = "2024",
-                        playable = true,
-                        hasArtwork = withArtwork,
-                        posterPath = if (withArtwork) {
-                            if (bright) {
-                                "/action-proof/poster-bright.png"
-                            } else {
-                                "/action-proof/poster-harbor.png"
-                            }
-                        } else {
-                            null
-                        },
-                        backdropPath = if (withArtwork) {
-                            if (bright) {
-                                "/action-proof/backdrop-bright.png"
-                            } else {
-                                "/action-proof/backdrop-harbor.png"
-                            }
-                        } else {
-                            null
-                        }
-                    ),
-                    rows = listOf(
-                        TvHomeRowUi(
-                            key = "featured",
-                            title = "Featured",
-                            cards = listOf(
-                                TvHomeCardUi(
-                                    id = "f1",
-                                    title = "Amber Coast",
-                                    kind = TvEntryKind.Item
-                                )
+    private fun homeState(withArtwork: Boolean): TvHomeUiState = TvHomeUiState(
+        displayName = "Alex",
+        state = TvHomeState.Loaded(
+            TvHomeContentUi(
+                spotlight = TvHomeSpotlightUi(
+                    id = "hero",
+                    title = "Arrival",
+                    kind = TvEntryKind.Item,
+                    source = TvHomeSpotlightSource.ContinueWatching,
+                    metadata = "2024",
+                    playable = true,
+                    hasArtwork = withArtwork,
+                    posterPath = BRIGHT_POSTER.takeIf { withArtwork },
+                    backdropPath = BRIGHT_BACKDROP.takeIf { withArtwork }
+                ),
+                rows = listOf(
+                    TvHomeRowUi(
+                        key = "featured",
+                        title = "Featured",
+                        cards = listOf(
+                            TvHomeCardUi(
+                                id = "f1",
+                                title = "Amber Coast",
+                                kind = TvEntryKind.Item
                             )
                         )
-                    ),
-                    hasLibraries = true
-                )
+                    )
+                ),
+                hasLibraries = true
             )
         )
+    )
 
-    private fun itemDetailState(
-        withArtwork: Boolean,
-        bright: Boolean = false
-    ): TvItemDetailState.Loaded {
-        val mapper = TvDiscoveryMapper(context)
+    private fun itemDetailState(withArtwork: Boolean): TvItemDetailState.Loaded {
         val detail = sampleTvItemDetail().copy(
             title = "The Long Crossing",
-            posterUrl = if (withArtwork) {
-                if (bright) {
-                    "/action-proof/poster-bright.png"
-                } else {
-                    "/action-proof/poster-harbor.png"
-                }
-            } else {
-                null
-            },
-            backdropUrl = if (withArtwork) {
-                if (bright) {
-                    "/action-proof/backdrop-bright.png"
-                } else {
-                    "/action-proof/backdrop-harbor.png"
-                }
-            } else {
-                null
-            }
+            posterUrl = BRIGHT_POSTER.takeIf { withArtwork },
+            backdropUrl = BRIGHT_BACKDROP.takeIf { withArtwork }
         )
-        val mapped = mapper.itemDetail(detail)
+        val mapped = TvDiscoveryMapper(context).itemDetail(detail)
         return TvItemDetailState.Loaded(
             mapped.copy(
                 hasArtwork = withArtwork,
-                posterPath = if (withArtwork) {
-                    if (bright) {
-                        "/action-proof/poster-bright.png"
-                    } else {
-                        "/action-proof/poster-harbor.png"
-                    }
-                } else {
-                    null
-                },
-                backdropPath = if (withArtwork) {
-                    if (bright) {
-                        "/action-proof/backdrop-bright.png"
-                    } else {
-                        "/action-proof/backdrop-harbor.png"
-                    }
-                } else {
-                    null
-                }
+                posterPath = detail.posterUrl,
+                backdropPath = detail.backdropUrl
             )
         )
     }
@@ -1020,144 +972,6 @@ class TvActionControlContrastTest {
         bitmap.writeTvPreview(file)
     }
 
-    private fun writeMetrics(name: String) {
-        val directory = tvPreviewDirectory("action-contrast-previews")
-        val body = recorded.entries.joinToString(",\n") { (key, values) ->
-            val fields = values.entries.joinToString(", ") { (field, value) ->
-                val encoded = when (value) {
-                    is String -> "\"$value\""
-                    is Map<*, *> -> value.entries.joinToString(", ", "{", "}") { (k, v) ->
-                        "\"${k.toString().replace("\"", "\\\"")}\": $v"
-                    }
-                    else -> value.toString()
-                }
-                "\"$field\": $encoded"
-            }
-            "  \"${key.replace("\"", "\\\"")}\": {$fields}"
-        }
-        File(directory, name).writeText("{\n$body\n}\n")
-    }
-
-    private fun proofScenarios(): List<Scenario> = listOf(
-        Scenario("embedded-dark", MarinerThemeSnapshot.MarinerDark),
-        Scenario("embedded-light", MarinerThemeSnapshot.MarinerLight),
-        Scenario(
-            "production-server-dark",
-            snapshot(
-                id = "production-server-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "production-server-light",
-            snapshot(
-                id = "production-server-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "bright-photo-dark",
-            snapshot(
-                id = "bright-photo-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            ),
-            withArtwork = true,
-            bright = true
-        ),
-        Scenario(
-            "bright-photo-light",
-            snapshot(
-                id = "bright-photo-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            ),
-            withArtwork = true,
-            bright = true
-        ),
-        Scenario(
-            "missing-art-dark",
-            snapshot(
-                id = "missing-art-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "missing-art-light",
-            snapshot(
-                id = "missing-art-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "custom-dark-low-contrast",
-            snapshot(
-                id = "custom-dark-low-contrast",
-                tokens = lowContrastAlternatives(
-                    scheme = "dark",
-                    primary = "#777777",
-                    alternative = "#7a7a7a"
-                ) + mapOf("port-light" to "#777777")
-            )
-        ),
-        Scenario(
-            "custom-light-bright-brand",
-            snapshot(
-                id = "custom-light-bright-brand",
-                tokens = lowContrastAlternatives(
-                    scheme = "light",
-                    primary = "#f8fafc",
-                    alternative = "#f8fafc"
-                ) + mapOf(
-                    "background" to "#f8fafc",
-                    "port-light" to "#37d2bc"
-                )
-            )
-        )
-    )
-
-    private fun lowContrastAlternatives(
-        scheme: String,
-        primary: String,
-        alternative: String
-    ): Map<String, String> = buildMap {
-        put("color-scheme", scheme)
-        put("primary", primary)
-        for (token in ALTERNATIVE_TOKENS) put(token, alternative)
-    }
-
-    private fun snapshot(id: String, tokens: Map<String, String>): MarinerThemeSnapshot =
-        MarinerThemeSnapshot.from(ResolvedTheme(id = id, name = id, tokens = tokens))
-
-    private data class Scenario(
-        val name: String,
-        val snapshot: MarinerThemeSnapshot,
-        val withArtwork: Boolean = false,
-        val bright: Boolean = false
-    )
-
     private data class FocusRingMeasurement(
         val ringRgb: String,
         val separatorRgb: String,
@@ -1185,6 +999,8 @@ class TvActionControlContrastTest {
     private data class RegionContrast(val maxContrast: Float, val legiblePixels: Int)
 
     private companion object {
+        const val BRIGHT_POSTER = "/action-proof/poster-bright.png"
+        const val BRIGHT_BACKDROP = "/action-proof/backdrop-bright.png"
         const val DETAIL_PRIMARY_TAG = "detail-primary-action"
         const val DETAIL_DISABLED_TAG = "detail-disabled-action"
         const val DETAIL_SECONDARY_TAG = "detail-secondary-action"
@@ -1192,20 +1008,5 @@ class TvActionControlContrastTest {
         const val MIN_TEXT_CONTRAST = 4.5f
         const val MIN_ICON_CONTRAST = 3f
         const val MIN_FOCUS_CONTRAST = 3f
-        val ALTERNATIVE_TOKENS = listOf(
-            "on-primary",
-            "primary-foreground",
-            "on-primary-fixed",
-            "on-primary-fixed-variant",
-            "on-primary-container",
-            "on-surface",
-            "on-background",
-            "text-foam",
-            "on-surface-variant",
-            "muted-foreground",
-            "on-secondary",
-            "on-tertiary",
-            "inverse-on-surface"
-        )
     }
 }

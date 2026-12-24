@@ -27,7 +27,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
-import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -51,6 +50,7 @@ import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
+import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.ByteArrayOutputStream
@@ -183,7 +183,7 @@ class TvHeroTextContrastTest {
                         selected = TvPrimaryDestination.Home,
                         showRail = true,
                         onSelectTab = {},
-                        bleedContent = true
+                        contentFrame = TvContentFrame.Bleed
                     ) {
                         TvHomeScreen(
                             state = state,
@@ -199,7 +199,7 @@ class TvHeroTextContrastTest {
         composeRule.waitForIdle()
         var baselineTitle: Rect? = null
         var baselinePlay: Rect? = null
-        for (scenario in proofScenarios()) {
+        for (scenario in tvContrastCases()) {
             composeRule.applyTheme(scenario.snapshot)
             for (art in ArtCase.entries) {
                 state = homeState(art)
@@ -283,7 +283,11 @@ class TvHeroTextContrastTest {
             }
         }
         composeRule.runOnIdle { focusManager?.clearFocus(force = true) }
-        writeMetrics("measurements-home-hero-text.json")
+        writeContrastMetrics(
+            "tv-hero-contrast-previews",
+            "measurements-home-hero-text.json",
+            recorded
+        )
     }
 
     @Test
@@ -322,7 +326,7 @@ class TvHeroTextContrastTest {
         composeRule.waitForIdle()
         var baselineTitle: Rect? = null
         var baselinePlay: Rect? = null
-        for (scenario in proofScenarios()) {
+        for (scenario in tvContrastCases()) {
             composeRule.applyTheme(scenario.snapshot)
             for (art in ArtCase.entries) {
                 state = itemDetailState(art)
@@ -404,7 +408,11 @@ class TvHeroTextContrastTest {
             }
         }
         composeRule.runOnIdle { focusManager?.clearFocus(force = true) }
-        writeMetrics("measurements-detail-hero-text.json")
+        writeContrastMetrics(
+            "tv-hero-contrast-previews",
+            "measurements-detail-hero-text.json",
+            recorded
+        )
     }
 
     private fun homeState(art: ArtCase): TvHomeUiState = TvHomeUiState(
@@ -715,27 +723,6 @@ class TvHeroTextContrastTest {
         }
     }
 
-    private fun writeMetrics(name: String) {
-        val directory = tvPreviewDirectory("tv-hero-contrast-previews")
-        val body = recorded.entries.joinToString(",\n") { (key, values) ->
-            val fields = values.entries.joinToString(", ") { (field, value) ->
-                val encoded = when (value) {
-                    is String -> "\"$value\""
-                    is Map<*, *> -> value.entries.joinToString(", ", "{", "}") { (k, v) ->
-                        "\"${k.toString().replace("\"", "\\\"")}\": " +
-                            if (v is String) "\"$v\"" else v.toString()
-                    }
-                    else -> value.toString()
-                }
-                "\"$field\": $encoded"
-            }
-            "  \"${key.replace("\"", "\\\"")}\": {$fields}"
-        }
-        File(directory, name).writeText("{\n$body\n}\n")
-    }
-
-    private data class Scenario(val name: String, val snapshot: MarinerThemeSnapshot)
-
     private enum class ArtCase(
         val label: String,
         val hasArtwork: Boolean,
@@ -760,91 +747,11 @@ class TvHeroTextContrastTest {
         )
     }
 
-    private fun proofScenarios(): List<Scenario> = listOf(
-        Scenario("embedded-dark", MarinerThemeSnapshot.MarinerDark),
-        Scenario("embedded-light", MarinerThemeSnapshot.MarinerLight),
-        Scenario(
-            "production-server-dark",
-            snapshot(
-                id = "production-server-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "production-server-light",
-            snapshot(
-                id = "production-server-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            )
-        ),
-        Scenario(
-            "custom-dark-low-contrast",
-            snapshot(
-                id = "custom-dark-low-contrast",
-                tokens = lowContrastAlternatives(
-                    scheme = "dark",
-                    primary = "#777777",
-                    alternative = "#7a7a7a"
-                ) + mapOf("port-light" to "#777777")
-            )
-        ),
-        Scenario(
-            "custom-light-bright-brand",
-            snapshot(
-                id = "custom-light-bright-brand",
-                tokens = lowContrastAlternatives(
-                    scheme = "light",
-                    primary = "#f8fafc",
-                    alternative = "#f8fafc"
-                ) + mapOf(
-                    "background" to "#f8fafc",
-                    "port-light" to "#37d2bc"
-                )
-            )
-        )
-    )
-
-    private fun lowContrastAlternatives(
-        scheme: String,
-        primary: String,
-        alternative: String
-    ): Map<String, String> = buildMap {
-        put("color-scheme", scheme)
-        put("primary", primary)
-        for (token in ALTERNATIVE_TOKENS) put(token, alternative)
-    }
-
-    private fun snapshot(id: String, tokens: Map<String, String>): MarinerThemeSnapshot =
-        MarinerThemeSnapshot.from(ResolvedTheme(id = id, name = id, tokens = tokens))
-
     private companion object {
         const val HERO_TITLE = "Arrival"
         const val HERO_OVERVIEW = "A linguist returns to the harbor lighthouse before the " +
             "last fog closes the channel, following a signal no one else can hear."
         const val GLYPH_CORE_FRACTION = 0.04f
         const val MIN_GLYPH_PIXELS = 8
-        val ALTERNATIVE_TOKENS = listOf(
-            "on-primary",
-            "primary-foreground",
-            "on-primary-fixed",
-            "on-primary-fixed-variant",
-            "on-primary-container",
-            "on-surface",
-            "on-background",
-            "text-foam",
-            "on-surface-variant",
-            "muted-foreground",
-            "on-secondary",
-            "on-tertiary",
-            "inverse-on-surface"
-        )
     }
 }

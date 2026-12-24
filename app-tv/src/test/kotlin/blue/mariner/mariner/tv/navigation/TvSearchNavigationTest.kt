@@ -16,10 +16,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
@@ -80,6 +83,7 @@ class TvSearchNavigationTest {
                 MarinerTheme {
                     TvNavigationShell(
                         selected = TvPrimaryDestination.Search,
+                        contentFrame = TvDestination.Search.contentFrame,
                         showRail = true,
                         onSelectTab = {}
                     ) {
@@ -117,6 +121,9 @@ class TvSearchNavigationTest {
         val away = if (rtl) Key.DirectionLeft else Key.DirectionRight
         setSearchShell(rtl = rtl)
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
+        val viewport = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val safeTop = (viewport.bottom - viewport.top) * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
+        assertTrue(field.getUnclippedBoundsInRoot().top >= safeTop)
         field.assertIsFocused()
         field.performKeyInput { pressKey(toward) }
         composeRule.waitForIdle()

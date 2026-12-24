@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.api.browsePage
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvDiscoveryRequests
+import blue.mariner.mariner.tv.discovery.TvLibraryKind
 import blue.mariner.mariner.tv.discovery.appendDistinctEntries
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
@@ -176,9 +177,7 @@ class TvBrowseViewModel @Inject constructor(
 
     private fun mapLibrary(library: MediaLibrary): TvLibraryUi {
         val typeLabel = discoveryMapper.libraryTypeLabel(library.type)
-        val normalized = library.type.trim().lowercase()
-        val isTv = normalized == "tv" || normalized == "show" || normalized == "series"
-        val countLabel = if (isTv) {
+        val countLabel = if (TvLibraryKind.from(library.type) == TvLibraryKind.Shows) {
             context.getString(R.string.tvHome_showCount, library.itemCount)
         } else {
             context.getString(R.string.tvCommon_itemCount, library.itemCount)

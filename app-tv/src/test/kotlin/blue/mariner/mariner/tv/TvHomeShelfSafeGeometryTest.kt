@@ -50,6 +50,7 @@ import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.navigation.RAIL_TEST_TAG
+import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import blue.mariner.mariner.tv.navigation.railItemTag
@@ -174,7 +175,7 @@ class TvHomeShelfSafeGeometryTest {
                     selected = TvPrimaryDestination.Home,
                     showRail = true,
                     onSelectTab = {},
-                    bleedContent = true
+                    contentFrame = TvContentFrame.Bleed
                 ) {
                     if (showHome != null && !showHome()) {
                         Text("Detail route")

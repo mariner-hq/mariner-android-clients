@@ -93,7 +93,7 @@ fun TvSignedInShell(
             showRail = navigationState.showRail,
             onSelectTab = navigationViewModel::selectTab,
             focusState = focusState,
-            bleedContent = destination == TvDestination.Home
+            contentFrame = destination.contentFrame
         ) {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides

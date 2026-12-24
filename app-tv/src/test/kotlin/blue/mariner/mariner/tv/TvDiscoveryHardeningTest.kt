@@ -220,7 +220,7 @@ class TvDiscoveryHardeningTest {
         viewModel.load("season-2")
         val episodesFailed = viewModel.uiState.awaitTvState {
             (it as? TvSeasonDetailState.Loaded)?.isLoadingEpisodes == false &&
-                (it as? TvSeasonDetailState.Loaded)?.episodesError != null
+                it.episodesError != null
         } as TvSeasonDetailState.Loaded
         assertEquals(
             context.getString(R.string.tvDetail_episodesCouldNotLoad),

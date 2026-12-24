@@ -32,6 +32,7 @@ import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeCardVisibleBounds
+import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import org.junit.After
@@ -163,7 +164,7 @@ class TvHomeEdgeGeometryTest {
                             selected = TvPrimaryDestination.Home,
                             showRail = true,
                             onSelectTab = {},
-                            bleedContent = true
+                            contentFrame = TvContentFrame.Bleed
                         ) {
                             TvHomeScreen(
                                 state = state(),

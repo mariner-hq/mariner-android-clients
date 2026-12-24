@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.account.TvAccountScreen
-import blue.mariner.mariner.tv.browse.TvBrowseScreen
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
 import blue.mariner.mariner.tv.browse.TvLibrariesState
 import blue.mariner.mariner.tv.browse.TvLibraryUi
@@ -218,21 +217,13 @@ class TvAccessibilityScreenTest {
         val opened = mutableListOf<String>()
         composeRule.setContent {
             RtlLargeFont {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
                         libraries = TvLibrariesState.Loaded(
                             listOf(TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4"))
                         )
                     ),
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = { opened += it.id },
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onOpenLibrary = { opened += it.id }
                 )
             }
         }
