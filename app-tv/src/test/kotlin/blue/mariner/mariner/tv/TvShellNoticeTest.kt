@@ -4,16 +4,19 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.account.TvAccountScreen
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
@@ -74,15 +77,17 @@ class TvShellNoticeTest {
             }
         }
         composeRule.onNodeWithText(notice).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .assertIsDisplayed()
+            .assertContentDescriptionEquals(context.getString(R.string.tvShell_signedInAs, "Alex"))
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_dismiss))
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(notice).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .assertIsDisplayed()
+            .assertContentDescriptionEquals(context.getString(R.string.tvShell_signedInAs, "Alex"))
         org.junit.Assert.assertEquals(1, dismissals)
     }
 

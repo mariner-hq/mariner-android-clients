@@ -78,39 +78,67 @@ class TvNavigationFocusStateTest {
     }
 
     @Test
-    fun `back restores home content only from home stack without deliberate rail`() {
+    fun `back restores content from preserved route without deliberate rail`() {
         assertTrue(
-            shouldRestoreHomeContentFocusOnBack(
+            shouldRestoreContentFocusOnBack(
                 previousDestination = TvDestination.Home,
                 selected = TvPrimaryDestination.Home,
                 railOwnsDeliberateFocus = false
             )
         )
+        assertTrue(
+            shouldRestoreContentFocusOnBack(
+                previousDestination = TvDestination.ShowDetail("show-1"),
+                selected = TvPrimaryDestination.Home,
+                railOwnsDeliberateFocus = false
+            )
+        )
+        assertTrue(
+            shouldRestoreContentFocusOnBack(
+                previousDestination = TvDestination.SeasonDetail("season-1"),
+                selected = TvPrimaryDestination.Home,
+                railOwnsDeliberateFocus = false
+            )
+        )
+        assertTrue(
+            shouldRestoreContentFocusOnBack(
+                previousDestination = TvDestination.ItemDetail("episode-1"),
+                selected = TvPrimaryDestination.Search,
+                railOwnsDeliberateFocus = false
+            )
+        )
         assertFalse(
-            shouldRestoreHomeContentFocusOnBack(
-                previousDestination = TvDestination.Home,
+            shouldRestoreContentFocusOnBack(
+                previousDestination = TvDestination.SeasonDetail("season-1"),
                 selected = TvPrimaryDestination.Home,
                 railOwnsDeliberateFocus = true
             )
         )
         assertFalse(
-            shouldRestoreHomeContentFocusOnBack(
+            shouldRestoreContentFocusOnBack(
                 previousDestination = TvDestination.Search,
                 selected = TvPrimaryDestination.Home,
                 railOwnsDeliberateFocus = false
             )
         )
         assertFalse(
-            shouldRestoreHomeContentFocusOnBack(
+            shouldRestoreContentFocusOnBack(
                 previousDestination = null,
                 selected = TvPrimaryDestination.Home,
                 railOwnsDeliberateFocus = false
             )
         )
         assertFalse(
-            shouldRestoreHomeContentFocusOnBack(
+            shouldRestoreContentFocusOnBack(
                 previousDestination = TvDestination.Home,
                 selected = TvPrimaryDestination.Search,
+                railOwnsDeliberateFocus = false
+            )
+        )
+        assertFalse(
+            shouldRestoreContentFocusOnBack(
+                previousDestination = TvDestination.Playback("episode-1", "Episode 1"),
+                selected = TvPrimaryDestination.Home,
                 railOwnsDeliberateFocus = false
             )
         )

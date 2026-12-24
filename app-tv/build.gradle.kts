@@ -29,6 +29,13 @@ android {
     }
 }
 
+// Both store test tasks run concurrently and produce identically named previews.
+tasks.withType<Test>().configureEach {
+    if (name.startsWith("testAmazon")) {
+        systemProperty("mariner.tv.previewRoot", "build/outputs/amazon")
+    }
+}
+
 dependencies {
     implementation(project(":core:api"))
     implementation(project(":core:design"))

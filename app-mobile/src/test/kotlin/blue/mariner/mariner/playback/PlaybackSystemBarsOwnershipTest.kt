@@ -29,6 +29,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.shell.ProductionShellTestHarness
 import org.junit.After
 import org.junit.Assert.assertEquals

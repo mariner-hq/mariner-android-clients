@@ -9,41 +9,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.discovery.TvCreditUi
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
 import blue.mariner.mariner.tv.discovery.TvMetadataUi
-import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -134,27 +129,38 @@ class TvItemDetailFocusTest {
     }
 
     private fun detailsWithinViewport(text: String): Boolean {
-        val bounds = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot()
-        return bounds.bottom.value > TOP_BAR_DP && bounds.top.value < VIEWPORT_HEIGHT_DP
+        val nodes = composeRule.onAllNodesWithText(text).fetchSemanticsNodes()
+        return nodes.any { node ->
+            val bounds = node.boundsInRoot
+            bounds.bottom > 0f && bounds.top < VIEWPORT_HEIGHT_DP
+        }
     }
 
-    private fun portLightPixelCount(node: SemanticsNodeInteraction): Int {
-        val pixels = node.captureToImage().toPixelMap()
-        val portLight = MarinerPalette.PortLight
-        var count = 0
-        for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) {
-                val color = pixels[x, y]
-                if (
-                    abs(color.red - portLight.red) < 0.03f &&
-                    abs(color.green - portLight.green) < 0.03f &&
-                    abs(color.blue - portLight.blue) < 0.03f
-                ) {
-                    count += 1
-                }
-            }
-        }
-        return count
+    private fun isTextFocused(text: String): Boolean =
+        composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() &&
+            runCatching { composeRule.onNodeWithText(text).assertIsFocused() }.isSuccess
+
+    private fun assertSafeVisible(
+        name: String,
+        bounds: DpRect,
+        width: Float = VIEWPORT_WIDTH_DP,
+        height: Float = VIEWPORT_HEIGHT_DP
+    ) {
+        val safeX = width * 0.05f
+        val safeY = height * 0.05f
+        assertTrue(
+            "$name left ${bounds.left.value} < safe $safeX",
+            bounds.left.value >= safeX - 0.5f
+        )
+        assertTrue("$name top ${bounds.top.value} < safe $safeY", bounds.top.value >= safeY - 0.5f)
+        assertTrue(
+            "$name right ${bounds.right.value} > safe ${width - safeX}",
+            bounds.right.value <= width - safeX + 0.5f
+        )
+        assertTrue(
+            "$name bottom ${bounds.bottom.value} > safe ${height - safeY}",
+            bounds.bottom.value <= height - safeY + 0.5f
+        )
     }
 
     @Test
@@ -162,20 +168,18 @@ class TvItemDetailFocusTest {
         setLeanback(true)
         setDetail(loadedState())
 
-        val hero = noArtworkBounds()
+        val poster = noArtworkBounds()
         val title = composeRule.onNodeWithText("Arrival").getUnclippedBoundsInRoot()
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
+            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
 
-        assertEquals(16f, hero.left.value, 0.5f)
-        assertEquals(80f, hero.top.value, 0.5f)
-        assertEquals(944f, hero.right.value, 0.5f)
-        assertEquals(272f, hero.bottom.value, 0.5f)
-        assertEquals(288f, title.top.value, 0.5f)
-        assertEquals(332f, play.top.value, 0.5f)
-        assertEquals(48f, (play.bottom - play.top).value, 0.5f)
-        assertTrue(play.bottom.value <= VIEWPORT_HEIGHT_DP)
+        assertSafeVisible("missing poster placeholder", poster)
+        assertSafeVisible("title", title)
+        assertSafeVisible("play", play)
+        assertTrue((play.bottom - play.top).value >= 48f)
+        assertTrue(title.bottom.value <= play.top.value)
     }
 
     @Test
@@ -198,11 +202,14 @@ class TvItemDetailFocusTest {
         composeRule.runOnIdle { state = loadedState() }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(context.getString(R.string.tvDetail_play)).assertIsFocused()
-        assertEquals(80f, noArtworkBounds().top.value, 0.5f)
+        composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
+            .assertIsFocused()
+            .assertIsDisplayed()
+        val poster = noArtworkBounds()
+        assertSafeVisible("missing poster placeholder", poster)
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .getUnclippedBoundsInRoot()
-        assertTrue(play.bottom.value <= VIEWPORT_HEIGHT_DP)
+        assertSafeVisible("play", play)
     }
 
     @Test
@@ -219,17 +226,14 @@ class TvItemDetailFocusTest {
             )
         )
 
-        val hero = noArtworkBounds()
         val title = composeRule.onNodeWithText(longTitle).getUnclippedBoundsInRoot()
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
+            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-
-        assertEquals(80f, hero.top.value, 0.5f)
-        assertEquals(272f, hero.bottom.value, 0.5f)
-        assertTrue(title.top.value > hero.bottom.value)
+        assertSafeVisible("long title", title)
+        assertSafeVisible("play", play)
         assertTrue(title.bottom.value <= play.top.value)
-        assertTrue(play.bottom.value <= VIEWPORT_HEIGHT_DP)
     }
 
     @Test
@@ -239,21 +243,17 @@ class TvItemDetailFocusTest {
         val title = "فيلم طويل في المرفأ ".repeat(4).trim()
         setDetail(loadedState(title = title, overview = "نظرة عامة طويلة للفيلم. ".repeat(20)))
 
-        val hero = noArtworkBounds()
+        val poster = noArtworkBounds()
         val titleBounds = composeRule.onNodeWithText(title).getUnclippedBoundsInRoot()
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
+            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
 
-        assertEquals(16f, hero.left.value, 0.5f)
-        assertEquals(80f, hero.top.value, 0.5f)
-        assertEquals(944f, hero.right.value, 0.5f)
-        assertEquals(272f, hero.bottom.value, 0.5f)
-        assertTrue(titleBounds.right.value <= hero.right.value)
-        assertTrue(play.right.value <= hero.right.value)
+        assertSafeVisible("RTL poster", poster)
+        assertSafeVisible("RTL title", titleBounds)
+        assertSafeVisible("RTL play", play)
         assertTrue(titleBounds.bottom.value <= play.top.value)
-        assertTrue(play.top.value >= 332f)
-        assertTrue(play.bottom.value <= VIEWPORT_HEIGHT_DP)
     }
 
     @Test
@@ -262,15 +262,13 @@ class TvItemDetailFocusTest {
         setLeanback(true)
         setDetail(loadedState())
 
-        val hero = noArtworkBounds()
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
+            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-
-        assertTrue(hero.top.value > 0f)
-        assertTrue(hero.bottom.value > TOP_BAR_DP)
-        assertTrue(play.top.value >= TOP_BAR_DP)
-        assertTrue(play.bottom.value <= 320f)
+        val poster = noArtworkBounds()
+        assertSafeVisible("short poster", poster, height = 320f)
+        assertSafeVisible("short play", play, height = 320f)
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).assertIsDisplayed()
     }
 
@@ -294,8 +292,8 @@ class TvItemDetailFocusTest {
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsDisplayed()
             .assertIsNotEnabled()
-        val initialHero = noArtworkBounds()
-        assertEquals(80f, initialHero.top.value, 0.5f)
+        val initialPoster = noArtworkBounds()
+        assertSafeVisible("missing poster placeholder", initialPoster)
 
         pressFocusedKey(Key.DirectionDown)
         val reading = composeRule.onNodeWithContentDescription(readingLabel)
@@ -303,7 +301,6 @@ class TvItemDetailFocusTest {
             .assertIsDisplayed()
             .assertHasNoClickAction()
         back.assertIsNotFocused()
-        assertTrue(noArtworkBounds().top.value < 80f)
 
         pressFocusedKey(Key.DirectionCenter)
         assertEquals(0, backs)
@@ -321,13 +318,13 @@ class TvItemDetailFocusTest {
         assertEquals(0, backs)
 
         var ups = 0
-        while (noArtworkBounds().top.value < 79.5f && ups < 12) {
+        while (!isTextFocused(context.getString(R.string.tvCommon_back)) && ups < 12) {
             pressFocusedKey(Key.DirectionUp)
             ups += 1
             composeRule.onNode(isFocused()).assertIsDisplayed()
         }
-        assertEquals(initialHero, noArtworkBounds())
         back.assertIsFocused().assertIsDisplayed()
+        assertEquals(initialPoster, noArtworkBounds())
         assertEquals(0, backs)
 
         pressFocusedKey(Key.DirectionCenter)
@@ -351,6 +348,7 @@ class TvItemDetailFocusTest {
         val readingLabel = context.getString(R.string.tvDetail_readingArea)
         val back = composeRule.onNodeWithText(backLabel).assertIsFocused()
         assertTrue(portLightPixelCount(back) > 100)
+        val initialPoster = noArtworkBounds()
 
         pressFocusedKey(Key.DirectionDown)
         val reading = composeRule.onNodeWithContentDescription(readingLabel)
@@ -361,7 +359,7 @@ class TvItemDetailFocusTest {
         pressFocusedKey(Key.DirectionUp)
         back.assertIsFocused()
         assertTrue(portLightPixelCount(back) > 100)
-        assertEquals(80f, noArtworkBounds().top.value, 0.5f)
+        assertEquals(initialPoster, noArtworkBounds())
     }
 
     @Test
@@ -387,25 +385,26 @@ class TvItemDetailFocusTest {
         val back = composeRule.onNodeWithText(context.getString(R.string.tvCommon_back))
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
-        val initialHero = noArtworkBounds()
+        val initialPoster = noArtworkBounds()
         val initialPlay = play.getUnclippedBoundsInRoot()
-        assertEquals(80f, initialHero.top.value, 0.5f)
-        assertEquals(272f, initialHero.bottom.value, 0.5f)
+        assertSafeVisible("initial poster", initialPoster)
+        assertSafeVisible("initial play", initialPlay)
 
         pressFocusedKey(Key.DirectionDown)
         val reading = composeRule.onNodeWithContentDescription(readingLabel)
             .assertIsFocused()
             .assertIsDisplayed()
             .assertHasNoClickAction()
-        play.assertIsNotFocused()
+        val playText = context.getString(R.string.tvDetail_play)
+        val focusedPlay = composeRule.onAllNodes(hasText(playText) and isFocused())
+            .fetchSemanticsNodes()
+        assertTrue("play must not stay focused while reading", focusedPlay.isEmpty())
         back.assertIsNotFocused()
-        assertTrue(noArtworkBounds().top.value < 80f)
 
         pressFocusedKey(Key.DirectionCenter)
         assertEquals(0, plays)
         assertEquals(0, backs)
         reading.assertIsFocused().assertIsDisplayed()
-        assertTrue(noArtworkBounds().top.value < 80f)
 
         pressFocusedKey(Key.DirectionLeft)
         reading.assertIsFocused().assertIsDisplayed()
@@ -431,16 +430,16 @@ class TvItemDetailFocusTest {
         assertEquals(0, backs)
 
         var ups = 0
-        while (noArtworkBounds().top.value < 79.5f && ups < 30) {
+        while (!isTextFocused(context.getString(R.string.tvDetail_play)) && ups < 30) {
             pressFocusedKey(Key.DirectionUp)
             ups += 1
             composeRule.onNode(isFocused()).assertIsDisplayed()
             assertEquals(0, plays)
             assertEquals(0, backs)
         }
-        assertEquals(initialHero, noArtworkBounds())
         val restoredPlay = play.assertIsFocused().assertIsDisplayed().getUnclippedBoundsInRoot()
         assertEquals(initialPlay, restoredPlay)
+        assertEquals(initialPoster, noArtworkBounds())
         assertEquals(0, plays)
         assertEquals(0, backs)
 
@@ -461,9 +460,7 @@ class TvItemDetailFocusTest {
     @Test
     fun `hardware back stays available while paging with reading focus`() {
         setLeanback(true)
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         var plays = 0
         var buttonBacks = 0
         var hardwareBacks = 0
@@ -499,7 +496,7 @@ class TvItemDetailFocusTest {
         assertEquals(0, buttonBacks)
         assertEquals(0, hardwareBacks)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         reading.assertIsFocused().assertIsDisplayed()
         assertEquals(1, hardwareBacks)
@@ -538,7 +535,6 @@ class TvItemDetailFocusTest {
             .assertIsFocused()
             .assertIsDisplayed()
             .assertHasNoClickAction()
-        assertTrue(noArtworkBounds().top.value < 80f)
         assertEquals(0, plays)
         assertEquals(0, backs)
 
@@ -561,13 +557,13 @@ class TvItemDetailFocusTest {
         assertEquals(0, backs)
 
         var ups = 0
-        while (noArtworkBounds().top.value < 79.5f && ups < 30) {
+        while (!isTextFocused(context.getString(R.string.tvDetail_play)) && ups < 30) {
             pressFocusedKey(Key.DirectionUp)
             ups += 1
             composeRule.onNode(isFocused()).assertIsDisplayed()
         }
-        assertEquals(80f, noArtworkBounds().top.value, 0.5f)
         play.assertIsFocused().assertIsDisplayed()
+        assertSafeVisible("restored play", play.getUnclippedBoundsInRoot())
         assertEquals(0, plays)
         assertEquals(0, backs)
     }
@@ -597,22 +593,24 @@ class TvItemDetailFocusTest {
             .assertIsFocused()
             .assertIsDisplayed()
             .assertHasNoClickAction()
-        play.assertIsNotFocused()
+        val playText = context.getString(R.string.tvDetail_play)
+        val focusedPlay = composeRule.onAllNodes(hasText(playText) and isFocused())
+            .fetchSemanticsNodes()
+        assertTrue("play must not stay focused while reading", focusedPlay.isEmpty())
         back.assertIsNotFocused()
-        assertTrue(noArtworkBounds().top.value < 80f)
         pressFocusedKey(Key.DirectionCenter)
         assertEquals(0, plays)
         assertEquals(0, backs)
         reading.assertIsFocused().assertIsDisplayed()
 
         var ups = 0
-        while (noArtworkBounds().top.value < 79.5f && ups < 10) {
+        while (!isTextFocused(context.getString(R.string.tvDetail_play)) && ups < 20) {
             pressFocusedKey(Key.DirectionUp)
             ups += 1
             composeRule.onNode(isFocused()).assertIsDisplayed()
         }
-        assertEquals(initialHero, noArtworkBounds())
         play.assertIsFocused().assertIsDisplayed()
+        assertEquals(initialHero, noArtworkBounds())
         assertEquals(0, plays)
         assertEquals(0, backs)
 
@@ -651,7 +649,6 @@ class TvItemDetailFocusTest {
             downs += 1
         }
         assertTrue(detailsWithinViewport("Metadata value 24"))
-        assertTrue(noArtworkBounds().top.value < 80f)
 
         composeRule.runOnIdle { state = TvItemDetailState.Error("Could not load") }
         composeRule.waitForIdle()
@@ -663,10 +660,11 @@ class TvItemDetailFocusTest {
         composeRule.runOnIdle { state = loaded }
         composeRule.waitForIdle()
 
-        assertEquals(80f, noArtworkBounds().top.value, 0.5f)
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
             .assertIsDisplayed()
+        val resetPoster = noArtworkBounds()
+        assertSafeVisible("reset poster", resetPoster)
     }
 
     @Test
@@ -708,8 +706,8 @@ class TvItemDetailFocusTest {
             .getUnclippedBoundsInRoot()
         assertEquals(initialHero, restoredHero)
         assertEquals(initialPlay, restoredPlay)
-        assertEquals(80f, restoredHero.top.value, 0.5f)
-        assertEquals(272f, restoredHero.bottom.value, 0.5f)
+        assertSafeVisible("restored hero", restoredHero)
+        assertSafeVisible("restored play", restoredPlay)
     }
 
     @Test
@@ -741,23 +739,14 @@ class TvItemDetailFocusTest {
         )
         val play = composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
             .assertIsFocused()
+            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertEquals(332f, play.top.value, 0.5f)
-        assertTrue(play.bottom.value <= VIEWPORT_HEIGHT_DP)
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
-        }
+        assertSafeVisible("poster fallback play", play)
     }
 
     private companion object {
         const val TOP_BAR_DP = 64f
+        const val VIEWPORT_WIDTH_DP = 960f
         const val VIEWPORT_HEIGHT_DP = 540f
     }
 }

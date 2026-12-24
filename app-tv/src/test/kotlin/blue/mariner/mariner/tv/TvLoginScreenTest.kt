@@ -38,15 +38,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.login.TvLoginField
 import blue.mariner.mariner.tv.login.TvLoginFlow
 import blue.mariner.mariner.tv.login.TvLoginScreen
@@ -797,9 +795,7 @@ class TvLoginScreenTest {
                 password = "secret"
             )
         )
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 MarinerTheme {
@@ -817,7 +813,7 @@ class TvLoginScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertIsDisplayed()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertEquals("", state.password)
@@ -1159,16 +1155,6 @@ class TvLoginScreenTest {
 
         override fun hide() {
             hides += 1
-        }
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
         }
     }
 }

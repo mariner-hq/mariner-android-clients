@@ -51,6 +51,39 @@ class SmartPlaylistEditorScreenTest {
         GenreLabels(context)
     )
 
+    @androidx.compose.runtime.Composable
+    private fun Editor(
+        state: SmartPlaylistEditorUiState,
+        isNew: Boolean = false,
+        actions: SmartPlaylistRuleEditorActions = SmartPlaylistRuleEditorActions(),
+        onRetry: () -> Unit = {},
+        onNameChange: (String) -> Unit = {},
+        onAddSort: () -> Unit = {},
+        onUpdateSortField: (String, SmartPlaylistSortField) -> Unit = { _, _ -> },
+        onToggleSortDirection: (String) -> Unit = {},
+        onRemoveSort: (String) -> Unit = {},
+        onRetryPreview: () -> Unit = {},
+        onSave: () -> Unit = {}
+    ) {
+        MarinerTheme {
+            SmartPlaylistEditorScreen(
+                state = state,
+                mapper = mapper,
+                isNew = isNew,
+                onBack = {},
+                onRetry = onRetry,
+                onNameChange = onNameChange,
+                actions = actions,
+                onAddSort = onAddSort,
+                onUpdateSortField = onUpdateSortField,
+                onToggleSortDirection = onToggleSortDirection,
+                onRemoveSort = onRemoveSort,
+                onRetryPreview = onRetryPreview,
+                onSave = onSave
+            )
+        }
+    }
+
     @Test
     fun `loading error name validation and save states`() {
         var retries = 0
@@ -59,36 +92,13 @@ class SmartPlaylistEditorScreenTest {
             SmartPlaylistEditorUiState(loading = true)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = true,
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onNameChange = { state = state.copy(name = it) },
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = { saves += 1 }
-                )
-            }
+            Editor(
+                state = state,
+                isNew = true,
+                onRetry = { retries += 1 },
+                onNameChange = { state = state.copy(name = it) },
+                onSave = { saves += 1 }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_editorLoading))
             .assertIsDisplayed()
@@ -145,36 +155,14 @@ class SmartPlaylistEditorScreenTest {
             )
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = { added += 1 },
-                    onUpdateSortField = { id, field -> updatedField = id to field },
-                    onToggleSortDirection = { toggled = it },
-                    onRemoveSort = { removed = it },
-                    onRetryPreview = { previewRetries += 1 },
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state,
+                onAddSort = { added += 1 },
+                onUpdateSortField = { id, field -> updatedField = id to field },
+                onToggleSortDirection = { toggled = it },
+                onRemoveSort = { removed = it },
+                onRetryPreview = { previewRetries += 1 }
+            )
         }
 
         composeRule.onNodeWithText("Preview failed")
@@ -257,36 +245,18 @@ class SmartPlaylistEditorScreenTest {
             preview = SmartPlaylistPreviewUi.Count(2)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
                     onAddClause = { addedClauseTo = it },
                     onAddGroup = { addedGroupTo = it },
                     onSetConjunction = { id, value -> conjunction = id to value },
                     onRemoveNode = { removedNode = it },
                     onUpdateField = { id, field -> updatedField = id to field },
                     onUpdateOperator = { id, operator -> updatedOperator = id to operator },
-                    onTextChange = { id, value -> textChange = id to value },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+                    onTextChange = { id, value -> textChange = id to value }
                 )
-            }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleUnsupported))
             .assertIsDisplayed()
@@ -357,36 +327,17 @@ class SmartPlaylistEditorScreenTest {
             )
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
                     onNumberChange = { id, text -> numberChange = id to text },
                     onBoolChange = { id, value -> boolChange = id to value },
                     onToggleListValue = { id, value -> listToggle = id to value },
                     onProviderChange = { id, value -> providerChange = id to value },
                     onMetricChange = { id, value -> metricChange = id to value },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = { personQuery = it },
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+                    onPersonQueryChange = { personQuery = it }
                 )
-            }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleFalse))
             .performClick()
@@ -449,36 +400,12 @@ class SmartPlaylistEditorScreenTest {
             loading = false
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { id, operator -> updatedOperator = id to operator },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
+                    onUpdateOperator = { id, operator -> updatedOperator = id to operator }
                 )
-            }
+            )
         }
         composeRule.onNodeWithContentDescription(
             menuDescription(
@@ -505,36 +432,9 @@ class SmartPlaylistEditorScreenTest {
             loading = false
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupLimitReached))
             .assertIsDisplayed()
@@ -556,36 +456,10 @@ class SmartPlaylistEditorScreenTest {
             saveError = context.getString(R.string.smartPlaylists_saveFailed)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = true,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state,
+                isNew = true
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_newTitle))
             .assertIsDisplayed()
@@ -614,36 +488,9 @@ class SmartPlaylistEditorScreenTest {
             saving = true
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state
+            )
         }
         composeRule.onNodeWithText("Saving playlist").assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addClause))
@@ -698,36 +545,9 @@ class SmartPlaylistEditorScreenTest {
             loading = false
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state
+            )
         }
         composeRule.onNodeWithContentDescription(
             menuDescription(
@@ -779,36 +599,9 @@ class SmartPlaylistEditorScreenTest {
             loading = false
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state
+            )
         }
         composeRule.onNodeWithContentDescription(
             menuDescription(

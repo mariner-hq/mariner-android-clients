@@ -48,6 +48,10 @@ class DiscoveryLocalizationParityTest {
                 "$directory mobile strings missing people_roleFilterLabel",
                 mobileXml.contains("name=\"people_roleFilterLabel\"")
             )
+            assertTrue(
+                "$directory mobile strings missing search_scopeMovies",
+                mobileXml.contains("name=\"search_scopeMovies\"")
+            )
             val tvXml = File(tv, "$directory/strings.xml").readText()
             assertFalse(
                 "$directory tv strings unexpectedly changed",
@@ -75,6 +79,12 @@ class DiscoveryLocalizationParityTest {
             "common" to listOf("close"),
             "errors" to listOf("invalidQuery"),
             "browse" to listOf(
+                "refreshFailed",
+                "refreshFailedCompact",
+                "loadMoreFailed",
+                "loadMoreFailedCompact",
+                "retryRefresh",
+                "retryLoadMore",
                 "filters",
                 "filtersWithCount",
                 "sort",
@@ -129,7 +139,27 @@ class DiscoveryLocalizationParityTest {
                 "detailNoMatchesTitle",
                 "detailNoMatchesMessage"
             ),
-            "party" to listOf("startingParty", "startingPartyFor")
+            "party" to listOf("startingParty", "startingPartyFor"),
+            "search" to listOf(
+                "clearQuery",
+                "scopeLabel",
+                "scopeAll",
+                "scopeMovies",
+                "scopeTv",
+                "scopePeople",
+                "kindMovie",
+                "kindTv",
+                "tabEmptyTitle",
+                "tabEmptyBody",
+                "tabEmptyYetTitle",
+                "tabEmptyYetBody",
+                "noMediaFoundTitle",
+                "noMediaFoundOne",
+                "noMediaFoundMany",
+                "viewPeople",
+                "showAllResults",
+                "openItem"
+            )
         )
     }
 }

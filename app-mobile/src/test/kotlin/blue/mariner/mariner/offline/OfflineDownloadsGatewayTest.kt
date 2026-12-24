@@ -1,97 +1,71 @@
 package blue.mariner.mariner.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import androidx.work.ExistingWorkPolicy
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.DownloadCodecResponse
 import blue.mariner.mariner.core.api.DownloadOptionsResponse
 import blue.mariner.mariner.core.api.DownloadOriginalResponse
 import blue.mariner.mariner.core.api.DownloadProgressResponse
 import blue.mariner.mariner.core.api.DownloadRequest
 import blue.mariner.mariner.core.api.DownloadTierResponse
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.DownloadWorkIdentity
-import blue.mariner.mariner.core.offline.OfflineDatabase
 import blue.mariner.mariner.core.offline.OfflineDeleteOutcome
-import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
-import blue.mariner.mariner.core.offline.OfflineDownloadRepository
-import blue.mariner.mariner.core.offline.OfflineFileStore
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
-import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
-import blue.mariner.mariner.core.session.Session
-import java.io.File
-import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import org.junit.After
+import mockwebserver3.SocketEffect
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineDownloadsGatewayTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var repository: OfflineDownloadRepository
-    private lateinit var scheduler: RecordingScheduler
-    private lateinit var queue: WorkManagerDownloadQueue
-    private lateinit var sessionGateway: OfflineFakeSessionGateway
-    private lateinit var gateway: SessionOfflineDownloadsGateway
-    private var now = 1_000_000L
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-gateway").toFile()
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = OfflineFileStore(root, clock = { now }),
-            clock = { now }
-        )
-        scheduler = RecordingScheduler()
-        queue = WorkManagerDownloadQueue(scheduler)
-        sessionGateway = OfflineFakeSessionGateway(null)
-        val cleaner = SessionRemoteDownloadCleaner(sessionGateway)
-        val coordinator = OfflineDownloadCoordinator(repository, queue, cleaner)
-        gateway = SessionOfflineDownloadsGateway(
-            sessionGateway = sessionGateway,
-            repository = repository,
-            coordinator = coordinator,
-            queue = queue,
-            clock = { now }
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
+    @Test
+    fun `cancelling an in-flight sync propagates cancellation without invalidating the session`() =
+        gatewayTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+                server.start()
+                val session = connectTo(server)
+                var propagated = false
+                val sync = launch {
+                    try {
+                        gateway.syncServerDownloads(session)
+                    } catch (cancelled: CancellationException) {
+                        propagated = true
+                        throw cancelled
+                    }
+                }
+                assertNotNull(
+                    withContext(Dispatchers.IO) {
+                        server.takeRequest(5, TimeUnit.SECONDS)
+                    }
+                )
+                sync.cancelAndJoin()
+                assertTrue(propagated)
+                assertEquals(session, sessionGateway.sessionState.value)
+                assertTrue(scheduler.enqueued.isEmpty())
+            }
+        }
 
     @Test
-    fun `sync maps server downloads enqueues ready work and cancels stale rows`() = runBlocking {
+    fun `sync maps server downloads enqueues ready work and cancels stale rows`() = gatewayTest {
         MockWebServer().use { server ->
             val downloads = listOf(
                 downloadResponse(
@@ -243,7 +217,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `sync keeps committed copies when server lists a new rendition without data loss`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(
                     offlineJsonResponse(
@@ -326,7 +300,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `sync maps unauthorized and expired session and fences account switch after response`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(
                     offlineJsonResponse(
@@ -381,7 +355,7 @@ class OfflineDownloadsGatewayTest {
         }
 
     @Test
-    fun `request download maps ready and pending responses and typed api errors`() = runBlocking {
+    fun `request download maps ready and pending responses and typed api errors`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(
                 offlineJsonResponse(
@@ -486,7 +460,7 @@ class OfflineDownloadsGatewayTest {
     }
 
     @Test
-    fun `cancel retry and local id validation mirror server queue and repository`() = runBlocking {
+    fun `cancel retry and local id validation mirror server queue and repository`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(
                 offlineJsonResponse(
@@ -615,7 +589,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `delete mirrors server delete removes local files and keeps pending cleanup retriable`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(MockResponse.Builder().code(204).build())
                 server.enqueue(MockResponse.Builder().code(500).build())
@@ -671,7 +645,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `sign out purge cancels account work and clears local copies and remote cleanup markers`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.start()
                 val session = connectTo(server)
@@ -726,7 +700,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `sign out purge local failure keeps local marker and retries without network`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.start()
                 val session = connectTo(server)
@@ -766,7 +740,7 @@ class OfflineDownloadsGatewayTest {
 
     @Test
     fun `restore local catalogue reconciles files and exposes account scoped reads`() =
-        runBlocking {
+        gatewayTest {
             val session = offlineTestSession()
             sessionGateway.sessionState.value = session
             val key = keyFor(session)
@@ -817,7 +791,7 @@ class OfflineDownloadsGatewayTest {
         }
 
     @Test
-    fun `download options maps typed success and error`() = runBlocking {
+    fun `download options maps typed success and error`() = gatewayTest {
         MockWebServer().use { server ->
             val options = DownloadOptionsResponse(
                 tiers = listOf(DownloadTierResponse("720p", 1280, 720, 2800)),
@@ -862,7 +836,7 @@ class OfflineDownloadsGatewayTest {
     }
 
     @Test
-    fun `stale passed session is rejected before any network or local mutation`() = runBlocking {
+    fun `stale passed session is rejected before any network or local mutation`() = gatewayTest {
         MockWebServer().use { server ->
             server.start()
             val active = connectTo(server)
@@ -889,23 +863,4 @@ class OfflineDownloadsGatewayTest {
             assertEquals(0, sessionGateway.unauthorizedCalls)
         }
     }
-
-    private fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
-        val base = server.url("/").toString().trimEnd('/')
-        val session = offlineTestSession(serverUrl = base, userId = userId)
-        sessionGateway.sessionState.value = session
-        sessionGateway.client = MarinerApiClient(
-            baseUrl = base,
-            credentials = AuthCredentialsProvider {
-                sessionGateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return session
-    }
-
-    private fun keyFor(session: Session): OfflineAccountKey =
-        requireNotNull(OfflineAccountIdentity.from(session))
 }

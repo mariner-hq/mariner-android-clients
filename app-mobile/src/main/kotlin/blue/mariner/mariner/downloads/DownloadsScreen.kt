@@ -1,39 +1,37 @@
 package blue.mariner.mariner.downloads
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,8 +39,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
-import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
@@ -108,75 +104,112 @@ fun DownloadsScreen(
     onPlayLocal: (String) -> Unit,
     onDismissActionError: () -> Unit,
     modifier: Modifier = Modifier,
-    reselectToken: Long = 0L
+    reselectToken: Long = 0L,
+    initialDetailsItemId: String? = null
 ) {
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    var expandedDetailsId by rememberSaveable { mutableStateOf(initialDetailsItemId) }
+    val loadedItems = (state.content as? DownloadsContentState.Loaded)?.items
+    LaunchedEffect(loadedItems, expandedDetailsId) {
+        val expandedId = expandedDetailsId
+        if (expandedId != null && loadedItems?.none { it.itemId == expandedId } == true) {
+            expandedDetailsId = null
+        }
+    }
     LaunchedEffect(reselectToken) {
         if (reselectToken != handledReselect) {
             handledReselect = reselectToken
-            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
         }
     }
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .background(MarinerPalette.Background)
     ) {
-        val showRefresh = !state.isRefreshing &&
-            state.content != DownloadsContentState.Loading
-        MarinerTopBar(
-            title = stringResource(R.string.downloads_title),
-            backContentDescription = if (onBack != null) {
-                stringResource(R.string.common_back)
-            } else {
-                null
-            },
-            onBack = onBack,
-            actionText = if (showRefresh) stringResource(R.string.downloads_refresh) else null,
-            onAction = if (showRefresh) onRefresh else null
-        )
-        when (val content = state.content) {
-            DownloadsContentState.Loading -> DownloadsLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is DownloadsContentState.Error -> DownloadsError(
-                message = content.message,
-                onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is DownloadsContentState.Loaded -> DownloadsLoaded(
-                state = state,
-                items = content.items,
-                onRefresh = onRefresh,
-                onCancel = onCancel,
-                onRetryItem = onRetryItem,
-                onDelete = onDelete,
-                onPlayLocal = onPlayLocal,
-                onDismissActionError = onDismissActionError,
-                listState = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            DownloadsContentState.Empty -> DownloadsEmpty(
-                state = state,
-                onRefresh = onRefresh,
-                onDismissActionError = onDismissActionError,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            DownloadsContentState.PendingDeletion -> DownloadsPendingDeletion(
-                onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+        ) {
+            val fontScale = LocalDensity.current.fontScale
+            val viewportWidth = maxWidth
+            val compactHeight = DownloadsLayoutMetrics.isCompactHeight(maxHeight, fontScale)
+            Column(modifier = Modifier.fillMaxSize()) {
+                val showRefresh = !state.isRefreshing &&
+                    state.content != DownloadsContentState.Loading
+                MarinerTopBar(
+                    title = stringResource(R.string.downloads_title),
+                    backContentDescription = if (onBack != null) {
+                        stringResource(R.string.common_back)
+                    } else {
+                        null
+                    },
+                    onBack = onBack,
+                    actionText = if (showRefresh) {
+                        stringResource(R.string.downloads_refresh)
+                    } else {
+                        null
+                    },
+                    onAction = if (showRefresh) onRefresh else null
+                )
+                when (val content = state.content) {
+                    DownloadsContentState.Loading -> DownloadsLoading(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    is DownloadsContentState.Error -> DownloadsError(
+                        message = content.message,
+                        onRetry = onRetry,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    is DownloadsContentState.Loaded -> DownloadsLoaded(
+                        state = state,
+                        items = content.items,
+                        onRefresh = onRefresh,
+                        onCancel = onCancel,
+                        onRetryItem = onRetryItem,
+                        onDelete = { itemId ->
+                            expandedDetailsId = null
+                            onDelete(itemId)
+                        },
+                        onPlayLocal = onPlayLocal,
+                        onDismissActionError = onDismissActionError,
+                        expandedDetailsId = expandedDetailsId,
+                        onToggleDetails = { itemId ->
+                            expandedDetailsId = if (expandedDetailsId == itemId) {
+                                null
+                            } else {
+                                itemId
+                            }
+                        },
+                        gridState = gridState,
+                        viewportWidth = viewportWidth,
+                        compactHeight = compactHeight,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    DownloadsContentState.Empty -> DownloadsEmpty(
+                        state = state,
+                        onRefresh = onRefresh,
+                        onDismissActionError = onDismissActionError,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    DownloadsContentState.PendingDeletion -> DownloadsPendingDeletion(
+                        onRetry = onRetry,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            }
         }
     }
     state.pendingDelete?.let { pending ->
@@ -184,44 +217,6 @@ fun DownloadsScreen(
             pending = pending,
             onConfirm = onConfirmDelete,
             onDismiss = onDismissDelete
-        )
-    }
-}
-
-@Composable
-private fun DownloadsLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(contentDescription = stringResource(R.string.downloads_loadingAccessibility))
-        Text(
-            text = stringResource(R.string.downloads_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun DownloadsError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.downloads_couldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
         )
     }
 }
@@ -236,22 +231,52 @@ private fun DownloadsLoaded(
     onDelete: (String) -> Unit,
     onPlayLocal: (String) -> Unit,
     onDismissActionError: () -> Unit,
-    listState: LazyListState,
+    expandedDetailsId: String?,
+    onToggleDetails: (String) -> Unit,
+    gridState: LazyGridState,
+    viewportWidth: Dp,
+    compactHeight: Boolean,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    val fontScale = LocalDensity.current.fontScale
+    val accessible = DownloadsLayoutMetrics.usesAccessibleLayout(fontScale)
+    val horizontalPadding = DownloadsLayoutMetrics.horizontalPadding(viewportWidth)
+    val gap = DownloadsLayoutMetrics.gridGap(viewportWidth)
+    val columns = DownloadsLayoutMetrics.columns(
+        viewportWidth = viewportWidth,
+        horizontalPadding = horizontalPadding,
+        gap = gap,
+        fontScale = fontScale
+    )
+    val savedCount = items.count { it.canPlayLocal }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = gridState,
+        modifier = modifier.testTag("downloads-grid"),
+        contentPadding = PaddingValues(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = if (compactHeight) MarinerSpacing.xs else MarinerSpacing.sm,
+            bottom = MarinerSpacing.xxl
+        ),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(
+            if (compactHeight) MarinerSpacing.md else MarinerSpacing.xxl
+        )
     ) {
         if (state.isRefreshing) {
-            item {
+            item(
+                key = "downloads-refreshing",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
                 RefreshingBar()
             }
         }
         state.refreshError?.let { message ->
-            item {
+            item(
+                key = "downloads-refresh-error",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_tryAgain),
@@ -260,7 +285,10 @@ private fun DownloadsLoaded(
             }
         }
         state.actionError?.let { message ->
-            item {
+            item(
+                key = "downloads-action-error",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_dismiss),
@@ -268,13 +296,29 @@ private fun DownloadsLoaded(
                 )
             }
         }
-        items(items, key = { it.itemId }) { item ->
+        item(
+            key = "downloads-summary",
+            span = { GridItemSpan(maxLineSpan) }
+        ) {
+            DownloadsSummary(
+                savedCount = savedCount,
+                totalCount = items.size
+            )
+        }
+        items(
+            items = items,
+            key = { it.itemId }
+        ) { item ->
             DownloadItemCard(
                 item = item,
                 busy = item.itemId in state.busyItemIds,
+                compactHeight = compactHeight,
+                accessible = accessible,
+                expanded = item.itemId == expandedDetailsId,
                 onCancel = { onCancel(item.itemId) },
                 onRetry = { onRetryItem(item.itemId) },
                 onDelete = { onDelete(item.itemId) },
+                onDetails = { onToggleDetails(item.itemId) },
                 onPlayLocal = { onPlayLocal(item.itemId) }
             )
         }
@@ -282,123 +326,17 @@ private fun DownloadsLoaded(
 }
 
 @Composable
-private fun DownloadsEmpty(
-    state: DownloadsUiState,
-    onRefresh: () -> Unit,
-    onDismissActionError: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
+private fun DownloadsSummary(savedCount: Int, totalCount: Int, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(
+            R.string.downloads_summaryFormat,
+            savedCount,
+            totalCount
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MarinerPalette.OnSurfaceVariant,
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        if (state.isRefreshing) {
-            RefreshingBar()
-        }
-        state.refreshError?.let { message ->
-            MarinerInlineError(
-                message = message,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onRefresh
-            )
-        }
-        state.actionError?.let { message ->
-            MarinerInlineError(
-                message = message,
-                retryText = stringResource(R.string.common_dismiss),
-                onRetry = onDismissActionError
-            )
-        }
-        MarinerMessage(
-            title = stringResource(R.string.downloads_emptyTitle),
-            message = stringResource(R.string.downloads_emptyMessage)
-        )
-    }
-}
-
-@Composable
-private fun DownloadsPendingDeletion(onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.downloads_pendingDeletionTitle),
-            message = stringResource(R.string.downloads_pendingDeletionMessage),
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
-    }
-}
-
-@Composable
-private fun RefreshingBar() {
-    val description = stringResource(R.string.downloads_loadingAccessibility)
-    LinearProgressIndicator(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(MarinerSpacing.xs)
-            .semantics { contentDescription = description },
-        color = MarinerPalette.PortLight,
-        trackColor = MarinerPalette.SurfaceContainerHigh
-    )
-}
-
-@Composable
-private fun DownloadsDeleteDialog(
-    pending: DownloadDeleteConfirmation,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val confirmLabel = stringResource(R.string.downloads_deleteConfirm)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MarinerPalette.SurfaceContainerHigh,
-        titleContentColor = MarinerPalette.OnSurface,
-        textContentColor = MarinerPalette.OnSurfaceVariant,
-        title = {
-            Text(
-                text = stringResource(R.string.downloads_deleteTitle),
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.downloads_deleteMessage, pending.title),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier
-                    .heightIn(min = MarinerSpacing.minTouchTarget)
-                    .semantics { contentDescription = confirmLabel },
-                colors = ButtonDefaults.textButtonColors(contentColor = MarinerPalette.Error)
-            ) {
-                Text(
-                    text = confirmLabel,
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
-                colors = ButtonDefaults.textButtonColors(contentColor = MarinerPalette.PortLight)
-            ) {
-                Text(
-                    text = stringResource(R.string.common_cancel),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
+            .testTag("downloads-summary")
+            .semantics { heading() }
     )
 }

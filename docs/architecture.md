@@ -142,9 +142,29 @@ foreground can pass over a translucent container on bright and dark video it
 uses a safe opaque black/white action pair without rewriting resolved
 theme tokens. The resolved pair is cached once per immutable
 `MarinerThemeSnapshot` with an opaque-container fast path and is shared by
-mobile and TV primary actions. Playback chrome gradients fade their dark
-scrims to transparent beyond the control region while keeping content support
-at or above the chrome minimum alpha and leaving idle playback transparent.
+mobile and TV primary actions. Port Light brand actions expose the resolved
+`PortLightActionContainer` and `PortLightActionContent` pair: the resolved
+brand accent is preserved (flattening only when a translucent accent cannot
+clear every semantic surface backdrop), the app canvas token is the preferred
+foreground, then semantic foreground tokens and trusted black/white extremes
+guarantee at least 4.5:1 text and 3:1 icon contrast; the pair is cached per
+immutable snapshot. Accent foreground text, icons, loading indicators and
+selected controls share cached `PortLightForeground`, resolved once per
+snapshot against every semantic surface so lists and cards never run per-item
+contrast scans. `accessibleContentFor` resolves readable content over other
+semantic surfaces such as secondary capsules and disabled or loading states.
+Playback chrome gradients fade their dark scrims to transparent beyond
+the control region while keeping content support at or above the chrome
+minimum alpha and leaving idle playback transparent.
+Mobile solo playback keeps the seek track fixed while preview frames update in
+the video area. The transport row groups playback and ten-second seeks at the
+leading edge, with chapter actions at the trailing edge. The captions shortcut
+and full settings share the same subtitle selection state and sheet. Both
+hold the controls open through `PlaybackControlsVisibility`.
+The screen passes a single callback set to the player. Transport commands
+restart the idle deadline; the scrub controller owns seek commits and
+preview cancellation. Root input observes touch holds before children
+consume them, while only short taps on the video toggle the overlay.
 
 Localization resources for `en` (default), `ar`, `de`, `es`, `fr` and `pt`
 are generated for both apps from `localization/catalog.json` by
@@ -154,6 +174,12 @@ receives consumed strings and generated resources need no unused-resource
 suppression. Keys and format placeholders must match across all locales.
 Feature strings land in the catalog as features ship; RTL is enabled in both
 manifests.
+
+Paged discovery results on mobile and TV use `DistinctPages` in `core:design`.
+It indexes first-seen card identities separately from wire offsets. Snapshots
+retain their original length and order; continuing an older snapshot or a
+list edited by a removal builds a separate index. No results live on the
+shared key policy.
 
 Shared Compose primitives in `core:design` cover buttons, text fields with
 IME/focus support, message/loading states, inline retry errors and M2
@@ -189,11 +215,23 @@ states. Loaded Home selects one spotlight from the
 existing `/home` response through `HomeSpotlightSelection`: the first playable
 Continue watching card with progress, else the first playable Up next card,
 else the first eligible Featured item (a show or playable item). The selected
-card renders a full-width backdrop stage with an artwork scrim, a bounded
-reading column, an overlay masthead where the backdrop is present, localized
-section label, title heading, compact metadata, overview when not resuming,
-progress percentage and rounded-up remaining minutes when duration is known,
-and Resume or Play plus Details actions. Resume and Play reuse the existing
+card renders a full-width backdrop stage that bleeds behind the status bar
+where the shell is edge-to-edge while the overlay masthead stays inside the
+safe top inset, with a theme-aware top scrim at the hero and a persistent
+theme-aware inset scrim while the feed scrolls that preserve system bar icon
+polarity, a bounded reading column, localized section label, expanded heavy
+title heading, compact semibold metadata, overview when not resuming, progress
+percentage and rounded-up remaining minutes when duration is known, and
+Resume or Play plus Details actions. The stage ambient tint is sampled from
+the same bounded decoded artwork as the visible backdrop, sharing one fetch and
+decode and clearing on artwork path or account namespace change, and feathers
+smoothly into diffuse art-derived color while custom hero, card and refresh
+progress lines mirror fill and travel in RTL. Continue Watching and Up next
+rails use fixed 212dp 16:9 wide cards with adjacent content visible, metadata
+including real rounded-up remaining time, and an independent 48dp Play or
+Resume affordance only when the card is genuinely playable; section rhythm
+follows the Apple 28dp spacing with 20dp phone gutters and 12dp rail title
+gaps. Resume and Play reuse the existing
 `DiscoveryDestination.Playback` route wired in `DiscoveryRoot`; Details reuses
 the existing item or show route. The promoted card is removed from its source
 rail so the same artwork is not requested twice, and a promoted Featured rail
@@ -205,8 +243,9 @@ Libraries render artwork-first cover cards using the first cover path from the
 existing recently added row for that library, falling back to Port Light, with
 no new server field or request. `HomeLayoutMetrics` measures the viewport to
 choose the hero stage height (a deliberate compact landscape stage), screen
-padding, poster card width and library cover width; wide tablets keep a
-bounded hero reading column (720dp maximum) while shelves widen. When the
+padding, poster card width, wide 212dp iOS rail card width, section spacing
+and library cover width; wide tablets keep a bounded hero reading column
+(720dp maximum) while shelves widen. When the
 available height is compact, hero spacing, overlap and bottom padding tighten
 and the stage height is fitted against the measured hero content height so
 full 48dp Resume or Play and Details actions remain inside the first viewport
@@ -229,11 +268,27 @@ lazy row composition. Interactive controls respect 48dp targets, accessibility
 semantics, large font scale and RTL.
 
 The signed-in mobile shell hosts five persistent primary destinations: Home,
-Search, Library, Downloads and Account. Compact widths use a Material 3 bottom
-navigation bar and widths measured at 600dp or more use a persistent
-`NavigationRail` with the same destinations and content; the rail replaces the
-bottom bar rather than the information architecture. Each tab owns a retained
-back stack plus tab-scoped saved-state-aware view-model and saveable-state
+Search, Library, Downloads and Account. Compact widths use a floating inset
+tonal bottom capsule with a quiet hairline, soft shadow and deliberate
+horizontal and vertical breathing room, and widths measured at 600dp or more
+use a matching inset persistent rail with the same destinations and content;
+the rail replaces the bottom bar rather than the information architecture. Both
+chrome surfaces host a true capsule selection highlight in the elevated highest
+surface tone for clear separation from the bar and rail, optically balanced
+custom navigation glyphs with a slightly heavier selected weight, and a
+restrained tonal selection transition that snaps when system motion is reduced.
+Selected, unselected and selected-title foregrounds resolve through
+contrast-safe semantic tokens across embedded, production server and custom
+themes. Compact bottom bar items use full labels when every localized label
+fits the capsule slot with safe padding; otherwise, including narrow 360dp
+phones, large text and long translations, items stay icon-only with full
+semantic labels and long-press tooltips while a restrained centered selected
+destination name stays visible above the capsule without clipping or reducing
+48dp targets; tooltips clear the measured selected-title row while the rail
+sizes itself from measured labels. The inset chrome keeps content and keyboard
+insets single-sourced, so the last content item is never occluded. Each tab
+owns a retained back stack plus tab-scoped saved-state-aware view-model and
+saveable-state
 scopes, so the same route opened in independent tabs keeps separate scroll,
 UI and view-model state; only the session-scoped Home load is deliberately
 shared. Switching tabs retains every
@@ -278,6 +333,40 @@ sheet and redundant masthead Search/Account/More controls are removed, primary
 tab roots omit back arrows, and Playback, PartyLive and PartyLobby hide the
 shell navigation.
 
+Mobile Downloads renders the account-scoped offline library from the existing
+mapped `DownloadItemUi` rows without changing storage, sync or network policy.
+`DownloadsLayoutMetrics` measures the viewport and font scale to choose one
+readable column on compact phones and accessibility text and two open columns
+on wide tablets, with shorter chrome and a tighter row in compact landscape.
+Rows are unboxed and compact: a small refined Portrait Port Light tile
+anchors a bold title, a concise quality, size and meaningful-expiry summary,
+one purposeful status indicator, essential failure and waiting information,
+determinate or indeterminate slim progress with an accessible description and
+concise percent label, and quiet icon-and-label actions (teal Play, tonal
+cancel/retry and a localized Details toggle) with 48dp targets and no heavy
+outlines or form-like full-width buttons. Primary Play uses the resolved
+`PortLightActionContainer` and `PortLightActionContent` pair, while status,
+progress, busy indicators, selected option controls, inline retry and top-bar
+actions use cached `PortLightForeground` so production and low-contrast custom
+themes keep text at 4.5:1 and indicators at 3:1. Delete is not repeated on every row:
+expanding Details opens a polished panel with the complete localized metadata
+list from `DownloadItemUi.metadata`, including subtitle track, HDR, delivered
+dynamic range, size, progress, expiry, device and waiting playback, plus a
+quiet destructive delete action that still routes through the explicit
+confirmation dialog. The mapper keeps `metadata` complete, preserves every
+previous fact in `rowDetails` (including HDR alongside delivered mode, subtitle
+track and progress) and exposes the concise summary list. Server-versus-local
+cancel and retry labels, busy and error live regions, inline refresh/action
+errors and delete confirmation are preserved. Tiles use the bundled Port Light
+mark and never touch the scoped artwork loader, so offline rows issue no
+fetches and remain bounded by the lazy grid. A localized saved-on-device
+summary heads the grid, and loading, empty, error and pending deletion states
+use an unboxed Port Light horizon composition with a compact retry pill while
+the top bar keeps Back and Refresh semantics.
+Reselecting the Downloads tab scrolls to the top, and Back, tab retention,
+account clearing and offline playback stay with the existing shell and
+view-model behavior.
+
 M2 Discovery adds an auth-safe multi-tab navigation shell with a typed
 `DestinationScopeStore` (`DestinationScopes`) in `core:design` for
 saved-state-aware per-destination view-model owners across every retained tab
@@ -287,20 +376,88 @@ saved state when a route is popped or on sign-out/account switch, so production
 `hiltViewModel` lookups for signed-in Home and destination routes receive the
 required saved-state creation extras. Home exposes Libraries and card
 destinations. Browse lists library entries with server
-cursor/offset paging and dedupe; Item, Show and Season detail render verified
+cursor/offset paging and dedupe, rendered as an adaptive lazy poster grid
+through the scoped artwork loader with Port Light fallback and poster Card or
+Backdrop-only renditions; Item, Show and Season detail render verified
 metadata, credits, genres and seasons/episodes; Season keeps loaded metadata
-with independent episode errors/retry; Search supports query fencing, paged
-results, people, suggestion retry and item destinations. Mobile Search keeps
-editing focus, selection and keyboard for typing and blank submissions; a
-valid explicit submit from the Search button or IME Search action dismisses
-the keyboard so loading and usable results appear without another Back through
-the animated inset transition, retains the query for immediate re-edit and
-ignores duplicate in-flight submits. Genre keys map to
-localized labels with safe fallback; detail screens use Port Light placeholder
-heroes and safe HTTP(S) trailer links. People detail, favorites, collections,
-genres and smart playlists landed in M7; Browse/Favorites filter/sort controls
-and People role/sort controls landed in M11; remote artwork transport landed
-in M12.
+with independent episode errors/retry; Mobile Search is a retained primary destination with a debounced typed field
+(300ms), clear-query control, all/movies/TV shows/people scope controls and
+scope-aware server `type` requests (`movie`, `tv` or unfiltered for all and
+people) using the existing `/search` contract only. Typed search cancels
+earlier debounce, in-flight search and stale paging responses through a
+generation fence, ignores duplicate in-flight submits and keeps the submitted
+query, scope, results and saved grid scroll across Back and tab switches
+without persisting search history. The request lifecycle filters client-side
+music from media results, keeps raw server paging offsets and hidden-page
+paging honest, disables paging for people, maps typed failures to localized
+retry and resets on session/account changes. All scope shows matching people
+immediately even when the first media page is filtered out and still pages
+media, while result counts report visible loaded media and people rather than
+the media-only server total (paging shows a partial count label). Search keeps
+editing focus, selection and keyboard for typing and blank submissions through
+one stable control composition across compact threshold changes; a valid
+explicit submit from the Search button or IME Search action cancels pending
+debounce and dismisses the keyboard so loading and usable results appear
+without another Back through the animated inset transition. Presentation
+states cover discovery, loading, error/retry, results with restrained inline
+suggestions, people-only with a people-scope action, tab-empty with a show-all
+action, filtered-empty with load more, empty no-results and end-of-paging, with
+settled counts and states announced through polite live regions. Results
+render as a lazy adaptive artwork grid through the scoped artwork loader with
+Port Light fallback, poster Card and Backdrop-only renditions, wrapped
+kind/title/metadata copy, lazy Avatar headshots and distinct people rows; phone
+portrait uses two columns, wide tablets use four columns, and accessibility
+text uses one full-width horizontal card per result with bounded artwork. Large
+text replaces scope chips with an accessible scope menu; normal widths pair
+the native field with an intrinsic explicit submit and keep scope controls
+below, while compact landscape hides the title and shares one row of field,
+submit and scope controls above the IME and renders dense full-width result
+rows without redundant media headings or full-width suggestion chrome so the
+first result stays visible with suggestion. RTL mirrors controls and columns
+without mirroring artwork, and saved scroll state is keyed by an opaque numeric
+result identity rather than a raw query so a new search after clearing resets
+to the top while Back and tab restoration keeps scroll. Full-shell preview
+evidence for populated, people, discovery, empty, error, compact landscape with
+insets and IME and with suggestion, tablet, long names, missing art and Arabic
+RTL at 200 percent text renders to
+`app-mobile/build/outputs/search-previews`. Mobile Library Browse uses
+`BrowseLayoutMetrics`, `BrowseHeader`, `BrowseComponents`, `BrowseCards` and a
+lazy grid or list presentation from measured viewport width and font scale:
+100dp minimum poster columns with denser 3-column phone and multi-column
+tablet layouts, 144dp minimum columns for larger text, one full-width
+accessible horizontal card per entry at accessibility text sizes, 2:3 poster
+art and square music art, wrapped canvas captions, restrained hairline art
+edges and scoped Card or Backdrop artwork with Port Light missing-art
+fallback. One unified adaptive header carries back, title, muted type and live
+item or show count, trailing refresh, filter and sort icon actions with
+active badges and sort indicator, a compact segmented grid/list selector and
+a horizontally scrolling removable active-filter rail; wide headers stay on
+one row, narrow and large-text headers stack the same action group, and list
+rows use compact canvas-captioned portrait thumbnails with a compact text
+Load more action. Existing filter sheet rules, compound sort sheet, active
+chips, filtered-empty clear action, transient refresh progress and compact
+refresh recovery pinned between the header and the lazy content, compact
+load-more recovery pinned above the navigation inset, and browse-to-detail
+callbacks are preserved on the existing browse contract. Each compact
+recovery row shows concise localized operation text while keeping the full
+localized failure guidance as a polite live-region accessibility description,
+and exposes a distinct 48dp retry target so simultaneous refresh and paging
+failures keep both actions visible without scrolling while retaining media
+space on 360dp English and Arabic at 200 percent text and compact landscape.
+Load, retry, refresh and load-more guards plus
+generation fencing keep page requests deduplicated and bounded, the grid
+composes only visible entries, and scroll, query state and fixed Back/tab
+restoration survive detail and tab switches. Full-shell preview evidence for
+360dp and 411dp phone, compact landscape with insets, tablet portrait and
+landscape, list mode, active filters, scrolled, long titles, missing art,
+single and simultaneous compact refresh/paging recovery on phone, compact
+landscape and Arabic RTL at 200 percent text, and Arabic RTL at 200 percent
+text renders to `app-mobile/build/outputs/browse-previews`. Genre keys map to localized
+labels with safe fallback; detail screens use Port Light placeholder heroes
+and safe HTTP(S) trailer links. People detail, favorites, collections, genres
+and smart playlists landed in M7; Browse/Favorites filter/sort controls and
+People role/sort controls landed in M11; remote artwork transport landed in
+M12.
 
 Mobile item, show and season detail share a reusable detail presentation:
 `DetailHeroStage`, `DetailHeroIdentity`, `DetailHeroLayout`, `DetailActionGrid`,
@@ -506,6 +663,10 @@ re-fetches/resyncs. Closing/leaving executes POST /leave through an
 application-scoped dispatcher so navigation/store clearing cannot cancel it.
 Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
+Live and lobby badges, selected shared-subtitle rows and unread chat counts use
+the resolved Port Light action pair, while party accent labels and indicators
+use cached `PortLightForeground` so selected, live and custom themes stay
+contrast-safe without per-row scans.
 Activity shell and TV party surfaces remain deferred; Home start invitations
 landed in M11, Devices and Sessions management landed in M8 Account and remote
 artwork/avatar transport landed in M12.
@@ -645,7 +806,12 @@ with read-only people, Account/sign-out confirmation, and direct/HLS playback.
 TV Home uses lazy vertical shelves and lazy horizontal rows with stable keyed
 shelf/card identity (disambiguating duplicate keys without renaming real ids);
 lazy composition keeps poster requests bounded to composed cards as shelves
-enter view. Home shelves and Browse library/entry grids share one
+enter view. `TvBrowseGrid` owns the focus registry for both library and entry
+grids. Only composed cards retain requesters. Returning from a library uses
+the saved index when the identity still matches, otherwise it locates the
+library by ID and scrolls it into view before requesting focus.
+
+Home shelves, Search and Browse library/entry grids share one
 artwork-first `TvMediaCard`: the 16:9 artwork leads, titles reserve two bounded
 lines with ellipsis, subtitle and metadata share a single readable row, and
 progress overlays the artwork edge so short and long titles keep identical
@@ -669,12 +835,12 @@ moves (including RTL and clipped large text). Deliberate rail focus is shared
 with active content so late or changed Home shelves never steal focus from the
 rail, while initial feed focus and Back focus identity still restore and
 pending Home focus requests are dropped when the viewer deliberately moves to
-the rail. Returning from a Home-stacked detail or playback route marks a
-content focus restore so a transient rail fallback while the old route is
-disposed never claims deliberate rail ownership and blocks the saved hero or
-card identity; explicit D-pad rail moves still own deliberate focus, and
-non-Home tab fallback such as Search Back keeps the rail focused until the
-viewer enters content. When the viewer moves from the rail back into content, the shell
+the rail. Returning from a Home-stacked detail, a nested show/season/episode detail or
+playback marks a content focus restore so a transient rail fallback while the
+old route is disposed never claims deliberate rail ownership and blocks the
+saved hero, card, season or episode identity; explicit D-pad rail moves still
+own deliberate focus, and non-Home tab fallback such as Search Back keeps the
+rail focused until the viewer enters content. When the viewer moves from the rail back into content, the shell
 hands entry to the active screen's registered identity-aware focus handler
 instead of relying on nearest geometric focus search, so Home returns to the
 remembered shelf and card (scrolling lower offscreen shelves into view with the
@@ -738,7 +904,10 @@ scroll bounds; the TV Search query uses the explicit non-sensitive
 rail only at a native text layout line edge for an unmodified key with
 collapsed selection and no composing input, so mixed Arabic/Latin, trailing
 whitespace and cursor moves stay in the field, and Back dismisses the IME
-before leaving Search with query and results retained. 150% text stays
+before leaving Search with query and results retained. `TvSearchResults`
+composes separate lazy rows keyed by title kind and ID or person ID. The
+query scopes the saved shelf position and focused index. Read-only people
+accept remote focus without advertising an activation action. 150% text stays
 bounded, and reduced-motion observation
 is shared through `MarinerTheme` so rail expansion snaps and TV focus scaling
 is disabled when the system animator scale is zero. Home removes the duplicate
@@ -773,6 +942,50 @@ vertical scroll position and stay inside the safe end edge in LTR and RTL.
 Down at the final shelf stays on the current card with no scroll or rail
 opening, while Up, horizontal moves, intentional toward-rail entry and Back
 retain their behavior.
+TV item, show and season detail share a measured cinematic detail frame using
+the same 10-foot `MarinerTvTypography` and `MarinerTvSpacing` tiers, including
+row and section title tokens and detail content/feather tokens. The frame
+reserves the 5% overscan safe crop, centers a bounded reading column, pins a
+quiet directional Back arrow at the start safe edge over a protected top scrim
+and keeps one accessible focus ring. The item Play action uses the resolved
+Port Light action pair, secondary load-more and retry actions resolve readable
+content over their scrim, disabled actions keep muted tonal content, and
+focused actions draw one high-contrast two-band ring inside the existing edge
+band without moving geometry: a light ring over a dark separating inset on
+dark themes and the opposite on light themes, using the cached `FocusRing` and
+`FocusRingSeparator` tokens resolved once per snapshot against every semantic
+surface; episode number labels use cached `PortLightForeground`. Heroes render backdrop art with
+directional feathered scrims that darken the start-side copy, mirror in RTL,
+feather into the canvas at the bottom and leave the opposite focal art vivid;
+a poster card anchors beside one cohesive start-aligned copy column carrying
+the title, metadata, genres, short unlabelled synopsis and actions, paired only
+when backdrop and poster are distinct paths, with a bounded Port Light
+placeholder when artwork is missing. Hero metadata and genres are not repeated
+in the lower Details rows; when the hero synopsis overflows, a full Overview
+section remains reachable below the seasons or episodes. Item detail keeps Play
+as the initial focused action (or Back when missing) and pages lazy
+overview/metadata/credits through the non-activating reading area; show detail
+focuses the first season and season detail focuses the first episode, with
+lazy keyed season and episode rows, inline retry/load-more states, localized
+season numbers kept for custom-named seasons without repeating localized
+default or blank names (including missing years and specials), and
+identity-aware focus restoration across Back,
+playback and rail return. Nested detail Back restores the saved season or
+episode directly by stable identity without an extra rail step, preserving the
+restored lazy-list scroll and exact focused row bounds when the target is
+already laid out, scrolling only for offscreen targets, waiting for async
+season/episode loading, and falling back deterministically to the first
+available row when a saved target is missing. Show and season detail also
+enter the reading area from their last choice to page lower metadata and
+credits and restore the last focused season or episode on the way back. Season and episode artwork,
+cast/crew headshots and detail hero images are requested only for composed rows
+and cached by the scoped bounded image loader, with no new server endpoints,
+DTOs or actions. Item detail cast and crew headings are grouped with their
+first credit and measured against the rest viewport so each section stays
+whole inside the 5% safe frame together with its first credit or moves
+entirely below the fold instead of showing a clipped heading at rest, while
+the inline synopsis remains unlabelled and lower reading paging and
+accessibility stay intact.
 Lower-shelf landings use one measured inter-shelf spacing of at least the
 viewport's top safe inset for layout and scroll offset alike, so the heading
 lands at the top safe edge with the shelf item starting at or above the
@@ -783,13 +996,46 @@ is measured from the final lower shelf's content height, so it only fills the
 viewport below that shelf at its landing and taller content shrinks it
 naturally, leaving zero- or one-shelf feeds with only the existing safe bottom
 padding and preventing manual or accessibility scrolling past all content.
-Already-safe hero, Refresh, first-shelf and
-rail-return geometry does not move, initial hero focus keeps the signed-in
-chrome, Refresh and hero title in the safe frame, and shelf spacing keeps the
-next heading from peeking as a clipped sliver above the safe bottom. Refresh
-failure notice spacing tightens so the first shelf heading and metadata stay
-readable without screen-edge text slivers, while unfocused artwork peeks below
-the fold remain scrollable content. Focus identity covers hero actions and
+Each shelf heading is also measured against the rest viewport: a heading that
+intersects the viewport but would be clipped by the safe bottom gains only the
+measured top spacing needed to sit completely below the fold, while headings
+already safe or below the fold stay unchanged and the shelf landing and scroll
+offset account for that same measured spacing. Large-text shelf spacing uses
+the same measured safe-inset rhythm instead of an oversized gap, keeping the
+next heading whole inside the safe frame or below the fold while focus lands
+safely. Progress cards prioritize the complete localized watched percentage
+over the year when the overlay row is width-constrained, wrapping the
+percentage at most to a second line rather than shrinking type, dropping the
+visually lower-priority year, and keeping the full year and percentage in the
+card's accessibility state description. Already-safe hero, Refresh,
+first-shelf and rail-return geometry does not move, initial hero focus keeps
+the signed-in chrome, Refresh and hero title in the safe frame, and shelf
+spacing keeps the next heading from peeking as a clipped sliver above the safe
+bottom. Refresh failure notice spacing tightens so the first shelf heading and
+metadata stay readable without screen-edge text slivers, while unfocused
+artwork peeks below the fold remain scrollable content. Partially visible shelf
+cards keep their full natural artwork and captions as decorative peeks while
+the interactive and accessibility target is clipped to exactly the visible
+horizontal slice inside the shelf viewport, so peeking card bounds never cross
+the horizontal safe edge in RTL or LTR and focused cards still land and
+activate fully inside the safe crop without moving already-safe geometry. The directional hero
+scrim protects the full wrapping copy column over bright wave artwork while
+leaving the focal end vivid and full-bleed, and one quiet closely fitted round
+backdrop behind the loading label and Refresh keeps the single Port Light
+focus ring at least 3:1 and the loading text at least 4.5:1 against its
+adjacent surface without moving the action's safe-frame geometry or stacking
+additional frames around it. The primary hero action uses the resolved Port
+Light action pair, the secondary hero action resolves readable content over its
+scrim, and focused actions draw one high-contrast two-band ring inside the
+existing edge band with no geometry jump: a light `FocusRing` over a dark
+`FocusRingSeparator` inset on dark themes and the opposite on light themes,
+using cached snapshot tokens so no per-card contrast scan runs. Rendered focus
+tests check the actual focused-versus-unfocused delta at known ring positions,
+complete perimeter coverage and contrast against the adjacent surround, with
+paired focused and unfocused full-shell proof images and measurements rendered
+to `app-tv/build/outputs/action-contrast-previews` across embedded and
+production server dark/light, bright photo, missing art and low-contrast
+custom themes. Focus identity covers hero actions and
 shelf cards across detail/playback Back, rail return, shelf reorder/removal
 and Activity recreation, refresh stays reachable and focused with a stable
 focus target and ring in both hero and no-hero layouts while busy without
@@ -797,7 +1043,7 @@ repeating requests or moving when the loading announcement appears, exposes
 Loading state and live-region semantics, never steals focus after deliberate
 clear, header disposal or navigation during Refresh, keeps focus through
 success, failure and background updates, late Home data never steals deliberate
-rail focus, and reduced motion keeps the Port Light focus ring without scaling.
+rail focus, and reduced motion keeps the focus ring without scaling or geometry change.
 `TvFocusableSurface` keeps a single native clickable focus target with
 `focusProperties { canFocus = true }` for TV remote focus rather than stacking
 an extra `focusable()` node and key-up handler beside `clickable()`; that
@@ -807,6 +1053,11 @@ after completion even though later keys still activated the button.
 Missing
 artwork falls back to Port Light in the hero and cards, and LTR/RTL preview
 evidence is rendered to `app-tv/build/outputs/tv-home-previews`.
+
+Both players use `core:design` for contrast-checked media colours, gradient
+backdrops, loading indicators, jump glyphs and the directional timeline.
+TV owns remote input and idle scheduling in `TvPlayerRemote`, with separate
+header, status and transport composables inside the overscan-safe frame.
 
 TV playback controls use `TvPlaybackControlsHolder` with an injected monotonic
 clock and explicit activity, eligibility, fallback and accessibility
@@ -829,6 +1080,13 @@ accessibility actions.
 M11 Mobile Discovery Polish adds shared discovery query state and UI over the
 verified server filter/sort contract: Browse, Favorites and Person credits use
 the shared recursive filter sheet, ordered sort draft and grid/list toggle;
+`DiscoveryListingViewModel` owns query edits, account observation and
+expiry handling. Each listing supplies its initial sort and layout and owns
+request cancellation and response generations. `ListingPage` advances by
+the number of rows received before deduplication. Browse, Favorites and
+Person credits honor cursors; collection, genre and playlist details use
+offsets only. The rule editor uses the same actions for filters and saved
+smart playlists. On all three filterable listings,
 active filters render removable chips with localized summaries; Person credits
 use POST /api/v1/browse with person scope; 422 invalid-query responses remain
 recoverable with visible query controls and a reset action that restores the
@@ -872,11 +1130,13 @@ dark/light baselines, state-backed `MarinerThemeRuntime` driving all existing
 complete Material3 ColorScheme mapping (surface/onBackground/surfaceTint,
 inverse roles, containers and fixed/fixedDim/onFixed/onFixedVariant roles)
 with fallbacks/contrast tests. Account Appearance on mobile and TV loads the
-catalog only after boot settles and engineEnabled, selects Server default or a
-profile theme via setTheme with session profile fencing, localizes nine
-built-in theme names/descriptions in six locales while uploaded/unknown keep
-server text, and refreshes boot on foreground after a cancelled post-PUT
-refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
+catalog only after boot settles and engineEnabled, records a per-scope loaded
+flag so an empty 200 catalog or a failed request never auto-retries, selects
+Server default or a profile theme via setTheme with session profile fencing,
+localizes nine built-in theme names/descriptions in six locales while
+uploaded/unknown keep server text, keeps explicit retry and mobile refresh
+forced, fences stale catalog responses across account switches, and refreshes
+boot on foreground after a cancelled post-PUT refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
 Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
 decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
 power-of-two sampling plus exact cap/aspect downscale via AndroidX Core

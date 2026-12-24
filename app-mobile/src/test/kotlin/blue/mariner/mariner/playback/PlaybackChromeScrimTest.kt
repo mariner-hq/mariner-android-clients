@@ -20,9 +20,10 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.design.PLAYBACK_CHROME_MIN_SCRIM_ALPHA
+import blue.mariner.mariner.core.design.PlaybackMediaColors
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
-import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.playback.PlaybackReason
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,42 +53,6 @@ class PlaybackChromeScrimTest {
     private fun controls(): PlaybackControlsVisibility =
         PlaybackControlsVisibility(clockMs = { virtualNowMs })
 
-    private fun readyState(
-        isPlaying: Boolean = false,
-        extras: PlaybackExtrasUi = PlaybackExtrasUi()
-    ) = PlaybackUiState(
-        itemId = "item-1",
-        title = "Arrival",
-        phase = PlaybackUiPhase.Ready,
-        positionMs = 30_000L,
-        durationMs = 120_000L,
-        isPlaying = isPlaying,
-        mode = PlaybackMode.Direct,
-        reason = PlaybackReason.DirectSupported,
-        extras = extras
-    )
-
-    private fun callbacks() = PlaybackScreenCallbacks(
-        onClose = {},
-        onRetry = {},
-        onTogglePlayPause = {},
-        onSeek = {},
-        onReplay = {},
-        onResumeFromPrompt = {},
-        onRestartFromPrompt = {},
-        onDismissNextUp = {},
-        onSelectSubtitle = {},
-        onReloadSubtitles = {},
-        onSkipMarker = {},
-        onPreviousChapter = {},
-        onNextChapter = {},
-        onSeekChapter = {},
-        onPreviewTrickplay = {},
-        onClearTrickplayPreview = {},
-        onManageSubtitles = {},
-        onPlayNext = { _, _ -> }
-    )
-
     private fun setPlaybackContent(content: @Composable () -> Unit) {
         composeRule.setContent {
             MarinerTheme {
@@ -103,7 +68,7 @@ class PlaybackChromeScrimTest {
             val colors = playbackMediaColors()
             SideEffect { media = colors }
             PlaybackScreenContent(
-                state = readyState(
+                state = pausedVideo.copy(
                     extras = PlaybackExtrasUi(
                         available = true,
                         chapters = PlaybackChaptersUi.Loaded(
@@ -116,7 +81,7 @@ class PlaybackChromeScrimTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls(),
                 touchExplorationEnabled = false,
                 playerSurface = { modifier ->
@@ -183,8 +148,8 @@ class PlaybackChromeScrimTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = true),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false,
                 playerSurface = { modifier ->

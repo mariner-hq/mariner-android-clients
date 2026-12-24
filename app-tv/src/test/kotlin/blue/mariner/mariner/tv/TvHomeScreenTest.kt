@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,6 +32,8 @@ import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.home.TV_HOME_DETAILS_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
+import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
+import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeMapper
@@ -99,8 +102,10 @@ class TvHomeScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .assertIsDisplayed()
+            .assertContentDescriptionEquals(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithText("Alex", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_continueWatching))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Continue Movie").assertIsDisplayed()
@@ -111,6 +116,9 @@ class TvHomeScreenTest {
             .assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
             .assertIsDisplayed()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(context.getString(R.string.tvCommon_refresh))
         composeRule.onNodeWithText(context.getString(R.string.tvHome_featured))
             .assertIsDisplayed()
         composeRule.onNodeWithText("The Show").assertIsDisplayed()
@@ -168,9 +176,11 @@ class TvHomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvHome_resume)).assertIsFocused()
 
         press(context.getString(R.string.tvHome_resume), Key.DirectionUp)
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .assertIsFocused()
-        press(context.getString(R.string.tvCommon_refresh), Key.DirectionDown)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_resume)).assertIsFocused()
 
         composeRule.onNodeWithText(context.getString(R.string.tvHome_resume)).performKeyInput {

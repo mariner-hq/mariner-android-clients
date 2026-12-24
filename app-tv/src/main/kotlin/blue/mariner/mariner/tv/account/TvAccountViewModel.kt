@@ -59,7 +59,6 @@ class TvAccountViewModel @Inject constructor(
     fun onVisible() {
         visible = true
         onForeground()
-        loadCatalogIfAvailable()
     }
 
     fun onHidden() {
@@ -207,12 +206,7 @@ class TvAccountViewModel @Inject constructor(
     private fun onThemeState(state: TvThemeState) {
         themeState = state
         applyAccountThemeState()
-        if (visible &&
-            foreground &&
-            state.bootSettled &&
-            state.engineEnabled &&
-            observedAccount != null
-        ) {
+        if (canAutoLoadCatalog()) {
             themeStore.loadCatalog()
         }
     }
@@ -244,11 +238,20 @@ class TvAccountViewModel @Inject constructor(
         mutableState.update { it.copy(theme = mapped) }
     }
 
+    private fun canAutoLoadCatalog(): Boolean = visible &&
+        foreground &&
+        observedAccount != null &&
+        themeState.bootSettled &&
+        themeState.engineEnabled &&
+        !themeState.catalogLoaded &&
+        themeState.catalogError == null &&
+        !themeState.catalogLoading &&
+        !themeState.authExpired
+
     private fun loadCatalogIfAvailable() {
-        if (!visible || !foreground) return
-        if (observedAccount == null) return
-        if (!themeState.bootSettled || !themeState.engineEnabled) return
-        themeStore.loadCatalog()
+        if (canAutoLoadCatalog()) {
+            themeStore.loadCatalog()
+        }
     }
 
     private suspend fun routeUnauthorized(account: TvAccountIdentity, generation: Long) {

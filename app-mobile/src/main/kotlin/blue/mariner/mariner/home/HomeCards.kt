@@ -8,22 +8,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -33,6 +38,9 @@ import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToInt
 
+private const val THUMBNAIL_SCRIM_ALPHA = 0.74f
+private const val THUMBNAIL_TRACK_ALPHA = 0.4f
+
 @Composable
 internal fun HomeRecentlyAddedRow(
     row: HomeLibraryRowUi,
@@ -40,17 +48,17 @@ internal fun HomeRecentlyAddedRow(
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
             Text(
                 text = row.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MarinerPalette.TextFoam
             )
             Text(
                 text = row.typeLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.PortLight
+                color = MarinerPalette.TextMuted
             )
         }
         val entryKeys = homeItemKeys("${row.libraryId}-entry", row.entries.map { it.id })
@@ -75,56 +83,117 @@ internal fun HomeWideCard(
     card: HomeCard,
     width: Dp,
     onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
+    onOpenShow: (String) -> Unit,
+    onPlay: (String, String) -> Unit
 ) {
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
     val artworkDescription = if (card.hasArtwork) null else noPosterDescription
-    val metadata = homeCardMetadata(card)
+    val metadata = homeWideCardMetadata(card)
     val handleClick = cardClick(card, onOpenItem, onOpenShow)
-    val shape = RoundedCornerShape(MarinerRadius.large)
-    Column(
+    val shape = RoundedCornerShape(MarinerRadius.medium)
+    val playDescription = if (card.hasResumeProgress) {
+        stringResource(R.string.home_resumeItem, card.title)
+    } else {
+        stringResource(R.string.playback_playItem, card.title)
+    }
+    Box(
         modifier = Modifier
             .width(width)
             .testTag("home-wide-card")
-            .then(if (handleClick != null) Modifier.cardClickable(handleClick) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        HomeArtwork(
-            path = card.backdropPath ?: card.posterPath,
-            contentDescription = artworkDescription,
-            rendition = if (card.backdropPath != null) {
-                MarinerImageRendition.Backdrop
-            } else {
-                MarinerImageRendition.Card
-            },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(shape)
-        )
-        Text(
-            text = card.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnSurface
-        )
-        card.subtitle?.let { subtitle ->
+                .then(
+                    if (handleClick != null) {
+                        Modifier
+                            .clickable(role = Role.Button, onClick = handleClick)
+                            .semantics(mergeDescendants = true) {}
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalArrangement = Arrangement.spacedBy(HomeLayoutMetrics.cardTextSpacing)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(shape)
+                    .background(MarinerPalette.MaritimeInner)
+            ) {
+                HomeArtwork(
+                    path = card.backdropPath ?: card.posterPath,
+                    contentDescription = artworkDescription,
+                    rendition = if (card.backdropPath != null) {
+                        MarinerImageRendition.Backdrop
+                    } else {
+                        MarinerImageRendition.Card
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                card.progress?.let { progress ->
+                    HomeArtworkProgress(
+                        progress = progress,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                    )
+                }
+            }
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
+                text = card.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = MarinerPalette.TextFoam
             )
+            metadata?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.TextMuted
+                )
+            }
         }
-        metadata?.let { label ->
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
-        }
-        card.progress?.let { progress ->
-            HomeCardProgress(progress = progress)
+        if (card.isPlayable) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(MarinerSpacing.minTouchTarget)
+                    .testTag("home-wide-card-play")
+                    .clickable(role = Role.Button) {
+                        onPlay(card.id, card.title)
+                    }
+                    .semantics { contentDescription = playDescription },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(MarinerSpacing.xxl + MarinerSpacing.md)
+                        .clip(CircleShape)
+                        .background(MarinerPalette.PortLightActionContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    HomePlayIcon(tint = MarinerPalette.PortLightActionContent)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun homeWideCardMetadata(card: HomeCard): String? {
+    val separator = stringResource(R.string.common_listSeparator)
+    val contextLabel = homeCardMetadata(card)
+    val remaining = homeRemainingMinutes(card)?.let { minutes ->
+        stringResource(R.string.home_minutesLeft, minutes)
+    }
+    return listOfNotNull(card.subtitle, contextLabel, remaining)
+        .mapNotNull { value -> value.trim().takeIf(String::isNotEmpty) }
+        .distinct()
+        .joinToString(separator)
+        .takeIf(String::isNotEmpty)
 }
 
 @Composable
@@ -145,33 +214,57 @@ internal fun HomePosterCard(
             .width(width)
             .testTag("home-poster-card")
             .then(if (handleClick != null) Modifier.cardClickable(handleClick) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
-        HomeArtwork(
-            path = if (usePortrait) {
-                card.posterPath ?: card.backdropPath
-            } else {
-                card.backdropPath
-            },
-            contentDescription = artworkDescription,
-            rendition = if (usePortrait) {
-                MarinerImageRendition.Card
-            } else {
-                MarinerImageRendition.Backdrop
-            },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (usePortrait) 2f / 3f else 16f / 9f)
                 .clip(shape)
+                .background(MarinerPalette.MaritimeInner)
+        ) {
+            HomeArtwork(
+                path = if (usePortrait) {
+                    card.posterPath ?: card.backdropPath
+                } else {
+                    card.backdropPath
+                },
+                contentDescription = artworkDescription,
+                rendition = if (usePortrait) {
+                    MarinerImageRendition.Card
+                } else {
+                    MarinerImageRendition.Backdrop
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            card.progress?.let { progress ->
+                HomeArtworkProgress(
+                    progress = progress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                )
+            }
+        }
+        HomeCardCaptions(
+            title = card.title,
+            subtitle = card.subtitle,
+            metadata = metadata
         )
+    }
+}
+
+@Composable
+private fun HomeCardCaptions(title: String, subtitle: String?, metadata: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2f)) {
         Text(
-            text = card.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnSurface
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MarinerPalette.TextFoam
         )
-        card.subtitle?.let { subtitle ->
+        subtitle?.let { label ->
             Text(
-                text = subtitle,
+                text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = MarinerPalette.OnSurfaceVariant
             )
@@ -180,12 +273,43 @@ internal fun HomePosterCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
+                color = MarinerPalette.TextMuted
             )
         }
-        card.progress?.let { progress ->
-            HomeCardProgress(progress = progress)
-        }
+    }
+}
+
+@Composable
+private fun HomeArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val label = stringResource(
+        R.string.home_progressPercentage,
+        (clamped * 100f).roundToInt()
+    )
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        MarinerPalette.OverlayScrim.copy(alpha = THUMBNAIL_SCRIM_ALPHA)
+                    )
+                )
+            )
+            .padding(
+                start = MarinerSpacing.sm,
+                end = MarinerSpacing.sm,
+                top = MarinerSpacing.lg,
+                bottom = MarinerSpacing.sm
+            )
+    ) {
+        HomeProgressLine(
+            progress = clamped,
+            contentDescription = label,
+            modifier = Modifier.fillMaxWidth(),
+            trackColor = MarinerPalette.OnMedia.copy(alpha = THUMBNAIL_TRACK_ALPHA),
+            progressColor = MarinerPalette.PortLight
+        )
     }
 }
 
@@ -196,39 +320,12 @@ private fun HomeArtwork(
     rendition: MarinerImageRendition,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.background(MarinerPalette.MaritimeInner)) {
-        MarinerRemoteImage(
-            path = path,
-            contentDescription = contentDescription,
-            rendition = rendition,
-            modifier = Modifier.fillMaxSize()
-        )
-    }
-}
-
-@Composable
-private fun HomeCardProgress(progress: Float) {
-    val clamped = progress.coerceIn(0f, 1f)
-    val label = stringResource(
-        R.string.home_progressPercentage,
-        (clamped * 100f).roundToInt()
+    MarinerRemoteImage(
+        path = path,
+        contentDescription = contentDescription,
+        rendition = rendition,
+        modifier = modifier
     )
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
-        LinearProgressIndicator(
-            progress = { clamped },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(MarinerSpacing.xs)
-                .semantics { contentDescription = label },
-            color = MarinerPalette.PortLight,
-            trackColor = MarinerPalette.SurfaceContainerHigh
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.PortLight
-        )
-    }
 }
 
 private fun cardClick(

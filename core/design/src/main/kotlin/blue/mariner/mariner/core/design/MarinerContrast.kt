@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.compositeOver
  */
 object MarinerContrast {
     const val MIN_TEXT_CONTRAST: Float = 4.5f
+    const val MIN_ICON_CONTRAST: Float = 3f
 
     internal val TrustedBlack: Color = Color.Black
     internal val TrustedWhite: Color = Color.White
@@ -60,6 +61,48 @@ object MarinerContrast {
     ).color
 
     internal data class AccessibleForeground(val color: Color, val meetsMinimum: Boolean)
+
+    /**
+     * Keeps [preferred] when it clears [minimumContrast] on every opaque
+     * surface in [surfaces]; otherwise returns the strongest semantic
+     * alternative, then a trusted black/white extreme. Used by cached
+     * semantic accent tokens so cards never run per-item contrast scans.
+     */
+    internal fun resolveAccessibleForegroundOnSurfaces(
+        surfaces: List<Color>,
+        preferred: Color,
+        alternatives: List<Color>,
+        minimumContrast: Float = MIN_TEXT_CONTRAST
+    ): AccessibleForeground {
+        val resolvedSurfaces = surfaces.ifEmpty { TRUSTED_BACKDROPS }
+        fun worstContrast(color: Color): Float = resolvedSurfaces.minOf { surface ->
+            compositedContrastRatio(color, surface, surface)
+        }
+        val preferredContrast = worstContrast(preferred)
+        if (preferredContrast >= minimumContrast) {
+            return AccessibleForeground(preferred, meetsMinimum = true)
+        }
+        var bestColor = preferred
+        var bestContrast = preferredContrast
+        for (alternative in alternatives) {
+            val contrast = worstContrast(alternative)
+            if (contrast > bestContrast) {
+                bestColor = alternative
+                bestContrast = contrast
+            }
+        }
+        if (bestContrast >= minimumContrast) {
+            return AccessibleForeground(bestColor, meetsMinimum = true)
+        }
+        for (extreme in TRUSTED_FOREGROUNDS) {
+            val contrast = worstContrast(extreme)
+            if (contrast > bestContrast) {
+                bestColor = extreme
+                bestContrast = contrast
+            }
+        }
+        return AccessibleForeground(bestColor, meetsMinimum = bestContrast >= minimumContrast)
+    }
 
     internal fun resolveAccessibleForeground(
         background: Color,

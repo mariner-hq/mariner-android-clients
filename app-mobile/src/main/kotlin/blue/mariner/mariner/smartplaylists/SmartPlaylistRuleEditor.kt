@@ -37,20 +37,20 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 
 /** Callbacks for every editable rule-tree and value interaction. */
 data class SmartPlaylistRuleEditorActions(
-    val onSetConjunction: (String, SmartPlaylistConjunction) -> Unit,
-    val onAddClause: (String) -> Unit,
-    val onAddGroup: (String) -> Unit,
-    val onRemoveNode: (String) -> Unit,
-    val onUpdateField: (String, SmartPlaylistRuleField) -> Unit,
-    val onUpdateOperator: (String, SmartPlaylistFilterOperator) -> Unit,
-    val onTextChange: (String, String) -> Unit,
-    val onNumberChange: (String, String) -> Unit,
-    val onBoolChange: (String, Boolean) -> Unit,
-    val onToggleListValue: (String, String) -> Unit,
-    val onProviderChange: (String, String) -> Unit,
-    val onMetricChange: (String, String) -> Unit,
-    val onThresholdChange: (String, String) -> Unit,
-    val onPersonQueryChange: (String) -> Unit
+    val onSetConjunction: (String, SmartPlaylistConjunction) -> Unit = { _, _ -> },
+    val onAddClause: (String) -> Unit = {},
+    val onAddGroup: (String) -> Unit = {},
+    val onRemoveNode: (String) -> Unit = {},
+    val onUpdateField: (String, SmartPlaylistRuleField) -> Unit = { _, _ -> },
+    val onUpdateOperator: (String, SmartPlaylistFilterOperator) -> Unit = { _, _ -> },
+    val onTextChange: (String, String) -> Unit = { _, _ -> },
+    val onNumberChange: (String, String) -> Unit = { _, _ -> },
+    val onBoolChange: (String, Boolean) -> Unit = { _, _ -> },
+    val onToggleListValue: (String, String) -> Unit = { _, _ -> },
+    val onProviderChange: (String, String) -> Unit = { _, _ -> },
+    val onMetricChange: (String, String) -> Unit = { _, _ -> },
+    val onThresholdChange: (String, String) -> Unit = { _, _ -> },
+    val onPersonQueryChange: (String) -> Unit = {}
 )
 
 @Composable

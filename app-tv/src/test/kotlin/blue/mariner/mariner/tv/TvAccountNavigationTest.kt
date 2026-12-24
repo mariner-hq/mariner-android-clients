@@ -10,12 +10,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.account.TvAccountScreen
 import blue.mariner.mariner.tv.navigation.TvDestination
@@ -142,6 +140,10 @@ class TvAccountScreenTest {
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
         composeRule.onNodeWithText("alex").assertIsDisplayed()
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
+        val name = composeRule.onNodeWithText("Alex").fetchSemanticsNode().boundsInRoot
+        val server = composeRule.onNodeWithText("https://media.example.com")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("profile and metadata occupy separate columns", name.right < server.left)
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_administrator))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_adminBadge))
@@ -179,9 +181,7 @@ class TvAccountScreenTest {
 
     @Test
     fun `system back cancels sign out confirmation before popping account`() {
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         var backs = 0
         val profile = TvSignedInProfile(
             displayName = "Alex",
@@ -212,26 +212,16 @@ class TvAccountScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_staySignedIn))
             .assertIsFocused()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
             .assertIsFocused()
         assertEquals(0, backs)
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, backs)
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
-        }
     }
 
     @Test

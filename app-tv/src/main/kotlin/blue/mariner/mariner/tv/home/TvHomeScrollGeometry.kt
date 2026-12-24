@@ -39,6 +39,49 @@ internal fun tvHomeShelfContentInsideSafe(
 }
 
 /**
+ * Extra top spacing needed to keep a shelf heading from peeking as a clipped
+ * sliver at the bottom of the rest viewport. A heading already fully inside
+ * the 5% safe frame or already below the fold stays unchanged; a heading that
+ * intersects the viewport without fitting inside the safe bottom is pushed
+ * completely below the fold, keeping its accessible content in the lazy feed
+ * while avoiding partial text at rest.
+ */
+internal fun tvHomeShelfHeadingTopAdjustmentPx(
+    headingTopPx: Float,
+    headingHeightPx: Float,
+    viewportHeightPx: Float,
+    safeInsetFraction: Float = MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
+): Int {
+    if (
+        !headingTopPx.isFinite() ||
+        !headingHeightPx.isFinite() ||
+        !viewportHeightPx.isFinite() ||
+        !safeInsetFraction.isFinite() ||
+        viewportHeightPx <= 0f ||
+        headingHeightPx <= 0f ||
+        safeInsetFraction <= 0f
+    ) {
+        return 0
+    }
+    val safeInset = viewportHeightPx * safeInsetFraction
+    val safeStart = safeInset
+    val safeEnd = viewportHeightPx - safeInset
+    val headingBottom = headingTopPx + headingHeightPx
+    return when {
+        headingTopPx >= viewportHeightPx -> 0
+        headingBottom <= 0f -> 0
+        headingTopPx >= safeStart - 0.5f && headingBottom <= safeEnd + 0.5f -> 0
+        headingTopPx < safeStart -> 0
+        else -> ceil(
+            viewportHeightPx + TV_HOME_BELOW_FOLD_CLEARANCE_PX - headingTopPx
+        ).toInt().coerceAtLeast(1)
+    }
+}
+
+/** Pixel clearance below the fold for a heading pushed off the rest viewport. */
+internal const val TV_HOME_BELOW_FOLD_CLEARANCE_PX = 4f
+
+/**
  * Effective inter-shelf top spacing for lower shelves, measured in pixels from
  * the viewport. A lower-shelf landing puts the heading at the top safe edge
  * and clears the previous shelf only when this spacing covers the top safe

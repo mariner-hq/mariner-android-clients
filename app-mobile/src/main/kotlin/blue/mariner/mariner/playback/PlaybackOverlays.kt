@@ -21,12 +21,12 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PlaybackStatusCard
 
 @Composable
 internal fun PlaybackLoadingOverlay(modifier: Modifier = Modifier) {
@@ -41,39 +41,10 @@ internal fun PlaybackLoadingOverlay(modifier: Modifier = Modifier) {
 internal fun PlaybackBufferingOverlay(modifier: Modifier = Modifier) {
     PlaybackStatusCard(
         message = stringResource(R.string.playback_buffering),
+        compact = true,
         loadingDescription = stringResource(R.string.playback_bufferingAccessibility),
         modifier = modifier
     )
-}
-
-@Composable
-private fun PlaybackStatusCard(
-    message: String,
-    loadingDescription: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(
-                space = MarinerSpacing.md,
-                alignment = Alignment.CenterVertically
-            )
-        ) {
-            MarinerLoading(contentDescription = loadingDescription)
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
 }
 
 @Composable

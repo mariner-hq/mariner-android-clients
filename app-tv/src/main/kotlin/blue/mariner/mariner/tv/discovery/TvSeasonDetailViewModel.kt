@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
@@ -52,6 +53,7 @@ class TvSeasonDetailViewModel @Inject constructor(
     private val errorMessages: TvErrorMessages,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+    private val episodePages = DistinctPages(TvEpisodeUi::id)
     private val mutableState = MutableStateFlow<TvSeasonDetailState>(TvSeasonDetailState.Loading)
     val uiState: StateFlow<TvSeasonDetailState> = mutableState.asStateFlow()
 
@@ -102,7 +104,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
                 val pageState = episodePageState(page, requestedOffset = 0)
                 mutableState.value = current.copy(
-                    episodes = mapEpisodes(page.items),
+                    episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
                     total = page.total,
                     nextOffset = pageState.nextOffset,
                     hasMore = pageState.hasMore,
@@ -148,14 +150,12 @@ class TvSeasonDetailViewModel @Inject constructor(
             try {
                 val page = gateway.seasonItems(seasonId, requestedOffset, PAGE_SIZE)
                 if (operation != generation) return@launch
-                val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
                 val pageState = episodePageState(page, requestedOffset)
-                val knownIds = current.episodes.mapTo(HashSet()) { it.id }
-                val appended = mapEpisodes(page.items).filter { knownIds.add(it.id) }
+                val incoming = mapEpisodes(page.items)
                 mutableState.update {
                     val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
                     latest.copy(
-                        episodes = latest.episodes + appended,
+                        episodes = episodePages.append(latest.episodes, incoming),
                         total = page.total,
                         nextOffset = pageState.nextOffset,
                         hasMore = pageState.hasMore,
@@ -250,7 +250,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val pageState = episodePageState(page, requestedOffset = 0)
                 mutableState.value = TvSeasonDetailState.Loaded(
                     detail = mapped,
-                    episodes = mapEpisodes(page.items),
+                    episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
                     total = page.total,
                     nextOffset = pageState.nextOffset,
                     hasMore = pageState.hasMore,
@@ -284,7 +284,6 @@ class TvSeasonDetailViewModel @Inject constructor(
     private fun mapEpisodes(items: List<MediaItem>): List<TvEpisodeUi> =
         items.filter { TvServerIds.isValid(it.id) }
             .map(mapper::episode)
-            .distinctBy { it.id }
 
     private fun episodePageState(page: PaginatedMediaItems, requestedOffset: Int): PageState {
         val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {

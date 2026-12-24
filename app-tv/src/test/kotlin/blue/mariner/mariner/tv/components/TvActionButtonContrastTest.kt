@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
@@ -16,6 +15,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.tv.contrastRatio
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -111,17 +111,8 @@ class TvActionButtonContrastTest {
         return MarinerThemeSnapshot.from(ResolvedTheme(id = id, name = id, tokens = tokens))
     }
 
-    private fun contrastRatio(first: Color, second: Color): Float {
-        val firstLuminance = first.luminance()
-        val secondLuminance = second.luminance()
-        val lighter = maxOf(firstLuminance, secondLuminance)
-        val darker = minOf(firstLuminance, secondLuminance)
-        return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
-    }
-
     private companion object {
         const val MIN_CONTRAST = 4.5f
-        const val LUMINANCE_OFFSET = 0.05f
         val ALTERNATIVE_TOKENS = listOf(
             "on-primary",
             "primary-foreground",

@@ -12,16 +12,25 @@ import kotlinx.coroutines.launch
 internal fun AccountViewModel.onThemeState(state: ThemeState) {
     themeState = state
     applyAccountThemeState()
-    if (visible && state.bootSettled && state.engineEnabled && observedAccount != null) {
+    if (canAutoLoadThemeCatalog()) {
         themeStore.loadCatalog()
     }
 }
 
 internal fun AccountViewModel.onThemeVisible() {
-    if (visible && themeState.bootSettled && themeState.engineEnabled && observedAccount != null) {
+    if (canAutoLoadThemeCatalog()) {
         themeStore.loadCatalog()
     }
 }
+
+private fun AccountViewModel.canAutoLoadThemeCatalog(): Boolean = visible &&
+    observedAccount != null &&
+    themeState.bootSettled &&
+    themeState.engineEnabled &&
+    !themeState.catalogLoaded &&
+    themeState.catalogError == null &&
+    !themeState.catalogLoading &&
+    !themeState.authExpired
 
 internal fun AccountViewModel.applyAccountThemeState() {
     val profileThemeId = sessionGateway.session.value?.themeId?.trim()?.takeIf(String::isNotEmpty)
@@ -51,6 +60,12 @@ internal fun AccountViewModel.applyAccountThemeState() {
 
 internal fun AccountViewModel.retryThemeCatalogOperation() {
     themeStore.retryCatalog()
+}
+
+internal fun AccountViewModel.refreshThemeCatalogIfVisible() {
+    if (mutableState.value.theme.visible) {
+        themeStore.retryCatalog()
+    }
 }
 
 internal fun AccountViewModel.selectThemeOperation(themeId: String?) {

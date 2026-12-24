@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.discovery.TvEntryKind
+import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
@@ -188,11 +189,11 @@ class TvHomeLazyScreenTest {
         composeRule.onNodeWithText("Shelf 1 Card 8").assertIsFocused()
 
         pressFocusedKey(Key.DirectionUp)
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .assertIsFocused()
         pressFocusedKey(Key.DirectionDown)
         composeRule.onNode(isFocused()).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .assertIsNotFocused()
     }
 
@@ -327,17 +328,16 @@ class TvHomeLazyScreenTest {
             }
         }
         composeRule.waitForIdle()
-        val refresh = context.getString(R.string.tvCommon_refresh)
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
 
         composeRule.runOnIdle {
             state = loaded(listOf(shelf(1, count = 5)))
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
     }
 
     @Test

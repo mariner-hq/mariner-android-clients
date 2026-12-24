@@ -2,33 +2,29 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.browse.TvBrowseScreen
@@ -39,13 +35,13 @@ import blue.mariner.mariner.tv.browse.TvLibraryUi
 import blue.mariner.mariner.tv.components.allocateMetadataWidths
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
-import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,14 +232,10 @@ class TvMediaCardGeometryTest {
         composeRule.waitForIdle()
     }
 
-    private fun textLayoutOf(text: String): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { layout ->
-                layout(results)
-            }
-        assertEquals("expected one text layout for '$text'", 1, results.size)
-        return results.single()
+    private fun focusHomeRefresh() {
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
     }
 
     private fun height(bounds: DpRect): Float = (bounds.bottom - bounds.top).value
@@ -251,6 +243,7 @@ class TvMediaCardGeometryTest {
     private fun width(bounds: DpRect): Float = (bounds.right - bounds.left).value
 
     private fun assertSameCardGeometry(titles: List<String>, tolerance: Float = 0.5f) {
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val bounds = titles.associateWith {
             composeRule.onNodeWithText(it).getUnclippedBoundsInRoot()
         }
@@ -269,12 +262,25 @@ class TvMediaCardGeometryTest {
                 height(current),
                 tolerance
             )
-            assertEquals(
-                "card width must match for '$title'",
-                width(first),
-                width(current),
-                tolerance
-            )
+            val touchesHorizontalEdge =
+                current.left.value <= root.left.value + tolerance ||
+                    current.right.value >= root.right.value - tolerance
+            if (!touchesHorizontalEdge) {
+                assertEquals(
+                    "card width must match for '$title'",
+                    width(first),
+                    width(current),
+                    tolerance
+                )
+            } else {
+                assertTrue(
+                    "horizontally peeking card '$title' must keep visible art " +
+                        "inside the viewport: $current root=$root",
+                    width(current) > 0f &&
+                        current.left.value >= root.left.value - tolerance &&
+                        current.right.value <= root.right.value + tolerance
+                )
+            }
         }
     }
 
@@ -321,13 +327,13 @@ class TvMediaCardGeometryTest {
             ),
             opened
         )
-        focusRefresh()
+        focusHomeRefresh()
 
         assertSameCardGeometry(listOf("Arrival", longTitle, "Continue Movie", "Missing Film"))
-        val longLayout = textLayoutOf(longTitle)
+        val longLayout = composeRule.textLayoutOf(longTitle)
         assertEquals(2, longLayout.lineCount)
         assertTrue("long title must ellipsize its second line", longLayout.isLineEllipsized(1))
-        val shortLayout = textLayoutOf("Arrival")
+        val shortLayout = composeRule.textLayoutOf("Arrival")
         assertTrue(shortLayout.lineCount <= 2)
 
         val card = composeRule.onNodeWithText(longTitle).getUnclippedBoundsInRoot()
@@ -400,30 +406,30 @@ class TvMediaCardGeometryTest {
             displayName = "أليكس",
             rowTitle = "مميز"
         )
-        focusRefresh()
+        focusHomeRefresh()
 
         assertSameCardGeometry(
             listOf(shortTitle, longArabicTitle, durationTitle, watchedTitle, "الفيلم المفقود")
         )
-        val longLayout = textLayoutOf(longArabicTitle)
+        val longLayout = composeRule.textLayoutOf(longArabicTitle)
         assertEquals(2, longLayout.lineCount)
         assertTrue(longLayout.isLineEllipsized(1))
-        val metadataLayout = textLayoutOf(longMetadata)
+        val metadataLayout = composeRule.textLayoutOf(longMetadata)
         assertEquals(1, metadataLayout.lineCount)
         assertTrue(metadataLayout.isLineEllipsized(0))
-        val durationLayout = textLayoutOf(durationMetadata)
+        val durationLayout = composeRule.textLayoutOf(durationMetadata)
         assertEquals(1, durationLayout.lineCount)
         assertFalse(
             "duration metadata must use spare width instead of truncating",
             durationLayout.isLineEllipsized(0)
         )
-        val watchedLayout = textLayoutOf(watchedMetadata)
+        val watchedLayout = composeRule.textLayoutOf(watchedMetadata)
         assertEquals(1, watchedLayout.lineCount)
         assertFalse(
             "watched metadata must use spare width instead of truncating",
             watchedLayout.isLineEllipsized(0)
         )
-        val yearLayout = textLayoutOf(durationSubtitle)
+        val yearLayout = composeRule.textLayoutOf(durationSubtitle)
         assertFalse("short year must stay readable", yearLayout.isLineEllipsized(0))
         val subtitleBounds = composeRule.onNodeWithText(durationSubtitle, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -507,15 +513,15 @@ class TvMediaCardGeometryTest {
             displayName = "أليكس",
             rowTitle = "مميز"
         )
-        focusRefresh()
+        focusHomeRefresh()
 
         assertSameCardGeometry(
             listOf(shortTitle, longArabicTitle, watchedTitle, "الفيلم المفقود")
         )
-        val longLayout = textLayoutOf(longArabicTitle)
+        val longLayout = composeRule.textLayoutOf(longArabicTitle)
         assertEquals(2, longLayout.lineCount)
         assertTrue(longLayout.isLineEllipsized(1))
-        val watchedLayout = textLayoutOf(watchedMetadata)
+        val watchedLayout = composeRule.textLayoutOf(watchedMetadata)
         assertEquals(1, watchedLayout.lineCount)
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val card = composeRule.onNodeWithText(longArabicTitle).getUnclippedBoundsInRoot()
@@ -579,10 +585,10 @@ class TvMediaCardGeometryTest {
         focusRefresh()
 
         assertSameCardGeometry(listOf("Arrival", longShowTitle, "The Silent Orbit", "Missing Film"))
-        val longLayout = textLayoutOf(longShowTitle)
+        val longLayout = composeRule.textLayoutOf(longShowTitle)
         assertEquals(2, longLayout.lineCount)
         assertTrue(longLayout.isLineEllipsized(1))
-        val metadataLayout = textLayoutOf("8 episodes")
+        val metadataLayout = composeRule.textLayoutOf("8 episodes")
         assertEquals(1, metadataLayout.lineCount)
         val card = composeRule.onNodeWithText(longShowTitle).getUnclippedBoundsInRoot()
         val title = composeRule.onNodeWithText(longShowTitle, useUnmergedTree = true)
@@ -661,10 +667,10 @@ class TvMediaCardGeometryTest {
         focusRefresh()
 
         assertSameCardGeometry(listOf(shortTitle, longArabicTitle))
-        val longLayout = textLayoutOf(longArabicTitle)
+        val longLayout = composeRule.textLayoutOf(longArabicTitle)
         assertEquals(2, longLayout.lineCount)
         assertTrue(longLayout.isLineEllipsized(1))
-        val metadataLayout = textLayoutOf(longMetadata)
+        val metadataLayout = composeRule.textLayoutOf(longMetadata)
         assertEquals(1, metadataLayout.lineCount)
         assertTrue(metadataLayout.isLineEllipsized(0))
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
@@ -706,10 +712,10 @@ class TvMediaCardGeometryTest {
         focusRefresh()
 
         assertSameCardGeometry(listOf("Movies", longName, "Series"), tolerance = 1f)
-        val longLayout = textLayoutOf(longName)
+        val longLayout = composeRule.textLayoutOf(longName)
         assertEquals(2, longLayout.lineCount)
         assertTrue(longLayout.isLineEllipsized(1))
-        val metadataLayout = textLayoutOf("Items: 4")
+        val metadataLayout = composeRule.textLayoutOf("Items: 4")
         assertEquals(1, metadataLayout.lineCount)
         val card = composeRule.onNodeWithText(longName).getUnclippedBoundsInRoot()
         assertInside(
@@ -742,25 +748,33 @@ class TvMediaCardGeometryTest {
         val longBoth = allocateMetadataWidths(listOf(200, 300), availableWidth = 208, gap = 8)
         assertEquals(200, longBoth.sum())
         assertTrue(longBoth[0] < 200 && longBoth[1] < 300)
-    }
-
-    private fun portLightPixelCount(node: SemanticsNodeInteraction): Int {
-        val pixels = node.captureToImage().toPixelMap()
-        val portLight = MarinerPalette.PortLight
-        var count = 0
-        for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) {
-                val color = pixels[x, y]
-                if (
-                    abs(color.red - portLight.red) < 0.03f &&
-                    abs(color.green - portLight.green) < 0.03f &&
-                    abs(color.blue - portLight.blue) < 0.03f
-                ) {
-                    count += 1
-                }
-            }
-        }
-        return count
+        assertEquals(
+            listOf(0, 180),
+            allocateMetadataWidths(
+                listOf(60, 180),
+                availableWidth = 220,
+                gap = 8,
+                prioritizedIndex = 1
+            )
+        )
+        assertEquals(
+            listOf(0, 220),
+            allocateMetadataWidths(
+                listOf(60, 230),
+                availableWidth = 220,
+                gap = 8,
+                prioritizedIndex = 1
+            )
+        )
+        assertEquals(
+            listOf(30, 100),
+            allocateMetadataWidths(
+                listOf(30, 100),
+                availableWidth = 220,
+                gap = 8,
+                prioritizedIndex = 1
+            )
+        )
     }
 
     @Test
@@ -781,7 +795,7 @@ class TvMediaCardGeometryTest {
                 shared.cachedImage("/three.png") != null
         }
         composeRule.waitForIdle()
-        focusRefresh()
+        focusHomeRefresh()
         val first = composeRule.onNodeWithText("First")
         val second = composeRule.onNodeWithText("Second")
         val third = composeRule.onNodeWithText("Third")

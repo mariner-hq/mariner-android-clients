@@ -60,12 +60,11 @@ class PlaybackScreenHardeningTest {
             }
         }
 
-        val expected = context.getString(
-            R.string.playback_timePosition,
-            "0:30",
-            context.getString(R.string.playback_durationUnknown)
-        )
-        composeRule.onNodeWithText(expected).assertIsDisplayed()
+        composeRule.onNodeWithText("0:30").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_durationUnknown))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.party_goForward10))
+            .assertDoesNotExist()
         val progressNodes = composeRule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
         ).fetchSemanticsNodes()
@@ -204,7 +203,7 @@ class PlaybackScreenHardeningTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonProbePending))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_playDescription)

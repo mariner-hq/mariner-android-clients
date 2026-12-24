@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -19,6 +20,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionLifecycleCoordinatorTest {
+    @Test
+    fun `cancelled restore propagates without reporting a maintenance failure`() = runTest {
+        val gateway = OfflineFakeSessionGateway(offlineTestSession())
+        val cancelled = CancellationException()
+        val hooks = RecordingHooks().apply { onRestoreHandler = { throw cancelled } }
+        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+
+        val result = runCatching { coordinator.onRestoreCompleted() }
+
+        assertEquals(cancelled, result.exceptionOrNull())
+        assertFalse(coordinator.maintenanceNotice.value)
+    }
+
     @Test
     fun `restore completes once with the current session and ignores duplicate emissions`() =
         runTest {

@@ -8,6 +8,181 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Mobile persistent navigation finish: compact phones use a floating inset
+  tonal bottom capsule with deliberate breathing room and a true capsule
+  selection highlight in the elevated highest surface tone, and tablets at
+  600dp and above use a matching inset rail, with optically balanced custom
+  glyphs that gain a slightly heavier selected weight and a restrained tonal
+  selection transition that snaps when system animations are off. Selected and
+  unselected foregrounds resolve through contrast-safe semantic tokens across
+  production light/dark and custom themes while preserving the five
+  destinations and order, independent tab stacks, full labels when they fit a
+  capsule slot with safe padding and otherwise adaptive icon-only layout with
+  selected title and non-overlapping tooltips, 48dp targets, RTL 200 percent
+  and unoccluded content and keyboard insets. Preview and evidence captures
+  scan full rendered bitmaps for distinct colors and populated regions without
+  retry loops, assert populated Download rows and 48dp actions with the
+  wide-tablet threshold restored to 8, and cover production server dark/light;
+  rendered full-shell before/after evidence covers Home, Search, Account and
+  Downloads at 360x640, 411x891, Arabic RTL 200 percent and tablet with local
+  photographic fixtures.
+- Mobile Home iOS visual fidelity: the cinematic stage photograph now bleeds
+  behind the status bar where the edge-to-edge shell supports it while the
+  overlay masthead stays inside safe drawing insets, a theme-aware top scrim
+  keeps status icon polarity legible in dark and light themes including over
+  scrolled rails when the hero leaves the inset, and the photo feathers
+  smoothly into diffuse art-derived tint sampled from the same
+  single-fetch decoded artwork. The expanded heavy spotlight title, 28dp
+  section rhythm, 20dp phone gutters and deliberate rail spacing follow the
+  Apple Home composition. Continue Watching and Up next rails now use fixed
+  212dp 16:9 cards with adjacent content visible on phones and tablets,
+  metadata with real rounded-up remaining time and a discreet independent 48dp
+  Play or Resume affordance only for genuinely playable cards, with existing
+  routes, state, single-hero artwork loading, progress mirroring, 360x640 long
+  title actions, RTL 200 percent, contrast, accessibility and reduced motion
+  preserved. Full-shell previews for the same local photographic fixture and
+  multi-item feeds at 360x640dp, 411x891dp and tablet render to
+  `app-mobile/build/outputs/home-previews`.
+- TV Home installed fixes: the directional hero scrim protects the full
+  wrapping title column over bright wave artwork while keeping the focal end
+  vivid and full-bleed, one quiet closely fitted round backdrop behind Loading
+  and Refresh keeps the single focused Port Light ring at 3:1 or better and
+  the Loading text at 4.5:1 or better without moving action geometry, and
+  measured shelf placement keeps lower shelf headings whole inside the 5% safe
+  frame or below the fold at rest after refresh failure or long titles without
+  removing scrollable content. Large-text shelf spacing drops the oversized
+  dead gap while safe focus landing stays measured, and progress cards
+  prioritize the complete localized watched percentage in Arabic RTL 150%
+  without shrinking type while retaining the full year and percentage in
+  accessibility metadata. Regression coverage includes bright artwork, large
+  text and RTL at 1280x720 213dpi, and previews render to
+  `app-tv/build/outputs/tv-home-previews`.
+- TV edge geometry follow-up: partially visible Home shelf cards keep their
+  full natural artwork and captions as decorative peeks while the interactive
+  and accessibility target is clipped to exactly the visible horizontal slice
+  inside the shelf safe viewport, so RTL 150% peeking cards no longer report
+  outer bounds beyond the left safe edge; focused last cards still land fully
+  inside the safe crop with enabled actions and preserved focus. Item detail
+  cast and crew headings are grouped with their first credit and either stay
+  whole inside the 5% safe frame together or move entirely below the fold at
+  rest, keeping the inline synopsis without a fake Overview heading and
+  preserving lower reading paging and accessibility. Regression tests cover
+  RTL 150% platform accessibility bounds, horizontal and vertical peeks, safe
+  last-card activation, item detail heading folding, and fixture-photo
+  full-shell previews.
+- TV detail redesign for movies, episodes, shows and seasons: cinematic
+  full-bleed backdrop heroes with directional feathered scrims that leave the
+  opposite focal art vivid and mirror for RTL, a quiet directional Back arrow,
+  and one cohesive start-aligned copy column pairing the poster card beside
+  the complete text block, confident 10-foot typography, concise metadata
+  with genres, an unlabelled short synopsis with the full Overview section
+  reachable below when it overflows, and a high-contrast accent icon-led Play
+  pill with breathing room. Hero metadata is not repeated in the lower Details
+  rows, localized season numbers stay visible for custom-named seasons in
+  season rows and hero metadata without repeating localized default or blank
+  names, missing years and specials,
+  show seasons and season episodes use lazy keyed lists with deterministic
+  remote D-pad traversal, immediate first meaningful focus and saveable focus
+  identity restoration across Back, playback and rail return. Item, show and
+  season detail enter the non-activating reading area to traverse lower
+  metadata and credits with bounded overlapping pages and return to the last
+  focused choice. Item detail keeps the portrait poster fallback via the
+  backdrop rendition, and all detail artwork including cast/crew headshots
+  stays bounded to visible rows. Missing artwork uses a bounded Port Light
+  placeholder card, missing items keep Back focused with disabled Play, RTL
+  150% mirrors the safe content column without mirroring artwork, and existing
+  actions and server contract fields are preserved with no invented Play.
+  Full-shell previews render to `app-tv/build/outputs/tv-detail-previews`, with
+  remote-mode D-pad, safe-crop, RTL, missing-art and bounded-request coverage
+  for both TV store flavors.
+- Mobile Downloads redesign: the offline library now renders as compact,
+  unboxed rows instead of boxed cards. A small refined Port Light tile anchors
+  a bold title, concise quality, size and meaningful-expiry summary, one
+  purposeful status indicator, essential waiting and failure information, slim
+  determinate or indeterminate progress with a concise percentage and
+  accessible description, and quiet icon-and-label actions (teal Play, tonal
+  cancel/retry, localized Details) that keep 48dp targets without heavy
+  outlines or form-like full-width buttons. Details expands a polished panel
+  with the complete localized metadata list, including subtitle track, HDR,
+  delivered dynamic range, size, progress, expiry and device, plus a quiet
+  delete action that still requires confirmation; delete is not repeated on
+  every row. The mapper preserves every metadata fact in both `metadata` and
+  `rowDetails` (including HDR alongside delivered mode, subtitle track and
+  progress) and adds a concise summary list. A saved-on-device summary heads a
+  measured lazy grid with one readable column on phones and accessibility text
+  and two open columns on wide tablets, while compact landscape tightens the
+  row so the first download and its actions fit inside safe insets.
+  Server-versus-local cancel and retry labels, busy and error live regions,
+  inline refresh and action errors, pending deletion and all existing delete
+  confirmations, account fencing, polling, race protections and offline
+  playback behavior are preserved with no storage, network or server contract
+  change; offline rows never request artwork and keep the bundled Port Light
+  placeholder. Loading, empty, error and pending deletion states use an
+  unboxed Port Light horizon composition with a compact retry pill. Full-shell
+  production-faithful previews render to
+  `app-mobile/build/outputs/downloads-previews` for populated phone, mixed
+  progress phone, phone details, empty, error, pending deletion, compact
+  landscape with insets, tablet portrait, wide tablet and Arabic RTL at 200
+  percent text.
+- Mobile Library Browse redesign: the library browse destination now opens on
+  an adaptive lazy poster grid that mirrors the Apple browse density, with a
+  100dp minimum poster width (144dp for larger text and one full-width
+  accessible horizontal card per entry at accessibility text sizes), 2:3 poster
+  art with square music art, poster Card requests with Backdrop-only fallback,
+  and Port Light placeholders for missing artwork. One unified adaptive header
+  carries back, title, muted type and live item or show count, trailing
+  refresh, filter and sort icon actions with active badges and indicators, a
+  compact segmented grid/list selector and a horizontal removable active-filter
+  rail; wide headers stay one row, narrow and large-text headers stack the
+  same action group, and short landscape keeps the first result title and
+  selectable artwork above the navigation inset. Poster cards use restrained
+  hairline art edges with canvas captions, list rows drop double card frames
+  for compact canvas-captioned thumbnails, and Load more is a compact text
+  action. All existing filter sheet rules, compound sort sheet, active chips,
+  empty and filtered-empty states, refresh progress and retry, load-more
+  paging and retry, and browse-to-detail callbacks are preserved without new
+  endpoints or server contract changes. Duplicate-entry keys stay
+  collision-free, RTL mirrors controls and columns without mirroring art, and
+  repeated loads, overlapping loads, retries and refreshes do not duplicate
+  page requests while large libraries load only one page until more is
+  requested. Geometry, bounded artwork, request lifecycle, preview and
+  production shell tests cover 360dp and 411dp phone, compact landscape with
+  insets, tablet portrait and landscape, list mode, active filters, long
+  titles, missing art, Arabic RTL at 200 percent text, detail Back, tab return
+  and Activity recreation, and full-shell photo preview evidence renders to
+  `app-mobile/build/outputs/browse-previews` using local-only photo fixtures
+  with distinct art across tablet tiles.
+- Mobile Search redesign: Search is a primary destination with a debounced
+  native search field, clear-query action, all/movies/TV shows/people scope
+  controls using the existing `/search` type parameter (and an accessible
+  scope menu at large text), server suggestion actions, and honest discovery,
+  loading, error/retry, results, people-only, tab-empty, filtered-empty and
+  empty states with polite live-region result announcements. Typed queries
+  debounce for 300ms, explicit button and IME submit bypass debounce and
+  dismiss the keyboard including compact landscape, stale debounced and
+  in-flight requests are cancelled and fenced, duplicate submits are ignored,
+  client-side music filtering preserves raw server paging offsets, all scope
+  shows matching people immediately while filtered media keeps paging, counts
+  report only visible loaded results instead of the media-only server total,
+  people scope does not page, and query, scope, results and scroll are retained
+  across Back and tab switches with no new search history persistence or server
+  contract change while a new search after clearing resets scroll through an
+  opaque numeric result identity. Controls pair the native field with an
+  intrinsic explicit submit and scopes below, compact landscape shares one row
+  of field, submit and scope controls and dense result rows so the first
+  result stays visible with a restrained inline suggestion, and saved state
+  never persists raw query text. Results use an adaptive lazy artwork-first
+  grid with kind labels, wrapped titles and metadata, Port Light missing-art
+  fallback, poster Card and Backdrop-only renditions, lazy Avatar headshots and
+  distinct people rows; phones use two columns, tablets use measured
+  multi-column grids and a compact submit instead of a full-width button, and
+  large text uses one full-width horizontal card per result with bounded
+  artwork. Geometry, request lifecycle, bounded artwork, presentation, parity,
+  production navigation and full-shell preview coverage render to
+  `app-mobile/build/outputs/search-previews` for phone, compact landscape with
+  insets and IME and with suggestion, tablet portrait and landscape, long
+  names, missing art, Arabic RTL at 200 percent text, discovery, empty, error
+  and populated states.
 - Mobile Library hub redesign: adaptive artwork-first cover grid using the
   existing mapped Home library covers through the scoped bounded artwork
   loader with Port Light fallback, readable wrapped library names and
@@ -36,16 +211,26 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a localized scrim, bounded reading column, overlay masthead, title,
   compact metadata, overview when not resuming, progress and remaining time,
   and Resume or Play plus Details actions wired to the existing playback and
-  detail routes. The promoted card is removed from its rail to avoid duplicate
-  artwork, promoted Featured rails read More to discover, poster and library
-  shelves adapt their card widths and cover artwork to tablet widths, compact
-  landscape uses a shorter deliberate stage, and RTL at 200 percent text stacks
-  actions while keeping content reachable. Tests cover selection, mapping,
-  callbacks, single artwork loading, measured geometry and populated visual
-  previews rendered with realistic synthetic scenes.
+  detail routes. The ambient stage tint shares one fetch and decode with the
+  visible backdrop and clears on artwork path or account namespace change, and
+  custom hero, card and refresh progress mirror fill and travel in RTL. The
+  promoted card is removed from its rail to avoid duplicate artwork, promoted
+  Featured rails read More to discover, poster and library shelves adapt their
+  card widths and cover artwork to tablet widths, compact landscape uses a
+  shorter deliberate stage, and RTL at 200 percent text stacks actions while
+  keeping content reachable. Tests cover selection, mapping, callbacks, single
+  artwork loading, delayed real-loader sharing, stale-tint clearing, RTL canvas
+  pixel direction, measured geometry and full-shell visual previews rendered
+  with realistic synthetic scenes across Arabic RTL at 200 percent text,
+  compact Search and tall Account full-shell destinations and an episode hero with
+  remaining time and a long title.
 - Mobile persistent navigation shell: five primary destinations (Home,
   Search, Library, Downloads, Account) with a Material 3 bottom bar on compact
-  widths and a persistent rail at 600dp or wider; per-tab retained back stacks,
+  widths and a persistent rail at 600dp or wider; icon-only compact bottom bar
+  items at large text or long translations preserve full semantic labels and
+  long-press tooltips while showing a centered localized selected destination
+  name above the icons without clipping or reducing 48dp targets; per-tab
+  retained back stacks,
   view models, saved state and reselect-to-root scroll signals with Back
   returning Home; session-isolated clearing on sign-out/account switch; legacy
   single-stack saved state migration; a Library hub preserving Favorites,
@@ -330,6 +515,84 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- TV Home and detail hero text legibility on light and low-contrast themes:
+  hero copy now resolves a semantic foreground against the active canvas
+  background and directional scrim through `TvHeroMediaColors`, keeping dark
+  semantic copy on light themes, light media copy on dark themes, readable
+  accent labels, missing-art treatments and real photographic backdrops
+  without opaque text boxes or layout and focus changes. Full-shell rendered
+  regression tests cover embedded, production server and low-contrast custom
+  themes plus missing, bright photographic and dark photographic artwork,
+  with 36 proof images and measurements in
+  `app-tv/build/outputs/tv-hero-contrast-previews`.
+- Mobile and TV Account Appearance now load the theme catalog once per account
+  scope and stop automatic retries after an empty 200 catalog or a failed
+  request, eliminating the `/api/v1/themes` request loop while keeping explicit
+  retry, mobile refresh, theme selection, scope changes and stale response
+  isolation intact.
+- Remaining action contrast on Downloads, party accents, TV Home and TV detail:
+  mobile Downloads Play, live and lobby party badges, selected shared-subtitle
+  rows and unread chat badges now use the cached `PortLightActionContainer` and
+  `PortLightActionContent` pair instead of pairing accent fills with unrelated
+  `on-primary` or background tokens, and TV Home and TV detail primary actions
+  share the same resolved pair. Accent foregrounds, loading indicators,
+  selected option indicators, inline retry and top-bar actions use cached
+  `PortLightForeground`, resolved once per immutable theme snapshot against
+  every semantic surface so lists and cards run no per-card contrast scans.
+  TV secondary Home and detail actions resolve readable content over their
+  scrim, and focused primary and secondary TV actions draw one unmistakable
+  high-contrast two-band focus ring without moving action geometry: a light
+  `FocusRing` over a dark `FocusRingSeparator` inset on dark themes and the
+  opposite on light themes, resolved once per immutable snapshot against every
+  semantic surface so no per-card contrast scan runs. Rendered contrast and
+  focus tests cover embedded, production server dark/light, bright photo,
+  missing art and low-contrast custom themes for primary, secondary, loading
+  and disabled states, checking focused-versus-unfocused deltas at known ring
+  positions, complete perimeter coverage and contrast against the adjacent
+  surround, with paired focused and unfocused full-shell proof images and
+  measurements in `build/outputs/action-contrast-previews`.
+- TV nested detail Back focus now restores the originating season or episode
+  directly by stable identity instead of parking on the expanded Home rail.
+  Back from episode detail to season detail, season detail to show detail and
+  playback to detail marks a content focus restore so a transient rail fallback
+  cannot claim deliberate rail ownership, while intentional rail entry/return,
+  Home focus, playback and tab navigation stay unchanged. Show and season detail
+  wait for lazy layout before deciding scroll, preserve exact restored scroll
+  and focused bounds when the saved row is visible, scroll only for offscreen
+  targets, restore saved identity after async loading, map missing targets to
+  the first available row instead of the footer, and fall back to Back on empty
+  lists; tests cover both TV flavors, RTL 150%, missing art, async loading,
+  offscreen and missing-target cases.
+- Mobile Home contrast, long-title geometry and adaptive navigation polish:
+  Home Resume, Play, featured Details and party actions now resolve the Port
+  Light brand pair through `core:design` (`PortLightActionContainer` and
+  `PortLightActionContent`) so the resolved brand accent is preserved while
+  foreground text clears 4.5:1 and leading Play, Info and Together icons clear
+  3:1 across embedded and production server dark/light themes, low-contrast
+  custom themes, Arabic RTL 200 percent, disabled and loading states instead of
+  pairing Port Light with the unrelated `on-primary` token (the installed
+  1.89:1 Resume failure). Secondary and disabled surfaces resolve readable
+  semantic foregrounds through `accessibleContentFor`. Long spotlight titles
+  step down from display to headline typography and the portrait hero art
+  height fits measured content so the 360x640dp normal-scale sample keeps its
+  full title and full 48dp Resume and Details actions in the first viewport
+  with cinematic art and accessible scroll intact. Adaptive bottom-bar
+  tooltips now offset above the measured selected-title row instead of
+  overlapping it, and rendered regression tests cover production themes,
+  Arabic RTL, long-title previews and tooltip geometry; full-shell photo
+  previews and measurements are produced by `HomePreviewTest` and
+  `HomeContrastRegressionTest`.
+- Mobile Home and navigation follow-up: RTL 200 percent progress bars on the
+  hero and cards fill from the right and refresh travel mirrors, the ambient
+  stage tint shares the single delayed fetch and decode with visible artwork and
+  clears immediately on artwork path or account namespace change, and icon-only
+  compact bottom navigation restores a centered visible selected destination
+  name without clipping or reducing 48dp targets while retaining semantic labels
+  and tooltips. Focused tests cover RTL canvas pixel direction, delayed
+  real-loader sharing and stale-tint clearing, all five tab selections, restored
+  visible-title assertions and full-shell preview evidence at Arabic RTL 200
+  percent, compact Search and tall Account full-shell destinations and an episode hero
+  with remaining time and long title.
 - TV Home lower shelf focus now lands inside the shell's 5% overscan safe crop
   instead of ending at the screen edge. D-pad moves land the focused shelf
   heading at the top safe edge using measured inter-shelf spacing that covers

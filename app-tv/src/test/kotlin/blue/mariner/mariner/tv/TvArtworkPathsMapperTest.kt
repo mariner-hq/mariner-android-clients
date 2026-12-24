@@ -20,6 +20,7 @@ import blue.mariner.mariner.core.api.ShowReference
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.account.TvAvatarCatalog
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailUi
 import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.theme.shouldShowTvRatingText
 import org.junit.After
@@ -30,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class TvArtworkPathsMapperTest {
@@ -182,6 +184,7 @@ class TvArtworkPathsMapperTest {
                         showId = "s1",
                         seasonNumber = 1,
                         name = "Season One",
+                        year = 2019,
                         posterUrl = " /season-row-poster.webp ",
                         backdropUrl = "/season-row-backdrop.webp"
                     )
@@ -192,6 +195,10 @@ class TvArtworkPathsMapperTest {
         assertEquals("/season-row-poster.webp", seasonRow.posterPath)
         assertEquals("/season-row-backdrop.webp", seasonRow.backdropPath)
         assertEquals("/season-row-poster.webp", seasonRow.artworkPath)
+        assertEquals(
+            "Season 1${context.getString(R.string.tvCommon_listSeparator)}2019",
+            seasonRow.subtitle
+        )
         val hiddenShowRating = mapper.showDetail(
             ShowDetail(
                 show = ShowMetadata(
@@ -261,6 +268,217 @@ class TvArtworkPathsMapperTest {
         assertNull(itemEntry?.posterPath)
         assertEquals("/item-entry-backdrop.webp", itemEntry?.backdropPath)
         assertEquals("/item-entry-backdrop.webp", itemEntry?.artworkPath)
+    }
+
+    @Test
+    fun `season rows and detail keep localized number only for custom names`() {
+        val separator = context.getString(R.string.tvCommon_listSeparator)
+        val custom = Season(
+            id = "custom",
+            showId = "show-1",
+            seasonNumber = 3,
+            name = "The Lantern",
+            year = 2021
+        )
+        val customNoYear = custom.copy(id = "custom-no-year", year = null)
+        val defaultName = custom.copy(
+            id = "default",
+            name = context.getString(R.string.tvDetail_seasonNumber, 3L)
+        )
+        val blankName = custom.copy(id = "blank", name = "   ")
+        val blankNoYear = blankName.copy(id = "blank-no-year", year = null)
+        val special = Season(
+            id = "special",
+            showId = "show-1",
+            seasonNumber = 0,
+            name = "Specials"
+        )
+        val specialDefault = Season(
+            id = "special-default",
+            showId = "show-1",
+            seasonNumber = 0,
+            year = 2011
+        )
+        val show = mapper.showDetail(
+            ShowDetail(
+                show = ShowMetadata(id = "show-1", libraryId = "lib-1", title = "Show"),
+                seasons = listOf(
+                    special,
+                    specialDefault,
+                    custom,
+                    customNoYear,
+                    defaultName,
+                    blankName,
+                    blankNoYear
+                )
+            )
+        )
+        val rows = show.seasons.associateBy { it.id }
+        assertEquals("The Lantern", rows.getValue("custom").title)
+        assertEquals("Season 3${separator}2021", rows.getValue("custom").subtitle)
+        assertEquals("The Lantern", rows.getValue("custom-no-year").title)
+        assertEquals("Season 3", rows.getValue("custom-no-year").subtitle)
+        assertEquals("Season 3", rows.getValue("default").title)
+        assertEquals("2021", rows.getValue("default").subtitle)
+        assertEquals("Season 3", rows.getValue("blank").title)
+        assertEquals("2021", rows.getValue("blank").subtitle)
+        assertEquals("Season 3", rows.getValue("blank-no-year").title)
+        assertNull(rows.getValue("blank-no-year").subtitle)
+        assertEquals("Specials", rows.getValue("special").title)
+        assertEquals("Season 0", rows.getValue("special").subtitle)
+        assertEquals("Season 0", rows.getValue("special-default").title)
+        assertEquals("2011", rows.getValue("special-default").subtitle)
+
+        fun detailFor(season: Season): TvSeasonDetailUi = mapper.seasonDetail(
+            SeasonDetail(
+                season = season,
+                show = ShowReference(id = "show-1", title = "Show")
+            )
+        )
+        val customDetail = detailFor(custom)
+        assertEquals("The Lantern", customDetail.title)
+        assertEquals(listOf("Season 3", "2021"), customDetail.heroMetadata)
+        assertEquals(listOf("Season 3"), detailFor(customNoYear).heroMetadata)
+        assertEquals("Season 3", detailFor(defaultName).title)
+        assertEquals(listOf("2021"), detailFor(defaultName).heroMetadata)
+        assertEquals(listOf("2021"), detailFor(blankName).heroMetadata)
+        assertEquals("Season 3", detailFor(blankNoYear).title)
+        assertEquals(emptyList<String>(), detailFor(blankNoYear).heroMetadata)
+        assertEquals("Specials", detailFor(special).title)
+        assertEquals(listOf("Season 0"), detailFor(special).heroMetadata)
+        assertEquals("Season 0", detailFor(specialDefault).title)
+        assertEquals(listOf("2011"), detailFor(specialDefault).heroMetadata)
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `season number follows the active locale for custom and default names`() {
+        val separator = context.getString(R.string.tvCommon_listSeparator)
+        val label = context.getString(R.string.tvDetail_seasonNumber, 2L)
+        assertTrue(label.startsWith("Staffel"))
+        val show = mapper.showDetail(
+            ShowDetail(
+                show = ShowMetadata(id = "show-1", libraryId = "lib-1", title = "Show"),
+                seasons = listOf(
+                    Season(
+                        id = "custom",
+                        showId = "show-1",
+                        seasonNumber = 2,
+                        name = "The Lantern",
+                        year = 2020
+                    ),
+                    Season(
+                        id = "default",
+                        showId = "show-1",
+                        seasonNumber = 2,
+                        name = label
+                    )
+                )
+            )
+        )
+        val rows = show.seasons.associateBy { it.id }
+        assertEquals("The Lantern", rows.getValue("custom").title)
+        assertEquals("$label${separator}2020", rows.getValue("custom").subtitle)
+        assertEquals(label, rows.getValue("default").title)
+        assertNull(rows.getValue("default").subtitle)
+        val detail = mapper.seasonDetail(
+            SeasonDetail(
+                season = Season(
+                    id = "custom",
+                    showId = "show-1",
+                    seasonNumber = 2,
+                    name = "The Lantern"
+                ),
+                show = ShowReference(id = "show-1", title = "Show")
+            )
+        )
+        assertEquals(listOf(label), detail.heroMetadata)
+    }
+
+    @Test
+    fun `detail hero metadata season overview and episode artwork map from contract fields`() {
+        val item = mapper.itemDetail(
+            ItemDetail(
+                id = "item-1",
+                libraryId = "lib-1",
+                title = "Episode Title",
+                year = 2020,
+                runtime = 45,
+                contentRating = "TV-14",
+                episodeNumber = 3,
+                posterUrl = "/episode-poster.webp",
+                backdropUrl = "/episode-backdrop.webp"
+            )
+        )
+        assertEquals(listOf("2020", "45 min", "TV-14"), item.heroMetadata)
+        assertEquals(3L, item.episodeNumber)
+
+        val show = mapper.showDetail(
+            ShowDetail(
+                show = ShowMetadata(
+                    id = "show-1",
+                    libraryId = "lib-1",
+                    title = "Show",
+                    year = 2019,
+                    contentRating = "TV-PG",
+                    averageRuntime = 50
+                ),
+                seasons = listOf(
+                    Season(
+                        id = "season-1",
+                        showId = "show-1",
+                        seasonNumber = 1,
+                        name = "Season One",
+                        overview = "The first season overview.",
+                        posterUrl = "/season-poster.webp"
+                    )
+                )
+            )
+        )
+        assertEquals(listOf("2019", "50 min", "TV-PG"), show.heroMetadata)
+        assertEquals("The first season overview.", show.seasons.single().overview)
+
+        val season = mapper.seasonDetail(
+            SeasonDetail(
+                season = Season(
+                    id = "season-1",
+                    showId = "show-1",
+                    seasonNumber = 2,
+                    name = "Season Two",
+                    overview = "The second season overview.",
+                    year = 2021
+                ),
+                show = ShowReference(id = "show-1", title = "Show")
+            )
+        )
+        assertEquals("Show", season.showTitle)
+        assertEquals(listOf("Season 2", "2021"), season.heroMetadata)
+        assertEquals("2021", season.metadata.first { it.label == "Year" }.value)
+
+        val episode = mapper.episode(
+            MediaItem(
+                id = "episode-1",
+                title = "The Quiet Signal",
+                episodeNumber = 4,
+                overview = "A quiet signal arrives.",
+                posterUrl = " /episode-poster.webp ",
+                backdropUrl = "/episode-backdrop.webp",
+                missingSince = 1700000000L
+            )
+        )
+        assertEquals("The Quiet Signal", episode.title)
+        assertEquals("A quiet signal arrives.", episode.subtitle)
+        assertEquals(4L, episode.episodeNumber)
+        assertEquals("/episode-poster.webp", episode.posterPath)
+        assertEquals("/episode-backdrop.webp", episode.backdropPath)
+        assertEquals("/episode-backdrop.webp", episode.artworkPath)
+        assertTrue(episode.missing)
+
+        val backdropOnlyEpisode = mapper.episode(
+            MediaItem(id = "episode-2", title = "Backdrop Only", backdropUrl = "/only.webp")
+        )
+        assertEquals("/only.webp", backdropOnlyEpisode.artworkPath)
+        assertFalse(backdropOnlyEpisode.missing)
     }
 
     @Test

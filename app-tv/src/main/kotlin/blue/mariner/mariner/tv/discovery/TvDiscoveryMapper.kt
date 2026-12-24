@@ -100,10 +100,20 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                     add(metadata(R.string.tvDetail_country, countryName(it)))
                 }
             },
+            heroMetadata = buildList {
+                detail.year?.let { add(it.toString()) }
+                detail.runtime?.let {
+                    add(context.getString(R.string.tvDetail_runtimeMinutes, it))
+                }
+                if (showRatingText) {
+                    detail.contentRating.cleaned()?.let(::add)
+                }
+            },
             genres = detail.genres.map(::genreLabel).distinct(),
             cast = detail.cast.validCast().map(::castCredit),
             crew = detail.crew.validCrew().map(::crewCredit),
             missing = detail.missingSince != null,
+            episodeNumber = detail.episodeNumber,
             posterPath = detail.posterUrl.path(),
             backdropPath = detail.backdropUrl.path()
         )
@@ -115,6 +125,15 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             overview = detail.show.overview.cleaned(),
             hasArtwork = hasArtwork(detail.show.posterUrl, detail.show.backdropUrl),
             metadata = showMetadata(detail.show, showRatingText),
+            heroMetadata = buildList {
+                detail.show.year?.let { add(it.toString()) }
+                detail.show.averageRuntime?.let {
+                    add(context.getString(R.string.tvDetail_runtimeMinutes, it))
+                }
+                if (showRatingText) {
+                    detail.show.contentRating.cleaned()?.let(::add)
+                }
+            },
             genres = detail.genres.map(::genreLabel).distinct(),
             cast = detail.cast.validCast().map(::castCredit),
             crew = detail.crew.validCrew().map(::crewCredit),
@@ -126,22 +145,30 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             backdropPath = detail.show.backdropUrl.path()
         )
 
-    fun seasonDetail(detail: SeasonDetail): TvSeasonDetailUi = TvSeasonDetailUi(
-        id = detail.season.id,
-        title = seasonTitle(detail.season),
-        overview = detail.season.overview.cleaned(),
-        hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
-        metadata = buildList {
-            detail.show.title.cleaned()?.let { add(metadata(R.string.tvDetail_show, it)) }
-            add(metadata(R.string.tvDetail_season, detail.season.seasonNumber.toString()))
-            detail.season.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
-        },
-        genres = detail.genres.map(::genreLabel).distinct(),
-        cast = detail.cast.validCast().map(::castCredit),
-        crew = detail.crew.validCrew().map(::crewCredit),
-        posterPath = detail.season.posterUrl.path(),
-        backdropPath = detail.season.backdropUrl.path()
-    )
+    fun seasonDetail(detail: SeasonDetail): TvSeasonDetailUi {
+        val heading = seasonHeading(detail.season)
+        return TvSeasonDetailUi(
+            id = detail.season.id,
+            title = heading.title,
+            overview = detail.season.overview.cleaned(),
+            showTitle = detail.show.title.cleaned(),
+            hasArtwork = hasArtwork(detail.season.posterUrl, detail.season.backdropUrl),
+            metadata = buildList {
+                detail.show.title.cleaned()?.let { add(metadata(R.string.tvDetail_show, it)) }
+                add(metadata(R.string.tvDetail_season, detail.season.seasonNumber.toString()))
+                detail.season.year?.let { add(metadata(R.string.tvDetail_year, it.toString())) }
+            },
+            heroMetadata = buildList {
+                if (heading.isCustomName) add(heading.numberLabel)
+                detail.season.year?.let { add(it.toString()) }
+            },
+            genres = detail.genres.map(::genreLabel).distinct(),
+            cast = detail.cast.validCast().map(::castCredit),
+            crew = detail.crew.validCrew().map(::crewCredit),
+            posterPath = detail.season.posterUrl.path(),
+            backdropPath = detail.season.backdropUrl.path()
+        )
+    }
 
     fun episode(item: MediaItem): TvEpisodeUi {
         val number = item.episodeNumber?.toLong()
@@ -151,7 +178,10 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
             id = item.id,
             title = item.title.cleaned() ?: item.showTitle.cleaned() ?: fallback,
             subtitle = item.overview.cleaned(),
-            episodeNumber = number
+            episodeNumber = number,
+            posterPath = item.posterUrl.path(),
+            backdropPath = item.backdropUrl.path(),
+            missing = item.missingSince != null
         )
     }
 
@@ -237,26 +267,39 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         }
 
     private fun season(season: Season): TvSeasonUi {
-        val name = season.name.cleaned()
-        val title = name ?: context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+        val heading = seasonHeading(season)
         val separator = context.getString(R.string.tvCommon_listSeparator)
         val subtitleParts = buildList {
-            if (name != null) {
-                add(context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber))
-            }
+            if (heading.isCustomName) add(heading.numberLabel)
             season.year?.let { add(it.toString()) }
         }
         return TvSeasonUi(
             id = season.id,
-            title = title,
+            title = heading.title,
             subtitle = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(separator),
+            overview = season.overview.cleaned(),
             posterPath = season.posterUrl.path(),
             backdropPath = season.backdropUrl.path()
         )
     }
 
-    private fun seasonTitle(season: Season): String = season.name.cleaned()
-        ?: context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+    private fun seasonHeading(season: Season): SeasonHeading {
+        val numberLabel = context.getString(R.string.tvDetail_seasonNumber, season.seasonNumber)
+        val customName = season.name.cleaned()?.takeIf {
+            !it.equals(numberLabel, ignoreCase = true)
+        }
+        return SeasonHeading(
+            title = customName ?: numberLabel,
+            numberLabel = numberLabel,
+            isCustomName = customName != null
+        )
+    }
+
+    private data class SeasonHeading(
+        val title: String,
+        val numberLabel: String,
+        val isCustomName: Boolean
+    )
 
     private fun List<CastMember>.validCast(): List<CastMember> =
         filter { TvServerIds.isValid(it.id) }

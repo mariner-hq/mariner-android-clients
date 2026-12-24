@@ -368,8 +368,9 @@ class HomeSpotlightTest {
             }
         }
 
-        composeRule.onAllNodesWithText(context.getString(R.string.home_continueWatching))[0]
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.home_continueWatching).uppercase()
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
@@ -411,7 +412,6 @@ class HomeSpotlightTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.home_refresh))
             .performClick()
         assertEquals(1, refreshes)
     }
@@ -447,7 +447,7 @@ class HomeSpotlightTest {
             }
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.home_upNext))
+        composeRule.onNodeWithText(context.getString(R.string.home_upNext).uppercase())
             .assertIsDisplayed()
         composeRule.onNodeWithText("A signal arrives from the outer breakwater.")
             .assertIsDisplayed()
@@ -490,7 +490,7 @@ class HomeSpotlightTest {
             }
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.home_featured))
+        composeRule.onNodeWithText(context.getString(R.string.home_featured).uppercase())
             .assertIsDisplayed()
         composeRule.onNodeWithText("Keepers on the last lit coast.").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-play").assertDoesNotExist()
@@ -609,7 +609,7 @@ class HomeSpotlightTest {
             MarinerSpacing.minTouchTarget * 3.5f,
             HomeLayoutMetrics.posterWidth(960.dp)
         )
-        assertEquals(MarinerSpacing.lg, HomeLayoutMetrics.horizontalPadding(411.dp))
+        assertEquals(MarinerSpacing.xl, HomeLayoutMetrics.horizontalPadding(411.dp))
         assertEquals(MarinerSpacing.xxl, HomeLayoutMetrics.horizontalPadding(960.dp))
     }
 

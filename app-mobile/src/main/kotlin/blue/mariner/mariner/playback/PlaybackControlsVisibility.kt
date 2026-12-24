@@ -102,6 +102,15 @@ internal class PlaybackControlsVisibility(private val clockMs: () -> Long) {
         revision += 1
     }
 
+    fun onVideoTap() {
+        if (canAutoHide) {
+            visible = false
+            revision += 1
+        } else {
+            onInteraction()
+        }
+    }
+
     /**
      * Suspends idle hiding while the destination is not foregrounded. Returning
      * to the foreground starts a fresh idle interval.

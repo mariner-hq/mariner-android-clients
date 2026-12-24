@@ -134,6 +134,7 @@ class AccountViewModel @Inject constructor(
         loadStats(account)
         loadDevices(account)
         loadSessions(account)
+        refreshThemeCatalogIfVisible()
     }
 
     fun retryStats() {

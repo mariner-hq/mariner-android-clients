@@ -27,6 +27,35 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 
 /**
+ * Shared back control used by top bars and unified adaptive headers.
+ * The touch target stays at least [MarinerSpacing.minTouchTarget] and the
+ * arrow mirrors for RTL layouts.
+ */
+@Composable
+fun MarinerBackButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    layoutDirection: LayoutDirection,
+    modifier: Modifier = Modifier
+) {
+    val description = contentDescription
+    Box(
+        modifier = modifier
+            .size(MarinerSpacing.minTouchTarget)
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        MarinerBackArrowGlyph(
+            layoutDirection = layoutDirection,
+            color = MarinerPalette.OnSurface,
+            modifier = Modifier.size(MarinerSpacing.xxl)
+        )
+    }
+}
+
+/**
  * Stable top bar for discovery screens. Callers provide localized text and callbacks.
  * The back control is rendered only when both [backContentDescription] and [onBack] are
  * supplied, and the action only when both [actionText] and [onAction] are supplied.
@@ -77,7 +106,7 @@ fun MarinerTopBar(
                     onClick = handleAction,
                     modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = MarinerPalette.PortLight,
+                        contentColor = MarinerPalette.PortLightForeground,
                         disabledContentColor = MarinerPalette.TextMuted
                     )
                 ) {
@@ -88,28 +117,5 @@ fun MarinerTopBar(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MarinerBackButton(
-    contentDescription: String,
-    onClick: () -> Unit,
-    layoutDirection: LayoutDirection
-) {
-    val description = contentDescription
-    Box(
-        modifier = Modifier
-            .size(MarinerSpacing.minTouchTarget)
-            .clip(RoundedCornerShape(MarinerRadius.medium))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = description },
-        contentAlignment = Alignment.Center
-    ) {
-        MarinerBackArrowGlyph(
-            layoutDirection = layoutDirection,
-            color = MarinerPalette.OnSurface,
-            modifier = Modifier.size(MarinerSpacing.xxl)
-        )
     }
 }

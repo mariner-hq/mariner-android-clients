@@ -398,6 +398,8 @@ class TvBrowseScreenTest {
     fun `browse restores last focused library on re-entry`() {
         val first = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4")
         val second = TvLibraryUi("lib-2", "Series", "tv", "TV shows", "Shows: 2")
+        var selected by mutableStateOf<TvLibraryUi?>(null)
+        var libraries by mutableStateOf(listOf(first, second))
         var showing by mutableStateOf(true)
         composeRule.setContent {
             MarinerTheme {
@@ -406,12 +408,13 @@ class TvBrowseScreenTest {
                     holder.SaveableStateProvider("browse-libraries") {
                         TvBrowseScreen(
                             state = TvBrowseUiState(
-                                libraries = TvLibrariesState.Loaded(listOf(first, second))
+                                libraries = TvLibrariesState.Loaded(libraries),
+                                selectedLibrary = selected
                             ),
                             onBack = {},
                             onRetryLibraries = {},
                             onRefreshLibraries = {},
-                            onOpenLibrary = {},
+                            onOpenLibrary = { selected = it },
                             onRetryEntries = {},
                             onRefreshEntries = {},
                             onLoadMore = {},
@@ -434,7 +437,15 @@ class TvBrowseScreenTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { showing = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Series").assertIsFocused()
+        composeRule.onNodeWithText("Series").assertIsFocused().performClick()
+        composeRule.runOnIdle {
+            assertEquals(second, selected)
+            libraries = List(30) { first.copy(id = "new-$it", name = "New $it") } + second
+            selected = null
+        }
+        composeRule.onNodeWithText("Series").assertIsDisplayed().assertIsFocused()
+        composeRule.runOnIdle { libraries = listOf(first) }
+        composeRule.onNodeWithText("Movies").assertIsDisplayed().assertIsFocused()
     }
 
     @Test

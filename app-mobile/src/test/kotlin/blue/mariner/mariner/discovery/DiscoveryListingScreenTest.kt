@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -97,20 +98,23 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        )
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, filters)
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed().performClick()
         assertEquals("node-1", removed)
-        composeRule.onNodeWithText(context.getString(R.string.browse_gridView))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_gridView))
             .assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.browse_listView)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
+            .performClick()
         assertEquals(DiscoveryLayout.List, layout)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.browse_listView))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
             .assertIsSelected()
         composeRule.onNodeWithText(context.getString(R.string.browse_noMatchesTitle))
             .assertIsDisplayed()
@@ -148,11 +152,14 @@ class DiscoveryListingScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.errors_invalidQuery))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        )
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, filters)
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters))
             .assertIsDisplayed()
@@ -259,13 +266,10 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(
-                hasText(context.getString(R.string.browse_filtersWithCount, 1))
-            )
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
-            .assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Arrival"))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("browse-list").performScrollToNode(hasText("Arrival"))
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
     }
 
@@ -384,7 +388,8 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.browse_sortPrimary))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_sortAddTiebreaker))

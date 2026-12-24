@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.navigation
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,12 +22,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -39,7 +43,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import blue.mariner.mariner.core.design.MarinerMotion
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
+
+/**
+ * Whether the active destination draws a full-bleed cinematic canvas behind
+ * the rail and applies the responsive overscan safe frame itself. Kept opt-in
+ * so secondary routes continue to receive the shell's padded content frame.
+ */
+internal val LocalTvContentBleed = staticCompositionLocalOf { false }
 
 /**
  * Remote-first TV shell that keeps a persistent compact rail beside content and
@@ -52,6 +64,7 @@ internal fun TvNavigationShell(
     onSelectTab: (TvPrimaryDestination) -> Unit,
     modifier: Modifier = Modifier,
     focusState: TvNavigationFocusState? = null,
+    bleedContent: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val rememberedFocusState = remember { TvNavigationFocusState() }
@@ -88,7 +101,8 @@ internal fun TvNavigationShell(
                 activeFocusState.clearPendingContentRestore()
                 focusRequesters[selected]?.requestFocus()
             }
-        )
+        ),
+        LocalTvContentBleed provides bleedContent
     ) {
         BoxWithConstraints(
             modifier = modifier
@@ -115,6 +129,43 @@ internal fun TvNavigationShell(
             val safeBottom = maxOf(overscanVertical, systemBottom)
             val safeStart = if (isRtl) safeRight else safeLeft
             val safeEnd = if (isRtl) safeLeft else safeRight
+            val railContentWidth by animateDpAsState(
+                targetValue = if (railExpanded) {
+                    MarinerSpacing.tvNavigationRailExpandedWidth
+                } else {
+                    MarinerSpacing.tvNavigationRailWidth
+                },
+                animationSpec = if (reducedMotion) {
+                    snap()
+                } else {
+                    tween(durationMillis = TV_RAIL_MOTION_MILLIS)
+                },
+                label = "tv-navigation-rail-backdrop-width"
+            )
+            val backdropOpaqueExtent = safeStart + railContentWidth
+            val compactFeather = MarinerSpacing.sm
+            val expandedFeather = MarinerSpacing.minTouchTarget * 2
+            val backdropFeather = compactFeather +
+                (expandedFeather - compactFeather) * scrimAlpha
+            val backdropWidth = minOf(backdropOpaqueExtent + backdropFeather, maxWidth)
+            val backdropOpaqueFraction = if (backdropWidth.value > 0f) {
+                (backdropOpaqueExtent.value / backdropWidth.value).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            val backdropAlpha = 0.75f + 0.25f * scrimAlpha
+            val backdropStopsLtr = arrayOf(
+                0f to MarinerPalette.Background.copy(alpha = backdropAlpha),
+                backdropOpaqueFraction to MarinerPalette.Background.copy(alpha = backdropAlpha),
+                1f to MarinerPalette.Background.copy(alpha = 0f)
+            )
+            val backdropStops = if (isRtl) {
+                backdropStopsLtr.map { (location, color) ->
+                    (1f - location) to color
+                }.sortedBy { it.first }.toTypedArray()
+            } else {
+                backdropStopsLtr
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -130,8 +181,10 @@ internal fun TvNavigationShell(
                         )
                     }
             ) {
-                Box(
-                    modifier = Modifier
+                val contentModifier = if (bleedContent) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
                         .fillMaxSize()
                         .padding(
                             start = safeStart + MarinerSpacing.tvNavigationRailWidth,
@@ -139,7 +192,9 @@ internal fun TvNavigationShell(
                             end = safeEnd,
                             bottom = systemBottom
                         )
-                        .focusRequester(contentEntryFocus)
+                }
+                Box(
+                    modifier = contentModifier.focusRequester(contentEntryFocus)
                 ) {
                     content()
                 }
@@ -149,6 +204,16 @@ internal fun TvNavigationShell(
                         .testTag(RAIL_SCRIM_TEST_TAG)
                         .graphicsLayer { alpha = scrimAlpha }
                         .background(MaterialTheme.colorScheme.scrim)
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(backdropWidth)
+                        .fillMaxHeight()
+                        .testTag(RAIL_BACKDROP_TEST_TAG)
+                        .background(
+                            Brush.horizontalGradient(colorStops = backdropStops)
+                        )
                 )
                 Box(
                     modifier = Modifier

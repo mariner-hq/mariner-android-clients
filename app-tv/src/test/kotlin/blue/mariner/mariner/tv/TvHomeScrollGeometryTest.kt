@@ -1,8 +1,10 @@
 package blue.mariner.mariner.tv
 
+import blue.mariner.mariner.tv.home.TV_HOME_BELOW_FOLD_CLEARANCE_PX
 import blue.mariner.mariner.tv.home.tvHomeLowerShelfSpacingPx
 import blue.mariner.mariner.tv.home.tvHomeSafeScrollDistance
 import blue.mariner.mariner.tv.home.tvHomeShelfContentInsideSafe
+import blue.mariner.mariner.tv.home.tvHomeShelfHeadingTopAdjustmentPx
 import blue.mariner.mariner.tv.home.tvHomeShelfLandingBottomInsetPx
 import blue.mariner.mariner.tv.home.tvHomeShelfLandingScrollOffset
 import org.junit.Assert.assertEquals
@@ -89,6 +91,26 @@ class TvHomeScrollGeometryTest {
                 containerSize = 720f
             )
         )
+    }
+
+    @Test
+    fun `shelf heading adjustment preserves safe headings and pushes partial ones below fold`() {
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(637f, 37f, 720f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(720f, 37f, 720f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(760f, 37f, 720f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(-60f, 37f, 720f))
+        val partial = tvHomeShelfHeadingTopAdjustmentPx(693f, 37f, 720f)
+        assertTrue(partial > 0)
+        assertTrue(
+            "adjustment must place the heading completely below the fold: $partial",
+            693f + partial >= 720f + TV_HOME_BELOW_FOLD_CLEARANCE_PX
+        )
+        val partialLongTitle = tvHomeShelfHeadingTopAdjustmentPx(701f, 37f, 720f)
+        assertTrue(701f + partialLongTitle > 720f)
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(Float.NaN, 37f, 720f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(701f, 0f, 720f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(701f, 37f, 0f))
+        assertEquals(0, tvHomeShelfHeadingTopAdjustmentPx(701f, 37f, 720f, safeInsetFraction = 0f))
     }
 
     @Test

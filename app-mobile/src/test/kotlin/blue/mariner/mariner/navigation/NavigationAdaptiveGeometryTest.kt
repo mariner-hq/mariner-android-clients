@@ -121,9 +121,10 @@ class NavigationAdaptiveGeometryTest {
             .assertIsDisplayed()
             .fetchSemanticsNode()
         val title = titleNode.boundsInRoot
+        val expectedTitle = labelFor(expectedSelected)
         assertTrue(
             "$trace selected title missing: ${titleNode.accessibleLabels()}",
-            titleNode.accessibleLabels().contains(labelFor(expectedSelected))
+            titleNode.accessibleLabels().contains(expectedTitle)
         )
         assertTrue(
             "$trace selected title escapes root: title=$title root=$root",
@@ -131,6 +132,13 @@ class NavigationAdaptiveGeometryTest {
                 title.right <= root.right + 1f &&
                 title.top >= root.top - 1f &&
                 title.bottom <= root.bottom + 1f
+        )
+        val selectedNode = composeRule.onNodeWithTag("nav-tab-${expectedSelected.name}")
+            .assertIsSelected()
+            .fetchSemanticsNode()
+        assertTrue(
+            "$trace selected item label missing: ${selectedNode.accessibleLabels()}",
+            selectedNode.accessibleLabels().contains(expectedTitle)
         )
     }
 
@@ -232,7 +240,7 @@ class NavigationAdaptiveGeometryTest {
     }
 
     @Test
-    @Config(qualifiers = "en-w360dp-h640dp")
+    @Config(qualifiers = "en-w411dp-h891dp")
     fun `phone bottom bar keeps full labels inside 48dp targets at default type`() {
         val selected = setShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -243,6 +251,25 @@ class NavigationAdaptiveGeometryTest {
         composeRule.waitForIdle()
         assertEquals(PrimaryDestination.Downloads, selected())
         composeRule.onNodeWithTag("nav-tab-Downloads").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `compact default phone keeps capsule bar adaptive labels and selected title`() {
+        val selected = setShell(initial = PrimaryDestination.Search)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertIconOnlyBottomBar("phone-default-icon-only", root, PrimaryDestination.Search)
+        val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "default compact selected title should name Search: ${titleNode.accessibleLabels()}",
+            titleNode.accessibleLabels().contains(labelFor(PrimaryDestination.Search))
+        )
+        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(labelFor(PrimaryDestination.Downloads)).assertIsDisplayed()
+        assertEquals(PrimaryDestination.Search, selected())
     }
 
     @Test
@@ -272,14 +299,79 @@ class NavigationAdaptiveGeometryTest {
         assertEquals(PrimaryDestination.Account, selected())
         composeRule.onNodeWithTag("nav-tab-Account").assertIsSelected()
         val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
+            .assertIsDisplayed()
             .fetchSemanticsNode()
         assertTrue(
             "selected title should follow selection: ${titleNode.accessibleLabels()}",
             titleNode.accessibleLabels().contains(labelFor(PrimaryDestination.Account))
         )
+        val accountNode = composeRule.onNodeWithTag("nav-tab-Account")
+            .fetchSemanticsNode()
+        assertTrue(
+            "selected item label should follow selection: ${accountNode.accessibleLabels()}",
+            accountNode.accessibleLabels().contains(labelFor(PrimaryDestination.Account))
+        )
         composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(labelFor(PrimaryDestination.Downloads)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
+    fun `phone 200 percent tooltip sits above selected title row`() {
+        setShell(initial = PrimaryDestination.Home)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        val tooltipLabel = labelFor(PrimaryDestination.Downloads)
+        val tooltipNode = composeRule.onNodeWithText(tooltipLabel)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val tooltipPosition = tooltipNode.positionOnScreen
+        val tooltip = Rect(
+            left = tooltipPosition.x,
+            top = tooltipPosition.y,
+            right = tooltipPosition.x + tooltipNode.size.width,
+            bottom = tooltipPosition.y + tooltipNode.size.height
+        )
+        assertTrue(
+            "tooltip overlaps selected title row: tooltip=$tooltip title=$title",
+            tooltip.bottom <= title.top + 1f
+        )
+        assertTrue(
+            "tooltip escapes top of screen: tooltip=$tooltip root=$root",
+            tooltip.top >= root.top - 1f
+        )
+        assertTrue(
+            "tooltip escapes horizontal bounds: tooltip=$tooltip root=$root",
+            tooltip.left >= root.left - 1f && tooltip.right <= root.right + 1f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
+    fun `phone 200 percent selected visible title follows every destination tab`() {
+        var selected = setShell(initial = PrimaryDestination.Home)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        PrimaryDestination.entries.forEach { destination ->
+            if (selected() != destination) {
+                composeRule.onNodeWithTag("nav-tab-${destination.name}").performClick()
+                composeRule.waitForIdle()
+            }
+            assertEquals(destination, selected())
+            assertIconOnlyBottomBar("all-tabs-${destination.name}", root, destination)
+            val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "all-tabs-${destination.name} selected title did not update: " +
+                    titleNode.accessibleLabels(),
+                titleNode.accessibleLabels().contains(labelFor(destination))
+            )
+        }
     }
 
     @Test

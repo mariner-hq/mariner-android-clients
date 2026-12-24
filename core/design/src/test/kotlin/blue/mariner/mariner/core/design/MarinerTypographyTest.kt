@@ -40,6 +40,16 @@ class MarinerTypographyTest {
         assertTrue(MarinerTvTypography.Standard.actionLabel.fontSize >= 18.sp)
         assertTrue(MarinerTvTypography.Compact.actionLabel.fontSize >= 16.sp)
         assertTrue(
+            MarinerTvTypography.Standard.rowTitle.fontSize >
+                MarinerTvTypography.Compact.rowTitle.fontSize
+        )
+        assertTrue(MarinerTvTypography.Compact.rowTitle.fontSize >= 20.sp)
+        assertTrue(MarinerTvTypography.LargeText.rowTitle.fontSize >= 14.sp)
+        assertTrue(MarinerTvTypography.Compact.rowBody.fontSize >= 16.sp)
+        assertTrue(MarinerTvTypography.LargeText.rowBody.fontSize >= 13.sp)
+        assertTrue(MarinerTvTypography.Compact.sectionTitle.fontSize >= 22.sp)
+        assertTrue(MarinerTvTypography.LargeText.sectionTitle.fontSize >= 15.sp)
+        assertTrue(
             MarinerTvSpacing.Standard.heroActionMinHeight >= MarinerSpacing.minTouchTarget
         )
         assertTrue(
@@ -70,5 +80,11 @@ class MarinerTypographyTest {
             MarinerTvSpacing.Compact.heroShelfSpacing <
                 MarinerTvSpacing.Compact.shelfSpacing
         )
+        assertTrue(
+            MarinerTvSpacing.Standard.detailContentMaxWidth >
+                MarinerTvSpacing.Compact.detailContentMaxWidth
+        )
+        assertTrue(MarinerTvSpacing.Compact.detailFeatherHeight >= 24.dp)
+        assertTrue(MarinerTvSpacing.Standard.detailFeatherHeight >= 40.dp)
     }
 }

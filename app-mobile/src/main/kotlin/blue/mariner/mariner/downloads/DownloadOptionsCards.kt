@@ -62,7 +62,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.PortLight)
+        border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.PortLightForeground)
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -71,7 +71,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
             Text(
                 text = titleText,
                 style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.PortLight,
+                color = MarinerPalette.PortLightForeground,
                 modifier = Modifier.semantics {
                     heading()
                     liveRegion = LiveRegionMode.Polite
@@ -85,7 +85,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
             Text(
                 text = item.statusLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = MarinerPalette.PortLight
+                color = MarinerPalette.PortLightForeground
             )
             OpenDownloadsButton(onOpenDownloads)
         }
@@ -118,7 +118,7 @@ internal fun ExistingDownloadCard(item: DownloadItemUi, onOpenDownloads: () -> U
             Text(
                 text = item.statusLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = MarinerPalette.PortLight
+                color = MarinerPalette.PortLightForeground
             )
             item.metadata.forEach { line ->
                 Text(
@@ -203,7 +203,11 @@ internal fun DownloadOptionRow(
         },
         border = BorderStroke(
             width = MarinerSpacing.xs / 2,
-            color = if (selected) MarinerPalette.PortLight else MarinerPalette.OutlineVariant
+            color = if (selected) {
+                MarinerPalette.PortLightForeground
+            } else {
+                MarinerPalette.OutlineVariant
+            }
         )
     ) {
         Row(
@@ -216,7 +220,7 @@ internal fun DownloadOptionRow(
                 onClick = null,
                 enabled = enabled,
                 colors = RadioButtonDefaults.colors(
-                    selectedColor = MarinerPalette.PortLight,
+                    selectedColor = MarinerPalette.PortLightForeground,
                     unselectedColor = MarinerPalette.Outline,
                     disabledSelectedColor = MarinerPalette.TextMuted,
                     disabledUnselectedColor = MarinerPalette.OutlineVariant

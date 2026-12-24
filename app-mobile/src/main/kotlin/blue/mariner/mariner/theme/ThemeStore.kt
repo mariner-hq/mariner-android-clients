@@ -11,6 +11,7 @@ data class ThemeState(
     val resolvedThemeId: String? = null,
     val resolvedThemeName: String? = null,
     val catalog: List<ThemeSummaryResponse> = emptyList(),
+    val catalogLoaded: Boolean = false,
     val catalogLoading: Boolean = false,
     val catalogError: String? = null,
     val selectingTheme: Boolean = false,

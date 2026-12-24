@@ -38,9 +38,7 @@ import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import org.junit.After
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -118,16 +116,9 @@ class TvMediaCardPreviewTest {
     private fun capturePreview(name: String) {
         composeRule.waitForIdle()
         val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        val directory = File("build/outputs/tv-media-card-previews").apply { mkdirs() }
+        val directory = tvPreviewDirectory("tv-media-card-previews")
         val file = File(directory, name)
-        FileOutputStream(file).use { output ->
-            assertTrue(
-                "preview $name must encode",
-                image.compress(Bitmap.CompressFormat.PNG, 100, output)
-            )
-        }
-        assertTrue("preview $name must be populated", image.width > 0 && image.height > 0)
-        assertTrue("preview $name must exist", file.length() > 0L)
+        image.writeTvPreview(file)
     }
 
     private fun homeCards(): List<TvHomeCardUi> = listOf(

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -77,15 +75,13 @@ internal fun TvNavigationRail(
         label = "tv-navigation-rail-width"
     )
     val navigationLabel = stringResource(R.string.tvShell_navigation)
-    Surface(
+    Box(
         modifier = modifier
             .width(railWidth)
             .fillMaxHeight()
             .clipToBounds()
             .testTag(RAIL_TEST_TAG)
-            .semantics { contentDescription = navigationLabel },
-        color = MarinerPalette.SurfaceContainerLow,
-        contentColor = MarinerPalette.OnSurface
+            .semantics { contentDescription = navigationLabel }
     ) {
         Column(
             modifier = Modifier
@@ -141,21 +137,21 @@ private fun TvNavigationRailItem(
     val interactionSource = remember { MutableInteractionSource() }
     var itemFocused by remember(destination) { mutableStateOf(false) }
     val shape = RoundedCornerShape(MarinerRadius.medium)
-    val containerColor = when {
-        selected -> MarinerPalette.SurfaceContainerHigh
-        itemFocused -> MarinerPalette.SurfaceContainer
-        else -> MarinerPalette.SurfaceContainerLow
-    }
     val focusBorder = if (itemFocused) {
-        BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
+        BorderStroke(MarinerSpacing.xs * 0.75f, MarinerPalette.PortLight)
     } else {
         null
     }
     val iconTint = when {
-        itemFocused || selected -> MarinerPalette.PortLight
+        selected -> MarinerPalette.PortLight
+        itemFocused -> MarinerPalette.PortLightGlow
         else -> MarinerPalette.OnSurfaceVariant
     }
-    val labelColor = if (selected) MarinerPalette.PortLight else MarinerPalette.OnSurface
+    val labelColor = when {
+        selected -> MarinerPalette.PortLight
+        itemFocused -> MarinerPalette.PortLightGlow
+        else -> MarinerPalette.OnSurface
+    }
     val alignModifier = if (focusRequester != null) {
         Modifier.focusRequester(focusRequester)
     } else {
@@ -166,14 +162,21 @@ private fun TvNavigationRailItem(
     } else {
         Modifier
     }
+    val focusedFill = if (itemFocused) {
+        Modifier.background(
+            MarinerPalette.Background.copy(alpha = 0.32f),
+            shape
+        )
+    } else {
+        Modifier
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .then(alignModifier)
             .testTag(railItemTag(destination))
             .heightIn(min = railItemMinHeight())
-            .clip(shape)
-            .background(containerColor, shape)
+            .then(focusedFill)
             .then(borderModifier)
             .onFocusChanged { state ->
                 if (itemFocused != state.isFocused) {
@@ -267,6 +270,7 @@ private fun TvPrimaryDestination.icon(): MarinerIcon = when (this) {
 
 internal const val RAIL_TEST_TAG = "tv-navigation-rail"
 internal const val RAIL_BRAND_TEST_TAG = "tv-navigation-rail-brand"
+internal const val RAIL_BACKDROP_TEST_TAG = "tv-navigation-rail-backdrop"
 internal const val RAIL_SCRIM_TEST_TAG = "tv-navigation-rail-scrim"
 internal const val TV_RAIL_MOTION_MILLIS = 160
 

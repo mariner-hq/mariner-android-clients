@@ -1,6 +1,9 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -8,7 +11,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +25,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -137,7 +145,7 @@ class DownloadsScreenTest {
     }
 
     @Test
-    fun `loaded state renders metadata progress and wires actions`() {
+    fun `loaded state renders concise rows and wires actions`() {
         val active = mapper.map(
             sampleDownloadEntity(
                 itemId = "item-1",
@@ -165,7 +173,13 @@ class DownloadsScreenTest {
             )
         )
         val ready = mapper.map(
-            sampleDownloadEntity(itemId = "item-3", title = "Heat", downloadId = "download-3")
+            sampleDownloadEntity(
+                itemId = "item-3",
+                title = "Heat",
+                downloadId = "download-3",
+                finalSizeBytes = 3_000_000_000L,
+                expectedSizeBytes = 3_000_000_000L
+            )
         )
         var cancels = 0
         var retries = 0
@@ -195,18 +209,13 @@ class DownloadsScreenTest {
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.downloads_statusPreparing))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            active.summary.joinToString(context.getString(R.string.downloads_detailsSeparator))
+        ).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_progressAccessibility, 50)
         ).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaTier, "1080p"))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaContainer, "mkv"))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaVideoCodec, "hevc"))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaAudioCodec, "opus"))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaProgress, 50))
+        composeRule.onNodeWithText(context.getString(R.string.downloads_progressPercent, 50))
             .assertIsDisplayed()
 
         composeRule.onNodeWithText("Dune").assertIsDisplayed()
@@ -214,8 +223,11 @@ class DownloadsScreenTest {
         composeRule.onNodeWithText("Heat").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.downloads_statusReady))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ready.summary.joinToString(context.getString(R.string.downloads_detailsSeparator))
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.downloads_metaNeverExpires))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_actionCancelDescription, "Arrival")
@@ -237,8 +249,200 @@ class DownloadsScreenTest {
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_actionDeleteDescription, "Heat")
-        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        ).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDetailsDescription, "Heat")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithTag("download-details-panel").assertIsDisplayed()
+        assertTrue(
+            ready.metadata.all { line ->
+                composeRule.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty()
+            }
+        )
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDeleteDescription, "Heat")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
         assertEquals(1, deletes)
+    }
+
+    @Test
+    fun `details panel exposes full mapped metadata including subtitle and device`() {
+        val rich = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                title = "Arrival",
+                localState = DownloadLocalState.DOWNLOADING,
+                serverStatus = DownloadServerStatus.READY,
+                progressPercent = 62.0,
+                tierName = "1080p",
+                container = "mkv",
+                videoCodec = "hevc",
+                audioCodec = "opus",
+                hdr = true,
+                deliveredMode = "sdr_tone_mapped",
+                subtitleTrackId = "track-1",
+                deviceLabel = "Pixel 9",
+                expiresAt = 4_102_444_800_000L
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        content = DownloadsContentState.Loaded(listOf(rich))
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = {},
+                    onConfirmDelete = {},
+                    onDismissDelete = {},
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            rich.summary.joinToString(context.getString(R.string.downloads_detailsSeparator))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("download-details-panel").assertDoesNotExist()
+        val detailsDescription = context.getString(
+            R.string.downloads_actionDetailsDescription,
+            "Arrival"
+        )
+        composeRule.onNodeWithContentDescription(detailsDescription)
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithTag("download-details-panel").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_detailsTitle))
+            .assertIsDisplayed()
+        assertTrue(
+            rich.metadata.all { line ->
+                composeRule.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty()
+            }
+        )
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_metaSubtitle, "track-1")
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_metaDevice, "Pixel 9")
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_metaHdr))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(
+                R.string.downloads_metaDeliveredMode,
+                context.getString(R.string.downloads_deliveredSdrToneMapped)
+            )
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionHideDetailsDescription, "Arrival")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithTag("download-details-panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun `waiting and failed rows keep essential information visible`() {
+        val waiting = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-1",
+                title = "Paper Moon",
+                localState = DownloadLocalState.QUEUED,
+                serverStatus = DownloadServerStatus.WAITING,
+                waitingReason = "playback_active"
+            )
+        )
+        val failed = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-2",
+                title = "Desert Crossing",
+                localState = DownloadLocalState.FAILED,
+                serverStatus = DownloadServerStatus.FAILED,
+                error = "network"
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        content = DownloadsContentState.Loaded(listOf(waiting, failed))
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = {},
+                    onConfirmDelete = {},
+                    onDismissDelete = {},
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusWaiting))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_waitingPlayback))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusFailed))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.errors_offline))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `loaded state summarises saved count and keeps status labels alongside artwork`() {
+        val ready = mapper.map(sampleDownloadEntity(itemId = "item-1", title = "Arrival"))
+        val failed = mapper.map(
+            sampleDownloadEntity(
+                itemId = "item-2",
+                title = "Dune",
+                localState = DownloadLocalState.FAILED,
+                serverStatus = DownloadServerStatus.FAILED,
+                error = "network"
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        content = DownloadsContentState.Loaded(listOf(ready, failed))
+                    ),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = {},
+                    onConfirmDelete = {},
+                    onDismissDelete = {},
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_summaryFormat, 1, 2)
+        ).assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        composeRule.onAllNodesWithTag("download-artwork-tile")
+            .fetchSemanticsNodes()
+            .let { assertEquals(2, it.size) }
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.home_noPosterDescription)
+        ).fetchSemanticsNodes().let { assertEquals(2, it.size) }
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusReady))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_statusFailed))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -296,8 +500,10 @@ class DownloadsScreenTest {
         ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.downloads_actionCancelSave))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.downloads_metaNeverExpires))
-            .assertDoesNotExist()
+        composeRule.onNodeWithText(
+            context.getString(R.string.downloads_metaNeverExpires),
+            substring = true
+        ).assertDoesNotExist()
     }
 
     @Test
@@ -364,6 +570,10 @@ class DownloadsScreenTest {
             context.getString(R.string.downloads_actionPlayDescription, "Heat")
         ).assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDetailsDescription, "Heat")
+        ).assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_actionDeleteDescription, "Heat")
         ).assertIsNotEnabled()
     }
@@ -403,6 +613,53 @@ class DownloadsScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, dismisses)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_deleteConfirm)
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, confirms)
+    }
+
+    @Test
+    fun `details delete requests confirmation before removing`() {
+        var confirms = 0
+        val ready = mapper.map(sampleDownloadEntity(itemId = "item-1", title = "Heat"))
+        var state by mutableStateOf(
+            DownloadsUiState(content = DownloadsContentState.Loaded(listOf(ready)))
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsScreen(
+                    state = state,
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onCancel = {},
+                    onRetryItem = {},
+                    onDelete = { itemId ->
+                        state = state.copy(
+                            pendingDelete = DownloadDeleteConfirmation(itemId, "Heat")
+                        )
+                    },
+                    onConfirmDelete = { confirms += 1 },
+                    onDismissDelete = { state = state.copy(pendingDelete = null) },
+                    onPlayLocal = {},
+                    onDismissActionError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDetailsDescription, "Heat")
+        ).performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDeleteDescription, "Heat")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithTag("download-details-panel").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_deleteTitle))
+            .assertIsDisplayed()
+        assertEquals(0, confirms)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.downloads_deleteConfirm)
         ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
@@ -507,7 +764,7 @@ class DownloadsScreenTest {
 
     @Test
     @Config(qualifiers = "ar-w600dp-h1800dp", fontScale = 1.3f)
-    fun `arabic rtl large font renders localized downloads strings`() {
+    fun `arabic rtl large font renders localized downloads strings and details`() {
         val ready = mapper.map(sampleDownloadEntity(itemId = "item-1", title = "Arrival"))
         composeRule.setContent {
             MarinerTheme {
@@ -534,6 +791,16 @@ class DownloadsScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.downloads_actionPlay))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.downloads_actionDetailsDescription, "Arrival")
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_detailsTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_metaDevice, "Pixel 9"))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.downloads_actionPlay))
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Downloads").assertDoesNotExist()
     }
 }

@@ -1,0 +1,267 @@
+package blue.mariner.mariner.tv.discovery
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.account.TvAvatarCatalog
+import blue.mariner.mariner.tv.account.TvHeadshotAvatar
+import blue.mariner.mariner.tv.components.TvActionButton
+import blue.mariner.mariner.tv.components.TvEmptyState
+import blue.mariner.mariner.tv.components.TvMediaCard
+import blue.mariner.mariner.tv.components.TvNoticeBanner
+import blue.mariner.mariner.tv.components.tvActionFocusRing
+
+@Composable
+internal fun TvSearchResults(
+    result: TvSearchResultState.Success,
+    fallbackFocus: FocusRequester,
+    onLoadMore: () -> Unit,
+    onSuggestionClick: (String) -> Unit,
+    onOpenItem: (String) -> Unit,
+    onOpenShow: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val noArtwork = stringResource(R.string.tvCommon_noArtwork)
+    val suggestionFocus = remember { FocusRequester() }
+    val itemFocus = remember { FocusRequester() }
+    val shelf = rememberLazyListState()
+    var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val targetIndex = focusedIndex.takeIf { it in result.items.indices } ?: 0
+    val loadMoreFocus = remember { FocusRequester() }
+    var loadMoreRequested by remember { mutableStateOf(false) }
+    val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
+    val resultCount = result.total.takeIf { it > 0 }
+        ?: (result.items.size + result.people.size).toLong()
+    val firstResultFocus = when {
+        result.suggestion != null -> suggestionFocus
+        result.items.isNotEmpty() -> itemFocus
+        else -> fallbackFocus
+    }
+    LaunchedEffect(
+        firstResultFocus,
+        result.isLoadingMore,
+        result.loadMoreError,
+        result.hasMore,
+        result.nextOffset
+    ) {
+        val returningToPager = !result.isLoadingMore &&
+            result.hasMore &&
+            (loadMoreRequested || result.loadMoreError != null)
+        if (!result.isLoadingMore) loadMoreRequested = false
+        if (returningToPager) {
+            loadMoreFocus.requestFocus()
+        } else {
+            if (firstResultFocus == itemFocus &&
+                shelf.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }
+            ) {
+                shelf.scrollToItem(targetIndex)
+            }
+            firstResultFocus.requestFocus()
+        }
+    }
+    if (!hasLoadedResults && result.suggestion == null) {
+        TvEmptyState(
+            title = stringResource(R.string.tvSearch_noResultsTitle),
+            message = stringResource(R.string.tvSearch_noResultsMessage, result.query),
+            modifier = modifier
+        )
+        return
+    }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (result.items.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.tvSearch_items),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurface
+                )
+            }
+            if (hasLoadedResults) {
+                Text(
+                    text = stringResource(R.string.tvSearch_resultCount, resultCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.OnSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            result.suggestion?.let { suggestion ->
+                TvActionButton(
+                    text = stringResource(R.string.tvSearch_suggestion, suggestion),
+                    onClick = { onSuggestionClick(suggestion) },
+                    modifier = Modifier.focusRequester(suggestionFocus),
+                    primary = false,
+                    onClickLabel = stringResource(R.string.tvSearch_suggestionAction, suggestion)
+                )
+            }
+        }
+        if (result.items.isNotEmpty()) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = MarinerSpacing.md
+                val minimum = MarinerSpacing.minTouchTarget *
+                    if (LocalDensity.current.fontScale > 1.3f) 5 else 4
+                val columns = ((maxWidth + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
+                val width = (maxWidth - gap * (columns - 1)) / columns
+                LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    itemsIndexed(result.items, key = { _, item -> item.dedupeKey }) { index, item ->
+                        val target = if (index == targetIndex) {
+                            Modifier.focusRequester(itemFocus)
+                        } else {
+                            Modifier
+                        }
+                        val backdrop = item.backdropPath?.trim()?.takeIf(String::isNotEmpty)
+                        TvMediaCard(
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            metadata = item.metadata,
+                            artworkPath = backdrop ?: item.artworkPath,
+                            artworkDescription = if (item.hasArtwork) null else noArtwork,
+                            onClickLabel = stringResource(R.string.tvBrowse_openEntry, item.title),
+                            onClick = {
+                                when (item.kind) {
+                                    TvEntryKind.Show -> onOpenShow(item.id)
+                                    TvEntryKind.Item -> onOpenItem(item.id)
+                                }
+                            },
+                            modifier = Modifier.width(width).then(target)
+                                .onFocusChanged { if (it.isFocused) focusedIndex = index }
+                        )
+                    }
+                }
+            }
+        }
+        if (result.people.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            ) {
+                Text(
+                    text = stringResource(R.string.tvSearch_people),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurface
+                )
+                Text(
+                    text = stringResource(R.string.tvSearch_peopleReadOnly),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                itemsIndexed(result.people, key = { _, person -> person.id }) { _, person ->
+                    TvSearchPerson(person)
+                }
+            }
+        }
+        result.loadMoreError?.let { message ->
+            TvNoticeBanner(message = message, accent = MarinerPalette.Error)
+        }
+        if (result.hasMore) {
+            TvActionButton(
+                text = stringResource(
+                    if (result.isLoadingMore) {
+                        R.string.tvCommon_loadingMore
+                    } else {
+                        R.string.tvCommon_loadMore
+                    }
+                ),
+                onClick = {
+                    loadMoreRequested = true
+                    onLoadMore()
+                },
+                modifier = Modifier.focusRequester(loadMoreFocus),
+                enabled = !result.isLoadingMore,
+                primary = false
+            )
+        } else if (hasLoadedResults) {
+            Text(
+                text = stringResource(R.string.tvSearch_endOfResults),
+                style = MaterialTheme.typography.bodySmall,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Read-only matches still need a D-pad stop to reach the end of the shelf. */
+@Composable
+private fun TvSearchPerson(person: TvPersonUi) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.width(MarinerSpacing.minTouchTarget * 6)
+            .tvActionFocusRing(
+                focused,
+                RoundedCornerShape(MarinerRadius.medium),
+                MarinerPalette.FocusRing,
+                MarinerPalette.FocusRingSeparator
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .semantics(mergeDescendants = true) {}
+            .focusable()
+            .padding(MarinerSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        TvHeadshotAvatar(
+            initials = TvAvatarCatalog.initialsFor(person.name),
+            headshotPath = person.headshotPath,
+            modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
+            Text(
+                person.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurface
+            )
+            person.subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
+        }
+    }
+}

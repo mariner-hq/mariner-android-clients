@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -26,7 +25,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,12 +35,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.home.TV_HOME_DETAILS_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
+import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
@@ -55,7 +53,6 @@ import blue.mariner.mariner.tv.navigation.TvNavigationFocusState
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import blue.mariner.mariner.tv.navigation.railItemTag
-import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -183,25 +180,6 @@ class TvHomeSpotlightFocusTest {
     @Composable
     private fun RemoteContent(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalInputModeManager provides remoteInputMode, content = content)
-    }
-
-    private fun portLightPixelCount(node: androidx.compose.ui.test.SemanticsNodeInteraction): Int {
-        val pixels = node.captureToImage().toPixelMap()
-        val portLight = MarinerPalette.PortLight
-        var count = 0
-        for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) {
-                val color = pixels[x, y]
-                if (
-                    abs(color.red - portLight.red) < 0.03f &&
-                    abs(color.green - portLight.green) < 0.03f &&
-                    abs(color.blue - portLight.blue) < 0.03f
-                ) {
-                    count += 1
-                }
-            }
-        }
-        return count
     }
 
     @Test
@@ -354,10 +332,11 @@ class TvHomeSpotlightFocusTest {
             }
         }
         composeRule.waitForIdle()
-        val refresh = context.getString(R.string.tvCommon_refresh)
-        composeRule.onNodeWithText(refresh).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithTag(
+            TV_HOME_REFRESH_TEST_TAG
+        ).performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
 
         composeRule.runOnIdle {
             val loaded = state.state as TvHomeState.Loaded
@@ -371,7 +350,7 @@ class TvHomeSpotlightFocusTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         composeRule.onNodeWithText("Refresh failed").assertIsDisplayed()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsNotFocused()
     }
@@ -487,7 +466,6 @@ class TvHomeSpotlightFocusTest {
     fun `delayed refresh keeps focus blocks repeats and exposes loading semantics`() {
         var state by mutableStateOf(loadedState())
         var refreshes = 0
-        val refresh = context.getString(R.string.tvCommon_refresh)
         val loading = context.getString(R.string.tvCommon_loadingAccessibility)
         composeRule.setContent {
             MarinerTheme {
@@ -519,24 +497,29 @@ class TvHomeSpotlightFocusTest {
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        val steadyBounds = composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        val steadyBounds = composeRule.onNodeWithTag(
+            TV_HOME_REFRESH_TEST_TAG
+        ).getUnclippedBoundsInRoot()
 
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(1, refreshes)
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
-        assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
+        assertTrue(portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100)
         assertEquals(
             loading,
-            composeRule.onNodeWithText(refresh).fetchSemanticsNode()
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).fetchSemanticsNode()
                 .config[SemanticsProperties.StateDescription]
         )
         assertEquals(
             LiveRegionMode.Polite,
-            composeRule.onNodeWithText(refresh).fetchSemanticsNode()
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).fetchSemanticsNode()
                 .config[SemanticsProperties.LiveRegion]
         )
         val loadingNode = composeRule.onNodeWithText(loading, useUnmergedTree = true)
@@ -548,12 +531,14 @@ class TvHomeSpotlightFocusTest {
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsNotFocused()
 
         repeat(2) {
-            composeRule.onNodeWithText(refresh)
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
                 .performKeyInput { pressKey(Key.DirectionCenter) }
             composeRule.waitForIdle()
             assertEquals(1, refreshes)
-            composeRule.onNodeWithText(refresh).assertIsFocused()
-            assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+            assertTrue(
+                portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100
+            )
         }
 
         composeRule.runOnIdle {
@@ -568,19 +553,22 @@ class TvHomeSpotlightFocusTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
         composeRule.onNodeWithText("Updated Hero").assertIsDisplayed()
         composeRule.onNodeWithText(loading, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsNotFocused()
 
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(2, refreshes)
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         composeRule.onNodeWithText(loading, useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(2, refreshes)
@@ -592,9 +580,12 @@ class TvHomeSpotlightFocusTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
-        assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
+        assertTrue(portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100)
         composeRule.onNodeWithText("Refresh failed").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodes(
@@ -612,7 +603,6 @@ class TvHomeSpotlightFocusTest {
     fun `no hero refresh keeps focus ring geometry and announcements through repeated center`() {
         var state by mutableStateOf(noHeroState())
         var refreshes = 0
-        val refresh = context.getString(R.string.tvCommon_refresh)
         val loading = context.getString(R.string.tvCommon_loadingAccessibility)
         composeRule.setContent {
             MarinerTheme {
@@ -642,24 +632,29 @@ class TvHomeSpotlightFocusTest {
         composeRule.onNodeWithText("Featured 1")
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        val steadyBounds = composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        val steadyBounds = composeRule.onNodeWithTag(
+            TV_HOME_REFRESH_TEST_TAG
+        ).getUnclippedBoundsInRoot()
 
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         repeat(2) {
-            composeRule.onNodeWithText(refresh)
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
                 .performKeyInput { pressKey(Key.DirectionCenter) }
             composeRule.waitForIdle()
         }
         assertEquals(1, refreshes)
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
-        assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
+        assertTrue(portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100)
         assertEquals(
             loading,
-            composeRule.onNodeWithText(refresh).fetchSemanticsNode()
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).fetchSemanticsNode()
                 .config[SemanticsProperties.StateDescription]
         )
         val loadingNode = composeRule.onNodeWithText(loading, useUnmergedTree = true)
@@ -696,21 +691,24 @@ class TvHomeSpotlightFocusTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
-        assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
+        assertTrue(portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100)
         composeRule.onNodeWithText("Featured Updated").assertIsDisplayed()
         composeRule.onNodeWithText(loading, useUnmergedTree = true).assertDoesNotExist()
 
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(2, refreshes)
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(2, refreshes)
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         composeRule.runOnIdle {
             val loaded = state.state as TvHomeState.Loaded
             state = state.copy(
@@ -718,9 +716,12 @@ class TvHomeSpotlightFocusTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        assertEquals(steadyBounds, composeRule.onNodeWithText(refresh).getUnclippedBoundsInRoot())
-        assertTrue(portLightPixelCount(composeRule.onNodeWithText(refresh)) > 100)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        assertEquals(
+            steadyBounds,
+            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
+        )
+        assertTrue(portLightPixelCount(composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)) > 100)
         composeRule.onNodeWithText("Refresh failed").assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodes(
@@ -743,14 +744,15 @@ class TvHomeSpotlightFocusTest {
             }
         }
         composeRule.waitForIdle()
-        val refresh = context.getString(R.string.tvCommon_refresh)
-        composeRule.onNodeWithText(refresh).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithTag(
+            TV_HOME_REFRESH_TEST_TAG
+        ).performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
 
         composeRule.runOnIdle { focusManager?.clearFocus(force = true) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsNotFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsNotFocused()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsNotFocused()
     }
 
@@ -763,20 +765,21 @@ class TvHomeSpotlightFocusTest {
             }
         }
         composeRule.waitForIdle()
-        val refresh = context.getString(R.string.tvCommon_refresh)
-        composeRule.onNodeWithText(refresh).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithTag(
+            TV_HOME_REFRESH_TEST_TAG
+        ).performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
 
         composeRule.runOnIdle {
             state = state.copy(state = TvHomeState.Loading)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertDoesNotExist()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertDoesNotExist()
 
         composeRule.runOnIdle { state = loadedState() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsNotFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsNotFocused()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
     }
 
@@ -784,7 +787,6 @@ class TvHomeSpotlightFocusTest {
     fun `user navigation during refresh is never stolen back`() {
         var state by mutableStateOf(loadedState())
         var refreshes = 0
-        val refresh = context.getString(R.string.tvCommon_refresh)
         composeRule.setContent {
             MarinerTheme {
                 RemoteContent {
@@ -815,14 +817,14 @@ class TvHomeSpotlightFocusTest {
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
 
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(1, refreshes)
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
@@ -832,17 +834,17 @@ class TvHomeSpotlightFocusTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
-        composeRule.onNodeWithText(refresh).assertIsNotFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsNotFocused()
 
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(refresh).assertIsFocused()
-        composeRule.onNodeWithText(refresh)
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
-        composeRule.onNodeWithText(refresh).assertIsNotFocused()
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsNotFocused()
     }
 
     @Test
@@ -886,6 +888,6 @@ class TvHomeSpotlightFocusTest {
         composeRule.waitForIdle()
         val action = composeRule.onNodeWithText(context.getString(R.string.tvHome_resume))
         action.assertIsFocused()
-        assertTrue(portLightPixelCount(action) > 100)
+        assertTrue(focusRingPixelCount(action) > 100)
     }
 }

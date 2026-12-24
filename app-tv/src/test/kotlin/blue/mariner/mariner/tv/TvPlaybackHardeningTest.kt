@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -132,7 +133,9 @@ class TvPlaybackRouteCompositionTest {
         composeRule.runOnIdle { showRoute = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()

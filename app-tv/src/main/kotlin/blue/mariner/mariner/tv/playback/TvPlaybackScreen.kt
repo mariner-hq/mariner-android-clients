@@ -6,17 +6,13 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,26 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.tv.R
-import blue.mariner.mariner.tv.components.TvActionButton
-import blue.mariner.mariner.tv.components.TvErrorState
-import blue.mariner.mariner.tv.components.TvLoadingState
-import blue.mariner.mariner.tv.components.TvNoticeBanner
-import kotlinx.coroutines.delay
+import blue.mariner.mariner.core.design.playbackMediaColors
 
 @Composable
 fun TvPlaybackRoute(
@@ -141,47 +122,7 @@ internal fun TvPlaybackScreenContent(
     val replayFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     var scrubFraction by remember(state.itemId) { mutableStateOf<Float?>(null) }
-    var pendingRevealKey by remember { mutableStateOf<Key?>(null) }
-    val accessibilityManager = LocalAccessibilityManager.current
-    val autoHideEligible = state.phase == TvPlaybackUiPhase.Ready &&
-        state.isPlaying &&
-        scrubFraction == null
-    val controlsTimeoutMs = remember(
-        state.isFallback,
-        accessibilityManager,
-        touchExplorationEnabled
-    ) {
-        val baseTimeoutMs = if (state.isFallback) {
-            TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS
-        } else {
-            TvPlaybackControlsHolder.DEFAULT_IDLE_TIMEOUT_MS
-        }
-        accessibilityManager?.calculateRecommendedTimeoutMillis(
-            originalTimeoutMillis = baseTimeoutMs,
-            containsIcons = false,
-            containsText = true,
-            containsControls = true
-        ) ?: baseTimeoutMs
-    }
-
-    LaunchedEffect(autoHideEligible, touchExplorationEnabled, state.isFallback, controlsTimeoutMs) {
-        controls.update(
-            eligible = autoHideEligible,
-            touchExplorationEnabled = touchExplorationEnabled,
-            fallbackNotice = state.isFallback,
-            timeoutMs = controlsTimeoutMs
-        )
-    }
-    LaunchedEffect(controls.revision) {
-        while (controls.canAutoHide) {
-            val remaining = controls.remainingIdleMs()
-            if (remaining > 0L) {
-                delay(remaining)
-            } else {
-                controls.onIdleTimeout()
-            }
-        }
-    }
+    TvPlaybackIdleEffect(state, controls, scrubFraction != null, touchExplorationEnabled)
     LaunchedEffect(controls.visible, state.phase) {
         if (!controls.visible) {
             if (state.phase == TvPlaybackUiPhase.Ready) {
@@ -199,205 +140,32 @@ internal fun TvPlaybackScreenContent(
         }
     }
     val interact: () -> Unit = { controls.onInteraction() }
-    Box(
+    val media = playbackMediaColors()
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(MarinerPalette.SurfaceContainerLowest)
-            .safeDrawingPadding()
+            .background(media.backdrop)
             .focusRequester(rootFocus)
-            .onPreviewKeyEvent { keyEvent ->
-                val key = keyEvent.key
-                if (keyEvent.type == KeyEventType.KeyUp) {
-                    if (pendingRevealKey == key) {
-                        pendingRevealKey = null
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (pendingRevealKey == key) {
-                    return@onPreviewKeyEvent true
-                }
-                pendingRevealKey = null
-                val isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0
-                when (key) {
-                    Key.MediaPlayPause -> {
-                        if (!isRepeat) {
-                            controls.onInteraction()
-                            onTogglePlayPause()
-                        }
-                        true
-                    }
-                    Key.MediaPlay -> {
-                        if (!isRepeat) {
-                            controls.onInteraction()
-                            if (!state.isPlaying) onTogglePlayPause()
-                        }
-                        true
-                    }
-                    Key.MediaPause -> {
-                        if (!isRepeat) {
-                            controls.onInteraction()
-                            if (state.isPlaying) onTogglePlayPause()
-                        }
-                        true
-                    }
-                    Key.MediaRewind -> {
-                        if (!isRepeat) {
-                            controls.onInteraction()
-                            onSeek((state.positionMs - TV_PLAYBACK_SEEK_STEP_MS).coerceAtLeast(0L))
-                        }
-                        true
-                    }
-                    Key.MediaFastForward -> {
-                        if (!isRepeat) {
-                            controls.onInteraction()
-                            onSeek(state.positionMs + TV_PLAYBACK_SEEK_STEP_MS)
-                        }
-                        true
-                    }
-                    else -> {
-                        if (!controls.visible && key.revealsTvPlaybackControlBar()) {
-                            pendingRevealKey = key
-                            controls.onInteraction()
-                            true
-                        } else {
-                            if (controls.visible) controls.onInteraction()
-                            false
-                        }
-                    }
-                }
-            }
+            .tvPlayerRemote(state, controls, onTogglePlayPause, onSeek)
             .focusable(enabled = !controls.visible)
     ) {
         playerSurface(Modifier.matchParentSize())
-        if (controls.visible) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(MarinerSpacing.minTouchTarget * 3)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MarinerPalette.SurfaceContainerLowest.copy(alpha = 0.9f),
-                                MarinerPalette.SurfaceContainerLowest.copy(alpha = 0f)
-                            )
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(MarinerSpacing.minTouchTarget * 4)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MarinerPalette.SurfaceContainerLowest.copy(alpha = 0f),
-                                MarinerPalette.SurfaceContainerLowest.copy(alpha = 0.9f)
-                            )
-                        )
-                    )
-            )
-        }
-        Column(modifier = Modifier.fillMaxSize()) {
+        // Reserve room for the remote focus scale outside the resting bounds.
+        val horizontal = maxWidth * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION + MarinerSpacing.xs
+        val vertical = maxHeight * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION + MarinerSpacing.xs
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (controls.visible) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = MarinerSpacing.lg,
-                            vertical = MarinerSpacing.md
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-                ) {
-                    Text(
-                        text = state.title.ifBlank { stringResource(R.string.tvPlayback_title) },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MarinerPalette.TextFoam,
-                        modifier = Modifier.weight(1f)
-                    )
-                    state.mode?.let { mode ->
-                        Text(
-                            text = stringResource(
-                                if (mode == PlaybackMode.Hls) {
-                                    R.string.tvPlayback_modeAdaptive
-                                } else {
-                                    R.string.tvPlayback_modeDirect
-                                }
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MarinerPalette.PortLight
-                        )
-                    }
-                    TvActionButton(
-                        text = stringResource(R.string.tvCommon_close),
-                        onClick = {
-                            interact()
-                            onClose()
-                        },
-                        modifier = Modifier.focusRequester(closeFocus),
-                        primary = false,
-                        onClickLabel = stringResource(R.string.tvPlayback_closePlayer)
-                    )
-                }
-                if (state.isFallback) {
-                    TvNoticeBanner(
-                        message = stringResource(R.string.tvPlayback_fallbackNotice),
-                        modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
-                    )
+                TvPlaybackHeader(state, horizontal, vertical, closeFocus) {
+                    interact()
+                    onClose()
                 }
             }
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .padding(horizontal = horizontal),
                 contentAlignment = Alignment.Center
             ) {
-                when (val phase = state.phase) {
-                    TvPlaybackUiPhase.Idle -> Unit
-                    TvPlaybackUiPhase.Loading -> TvLoadingState(
-                        message = stringResource(R.string.tvPlayback_loading),
-                        contentDescription = stringResource(
-                            R.string.tvPlayback_loadingAccessibility
-                        )
-                    )
-                    TvPlaybackUiPhase.Buffering -> TvLoadingState(
-                        message = stringResource(R.string.tvPlayback_buffering),
-                        contentDescription = stringResource(
-                            R.string.tvPlayback_bufferingAccessibility
-                        )
-                    )
-                    TvPlaybackUiPhase.Ended -> Column(
-                        modifier = Modifier.padding(MarinerSpacing.lg),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.tvPlayback_ended),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MarinerPalette.TextFoam
-                        )
-                        Text(
-                            text = stringResource(R.string.tvPlayback_endedMessage),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MarinerPalette.OnSurfaceVariant
-                        )
-                        TvActionButton(
-                            text = stringResource(R.string.tvPlayback_replay),
-                            onClick = onReplay,
-                            modifier = Modifier.focusRequester(replayFocus)
-                        )
-                    }
-                    is TvPlaybackUiPhase.Failed -> TvErrorState(
-                        title = stringResource(R.string.tvPlayback_errorTitle),
-                        message = phase.message,
-                        onRetry = onRetry
-                    )
-                    TvPlaybackUiPhase.Ready -> Unit
-                }
+                TvPlaybackStatus(state.phase, replayFocus, onReplay, onRetry)
             }
             val showTransportControls = when (state.phase) {
                 TvPlaybackUiPhase.Ready,
@@ -407,6 +175,8 @@ internal fun TvPlaybackScreenContent(
             if (controls.visible && showTransportControls) {
                 TvPlaybackControlBar(
                     state = state,
+                    horizontalInset = horizontal,
+                    bottomInset = vertical,
                     scrubFraction = scrubFraction,
                     onScrub = { fraction ->
                         scrubFraction = fraction
@@ -436,11 +206,3 @@ internal fun TvPlaybackScreenContent(
         }
     }
 }
-
-private fun Key.revealsTvPlaybackControlBar(): Boolean = this == Key.DirectionUp ||
-    this == Key.DirectionDown ||
-    this == Key.DirectionLeft ||
-    this == Key.DirectionRight ||
-    this == Key.DirectionCenter ||
-    this == Key.Enter ||
-    this == Key.NumPadEnter

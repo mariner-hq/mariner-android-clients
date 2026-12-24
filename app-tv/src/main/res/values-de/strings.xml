@@ -239,11 +239,8 @@
     <string name="tvPlayback_loadingAccessibility">Wiedergabe wird geladen</string>
     <string name="tvPlayback_modeAdaptive">Adaptives Streaming</string>
     <string name="tvPlayback_modeDirect">Direkte Wiedergabe</string>
-    <string name="tvPlayback_pause">Pausieren</string>
     <string name="tvPlayback_pauseDescription">Medien pausieren</string>
-    <string name="tvPlayback_play">Abspielen</string>
     <string name="tvPlayback_playDescription">Medien abspielen</string>
-    <string name="tvPlayback_positionOfDuration">%1$s / %2$s</string>
     <string name="tvPlayback_replay">Erneut abspielen</string>
     <string name="tvPlayback_seekBackward">10 Sekunden zurück</string>
     <string name="tvPlayback_seekBarDescription">Suchposition, %1$s von %2$s</string>

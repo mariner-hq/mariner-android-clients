@@ -35,7 +35,16 @@ enum class MarinerIcon(val resourceId: Int) {
     Next(R.drawable.ic_playback_next),
     Subtitles(R.drawable.ic_playback_subtitles),
     FavoriteFilled(R.drawable.ic_detail_favorite_filled),
-    Together(R.drawable.ic_library_people)
+    Together(R.drawable.ic_library_people),
+    Check(R.drawable.ic_status_check),
+    Clock(R.drawable.ic_status_clock),
+    Retry(R.drawable.ic_status_retry),
+    Delete(R.drawable.ic_status_delete),
+    Filter(R.drawable.ic_browse_filter),
+    Sort(R.drawable.ic_browse_sort),
+    Grid(R.drawable.ic_browse_grid),
+    List(R.drawable.ic_browse_list),
+    Refresh(R.drawable.ic_browse_refresh)
 }
 
 /** Decorative or labelled icon glyph from the shared vector icon set. */

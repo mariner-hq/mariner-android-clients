@@ -72,8 +72,10 @@ internal fun DiscoveryShell(
             )
         }
         val destinationCount = PrimaryDestination.entries.size
-        val bottomBarItemWidth = maxWidth / destinationCount - MarinerSpacing.sm
-        val bottomLabelsFit = labelMetrics.maxWidth <= bottomBarItemWidth
+        val bottomBarItemWidth = (
+            (maxWidth - BottomBarHorizontalChromeTotal) / destinationCount
+            ).coerceAtLeast(0.dp)
+        val bottomLabelsFit = labelMetrics.maxWidth <= bottomBarItemWidth - MarinerSpacing.sm
         val useRail = maxWidth >= MarinerSpacing.navigationRailMinWidth
         if (useRail) {
             val safeTop = with(density) {
@@ -107,12 +109,12 @@ internal fun DiscoveryShell(
                     labelMetrics.maxWidth +
                         HorizontalRailIndicatorWidth +
                         MarinerSpacing.sm +
-                        MarinerSpacing.lg
+                        RailHorizontalPaddingTotal
                 )
             } else {
                 maxOf(
                     MarinerSpacing.navigationRailWidth,
-                    labelMetrics.maxWidth + MarinerSpacing.lg
+                    labelMetrics.maxWidth + RailHorizontalPaddingTotal
                 )
             }
             Row(modifier = Modifier.fillMaxSize()) {

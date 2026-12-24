@@ -26,9 +26,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -36,6 +33,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.account.TvAccountScreen
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -277,6 +275,8 @@ class TvAccountAvatarPickerTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
             .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
+            .assertIsFocused().assertIsDisplayed()
         assertEquals(0, backs)
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
         composeRule.waitForIdle()
@@ -310,9 +310,7 @@ class TvAccountAvatarPickerTest {
 
     @Test
     fun `system back closes avatar picker before sign out and prevents overlapping layers`() {
-        val owner = TestBackOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         var pickerOpen by mutableStateOf(false)
         var backs = 0
         var signOuts = 0
@@ -349,7 +347,7 @@ class TvAccountAvatarPickerTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
             .assertDoesNotExist()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
             .assertDoesNotExist()
@@ -358,15 +356,5 @@ class TvAccountAvatarPickerTest {
         composeRule.waitForIdle()
         assertEquals(1, backs)
         assertEquals(0, signOuts)
-    }
-
-    private class TestBackOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
-        }
     }
 }

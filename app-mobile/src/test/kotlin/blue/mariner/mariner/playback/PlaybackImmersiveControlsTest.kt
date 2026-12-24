@@ -30,9 +30,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -41,6 +38,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,65 +79,6 @@ class PlaybackImmersiveControlsTest {
         }
     }
 
-    private fun readyState(
-        isPlaying: Boolean = true,
-        positionMs: Long = 30_000L,
-        phase: PlaybackUiPhase = PlaybackUiPhase.Ready,
-        reason: PlaybackReason = PlaybackReason.DirectSupported,
-        extras: PlaybackExtrasUi = PlaybackExtrasUi()
-    ) = PlaybackUiState(
-        itemId = "item-1",
-        title = "Arrival",
-        phase = phase,
-        positionMs = positionMs,
-        durationMs = 120_000L,
-        isPlaying = isPlaying,
-        mode = PlaybackMode.Direct,
-        reason = reason,
-        isFallback = reason == PlaybackReason.PlaybackError,
-        extras = extras
-    )
-
-    private fun callbacks(
-        onClose: () -> Unit = {},
-        onRetry: () -> Unit = {},
-        onTogglePlayPause: () -> Unit = {},
-        onSeek: (Long) -> Unit = {},
-        onReplay: () -> Unit = {},
-        onResumeFromPrompt: () -> Unit = {},
-        onRestartFromPrompt: () -> Unit = {},
-        onDismissNextUp: () -> Unit = {},
-        onSelectSubtitle: (String?) -> Unit = {},
-        onReloadSubtitles: () -> Unit = {},
-        onSkipMarker: () -> Unit = {},
-        onPreviousChapter: () -> Unit = {},
-        onNextChapter: () -> Unit = {},
-        onSeekChapter: (Int) -> Unit = {},
-        onPreviewTrickplay: (Long) -> Unit = {},
-        onClearTrickplayPreview: () -> Unit = {},
-        onManageSubtitles: () -> Unit = {},
-        onPlayNext: (String, String) -> Unit = { _, _ -> }
-    ) = PlaybackScreenCallbacks(
-        onClose = onClose,
-        onRetry = onRetry,
-        onTogglePlayPause = onTogglePlayPause,
-        onSeek = onSeek,
-        onReplay = onReplay,
-        onResumeFromPrompt = onResumeFromPrompt,
-        onRestartFromPrompt = onRestartFromPrompt,
-        onDismissNextUp = onDismissNextUp,
-        onSelectSubtitle = onSelectSubtitle,
-        onReloadSubtitles = onReloadSubtitles,
-        onSkipMarker = onSkipMarker,
-        onPreviousChapter = onPreviousChapter,
-        onNextChapter = onNextChapter,
-        onSeekChapter = onSeekChapter,
-        onPreviewTrickplay = onPreviewTrickplay,
-        onClearTrickplayPreview = onClearTrickplayPreview,
-        onManageSubtitles = onManageSubtitles,
-        onPlayNext = onPlayNext
-    )
-
     private fun advance(controls: PlaybackControlsVisibility, deltaMs: Long) {
         virtualNowMs += deltaMs
         composeRule.runOnIdle { controls.onIdleTimeout() }
@@ -173,7 +112,7 @@ class PlaybackImmersiveControlsTest {
         var toggles = 0
         val seeks = mutableListOf<Long>()
         var uiState by mutableStateOf(
-            readyState(
+            playingVideo.copy(
                 extras = PlaybackExtrasUi(
                     available = true,
                     subtitleOverlayText = "Hello caption"
@@ -183,7 +122,7 @@ class PlaybackImmersiveControlsTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = uiState,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onTogglePlayPause = { toggles += 1 },
                     onSeek = { seeks += it }
                 ),
@@ -225,6 +164,10 @@ class PlaybackImmersiveControlsTest {
         composeRule.onRoot().performTouchInput { click() }
         composeRule.waitForIdle()
         assertVisible()
+        composeRule.onRoot().performTouchInput { click() }
+        assertHidden()
+        composeRule.onRoot().performTouchInput { click() }
+        assertVisible()
         composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
         assertEquals(0, toggles)
         assertTrue(seeks.isEmpty())
@@ -236,8 +179,8 @@ class PlaybackImmersiveControlsTest {
         val seeks = mutableListOf<Long>()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(onSeek = { seeks += it }),
+                state = playingVideo,
+                callbacks = playbackCallbacks.copy(onSeek = { seeks += it }),
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -268,11 +211,11 @@ class PlaybackImmersiveControlsTest {
     @Test
     fun `paused and buffering states keep controls visible without auto hide`() {
         val controls = controls()
-        var uiState by mutableStateOf(readyState())
+        var uiState by mutableStateOf(playingVideo)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = uiState,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -291,13 +234,13 @@ class PlaybackImmersiveControlsTest {
             context.getString(R.string.playback_playDescription)
         ).assertIsDisplayed()
 
-        composeRule.runOnIdle { uiState = readyState() }
+        composeRule.runOnIdle { uiState = playingVideo }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
         assertHidden()
 
         composeRule.runOnIdle {
-            uiState = readyState(phase = PlaybackUiPhase.Buffering)
+            uiState = playingVideo.copy(phase = PlaybackUiPhase.Buffering)
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.playback_buffering))
@@ -328,7 +271,7 @@ class PlaybackImmersiveControlsTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = uiState,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onRetry = { retries += 1 },
                     onTogglePlayPause = { toggles += 1 }
                 ),
@@ -353,7 +296,7 @@ class PlaybackImmersiveControlsTest {
 
         val message = context.getString(R.string.errors_timeout)
         composeRule.runOnIdle {
-            uiState = readyState(phase = PlaybackUiPhase.Failed(message))
+            uiState = playingVideo.copy(phase = PlaybackUiPhase.Failed(message))
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.playback_errorTitle))
@@ -367,7 +310,7 @@ class PlaybackImmersiveControlsTest {
         composeRule.onNodeWithText(context.getString(R.string.playback_retry))
             .assertIsDisplayed()
 
-        composeRule.runOnIdle { uiState = readyState() }
+        composeRule.runOnIdle { uiState = playingVideo }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_pauseDescription)
@@ -386,8 +329,8 @@ class PlaybackImmersiveControlsTest {
         var touchExplorationEnabled by mutableStateOf(false)
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = touchExplorationEnabled
             )
@@ -418,8 +361,8 @@ class PlaybackImmersiveControlsTest {
         }
         setPlaybackContent(accessibility = recommended) {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -455,7 +398,7 @@ class PlaybackImmersiveControlsTest {
         }
         setPlaybackContent(accessibility = recommended) {
             PlaybackScreen(
-                state = readyState(),
+                state = playingVideo,
                 onClose = {},
                 onRetry = {},
                 onTogglePlayPause = {},
@@ -484,11 +427,11 @@ class PlaybackImmersiveControlsTest {
     @Test
     fun `steady fallback notice keeps a readable interval before receding`() {
         val controls = controls()
-        val uiState = readyState(reason = PlaybackReason.PlaybackError)
+        val uiState = playingVideo.copy(reason = PlaybackReason.PlaybackError, isFallback = true)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = uiState,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -517,7 +460,7 @@ class PlaybackImmersiveControlsTest {
         var closes = 0
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -528,7 +471,7 @@ class PlaybackImmersiveControlsTest {
                         )
                     )
                 ),
-                callbacks = callbacks(onClose = { closes += 1 }),
+                callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
                 controls = controls,
                 touchExplorationEnabled = false,
                 playerSurface = { modifier ->
@@ -553,11 +496,11 @@ class PlaybackImmersiveControlsTest {
         composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesManage))
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
-            .performScrollTo()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
+            .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .assertDoesNotExist()
         composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
@@ -571,7 +514,7 @@ class PlaybackImmersiveControlsTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -583,7 +526,7 @@ class PlaybackImmersiveControlsTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -606,8 +549,7 @@ class PlaybackImmersiveControlsTest {
             .performClick()
         composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
-            .performScrollTo()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
@@ -619,15 +561,13 @@ class PlaybackImmersiveControlsTest {
     fun `back dismisses settings sheet before closing playback`() {
         val controls = controls()
         var closes = 0
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         setPlaybackContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 BackHandler { closes += 1 }
                 PlaybackScreenContent(
-                    state = readyState(extras = PlaybackExtrasUi(available = true)),
-                    callbacks = callbacks(onClose = { closes += 1 }),
+                    state = playingVideo.copy(extras = PlaybackExtrasUi(available = true)),
+                    callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
                     controls = controls,
                     touchExplorationEnabled = false
                 )
@@ -641,14 +581,14 @@ class PlaybackImmersiveControlsTest {
             .assertIsDisplayed()
         composeRule.waitForIdle()
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .assertDoesNotExist()
         composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
         assertEquals(0, closes)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, closes)
     }
@@ -659,8 +599,8 @@ class PlaybackImmersiveControlsTest {
         var closes = 0
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(extras = PlaybackExtrasUi(available = true)),
-                callbacks = callbacks(onClose = { closes += 1 }),
+                state = playingVideo.copy(extras = PlaybackExtrasUi(available = true)),
+                callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -675,7 +615,7 @@ class PlaybackImmersiveControlsTest {
         val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
         composeRule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .assertDoesNotExist()
         composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
@@ -686,15 +626,13 @@ class PlaybackImmersiveControlsTest {
     fun `back closes playback while controls are hidden`() {
         val controls = controls()
         var closes = 0
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         setPlaybackContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 BackHandler { closes += 1 }
                 PlaybackScreenContent(
-                    state = readyState(),
-                    callbacks = callbacks(onClose = { closes += 1 }),
+                    state = playingVideo,
+                    callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
                     controls = controls,
                     touchExplorationEnabled = false
                 )
@@ -703,7 +641,7 @@ class PlaybackImmersiveControlsTest {
         composeRule.waitForIdle()
         advance(controls, 3_000L)
         assertHidden()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, closes)
     }
@@ -726,16 +664,6 @@ class PlaybackImmersiveControlsTest {
             lastContainsText = containsText
             lastContainsControls = containsControls
             return recommendedTimeout(originalTimeoutMillis)
-        }
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
         }
     }
 }

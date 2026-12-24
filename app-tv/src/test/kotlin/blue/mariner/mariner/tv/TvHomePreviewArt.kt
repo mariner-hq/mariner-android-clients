@@ -109,6 +109,18 @@ internal object TvHomePreviewArt {
             foreground = Color.rgb(4, 18, 28)
         ),
         Scene(
+            key = "bright",
+            skyTop = Color.rgb(248, 251, 255),
+            skyMid = Color.rgb(228, 241, 251),
+            horizon = Color.rgb(255, 247, 230),
+            glow = Color.rgb(255, 255, 255),
+            sun = Color.rgb(255, 255, 255),
+            ridgeFar = Color.rgb(198, 218, 235),
+            ridgeNear = Color.rgb(156, 186, 212),
+            water = Color.rgb(184, 213, 235),
+            foreground = Color.rgb(214, 230, 244)
+        ),
+        Scene(
             key = "aurora",
             skyTop = Color.rgb(4, 15, 32),
             skyMid = Color.rgb(15, 45, 72),

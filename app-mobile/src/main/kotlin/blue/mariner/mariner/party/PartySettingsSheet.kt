@@ -254,6 +254,8 @@ private fun SubtitleChoiceRow(
     onClick: () -> Unit
 ) {
     val selectedLabel = stringResource(R.string.playback_subtitlesSelected)
+    val selectedContainer = MarinerPalette.PortLightActionContainer
+    val selectedContent = MarinerPalette.PortLightActionContent
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -265,10 +267,10 @@ private fun SubtitleChoiceRow(
                 onClick = onClick
             ),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = if (selected) MarinerPalette.Accent else MarinerPalette.SurfaceContainer,
+        color = if (selected) selectedContainer else MarinerPalette.SurfaceContainer,
         border = BorderStroke(
             width = MarinerSpacing.xs / 2,
-            color = if (selected) MarinerPalette.Accent else MarinerPalette.OutlineVariant
+            color = if (selected) selectedContainer else MarinerPalette.OutlineVariant
         )
     ) {
         Row(
@@ -283,13 +285,13 @@ private fun SubtitleChoiceRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MarinerPalette.OnPrimary else MarinerPalette.TextFoam
+                    color = if (selected) selectedContent else MarinerPalette.TextFoam
                 )
                 detail?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) MarinerPalette.OnPrimary else MarinerPalette.TextMuted
+                        color = if (selected) selectedContent else MarinerPalette.TextMuted
                     )
                 }
                 if (badges.isNotEmpty()) {
@@ -298,7 +300,7 @@ private fun SubtitleChoiceRow(
                             stringResource(R.string.common_listSeparator)
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) MarinerPalette.OnPrimary else MarinerPalette.TextMuted
+                        color = if (selected) selectedContent else MarinerPalette.TextMuted
                     )
                 }
             }
@@ -306,7 +308,7 @@ private fun SubtitleChoiceRow(
                 Text(
                     text = selectedLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.OnPrimary
+                    color = selectedContent
                 )
             }
         }

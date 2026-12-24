@@ -5,12 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.SmartPlaylistResponse
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.appendDistinctEntries
 import blue.mariner.mariner.discovery.firstDistinctEntries
+import blue.mariner.mariner.discovery.offsetPage
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
@@ -142,7 +142,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? SmartPlaylistDetailState.Loaded
                     ?: return@launch
-                val pageResult = pageState(page, requestedOffset)
+                val pageResult = page.offsetPage(requestedOffset)
                 mutableState.update { state ->
                     val latest = state.state as? SmartPlaylistDetailState.Loaded
                         ?: return@update state
@@ -152,7 +152,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                                 page.items.mapNotNull(mapper::libraryEntry)
                             ),
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
@@ -262,7 +262,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                 if (operation != generation) return@launch
                 rawPlaylist = playlist
                 val header = mapper.header(playlist, lookups)
-                val pageResult = pageState(page, requestedOffset = 0)
+                val pageResult = page.offsetPage(requestedOffset = 0)
                 mutableState.update { state ->
                     if (state.playlistId != playlistId) return@update state
                     state.copy(
@@ -272,7 +272,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                             entries = page.items.mapNotNull(mapper::libraryEntry)
                                 .firstDistinctEntries(),
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore
                         )
                     )
@@ -348,18 +348,6 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         operation == generation &&
         currentAccount() == account
 
-    private fun pageState(page: PaginatedLibraryEntries, requestedOffset: Int): PageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val nextOffsetLong = returnedOffset + page.items.size.toLong()
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = page.items.isNotEmpty() && nextOffsetLong < page.total
-        return PageState(nextOffset = nextOffset, hasMore = hasMore)
-    }
-
     private fun currentAccount(): AccountIdentity? =
         sessionGateway.session.value?.let(AccountIdentity::from)
 
@@ -395,8 +383,6 @@ class SmartPlaylistDetailViewModel @Inject constructor(
             }
         }
     }
-
-    private data class PageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 20L

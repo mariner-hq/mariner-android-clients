@@ -154,7 +154,7 @@ class PlaybackRouteNavigationTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_modeDirect))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
             .performClick()

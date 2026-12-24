@@ -1,8 +1,6 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +24,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -36,6 +33,7 @@ import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
+import blue.mariner.mariner.visual.applyInsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -200,7 +198,7 @@ class ShowDetailGeometryTest {
     fun `compact landscape full shell insets keeps Back action and rail inside safe bounds`() {
         var backs = 0
         setShowDetailInShell(fontScale = 1f, onBack = { backs += 1 })
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
@@ -272,7 +270,7 @@ class ShowDetailGeometryTest {
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape full shell large text scrolls naturally and preserves artwork`() {
         setShowDetailInShell(fontScale = 2f, onBack = {})
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         composeRule.onNodeWithTag("show-detail-backdrop")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("show-detail-scroll")
@@ -533,23 +531,4 @@ class ShowDetailGeometryTest {
             posterPath = "/preview/poster-alpine.png"
         )
     )
-
-    private fun applyInsets(statusDp: Int, navigationDp: Int) {
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val statusPx = (statusDp * density).toInt()
-        val navigationPx = (navigationDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusPx, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
-            .setInsets(
-                WindowInsets.Type.systemBars(),
-                Insets.of(0, statusPx, 0, navigationPx)
-            )
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
-        composeRule.waitForIdle()
-    }
 }

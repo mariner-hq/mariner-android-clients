@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,14 +14,19 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvEntryKind
+import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.discovery.TvPersonUi
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
 import blue.mariner.mariner.tv.discovery.TvSearchScreen
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
@@ -240,6 +247,50 @@ class TvSearchScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `remote traverses lazy titles and read only people and retains deep focus during paging`() {
+        var result by mutableStateOf(
+            TvSearchResultState.Success(
+                query = "Harbor",
+                items = List(20) { TvEntryUi("$it", TvEntryKind.Item, "Film $it") },
+                people = List(12) { TvPersonUi("$it", "Person $it") },
+                hasMore = true
+            )
+        )
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            MarinerTheme {
+                TvSearchScreen(
+                    state = TvSearchUiState(query = result.query, result = result),
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onRetry = {},
+                    onLoadMore = { result = result.copy(isLoadingMore = true) },
+                    onSuggestionClick = {},
+                    onBack = {},
+                    onOpenItem = { opened += it },
+                    onOpenShow = {}
+                )
+            }
+        }
+        fun press(title: String, key: Key) {
+            composeRule.onNodeWithText(title).assertIsFocused().performKeyInput { pressKey(key) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Film 19").assertDoesNotExist()
+        composeRule.onNodeWithText("Person 11").assertDoesNotExist()
+        repeat(19) { press("Film $it", Key.DirectionRight) }
+        press("Film 19", Key.DirectionCenter)
+        assertEquals(listOf("19"), opened)
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText("Film 19").assertIsFocused()
+        press("Film 19", Key.DirectionDown)
+        composeRule.onNodeWithText("Person 2").assertHasNoClickAction()
+        for (index in 2 until 11) press("Person $index", Key.DirectionRight)
+        composeRule.onNodeWithText("Person 11").assertIsFocused().assertIsDisplayed()
+    }
 
     @Test
     fun `initial screen focuses query and ime submits`() {

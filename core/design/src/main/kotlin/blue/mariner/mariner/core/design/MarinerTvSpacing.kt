@@ -27,7 +27,9 @@ data class MarinerTvSpacingTier(
     val shelfEyebrowGap: Dp,
     val shelfCardGap: Dp,
     val shelfRowVerticalPadding: Dp,
-    val shelfCardWidth: Dp
+    val shelfCardWidth: Dp,
+    val detailContentMaxWidth: Dp,
+    val detailFeatherHeight: Dp
 )
 
 /**
@@ -59,12 +61,14 @@ object MarinerTvSpacing {
         heroProgressGap = 4.dp,
         shelfHorizontalPadding = 24.dp,
         heroShelfSpacing = 8.dp,
-        shelfSpacing = 40.dp,
+        shelfSpacing = 20.dp,
         shelfHeaderGap = 4.dp,
         shelfEyebrowGap = 2.dp,
         shelfCardGap = 12.dp,
         shelfRowVerticalPadding = 2.dp,
-        shelfCardWidth = 184.dp
+        shelfCardWidth = 184.dp,
+        detailContentMaxWidth = 760.dp,
+        detailFeatherHeight = 40.dp
     )
 
     val LargeText = MarinerTvSpacingTier(
@@ -85,12 +89,14 @@ object MarinerTvSpacing {
         heroProgressGap = 1.dp,
         shelfHorizontalPadding = 24.dp,
         heroShelfSpacing = 3.dp,
-        shelfSpacing = 64.dp,
+        shelfSpacing = 24.dp,
         shelfHeaderGap = 1.dp,
         shelfEyebrowGap = 2.dp,
         shelfCardGap = 12.dp,
         shelfRowVerticalPadding = 0.dp,
-        shelfCardWidth = 184.dp
+        shelfCardWidth = 184.dp,
+        detailContentMaxWidth = 760.dp,
+        detailFeatherHeight = 24.dp
     )
 
     val Standard = MarinerTvSpacingTier(
@@ -116,6 +122,8 @@ object MarinerTvSpacing {
         shelfEyebrowGap = 4.dp,
         shelfCardGap = 16.dp,
         shelfRowVerticalPadding = 4.dp,
-        shelfCardWidth = 272.dp
+        shelfCardWidth = 272.dp,
+        detailContentMaxWidth = 1180.dp,
+        detailFeatherHeight = 56.dp
     )
 }

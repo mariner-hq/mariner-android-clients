@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -18,9 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -32,6 +29,7 @@ import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.home.TV_HOME_DETAILS_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_HERO_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
+import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_SOURCE_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
@@ -146,7 +144,8 @@ class TvHomeSpotlightGeometryTest {
                     TvNavigationShell(
                         selected = TvPrimaryDestination.Home,
                         showRail = true,
-                        onSelectTab = {}
+                        onSelectTab = {},
+                        bleedContent = true
                     ) {
                         if (rtl) {
                             CompositionLocalProvider(
@@ -178,24 +177,6 @@ class TvHomeSpotlightGeometryTest {
         composeRule.waitForIdle()
     }
 
-    private data class SafeCrop(
-        val left: Float,
-        val top: Float,
-        val right: Float,
-        val bottom: Float
-    )
-
-    private fun fivePercentSafeCrop(root: DpRect): SafeCrop {
-        val insetX = (root.right.value - root.left.value) * 0.05f
-        val insetY = (root.bottom.value - root.top.value) * 0.05f
-        return SafeCrop(
-            left = root.left.value + insetX,
-            top = root.top.value + insetY,
-            right = root.right.value - insetX,
-            bottom = root.bottom.value - insetY
-        )
-    }
-
     private fun assertInsideHorizontalSafe(name: String, bounds: DpRect, safe: SafeCrop) {
         assertTrue(
             "$name left must stay inside 5% safe edge: bounds=$bounds safe=$safe",
@@ -215,16 +196,6 @@ class TvHomeSpotlightGeometryTest {
                 bounds.right.value <= safe.right + 1f &&
                 bounds.bottom.value <= safe.bottom + 1f
         )
-    }
-
-    private fun textLayoutOf(text: String): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { layout ->
-                layout(results)
-            }
-        assertEquals("expected one text layout for '$text'", 1, results.size)
-        return results.single()
     }
 
     private fun pressKeyOnTag(tag: String, key: Key) {
@@ -254,7 +225,7 @@ class TvHomeSpotlightGeometryTest {
     private fun assertHeroChromeAndActionsInsideSafe(safe: SafeCrop) {
         val signedIn = composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .getUnclippedBoundsInRoot()
-        val refresh = composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
+        val refresh = composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .getUnclippedBoundsInRoot()
         val source = composeRule.onNodeWithTag(TV_HOME_SOURCE_TEST_TAG)
             .getUnclippedBoundsInRoot()
@@ -451,7 +422,7 @@ class TvHomeSpotlightGeometryTest {
         val title = composeRule.onNodeWithText(arabicTitle)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val titleLayout = textLayoutOf(arabicTitle)
+        val titleLayout = composeRule.textLayoutOf(arabicTitle)
         assertTrue(
             "RTL 150% long title must be bounded to one readable line",
             titleLayout.lineCount == 1
@@ -484,7 +455,7 @@ class TvHomeSpotlightGeometryTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val hero = composeRule.onNodeWithTag(TV_HOME_HERO_TEST_TAG).getUnclippedBoundsInRoot()
-        val titleLayout = textLayoutOf(longTitle)
+        val titleLayout = composeRule.textLayoutOf(longTitle)
         assertTrue(
             "long title must wrap to at most two lines: lineCount=${titleLayout.lineCount}",
             titleLayout.lineCount in 1..2
@@ -519,7 +490,7 @@ class TvHomeSpotlightGeometryTest {
         val title = composeRule.onNodeWithText(longTitle)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val titleLayout = textLayoutOf(longTitle)
+        val titleLayout = composeRule.textLayoutOf(longTitle)
         assertTrue("large text long title must stay bounded", titleLayout.lineCount == 1)
         assertTrue(
             "large text long title must ellipsize within its line",

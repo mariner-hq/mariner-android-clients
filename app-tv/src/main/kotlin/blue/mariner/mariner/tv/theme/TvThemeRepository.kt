@@ -262,6 +262,7 @@ class TvThemeRepository(
                 resolvedThemeId = payload.theme.id,
                 resolvedThemeName = payload.theme.name,
                 catalog = if (payload.engineEnabled) it.catalog else emptyList(),
+                catalogLoaded = if (payload.engineEnabled) it.catalogLoaded else false,
                 catalogLoading = if (payload.engineEnabled) it.catalogLoading else false,
                 catalogError = if (payload.engineEnabled) it.catalogError else null,
                 selectingTheme = if (payload.engineEnabled) it.selectingTheme else false,

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.SearchResponse
+import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
@@ -143,7 +144,7 @@ class TvSearchViewModel @Inject constructor(
                     state.copy(
                         result = latest.copy(
                             items = latest.items.appendDistinctEntries(newItems),
-                            people = appendDistinctPeople(latest.people, newPeople),
+                            people = peoplePages.append(latest.people, newPeople),
                             suggestion = latest.suggestion ?: pageState.suggestion,
                             total = response.total,
                             nextOffset = pageState.nextOffset,
@@ -217,8 +218,8 @@ class TvSearchViewModel @Inject constructor(
                 if (operation != generation) return@launch
                 val pageState = responseState(response, requestedOffset = 0)
                 val items = response.items.mapNotNull(mapper::libraryEntry)
-                    .appendDistinctEntries(emptyList())
-                val people = appendDistinctPeople(
+                    .firstDistinctEntries()
+                val people = peoplePages.append(
                     emptyList(),
                     response.people.mapNotNull(mapper::person)
                 )
@@ -287,17 +288,7 @@ class TvSearchViewModel @Inject constructor(
         )
     }
 
-    private fun appendDistinctPeople(
-        existing: List<TvPersonUi>,
-        incoming: List<TvPersonUi>
-    ): List<TvPersonUi> {
-        val seen = HashSet<String>()
-        val result = ArrayList<TvPersonUi>(existing.size + incoming.size)
-        for (person in existing + incoming) {
-            if (seen.add(person.id)) result += person
-        }
-        return result
-    }
+    private val peoplePages = DistinctPages(TvPersonUi::id)
 
     private fun TvSearchResultState.submittedQuery(): String? = when (this) {
         TvSearchResultState.Idle -> null

@@ -13,15 +13,8 @@ import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleNode
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -824,139 +817,18 @@ class BrowseViewModelTest {
 
     @Test
     fun `stale genre and library 401 after account switch do not expire the new account`() =
-        runFilterTest {
-            val genreSession = FakeSessionGateway()
-            val genreGate = CompletableDeferred<Unit>()
-            val genreStarted = CompletableDeferred<Unit>()
-            val genreBreadth = FakeDiscoveryBreadthGateway()
-            genreBreadth.genresHandler = {
-                genreStarted.complete(Unit)
-                withContext(NonCancellable) { genreGate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val discovery = FakeDiscoveryGateway()
-            discovery.browseHandler = { PaginatedLibraryEntries(total = 1, offset = 0, limit = 24) }
-            val genreViewModel = createViewModel(discovery, genreSession, genreBreadth)
-            genreViewModel.load("lib-1", "Movies", "movie")
-            advanceUntilIdle()
-            genreViewModel.openFilters()
-            advanceUntilIdle()
-            assertTrue(genreStarted.isCompleted)
-            genreGate.complete(Unit)
-            genreSession.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, genreSession.unauthorizedCalls)
-            assertNotNull(genreSession.sessionState.value)
-
-            val librarySession = FakeSessionGateway()
-            val libraryGate = CompletableDeferred<Unit>()
-            val libraryStarted = CompletableDeferred<Unit>()
-            val libraryBreadth = FakeDiscoveryBreadthGateway()
-            libraryBreadth.genresHandler = {
-                listOf(sampleGenre(id = "g1", key = "drama", name = "Drama"))
-            }
-            libraryBreadth.librariesHandler = {
-                libraryStarted.complete(Unit)
-                withContext(NonCancellable) { libraryGate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val libraryViewModel = createViewModel(
-                FakeDiscoveryGateway(),
-                librarySession,
-                libraryBreadth
-            )
-            libraryViewModel.load("lib-1", "Movies", "movie")
-            advanceUntilIdle()
-            libraryViewModel.openFilters()
-            advanceUntilIdle()
-            assertTrue(libraryStarted.isCompleted)
-            libraryGate.complete(Unit)
-            librarySession.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, librarySession.unauthorizedCalls)
-            assertNotNull(librarySession.sessionState.value)
-        }
+        checkStaleFilterLookups(listing)
 
     @Test
     fun `stale person search 401 after account switch does not expire the new account`() =
-        runFilterTest {
-            val discovery = FakeDiscoveryGateway()
-            val gate = CompletableDeferred<Unit>()
-            val started = CompletableDeferred<Unit>()
-            discovery.searchHandler = { _, _, _, _ ->
-                started.complete(Unit)
-                withContext(NonCancellable) { gate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val session = FakeSessionGateway()
-            val viewModel = createViewModel(discovery, session)
-            viewModel.load("lib-1", "Movies", "movie")
-            advanceUntilIdle()
-            viewModel.openFilters()
-            advanceUntilIdle()
-            val rootId = viewModel.uiState.value.query.filter.sheetDraft!!.root.id
-            viewModel.addFilterClause(rootId)
-            advanceUntilIdle()
-            val clauseId = firstClauseId(
-                viewModel.uiState.value.query.filter.sheetDraft!!.root
-            )
-            viewModel.updateFilterField(clauseId, SmartPlaylistRuleField.Person)
-            viewModel.onPersonQueryChange("ja")
-            advanceUntilIdle()
-            assertTrue(started.isCompleted)
-            gate.complete(Unit)
-            session.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, session.unauthorizedCalls)
-            assertNotNull(session.sessionState.value)
-        }
+        checkStalePersonSearch(listing)
 
     @Test
     fun `stale person name 401 after account switch does not expire the new account`() =
-        runFilterTest {
-            val breadth = FakeDiscoveryBreadthGateway()
-            val gate = CompletableDeferred<Unit>()
-            val started = CompletableDeferred<Unit>()
-            breadth.personHandler = {
-                started.complete(Unit)
-                withContext(NonCancellable) { gate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val discovery = FakeDiscoveryGateway()
-            discovery.browseHandler = { PaginatedLibraryEntries(total = 1, offset = 0, limit = 24) }
-            val session = FakeSessionGateway()
-            val viewModel = createViewModel(discovery, session, breadth)
-            viewModel.load("lib-1", "Movies", "movie")
-            advanceUntilIdle()
-            viewModel.openFilters()
-            advanceUntilIdle()
-            val rootId = viewModel.uiState.value.query.filter.sheetDraft!!.root.id
-            viewModel.addFilterClause(rootId)
-            advanceUntilIdle()
-            val clauseId = firstClauseId(
-                viewModel.uiState.value.query.filter.sheetDraft!!.root
-            )
-            viewModel.updateFilterField(clauseId, SmartPlaylistRuleField.Person)
-            viewModel.toggleFilterListValue(clauseId, "person-1")
-            viewModel.applyFilter()
-            advanceUntilIdle()
-            assertTrue(started.isCompleted)
-            gate.complete(Unit)
-            session.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, session.unauthorizedCalls)
-            assertNotNull(session.sessionState.value)
-        }
+        checkStalePersonName(listing)
 
-    private fun runFilterTest(block: suspend TestScope.() -> Unit) {
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                block()
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
+    private val listing = FilterListing { discovery, breadth, session ->
+        createViewModel(discovery, session, breadth).apply { load("lib-1", "Movies", "movie") }
     }
 
     private fun firstClauseId(node: SmartPlaylistRuleNode): String = when (val kind = node.kind) {
@@ -982,4 +854,136 @@ class BrowseViewModelTest {
             GenreLabels(context)
         )
     )
+
+    @Test
+    fun `load more failure retry sends one request at failed offset with active query`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        var pageTwoAttempts = 0
+        discovery.browseHandler = { request ->
+            when (request.offset) {
+                0L -> PaginatedLibraryEntries(
+                    items = (1..24).map { index ->
+                        sampleMediaEntry(id = "movie-$index", title = "Movie $index")
+                    },
+                    total = 72,
+                    offset = 0,
+                    limit = 24
+                )
+                24L -> {
+                    pageTwoAttempts += 1
+                    if (pageTwoAttempts == 1) {
+                        throw MarinerError.Network(IOException("offline"))
+                    }
+                    PaginatedLibraryEntries(
+                        items = (25..48).map { index ->
+                            sampleMediaEntry(id = "movie-$index", title = "Movie $index")
+                        },
+                        total = 72,
+                        offset = 24,
+                        limit = 24
+                    )
+                }
+                else -> error("Unexpected offset ${request.offset}")
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.setLayout(DiscoveryLayout.List)
+        viewModel.applySort(
+            DiscoverySortDraft.fromTokens(listOf("year_desc"), DiscoverySortDraft.TITLE_ASC)
+        )
+        viewModel.load("lib-1", "Movies", "movie")
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
+
+        viewModel.loadMore()
+        val failed = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.loadMoreError != null
+        }
+        val failedContent = failed.state as BrowseState.Loaded
+        assertEquals(24, failedContent.entries.size)
+        assertEquals(24L, failedContent.nextOffset)
+        assertEquals(0L, failedContent.offset)
+        assertEquals(DiscoveryLayout.List, failed.query.layout)
+        assertEquals(listOf("year_desc"), failed.query.sort.tokens)
+
+        viewModel.loadMore()
+        val recovered = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.entries.size == 48 && !state.isLoadingMore
+        }
+        advanceUntilIdle()
+        assertEquals(3, discovery.browseRequests.size)
+        assertEquals(listOf(0L, 24L, 24L), discovery.browseRequests.map { it.offset })
+        assertTrue(discovery.browseRequests.all { it.sorts == listOf("year_desc") })
+        assertNull((recovered.state as BrowseState.Loaded).loadMoreError)
+        assertFalse((recovered.state as BrowseState.Loaded).isLoadingMore)
+        assertEquals(DiscoveryLayout.List, recovered.query.layout)
+    }
+
+    @Test
+    fun `refresh failure retry sends one offset zero request with preserved query`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        var calls = 0
+        discovery.browseHandler = {
+            calls += 1
+            when (calls) {
+                1 -> PaginatedLibraryEntries(
+                    items = (1..24).map { index ->
+                        sampleMediaEntry(id = "movie-$index", title = "Initial $index")
+                    },
+                    total = 72,
+                    offset = 0,
+                    limit = 24
+                )
+                2 -> throw MarinerError.Server(500)
+                else -> PaginatedLibraryEntries(
+                    items = (1..24).map { index ->
+                        sampleMediaEntry(id = "movie-$index", title = "Refreshed $index")
+                    },
+                    total = 72,
+                    offset = 0,
+                    limit = 24
+                )
+            }
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.setLayout(DiscoveryLayout.List)
+        viewModel.applySort(
+            DiscoverySortDraft.fromTokens(listOf("year_desc"), DiscoverySortDraft.TITLE_ASC)
+        )
+        viewModel.load("lib-1", "Movies", "movie")
+        viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.entries.size == 24
+        }
+
+        viewModel.refresh()
+        val failed = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null && state.refreshError != null
+        }
+        val failedContent = failed.state as BrowseState.Loaded
+        assertEquals(24, failedContent.entries.size)
+        assertFalse(failedContent.isRefreshing)
+        assertNull(failedContent.loadMoreError)
+        assertEquals(DiscoveryLayout.List, failed.query.layout)
+        assertEquals(listOf("year_desc"), failed.query.sort.tokens)
+
+        viewModel.refresh()
+        val recovered = viewModel.uiState.awaitState {
+            val state = it.state as? BrowseState.Loaded
+            state != null &&
+                !state.isRefreshing &&
+                state.refreshError == null &&
+                state.entries.firstOrNull()?.title == "Refreshed 1"
+        }
+        advanceUntilIdle()
+        assertEquals(3, discovery.browseRequests.size)
+        assertEquals(listOf(0L, 0L, 0L), discovery.browseRequests.map { it.offset })
+        assertTrue(discovery.browseRequests.all { it.sorts == listOf("year_desc") })
+        val recoveredContent = recovered.state as BrowseState.Loaded
+        assertEquals(24, recoveredContent.entries.size)
+        assertEquals(DiscoveryLayout.List, recovered.query.layout)
+        assertEquals(listOf("year_desc"), recovered.query.sort.tokens)
+    }
 }

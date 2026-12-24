@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
@@ -30,6 +31,7 @@ class SeasonDetailViewModel @Inject constructor(
     private val errorMessages: MarinerErrorMessages,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+    private val episodePages = DistinctPages(EpisodeUi::id)
     private val mutableState = MutableStateFlow(SeasonDetailUiState())
     val uiState: StateFlow<SeasonDetailUiState> = mutableState.asStateFlow()
 
@@ -92,7 +94,10 @@ class SeasonDetailViewModel @Inject constructor(
                 val pageState = episodePageState(page, requestedOffset = 0)
                 mutableState.value = SeasonDetailUiState(
                     current.copy(
-                        episodes = page.items.map(contentMapper::episode).distinctBy { it.id },
+                        episodes = episodePages.append(
+                            emptyList(),
+                            page.items.map(contentMapper::episode)
+                        ),
                         total = page.total,
                         nextOffset = pageState.nextOffset,
                         hasMore = pageState.hasMore,
@@ -145,13 +150,11 @@ class SeasonDetailViewModel @Inject constructor(
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
                 val pageState = episodePageState(page, requestedOffset)
-                val knownIds = current.episodes.mapTo(HashSet()) { it.id }
-                val appended = page.items.map(contentMapper::episode)
-                    .filter { knownIds.add(it.id) }
+                val incoming = page.items.map(contentMapper::episode)
                 mutableState.update {
                     it.copy(
                         state = current.copy(
-                            episodes = current.episodes + appended,
+                            episodes = episodePages.append(current.episodes, incoming),
                             total = page.total,
                             nextOffset = pageState.nextOffset,
                             hasMore = pageState.hasMore,
@@ -242,7 +245,10 @@ class SeasonDetailViewModel @Inject constructor(
             mutableState.value = SeasonDetailUiState(
                 SeasonDetailState.Loaded(
                     detail = mappedDetail,
-                    episodes = page.items.map(contentMapper::episode).distinctBy { it.id },
+                    episodes = episodePages.append(
+                        emptyList(),
+                        page.items.map(contentMapper::episode)
+                    ),
                     total = page.total,
                     nextOffset = pageState.nextOffset,
                     hasMore = pageState.hasMore

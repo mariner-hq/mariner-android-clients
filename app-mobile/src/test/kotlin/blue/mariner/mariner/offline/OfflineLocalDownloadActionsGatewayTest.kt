@@ -1,86 +1,25 @@
 package blue.mariner.mariner.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import androidx.work.ExistingWorkPolicy
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
-import blue.mariner.mariner.core.offline.OfflineDatabase
-import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
 import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
-import blue.mariner.mariner.core.offline.OfflineDownloadRepository
-import blue.mariner.mariner.core.offline.OfflineFileStore
-import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
-import blue.mariner.mariner.core.session.Session
-import java.io.File
-import java.nio.file.Files
-import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineLocalDownloadActionsGatewayTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var repository: OfflineDownloadRepository
-    private lateinit var scheduler: RecordingScheduler
-    private lateinit var queue: WorkManagerDownloadQueue
-    private lateinit var sessionGateway: OfflineFakeSessionGateway
-    private lateinit var gateway: SessionOfflineDownloadsGateway
-    private var now = 1_000_000L
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-local-actions").toFile()
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = OfflineFileStore(root, clock = { now }),
-            clock = { now }
-        )
-        scheduler = RecordingScheduler()
-        queue = WorkManagerDownloadQueue(scheduler)
-        sessionGateway = OfflineFakeSessionGateway(null)
-        val coordinator = OfflineDownloadCoordinator(
-            repository,
-            queue,
-            SessionRemoteDownloadCleaner(sessionGateway)
-        )
-        gateway = SessionOfflineDownloadsGateway(
-            sessionGateway = sessionGateway,
-            repository = repository,
-            coordinator = coordinator,
-            queue = queue,
-            clock = { now }
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
     @Test
-    fun `retry local download re-enqueues failed ready row without server call`() = runBlocking {
+    fun `retry local download re-enqueues failed ready row without server call`() = gatewayTest {
         MockWebServer().use { server ->
             server.start()
             val session = connectTo(server)
@@ -169,7 +108,7 @@ class OfflineLocalDownloadActionsGatewayTest {
     }
 
     @Test
-    fun `cancel local downloading suppresses sync re-enqueue until explicit retry`() = runBlocking {
+    fun `cancel local downloading suppresses sync re-enqueue until explicit retry`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(
                 offlineJsonResponse(
@@ -273,7 +212,7 @@ class OfflineLocalDownloadActionsGatewayTest {
     }
 
     @Test
-    fun `cancel local download preserves committed ready copy`() = runBlocking {
+    fun `cancel local download preserves committed ready copy`() = gatewayTest {
         MockWebServer().use { server ->
             server.start()
             val session = connectTo(server)
@@ -303,7 +242,7 @@ class OfflineLocalDownloadActionsGatewayTest {
     }
 
     @Test
-    fun `server retry and cancel target preparation states without local work`() = runBlocking {
+    fun `server retry and cancel target preparation states without local work`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(
                 offlineJsonResponse(
@@ -427,23 +366,4 @@ class OfflineLocalDownloadActionsGatewayTest {
             )
         }
     }
-
-    private fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
-        val base = server.url("/").toString().trimEnd('/')
-        val session = offlineTestSession(serverUrl = base, userId = userId)
-        sessionGateway.sessionState.value = session
-        sessionGateway.client = MarinerApiClient(
-            baseUrl = base,
-            credentials = AuthCredentialsProvider {
-                sessionGateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return session
-    }
-
-    private fun keyFor(session: Session): OfflineAccountKey =
-        requireNotNull(OfflineAccountIdentity.from(session))
 }

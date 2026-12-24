@@ -1,8 +1,6 @@
 package blue.mariner.mariner.library
 
 import android.content.Context
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,7 +35,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -52,6 +49,7 @@ import blue.mariner.mariner.home.HomeUiState
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
+import blue.mariner.mariner.visual.applyInsets
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,7 +87,7 @@ class LibraryGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onOpenFavorites = { favorites += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         composeRule.onNode(
@@ -147,7 +145,7 @@ class LibraryGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onOpenFavorites = { favorites += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
@@ -212,7 +210,7 @@ class LibraryGeometryTest {
             },
             onRetry = { retries += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         composeRule.onNodeWithContentDescription(refreshDescription).performClick()
         composeRule.waitForIdle()
         assertEquals(1, refreshes)
@@ -301,7 +299,7 @@ class LibraryGeometryTest {
             },
             onRetry = { retries += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val hub = composeRule.onNodeWithTag("library-hub")
         hub.performScrollToIndex(4)
         composeRule.waitForIdle()
@@ -385,7 +383,7 @@ class LibraryGeometryTest {
                 )
             }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .assertIsDisplayed()
@@ -451,7 +449,7 @@ class LibraryGeometryTest {
             fontScale = 2f,
             onOpenFavorites = { favorites += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         composeRule.onNode(
             hasText(context.getString(R.string.navigation_library)) and
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
@@ -529,7 +527,7 @@ class LibraryGeometryTest {
             rtl = true,
             fontScale = 2f
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val cards = composeRule.onAllNodesWithTag("library-cover")
             .fetchSemanticsNodes()
@@ -593,7 +591,7 @@ class LibraryGeometryTest {
             libraries = listOf(library("lib-1", "أفلام", "movie", 12)),
             rtl = true
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("library-hub")
             .performScrollToNode(hasText(context.getString(R.string.favorites_title)))
@@ -624,7 +622,7 @@ class LibraryGeometryTest {
         setLibraryInShell(
             libraries = listOf(library("lib-1", longName, "movie", 128))
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val card = composeRule.onAllNodesWithTag("library-cover")[0]
             .assertIsDisplayed()
@@ -740,25 +738,6 @@ class LibraryGeometryTest {
                 content()
             }
         }
-        composeRule.waitForIdle()
-    }
-
-    private fun applyInsets(statusDp: Int, navigationDp: Int) {
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val statusPx = (statusDp * density).toInt()
-        val navigationPx = (navigationDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusPx, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
-            .setInsets(
-                WindowInsets.Type.systemBars(),
-                Insets.of(0, statusPx, 0, navigationPx)
-            )
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
         composeRule.waitForIdle()
     }
 }

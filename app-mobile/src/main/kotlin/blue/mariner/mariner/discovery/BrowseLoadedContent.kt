@@ -1,34 +1,44 @@
 package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.zIndex
 import blue.mariner.mariner.R
-import blue.mariner.mariner.artwork.ArtworkMediaCard
-import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 
@@ -36,7 +46,9 @@ import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 internal fun BrowseLoaded(
     state: BrowseUiState,
     content: BrowseState.Loaded,
-    mapper: blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper,
+    mapper: SmartPlaylistUiMapper,
+    libraryTitle: String,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenItem: (String) -> Unit,
@@ -49,310 +61,300 @@ internal fun BrowseLoaded(
     modifier: Modifier = Modifier
 ) {
     val loadingDescription = stringResource(R.string.browse_loadingAccessibility)
-    if (state.query.layout == DiscoveryLayout.List) {
-        LazyColumn(
-            modifier = modifier,
-            contentPadding = PaddingValues(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-        ) {
-            item(key = "browse-header") {
-                LibraryHeader(
-                    typeLabel = state.typeLabel,
-                    libraryType = state.libraryType,
-                    itemCount = content.total,
+    val normalizedType = state.libraryType.trim().lowercase()
+    val isTv = normalizedType == "tv" || normalizedType == "show" || normalizedType == "series"
+    val countLabel = stringResource(
+        if (isTv) R.string.browse_showCount else R.string.common_itemCount,
+        content.total
+    )
+    val aspectRatio = BrowseLayoutMetrics.posterAspectRatio(state.libraryType)
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val fontScale = LocalDensity.current.fontScale
+        val horizontalPadding = BrowseLayoutMetrics.horizontalPadding(maxWidth)
+        val gap = BrowseLayoutMetrics.gridGap(maxWidth)
+        val columns = BrowseLayoutMetrics.posterColumns(
+            viewportWidth = maxWidth,
+            horizontalPadding = horizontalPadding,
+            gap = gap,
+            fontScale = fontScale
+        )
+        val accessibleCards = BrowseLayoutMetrics.usesAccessibleLayout(fontScale)
+        val contentPadding = PaddingValues(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = MarinerSpacing.xs,
+            bottom = MarinerSpacing.xxl
+        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            BrowseHeader(
+                title = libraryTitle,
+                typeLabel = state.typeLabel,
+                countLabel = countLabel,
+                isRefreshing = content.isRefreshing,
+                onBack = onBack,
+                onRefresh = onRefresh,
+                query = state.query,
+                mapper = mapper,
+                onOpenFilters = onOpenFilters,
+                onOpenSort = onOpenSort,
+                onLayoutChange = onLayoutChange,
+                onRemoveFilterChip = onRemoveFilterChip,
+                onClearFilters = onClearFilters,
+                horizontalPadding = horizontalPadding,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (content.isRefreshing || content.refreshError != null) {
+                BrowseRefreshFeedback(
                     isRefreshing = content.isRefreshing,
-                    onRefresh = onRefresh
+                    refreshError = content.refreshError,
+                    onRefresh = onRefresh,
+                    loadingDescription = loadingDescription,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = horizontalPadding,
+                            end = horizontalPadding,
+                            top = MarinerSpacing.xs / 2f,
+                            bottom = MarinerSpacing.xs / 2f
+                        )
                 )
             }
-            item(key = "browse-query") {
-                DiscoveryQueryBar(
-                    filter = state.query.filter,
-                    sort = state.query.sort,
-                    layout = state.query.layout,
-                    mapper = mapper,
-                    onOpenFilters = onOpenFilters,
-                    onOpenSort = onOpenSort,
-                    onLayoutChange = onLayoutChange,
-                    onRemoveFilterChip = onRemoveFilterChip,
-                    onClearFilters = onClearFilters
-                )
-            }
-            if (content.isRefreshing) {
-                item(key = "browse-refreshing") {
-                    LinearProgressIndicator(
+            // Android subtracts overlapping card touch bounds from lower siblings
+            // even when the lazy viewport clips the artwork. Keep pinned controls
+            // above the scroll region in the accessibility hit-test order.
+            Box(modifier = Modifier.fillMaxWidth().weight(1f).zIndex(-1f)) {
+                if (state.query.layout == DiscoveryLayout.List) {
+                    LazyColumn(
+                        state = listState,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(MarinerSpacing.xs)
-                            .semantics { contentDescription = loadingDescription },
-                        color = MarinerPalette.PortLight,
-                        trackColor = MarinerPalette.SurfaceContainerHigh
-                    )
-                }
-            }
-            content.refreshError?.let { message ->
-                item(key = "browse-refresh-error") {
-                    MarinerInlineError(
-                        message = message,
-                        retryText = stringResource(R.string.common_tryAgain),
-                        onRetry = onRefresh
-                    )
-                }
-            }
-            if (content.entries.isEmpty()) {
-                item(key = "browse-empty") {
-                    BrowseEmptyContent(
-                        filtered = state.hasActiveFilters,
-                        onClearFilters = onClearFilters
-                    )
-                }
-            } else {
-                listItemsIndexed(
-                    items = content.entries,
-                    key = { index, entry -> "${entry.dedupeKey}-$index" }
-                ) { _, entry ->
-                    BrowseEntryRow(
-                        entry = entry,
-                        onOpenItem = onOpenItem,
-                        onOpenShow = onOpenShow
-                    )
-                }
-                item(key = "browse-footer") {
-                    BrowseFooter(content = content, onLoadMore = onLoadMore)
-                }
-            }
-        }
-    } else {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = MarinerSpacing.minTouchTarget * 3),
-            modifier = modifier,
-            contentPadding = PaddingValues(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-        ) {
-            item(key = "browse-header", span = { GridItemSpan(maxLineSpan) }) {
-                LibraryHeader(
-                    typeLabel = state.typeLabel,
-                    libraryType = state.libraryType,
-                    itemCount = content.total,
-                    isRefreshing = content.isRefreshing,
-                    onRefresh = onRefresh
-                )
-            }
-            item(key = "browse-query", span = { GridItemSpan(maxLineSpan) }) {
-                DiscoveryQueryBar(
-                    filter = state.query.filter,
-                    sort = state.query.sort,
-                    layout = state.query.layout,
-                    mapper = mapper,
-                    onOpenFilters = onOpenFilters,
-                    onOpenSort = onOpenSort,
-                    onLayoutChange = onLayoutChange,
-                    onRemoveFilterChip = onRemoveFilterChip,
-                    onClearFilters = onClearFilters
-                )
-            }
-            if (content.isRefreshing) {
-                item(key = "browse-refreshing", span = { GridItemSpan(maxLineSpan) }) {
-                    LinearProgressIndicator(
+                            .fillMaxSize()
+                            .testTag("browse-list"),
+                        contentPadding = contentPadding,
+                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+                    ) {
+                        if (content.entries.isEmpty()) {
+                            item(key = "browse-empty") {
+                                BrowseEmptyContent(
+                                    filtered = state.hasActiveFilters,
+                                    onClearFilters = onClearFilters,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            listItemsIndexed(
+                                items = content.entries,
+                                key = { index, entry -> "${entry.dedupeKey}-$index" }
+                            ) { _, entry ->
+                                BrowseListRow(
+                                    entry = entry,
+                                    aspectRatio = aspectRatio,
+                                    onOpenItem = onOpenItem,
+                                    onOpenShow = onOpenShow
+                                )
+                            }
+                            item(key = "browse-footer") {
+                                BrowseFooter(content = content, onLoadMore = onLoadMore)
+                            }
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        state = gridState,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(MarinerSpacing.xs)
-                            .semantics { contentDescription = loadingDescription },
-                        color = MarinerPalette.PortLight,
-                        trackColor = MarinerPalette.SurfaceContainerHigh
-                    )
+                            .fillMaxSize()
+                            .testTag("browse-grid"),
+                        contentPadding = contentPadding,
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (accessibleCards) MarinerSpacing.md else gap
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        if (content.entries.isEmpty()) {
+                            item(key = "browse-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                BrowseEmptyContent(
+                                    filtered = state.hasActiveFilters,
+                                    onClearFilters = onClearFilters,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = content.entries,
+                                key = { index, entry -> "${entry.dedupeKey}-$index" }
+                            ) { _, entry ->
+                                if (accessibleCards) {
+                                    BrowseAccessibleCard(
+                                        entry = entry,
+                                        aspectRatio = aspectRatio,
+                                        onOpenItem = onOpenItem,
+                                        onOpenShow = onOpenShow
+                                    )
+                                } else {
+                                    BrowsePosterCard(
+                                        entry = entry,
+                                        aspectRatio = aspectRatio,
+                                        onOpenItem = onOpenItem,
+                                        onOpenShow = onOpenShow
+                                    )
+                                }
+                            }
+                            item(
+                                key = "browse-footer",
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) {
+                                BrowseFooter(content = content, onLoadMore = onLoadMore)
+                            }
+                        }
+                    }
                 }
             }
-            content.refreshError?.let { message ->
-                item(key = "browse-refresh-error", span = { GridItemSpan(maxLineSpan) }) {
-                    MarinerInlineError(
-                        message = message,
-                        retryText = stringResource(R.string.common_tryAgain),
-                        onRetry = onRefresh
-                    )
+            content.loadMoreError?.let { message ->
+                val genericMessage = stringResource(R.string.browse_loadMoreFailed)
+                val visibleMessage = if (message == genericMessage) {
+                    stringResource(R.string.browse_loadMoreFailedCompact)
+                } else {
+                    message
                 }
-            }
-            if (content.entries.isEmpty()) {
-                item(key = "browse-empty", span = { GridItemSpan(maxLineSpan) }) {
-                    BrowseEmptyContent(
-                        filtered = state.hasActiveFilters,
-                        onClearFilters = onClearFilters
-                    )
-                }
-            } else {
-                itemsIndexed(
-                    items = content.entries,
-                    key = { index, entry -> "${entry.dedupeKey}-$index" }
-                ) { _, entry ->
-                    BrowseEntryCard(
-                        entry = entry,
-                        onOpenItem = onOpenItem,
-                        onOpenShow = onOpenShow
-                    )
-                }
-                item(key = "browse-footer", span = { GridItemSpan(maxLineSpan) }) {
-                    BrowseFooter(
-                        content = content,
-                        onLoadMore = onLoadMore
-                    )
-                }
+                BrowseRecoveryBar(
+                    visibleMessage = visibleMessage,
+                    accessibilityMessage = message,
+                    retryText = stringResource(R.string.common_tryAgain),
+                    retryActionDescription = stringResource(R.string.browse_retryLoadMore),
+                    onRetry = onLoadMore,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = horizontalPadding,
+                            end = horizontalPadding,
+                            top = MarinerSpacing.xs / 2f,
+                            bottom = MarinerSpacing.xs / 2f
+                        )
+                        .testTag("browse-load-more-error"),
+                    retryModifier = Modifier.testTag("browse-retry-load-more")
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BrowseEmptyContent(filtered: Boolean, onClearFilters: () -> Unit) {
+private fun BrowseRefreshFeedback(
+    isRefreshing: Boolean,
+    refreshError: String?,
+    onRefresh: () -> Unit,
+    loadingDescription: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.testTag("browse-refresh-feedback"),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        if (isRefreshing) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(MarinerSpacing.xs)
+                    .semantics {
+                        contentDescription = loadingDescription
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                color = MarinerPalette.PortLight,
+                trackColor = MarinerPalette.SurfaceContainerHigh
+            )
+        }
+        refreshError?.let { message ->
+            val genericMessage = stringResource(R.string.browse_refreshFailed)
+            val visibleMessage = if (message == genericMessage) {
+                stringResource(R.string.browse_refreshFailedCompact)
+            } else {
+                message
+            }
+            BrowseRecoveryBar(
+                visibleMessage = visibleMessage,
+                accessibilityMessage = message,
+                retryText = stringResource(R.string.common_tryAgain),
+                retryActionDescription = stringResource(R.string.browse_retryRefresh),
+                onRetry = onRefresh,
+                modifier = Modifier.testTag("browse-refresh-error"),
+                retryModifier = Modifier.testTag("browse-retry-refresh")
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowseEmptyContent(
+    filtered: Boolean,
+    onClearFilters: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     if (filtered) {
         MarinerMessage(
             title = stringResource(R.string.browse_noMatchesTitle),
             message = stringResource(R.string.browse_noMatchesMessage),
             actionText = stringResource(R.string.browse_clearFilters),
             onAction = onClearFilters,
-            modifier = Modifier.fillMaxWidth()
+            modifier = modifier
         )
     } else {
-        EmptyBrowse(modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun LibraryHeader(
-    typeLabel: String,
-    libraryType: String,
-    itemCount: Long,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit
-) {
-    val refreshDescription = stringResource(R.string.browse_refreshDescription)
-    val normalizedType = libraryType.trim().lowercase()
-    val isTv = normalizedType == "tv" || normalizedType == "show" || normalizedType == "series"
-    val countLabel = stringResource(
-        if (isTv) R.string.browse_showCount else R.string.common_itemCount,
-        itemCount
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            modifier = modifier.padding(vertical = MarinerSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            if (typeLabel.isNotBlank()) {
-                Text(
-                    text = typeLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.PortLight
-                )
-            }
-            Text(
-                text = countLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
+            MarinerMessage(
+                title = stringResource(R.string.browse_emptyTitle),
+                message = stringResource(R.string.browse_emptyMessage)
             )
         }
-        MarinerSecondaryButton(
-            text = stringResource(R.string.browse_refresh),
-            onClick = onRefresh,
-            modifier = Modifier.semantics { contentDescription = refreshDescription },
-            enabled = !isRefreshing
-        )
     }
-}
-
-@Composable
-private fun EmptyBrowse(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(vertical = MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.browse_emptyTitle),
-            message = stringResource(R.string.browse_emptyMessage)
-        )
-    }
-}
-
-@Composable
-private fun BrowseEntryCard(
-    entry: DiscoveryEntryUi,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    val separator = stringResource(R.string.common_listSeparator)
-    val noArtworkDescription = stringResource(R.string.home_noPosterDescription)
-    val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-        .joinToString(separator)
-        .takeIf { it.isNotEmpty() }
-    val artworkDescription = if (entry.hasArtwork) null else noArtworkDescription
-    ArtworkMediaCard(
-        title = entry.title,
-        subtitle = subtitle,
-        artworkContentDescription = artworkDescription,
-        artworkPath = entry.artworkPath,
-        onClick = {
-            when (entry.kind) {
-                DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-            }
-        }
-    )
-}
-
-@Composable
-private fun BrowseEntryRow(
-    entry: DiscoveryEntryUi,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    val title = entry.title.ifBlank { stringResource(R.string.detail_untitled) }
-    DiscoveryActionRow(
-        title = title,
-        subtitle = entry.subtitle,
-        metadata = entry.metadata,
-        hasArtwork = entry.hasArtwork,
-        artworkPath = entry.artworkPath,
-        openDescription = stringResource(R.string.browse_openDescription, title),
-        onClick = {
-            when (entry.kind) {
-                DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-            }
-        }
-    )
 }
 
 @Composable
 private fun BrowseFooter(content: BrowseState.Loaded, onLoadMore: () -> Unit) {
+    // The pinned retry replaces the button's touch target. Keep the footer's
+    // key, row gap and padding so the lazy layout cannot clamp the last page up.
+    val padding = MarinerSpacing.md
+    if (content.loadMoreError != null) {
+        Spacer(Modifier.height(padding * 2))
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
+            .padding(vertical = padding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         when {
-            content.loadMoreError != null -> MarinerInlineError(
-                message = content.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            content.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (content.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
+            content.hasMore -> TextButton(
                 onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !content.isLoadingMore
-            )
+                modifier = Modifier
+                    .heightIn(min = MarinerSpacing.minTouchTarget)
+                    .testTag("browse-load-more"),
+                enabled = !content.isLoadingMore,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MarinerPalette.PortLight,
+                    disabledContentColor = MarinerPalette.TextMuted
+                ),
+                contentPadding = PaddingValues(
+                    horizontal = MarinerSpacing.lg,
+                    vertical = MarinerSpacing.xs
+                )
+            ) {
+                Text(
+                    text = stringResource(
+                        if (content.isLoadingMore) {
+                            R.string.common_loadingMore
+                        } else {
+                            R.string.common_loadMore
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
             else -> Text(
                 text = stringResource(R.string.browse_endOfLibrary),
                 style = MaterialTheme.typography.bodySmall,

@@ -6,12 +6,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,8 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
@@ -55,13 +63,19 @@ internal fun HomeLoaded(
     listState: LazyListState
 ) {
     val content = state.content
+    val density = LocalDensity.current
+    val safeTop = with(density) {
+        WindowInsets.safeDrawing.getTop(this).toDp()
+    }
     if (content.isEmpty &&
         content.libraries.isEmpty() &&
         partySpotlight == null &&
         partyInvite == null
     ) {
         Box(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -126,7 +140,8 @@ internal fun HomeLoaded(
                 HomeMediaRail(
                     key = "upnext",
                     title = upNextTitle,
-                    cards = remaining.upNext
+                    cards = remaining.upNext,
+                    wide = true
                 )
             )
         }
@@ -164,7 +179,15 @@ internal fun HomeLoaded(
     }
     val remainingRails = if (primaryRail == null) emptyList() else rails.drop(1)
     val hasFeedback = maintenanceNotice != null || state.isRefreshing || state.refreshError != null
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                )
+            )
+    ) {
         val maxFeedbackHeight = maxHeight * 0.45f
         Column(modifier = Modifier.fillMaxSize()) {
             if (hasFeedback) {
@@ -174,24 +197,32 @@ internal fun HomeLoaded(
                     maintenanceNotice = maintenanceNotice,
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice,
                     onRefresh = onRefresh,
-                    maxHeight = maxFeedbackHeight
+                    maxHeight = maxFeedbackHeight,
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+                    )
                 )
             }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 val feedHeight = maxHeight
                 val feedWidth = maxWidth
+                val topInset = if (hasFeedback) 0.dp else safeTop
+                val metricsHeight = (feedHeight - topInset).coerceAtLeast(0.dp)
                 val horizontalPadding = HomeLayoutMetrics.horizontalPadding(feedWidth)
                 val posterWidth = HomeLayoutMetrics.posterWidth(feedWidth)
                 val coverWidth = HomeLayoutMetrics.libraryCoverWidth(feedWidth)
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (spotlight == null) {
                         Box(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = topInset),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             HomeMasthead(
                                 refreshEnabled = refreshEnabled,
                                 onRefresh = onRefresh,
+                                horizontalPadding = horizontalPadding,
                                 modifier = Modifier
                                     .widthIn(max = MarinerSpacing.maxContentWidth)
                                     .fillMaxWidth()
@@ -205,22 +236,25 @@ internal fun HomeLoaded(
                             .weight(1f)
                             .testTag("home-feed"),
                         contentPadding = PaddingValues(
-                            top = if (spotlight == null) MarinerSpacing.sm else MarinerSpacing.xs,
+                            top = if (spotlight == null) MarinerSpacing.sm else 0.dp,
                             bottom = MarinerSpacing.xxl
                         ),
-                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+                        verticalArrangement = Arrangement.spacedBy(
+                            HomeLayoutMetrics.sectionSpacing
+                        )
                     ) {
                         spotlight?.let { lead ->
                             item(key = "spotlight") {
                                 HomeSpotlightCard(
                                     spotlight = lead,
                                     viewportWidth = feedWidth,
-                                    viewportHeight = feedHeight,
+                                    viewportHeight = metricsHeight,
                                     refreshEnabled = refreshEnabled,
                                     onRefresh = onRefresh,
                                     onOpenItem = onOpenItem,
                                     onOpenShow = onOpenShow,
-                                    onPlay = onPlay
+                                    onPlay = onPlay,
+                                    topInset = topInset
                                 )
                             }
                         }
@@ -252,11 +286,11 @@ internal fun HomeLoaded(
                             primaryRail?.let { rail ->
                                 homeMediaRailItems(
                                     rail = rail,
-                                    viewportHeight = feedHeight,
                                     posterWidth = posterWidth,
                                     horizontalPadding = horizontalPadding,
                                     onOpenItem = onOpenItem,
-                                    onOpenShow = onOpenShow
+                                    onOpenShow = onOpenShow,
+                                    onPlay = onPlay
                                 )
                             }
                         }
@@ -367,17 +401,18 @@ internal fun HomeLoaded(
                         remainingRails.forEach { rail ->
                             homeMediaRailItems(
                                 rail = rail,
-                                viewportHeight = feedHeight,
                                 posterWidth = posterWidth,
                                 horizontalPadding = horizontalPadding,
                                 onOpenItem = onOpenItem,
-                                onOpenShow = onOpenShow
+                                onOpenShow = onOpenShow,
+                                onPlay = onPlay
                             )
                         }
                     }
                 }
             }
         }
+        HomeStatusScrim(listState, safeTop, spotlight != null)
     }
 }
 

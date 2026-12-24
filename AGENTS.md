@@ -101,7 +101,8 @@ Commands:
   exceptions. Tests use `assert`/JUnit assertions and fakes over mocking
   frameworks.
 - Every behavior has JVM unit tests; Compose UI tests cover screen behavior as
-  screens land. No disabled, skipped or focused tests.
+  screens land. No disabled, skipped or focused tests. For shared setup in
+  `src/test`, follow ADR-004's fixture naming rule.
 
 ### Apps and UI
 

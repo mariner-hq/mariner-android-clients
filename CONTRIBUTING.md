@@ -23,6 +23,8 @@ under those terms.
 3. Follow the code style and architecture conventions in
    [`AGENTS.md`](AGENTS.md) and the ADRs.
 4. Add or update tests for new behavior and bug fixes.
+   Keep reusable setup in internal `*Fixture.kt` or `*Fixtures.kt` files
+   under `src/test` (ADR-004).
 5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates,
    including the `lint` gate's ktlint and Android debug lint coverage for the
    mobile shell, both TV flavors and all six Android core modules (`api`,

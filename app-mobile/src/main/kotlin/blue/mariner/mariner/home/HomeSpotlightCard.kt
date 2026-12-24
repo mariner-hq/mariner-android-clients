@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,17 +35,40 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
+import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRemoteImage
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToInt
+
+private val SpotlightActionsMaxWidth: Dp = MarinerSpacing.minTouchTarget * 9.5f
+private val EyebrowRuleWidth: Dp = MarinerSpacing.xl
+private val EyebrowRuleHeight: Dp = MarinerSpacing.xs / 4
+private val EyebrowGap: Dp = MarinerSpacing.sm + MarinerSpacing.xs / 2f
+private const val EYEBROW_TRACKING_EM = 0.1125f
+private const val AMBIENT_DARK_ALPHA = 0.34f
+private const val AMBIENT_LIGHT_ALPHA = 0.16f
+private const val AMBIENT_TAIL_ALPHA = 0.42f
+internal const val DARK_SCRIM_TOP_ALPHA = 0.88f
+internal const val LIGHT_SCRIM_TOP_ALPHA = 0.94f
+private const val DARK_SCRIM_BASE_ALPHA = 0.58f
+private const val LIGHT_SCRIM_BASE_ALPHA = 0.76f
+private const val SCRIM_FADE_EXTENSION = 0.14f
+private const val SCRIM_FADE_MAX = 0.48f
+private const val FEATHER_START_ALPHA = 0.18f
+private const val FEATHER_MID_ALPHA = 0.82f
+private const val FEATHER_DEEP_ALPHA = 0.95f
+private const val RULE_ALPHA = 0.6f
+private const val OVERVIEW_LINE_LIMIT = 2
 
 /** Immersive backdrop hero that promotes the lead card from the `/home` feed. */
 @Composable
@@ -53,7 +81,9 @@ internal fun HomeSpotlightCard(
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     onPlay: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    imageLoader: MarinerImageLoader = MarinerImageLoader.Shared,
+    topInset: Dp = 0.dp
 ) {
     val card = spotlight.card
     val artPath = card.backdropPath ?: card.posterPath
@@ -63,9 +93,12 @@ internal fun HomeSpotlightCard(
         MarinerImageRendition.Card
     }
     val density = LocalDensity.current
+    val isLight = LocalMarinerThemeSnapshot.current.isLight
     val screenPadding = HomeLayoutMetrics.horizontalPadding(viewportWidth)
+    val compactHeight = HomeLayoutMetrics.isCompactHeight(viewportHeight)
     val stackActions = density.fontScale >= 1.5f
     var contentHeight by remember { mutableStateOf(0.dp) }
+    val ambient = rememberHomeAmbientTint(artPath, rendition, imageLoader)
     val detailsAction: (() -> Unit)? = when (card.destination) {
         HomeCardDestination.Item -> ({ onOpenItem(card.id) })
         HomeCardDestination.Show -> ({ onOpenShow(card.id) })
@@ -88,6 +121,56 @@ internal fun HomeSpotlightCard(
     val overlap = HomeLayoutMetrics.heroOverlap(artHeight, viewportHeight)
     val verticalSpacing = HomeLayoutMetrics.heroVerticalSpacing(viewportHeight)
     val bottomPadding = HomeLayoutMetrics.heroBottomPadding(viewportHeight)
+    val titleStyle = spotlightTitleStyle(
+        title = card.title,
+        viewportWidth = viewportWidth,
+        screenPadding = screenPadding,
+        compactHeight = compactHeight
+    )
+    val eyebrowStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = EYEBROW_TRACKING_EM.em
+    )
+    val imageHeight = artHeight + topInset
+    val scrimEnd = if (imageHeight > 0.dp) {
+        ((topInset + MarinerSpacing.minTouchTarget + MarinerSpacing.lg) / imageHeight)
+            .coerceIn(0.18f, 0.42f)
+    } else {
+        0.28f
+    }
+    val scrimClear = (scrimEnd + SCRIM_FADE_EXTENSION).coerceAtMost(SCRIM_FADE_MAX)
+    val scrimColor = if (isLight) MarinerPalette.Background else MarinerPalette.OverlayScrim
+    val scrimTopAlpha = if (isLight) LIGHT_SCRIM_TOP_ALPHA else DARK_SCRIM_TOP_ALPHA
+    val scrimBaseAlpha = if (isLight) LIGHT_SCRIM_BASE_ALPHA else DARK_SCRIM_BASE_ALPHA
+    val artOverlay = Brush.verticalGradient(
+        colorStops = buildList {
+            add(0f to scrimColor.copy(alpha = scrimTopAlpha))
+            add(scrimEnd to scrimColor.copy(alpha = scrimBaseAlpha))
+            add(scrimClear to Color.Transparent)
+            add(0.52f to Color.Transparent)
+            add(0.58f to MarinerPalette.Background.copy(alpha = FEATHER_START_ALPHA))
+            add(0.66f to MarinerPalette.Background.copy(alpha = FEATHER_MID_ALPHA))
+            add(0.76f to MarinerPalette.Background.copy(alpha = FEATHER_DEEP_ALPHA))
+            add(0.86f to MarinerPalette.Background)
+            add(1f to MarinerPalette.Background)
+        }.toTypedArray()
+    )
+    val artPlaceholder = Brush.verticalGradient(
+        colors = listOf(MarinerPalette.MaritimeInner, MarinerPalette.Background)
+    )
+    val ambientBrush = ambient?.let { tint ->
+        val alpha = if (isLight) AMBIENT_LIGHT_ALPHA else AMBIENT_DARK_ALPHA
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0f to Color.Transparent,
+                0.46f to Color.Transparent,
+                0.60f to tint.copy(alpha = alpha),
+                0.76f to tint.copy(alpha = alpha * 0.78f),
+                0.90f to tint.copy(alpha = alpha * AMBIENT_TAIL_ALPHA),
+                1f to Color.Transparent
+            )
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -97,40 +180,43 @@ internal fun HomeSpotlightCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(artHeight)
+                .height(imageHeight)
+                .background(artPlaceholder)
                 .testTag("home-spotlight-backdrop")
         ) {
             MarinerRemoteImage(
                 path = artPath,
                 contentDescription = null,
                 rendition = rendition,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                loader = imageLoader
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to MarinerPalette.OverlayScrim,
-                                0.34f to MarinerPalette.OverlayScrim.copy(alpha = 0.52f),
-                                0.74f to MarinerPalette.Background.copy(alpha = 0.88f),
-                                1f to MarinerPalette.Background
-                            )
-                        )
-                    )
+                    .background(artOverlay)
+            )
+        }
+        if (ambientBrush != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(ambientBrush)
+                    .testTag("home-spotlight-ambient")
             )
         }
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .padding(top = topInset)
                 .widthIn(max = MarinerSpacing.maxContentWidth)
                 .fillMaxWidth()
         ) {
             HomeMasthead(
                 refreshEnabled = refreshEnabled,
                 onRefresh = onRefresh,
-                overMedia = true
+                overMedia = true,
+                horizontalPadding = screenPadding
             )
         }
         Column(
@@ -141,29 +227,46 @@ internal fun HomeSpotlightCard(
                 .padding(
                     start = screenPadding,
                     end = screenPadding,
-                    top = artHeight - overlap,
+                    top = imageHeight - overlap,
                     bottom = bottomPadding
                 )
-                .testTag("home-spotlight-content")
+                .testTag("home-spotlight-content"),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = SpotlightLockupMaxWidth)
                     .fillMaxWidth()
                     .onSizeChanged { size ->
                         contentHeight = with(density) { size.height.toDp() }
                     },
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing)
             ) {
-                Text(
-                    text = sourceLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.Accent
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        EyebrowGap,
+                        Alignment.CenterHorizontally
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EyebrowRule()
+                    Text(
+                        text = sourceLabel.uppercase(),
+                        style = eyebrowStyle,
+                        color = MarinerPalette.PortLight,
+                        textAlign = TextAlign.Center
+                    )
+                    EyebrowRule()
+                }
                 Text(
                     text = card.title,
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = titleStyle,
                     color = MarinerPalette.TextFoam,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
+                        .heightIn(min = MarinerSpacing.minTouchTarget)
                         .testTag("home-spotlight-title")
                         .then(
                             if (detailsAction != null) {
@@ -177,15 +280,23 @@ internal fun HomeSpotlightCard(
                 if (metadata.isNotEmpty()) {
                     Text(
                         text = metadata,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MarinerPalette.OnSurfaceVariant
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MarinerPalette.OnSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (overview != null) {
                     Text(
                         text = overview,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.TextMuted
+                        color = MarinerPalette.TextMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = OVERVIEW_LINE_LIMIT,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (progress != null) {
@@ -207,6 +318,17 @@ internal fun HomeSpotlightCard(
 }
 
 @Composable
+private fun EyebrowRule() {
+    Box(
+        modifier = Modifier
+            .width(EyebrowRuleWidth)
+            .height(EyebrowRuleHeight)
+            .clip(RoundedCornerShape(EyebrowRuleHeight))
+            .background(MarinerPalette.PortLight.copy(alpha = RULE_ALPHA))
+    )
+}
+
+@Composable
 private fun spotlightMetadata(card: HomeCard, separator: String): String {
     val context = homeCardMetadata(card)
     return listOfNotNull(card.subtitle, context)
@@ -221,35 +343,35 @@ private fun SpotlightProgress(progress: Float, remainingMinutes: Int?) {
         (progress * 100f).roundToInt()
     )
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .widthIn(max = SpotlightActionsMaxWidth)
+            .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(MarinerSpacing.xs)
-                .semantics { contentDescription = percentageLabel },
-            color = MarinerPalette.PortLight,
-            trackColor = MarinerPalette.SurfaceContainerHigh
+        HomeProgressLine(
+            progress = progress,
+            contentDescription = percentageLabel,
+            modifier = Modifier.fillMaxWidth(),
+            trackColor = MarinerPalette.OnSurface.copy(alpha = 0.18f),
+            progressColor = MarinerPalette.PortLight
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = percentageLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.PortLight,
-                modifier = Modifier.weight(1f)
+                color = MarinerPalette.PortLight
             )
             remainingMinutes?.let { minutes ->
+                Spacer(modifier = Modifier.width(MarinerSpacing.sm))
                 Text(
                     text = stringResource(R.string.home_minutesLeft, minutes),
                     style = MaterialTheme.typography.labelMedium,
                     color = MarinerPalette.OnSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f)
+                    textAlign = TextAlign.End
                 )
             }
         }
@@ -278,81 +400,59 @@ private fun SpotlightActions(
     } else {
         stringResource(R.string.playback_playItem, card.title)
     }
+    val playAction: @Composable (Modifier) -> Unit = { actionModifier ->
+        if (card.isPlayable) {
+            HomeAccentCapsule(
+                text = playLabel,
+                onClick = { onPlay(card.id, card.title) },
+                modifier = actionModifier
+                    .testTag("home-spotlight-play")
+                    .semantics { contentDescription = playDescription },
+                leadingIcon = { tint -> HomePlayIcon(tint = tint) }
+            )
+        }
+    }
+    val detailsActionContent: @Composable (Modifier) -> Unit = { actionModifier ->
+        if (detailsAction != null) {
+            val primary = !card.isPlayable
+            val actionModifierWithSemantics = actionModifier
+                .testTag("home-spotlight-details")
+                .semantics { contentDescription = detailsDescription }
+            if (primary) {
+                HomeAccentCapsule(
+                    text = detailsLabel,
+                    onClick = detailsAction,
+                    modifier = actionModifierWithSemantics,
+                    leadingIcon = { tint -> HomeInfoIcon(tint = tint) }
+                )
+            } else {
+                HomeSecondaryCapsule(
+                    text = detailsLabel,
+                    onClick = detailsAction,
+                    modifier = actionModifierWithSemantics,
+                    leadingIcon = { tint -> HomeInfoIcon(tint = tint) }
+                )
+            }
+        }
+    }
     if (stacked) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            if (card.isPlayable) {
-                MarinerPrimaryButton(
-                    text = playLabel,
-                    onClick = { onPlay(card.id, card.title) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home-spotlight-play")
-                        .semantics { contentDescription = playDescription }
-                )
-            }
-            if (detailsAction != null) {
-                DetailsAction(
-                    label = detailsLabel,
-                    description = detailsDescription,
-                    primary = !card.isPlayable,
-                    onClick = detailsAction,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            playAction(Modifier.fillMaxWidth())
+            detailsActionContent(Modifier.fillMaxWidth())
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            modifier = Modifier
+                .widthIn(max = SpotlightActionsMaxWidth)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (card.isPlayable) {
-                MarinerPrimaryButton(
-                    text = playLabel,
-                    onClick = { onPlay(card.id, card.title) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home-spotlight-play")
-                        .semantics { contentDescription = playDescription }
-                )
-            }
-            if (detailsAction != null) {
-                DetailsAction(
-                    label = detailsLabel,
-                    description = detailsDescription,
-                    primary = !card.isPlayable,
-                    onClick = detailsAction,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            playAction(Modifier.weight(1f))
+            detailsActionContent(Modifier.weight(1f))
         }
-    }
-}
-
-@Composable
-private fun DetailsAction(
-    label: String,
-    description: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val actionModifier = modifier
-        .testTag("home-spotlight-details")
-        .semantics { contentDescription = description }
-    if (primary) {
-        MarinerPrimaryButton(
-            text = label,
-            onClick = onClick,
-            modifier = actionModifier
-        )
-    } else {
-        MarinerSecondaryButton(
-            text = label,
-            onClick = onClick,
-            modifier = actionModifier
-        )
     }
 }

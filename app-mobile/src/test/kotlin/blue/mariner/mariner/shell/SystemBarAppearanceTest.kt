@@ -7,6 +7,7 @@ import android.graphics.Insets
 import android.os.Build
 import android.view.WindowInsets
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -286,7 +287,8 @@ class SystemBarAppearanceTest {
         assertSystemBars(
             scenario,
             useLightIcons = false,
-            expectedBackground = Color(0xFFF8FAFC)
+            expectedBackground = Color(0xFFF8FAFC),
+            statusBleedsPhoto = true
         )
 
         harness.selectTab(blue.mariner.mariner.navigation.PrimaryDestination.Account)
@@ -329,7 +331,8 @@ class SystemBarAppearanceTest {
     private fun assertSystemBars(
         scenario: ActivityScenario<MainActivity>,
         useLightIcons: Boolean,
-        expectedBackground: Color
+        expectedBackground: Color,
+        statusBleedsPhoto: Boolean = false
     ) {
         composeRule.waitForIdle()
         scenario.onActivity { activity -> applySyntheticInsets(activity) }
@@ -358,7 +361,11 @@ class SystemBarAppearanceTest {
                 )
                 assertFalse(controller.isAppearanceLightNavigationBars)
             }
-            assertRenderedInsetBackgrounds(activity, expectedBackground.toArgb())
+            assertRenderedInsetBackgrounds(
+                activity,
+                expectedBackground.toArgb(),
+                statusBleedsPhoto = statusBleedsPhoto
+            )
         }
     }
 
@@ -385,7 +392,11 @@ class SystemBarAppearanceTest {
         activity.window.decorView.dispatchApplyWindowInsets(insets)
     }
 
-    private fun assertRenderedInsetBackgrounds(activity: MainActivity, expected: Int) {
+    private fun assertRenderedInsetBackgrounds(
+        activity: MainActivity,
+        expected: Int,
+        statusBleedsPhoto: Boolean = false
+    ) {
         val bar = syntheticBarInsetPx(activity)
         val decor = activity.window.decorView
         assertTrue("Decor view must be laid out", decor.width > 0 && decor.height > 0)
@@ -419,11 +430,23 @@ class SystemBarAppearanceTest {
             Bitmap.Config.ARGB_8888
         )
         decor.draw(Canvas(rendered))
-        assertEquals(
-            "Status inset rendered background",
-            expected,
-            rendered.getPixel(decor.width / 2, (bar / 2).coerceAtLeast(1))
-        )
+        val statusPixel = rendered.getPixel(decor.width / 2, (bar / 2).coerceAtLeast(1))
+        if (statusBleedsPhoto) {
+            // Loaded Home paints its cinematic photograph behind the status
+            // bar with a theme-aware top scrim. Keep the rendered strip light
+            // enough for the dark status icons selected for this light theme.
+            assertTrue(
+                "Status inset photo bleed must preserve light-theme contrast: " +
+                    Color(statusPixel).luminance(),
+                Color(statusPixel).luminance() >= 0.75f
+            )
+        } else {
+            assertEquals(
+                "Status inset rendered background",
+                expected,
+                statusPixel
+            )
+        }
         assertEquals(
             "Navigation inset rendered background",
             expected,
