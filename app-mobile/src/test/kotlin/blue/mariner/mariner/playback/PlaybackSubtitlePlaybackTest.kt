@@ -415,8 +415,12 @@ Reanchor cue
     fun `burn in only track on hls restarts session with subtitle track id`() = runTest {
         val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        gateway.subtitleVttFetchHandler = {
+            SubtitleVttFetchResult.Success(vtt("00:00:10.000", "00:00:20.000", "Text only"))
+        }
         gateway.subtitlesHandler = {
             listOf(
+                samplePlaybackSubtitleTrack(id = "text", language = "fr"),
                 samplePlaybackSubtitleTrack(
                     id = "pgs",
                     language = "en",
@@ -438,7 +442,8 @@ Reanchor cue
         assertEquals(null, gateway.startHlsRequests.single().subtitleTrackId)
         engine.emit(PlaybackEngineEvent.Ready)
         val initial = viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
-        val option = (initial.extras.subtitles as PlaybackSubtitlesUi.Loaded).options.single()
+        val option = (initial.extras.subtitles as PlaybackSubtitlesUi.Loaded).options
+            .single { it.id == "pgs" }
         assertTrue(option.selectable)
         assertTrue(option.burnable)
         assertFalse(option.selected)
@@ -453,6 +458,25 @@ Reanchor cue
         assertEquals("pgs", selected.extras.selectedSubtitleId)
         assertFalse(selected.extras.offSubtitleSelected)
         assertNull(selected.extras.forcedSubtitleLabel)
+
+        engine.positionMs = 15_000L
+        viewModel.selectSubtitle(null)
+        awaitCondition { gateway.startHlsRequests.size == 3 && engine.prepares.size == 3 }
+        assertNull(gateway.startHlsRequests.last().subtitleTrackId)
+        assertEquals(15.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertTrue(viewModel.uiState.value.extras.offSubtitleSelected)
+
+        viewModel.selectSubtitle("pgs")
+        awaitCondition { engine.prepares.size == 4 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.selectSubtitle("text")
+        awaitCondition { engine.prepares.size == 5 }
+        assertNull(gateway.startHlsRequests.last().subtitleTrackId)
+        engine.emit(PlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitState { it.extras.subtitleOverlayText == "Text only" }
         viewModel.close()
     }
 
@@ -538,11 +562,16 @@ Reanchor cue
             engine.prepares.size == 2 && gateway.startHlsRequests.size == 2
         }
         assertEquals("pgs-2", gateway.startHlsRequests.last().subtitleTrackId)
+        viewModel.selectSubtitle(null)
+        assertTrue(viewModel.uiState.value.extras.pendingSubtitleSelection)
+        engine.emit(PlaybackEngineEvent.Ready)
+        awaitCondition { engine.prepares.size == 3 }
+        assertNull(gateway.startHlsRequests.last().subtitleTrackId)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && !it.extras.pendingSubtitleSelection
         }
-        assertEquals(2, engine.prepares.size)
+        assertEquals(3, engine.prepares.size)
         viewModel.close()
     }
 

@@ -6,11 +6,11 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.SmartPlaylistResponse
+import blue.mariner.mariner.core.api.offsetPage
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.appendDistinctEntries
 import blue.mariner.mariner.discovery.firstDistinctEntries
-import blue.mariner.mariner.discovery.offsetPage
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway

@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.api.offsetPage
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -91,7 +91,7 @@ class SeasonDetailViewModel @Inject constructor(
                 )
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
-                val pageState = episodePageState(page, requestedOffset = 0)
+                val pageState = page.offsetPage(requestedOffset = 0)
                 mutableState.value = SeasonDetailUiState(
                     current.copy(
                         episodes = episodePages.append(
@@ -99,7 +99,7 @@ class SeasonDetailViewModel @Inject constructor(
                             page.items.map(contentMapper::episode)
                         ),
                         total = page.total,
-                        nextOffset = pageState.nextOffset,
+                        nextOffset = pageState.nextOffsetInt,
                         hasMore = pageState.hasMore,
                         isLoadingEpisodes = false,
                         episodesError = null,
@@ -149,14 +149,14 @@ class SeasonDetailViewModel @Inject constructor(
                 )
                 if (operation != generation) return@launch
                 val current = mutableState.value.state as? SeasonDetailState.Loaded ?: return@launch
-                val pageState = episodePageState(page, requestedOffset)
+                val pageState = page.offsetPage(requestedOffset)
                 val incoming = page.items.map(contentMapper::episode)
                 mutableState.update {
                     it.copy(
                         state = current.copy(
                             episodes = episodePages.append(current.episodes, incoming),
                             total = page.total,
-                            nextOffset = pageState.nextOffset,
+                            nextOffset = pageState.nextOffsetInt,
                             hasMore = pageState.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
@@ -241,7 +241,7 @@ class SeasonDetailViewModel @Inject constructor(
                 return@launch
             }
             if (operation != generation) return@launch
-            val pageState = episodePageState(page, requestedOffset = 0)
+            val pageState = page.offsetPage(requestedOffset = 0)
             mutableState.value = SeasonDetailUiState(
                 SeasonDetailState.Loaded(
                     detail = mappedDetail,
@@ -250,26 +250,11 @@ class SeasonDetailViewModel @Inject constructor(
                         page.items.map(contentMapper::episode)
                     ),
                     total = page.total,
-                    nextOffset = pageState.nextOffset,
+                    nextOffset = pageState.nextOffsetInt,
                     hasMore = pageState.hasMore
                 )
             )
         }
-    }
-
-    private fun episodePageState(
-        page: PaginatedMediaItems,
-        requestedOffset: Int
-    ): EpisodePageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val nextOffsetLong = returnedOffset + page.items.size.toLong()
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = page.items.isNotEmpty() && nextOffsetLong < page.total
-        return EpisodePageState(nextOffset = nextOffset, hasMore = hasMore)
     }
 
     private fun resetForSessionChange() {
@@ -293,8 +278,6 @@ class SeasonDetailViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
-
-    private data class EpisodePageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 24

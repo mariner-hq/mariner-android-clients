@@ -2,24 +2,18 @@ package blue.mariner.mariner.tv.discovery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -34,12 +28,8 @@ internal fun SeasonDetailLoaded(
     readingFocus: FocusRequester,
     readingFocused: Boolean,
     onReadingFocusChanged: (Boolean) -> Unit,
-    episodeIds: List<String>,
-    retryEpisodesFocus: FocusRequester,
-    loadMoreFocus: FocusRequester,
-    focusRequesters: MutableMap<String, FocusRequester>,
-    onTargetFocusChanged: (String, Boolean) -> Unit,
-    onRequesterRegistered: () -> Unit,
+    listFocus: TvDetailListFocus,
+    onTargetFocused: (String) -> Unit,
     onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEpisode: (String) -> Unit
@@ -68,11 +58,14 @@ internal fun SeasonDetailLoaded(
         readingLabel = readingLabel,
         onReadingFocusChanged = onReadingFocusChanged
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(bottom = frame.bottomSafe),
-            verticalArrangement = Arrangement.spacedBy(metrics.rowGap)
+        TvDetailList(
+            frame = frame,
+            listState = listState,
+            detailId = state.detail.id,
+            overview = overview.takeIf { overviewOverflowed },
+            metadata = detailRows,
+            cast = state.detail.cast,
+            crew = state.detail.crew
         ) {
             item(key = "season-hero-${state.detail.id}") {
                 TvDetailHeroStage(
@@ -116,43 +109,11 @@ internal fun SeasonDetailLoaded(
                         )
                     }
                 }
-            } else if (state.episodes.isEmpty()) {
-                item(key = "season-episodes-empty") {
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        if (state.episodesError != null) {
-                            SeasonEpisodesError(
-                                message = state.episodesError,
-                                metrics = metrics,
-                                retryFocus = retryEpisodesFocus,
-                                focusRequesters = focusRequesters,
-                                onRequesterRegistered = onRequesterRegistered,
-                                onRetryEpisodes = onRetryEpisodes,
-                                onFocusChanged = onTargetFocusChanged
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.tvDetail_noEpisodes),
-                                style = metrics.typography.rowBody,
-                                color = MarinerPalette.OnSurfaceVariant
-                            )
-                        }
-                    }
-                }
             } else {
                 itemsIndexed(
                     items = state.episodes,
                     key = { _, episode -> "season-episode:${episode.id}" }
                 ) { _, episode ->
-                    val requester = remember(episode.id) { FocusRequester() }
-                    DisposableEffect(episode.id, requester) {
-                        focusRequesters[episode.id] = requester
-                        onRequesterRegistered()
-                        onDispose {
-                            if (focusRequesters[episode.id] === requester) {
-                                focusRequesters.remove(episode.id)
-                            }
-                        }
-                    }
                     TvDetailContentSlot(contentWidth = frame.contentWidth) {
                         TvDetailEpisodeRow(
                             episode = episode,
@@ -162,158 +123,31 @@ internal fun SeasonDetailLoaded(
                                 episode.title
                             ),
                             metrics = metrics,
-                            modifier = Modifier
-                                .focusRequester(requester)
-                                .onFocusChanged { focusState ->
-                                    if (focusState.isFocused) {
-                                        onTargetFocusChanged(episode.id, true)
-                                    }
-                                }
+                            modifier = Modifier.detailTarget(
+                                listFocus,
+                                episode.id,
+                                onTargetFocused
+                            )
                         )
                     }
                 }
                 item(key = "season-episodes-footer") {
                     TvDetailContentSlot(
                         contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        when {
-                            state.episodesError != null -> SeasonEpisodesError(
-                                message = state.episodesError,
-                                metrics = metrics,
-                                retryFocus = retryEpisodesFocus,
-                                focusRequesters = focusRequesters,
-                                onRequesterRegistered = onRequesterRegistered,
-                                onRetryEpisodes = onRetryEpisodes,
-                                onFocusChanged = onTargetFocusChanged
-                            )
-                            state.hasMore -> Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(metrics.rowGap)
-                            ) {
-                                state.loadMoreError?.let { message ->
-                                    TvDetailInlineMessage(message = message)
-                                }
-                                DisposableEffect(loadMoreFocus) {
-                                    focusRequesters[EPISODES_LOAD_MORE_FOCUS_KEY] = loadMoreFocus
-                                    onRequesterRegistered()
-                                    onDispose {
-                                        if (focusRequesters[EPISODES_LOAD_MORE_FOCUS_KEY] ===
-                                            loadMoreFocus
-                                        ) {
-                                            focusRequesters.remove(EPISODES_LOAD_MORE_FOCUS_KEY)
-                                        }
-                                    }
-                                }
-                                TvDetailActionButton(
-                                    text = stringResource(
-                                        if (state.isLoadingMore) {
-                                            R.string.tvCommon_loadingMore
-                                        } else {
-                                            R.string.tvCommon_loadMore
-                                        }
-                                    ),
-                                    onClick = onLoadMore,
-                                    metrics = metrics,
-                                    modifier = Modifier
-                                        .focusRequester(loadMoreFocus)
-                                        .onFocusChanged { focusState ->
-                                            if (focusState.isFocused) {
-                                                onTargetFocusChanged(
-                                                    EPISODES_LOAD_MORE_FOCUS_KEY,
-                                                    true
-                                                )
-                                            }
-                                        }
-                                        .testTag(EPISODES_LOAD_MORE_TEST_TAG),
-                                    enabled = !state.isLoadingMore,
-                                    primary = false
-                                )
-                            }
-                            else -> Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(metrics.rowGap)
-                            ) {
-                                state.loadMoreError?.let { message ->
-                                    TvDetailInlineMessage(message = message)
-                                }
-                                Text(
-                                    text = stringResource(R.string.tvDetail_endOfEpisodes),
-                                    style = metrics.typography.chromeLabel,
-                                    color = MarinerPalette.OnSurfaceVariant
-                                )
-                            }
+                        modifier = if (state.episodes.isEmpty()) {
+                            Modifier
+                        } else {
+                            Modifier.padding(top = metrics.sectionGap)
                         }
-                    }
-                }
-            }
-            if (overviewOverflowed && overview != null) {
-                item(key = "season-overview") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
                     ) {
-                        TvDetailOverviewSection(
-                            title = stringResource(R.string.tvDetail_overview),
-                            overview = overview,
-                            metrics = metrics
+                        SeasonEpisodesFooter(
+                            state = state,
+                            metrics = metrics,
+                            listFocus = listFocus,
+                            onTargetFocused = onTargetFocused,
+                            onRetryEpisodes = onRetryEpisodes,
+                            onLoadMore = onLoadMore
                         )
-                    }
-                }
-            }
-            if (detailRows.isNotEmpty()) {
-                item(key = "season-details") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailMetadataSection(
-                            title = stringResource(R.string.tvDetail_details),
-                            rows = detailRows,
-                            metrics = metrics
-                        )
-                    }
-                }
-            }
-            if (state.detail.cast.isNotEmpty()) {
-                item(key = "season-cast-header") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailSectionHeader(
-                            title = stringResource(R.string.tvDetail_cast),
-                            metrics = metrics
-                        )
-                    }
-                }
-                itemsIndexed(
-                    items = state.detail.cast,
-                    key = { index, credit -> "season-cast:$index:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = metrics)
-                    }
-                }
-            }
-            if (state.detail.crew.isNotEmpty()) {
-                item(key = "season-crew-header") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailSectionHeader(
-                            title = stringResource(R.string.tvDetail_crew),
-                            metrics = metrics
-                        )
-                    }
-                }
-                itemsIndexed(
-                    items = state.detail.crew,
-                    key = { index, credit -> "season-crew:$index:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = metrics)
                     }
                 }
             }
@@ -322,42 +156,63 @@ internal fun SeasonDetailLoaded(
 }
 
 @Composable
-internal fun SeasonEpisodesError(
-    message: String,
+private fun SeasonEpisodesFooter(
+    state: TvSeasonDetailState.Loaded,
     metrics: TvDetailLayoutMetrics,
-    retryFocus: FocusRequester,
-    focusRequesters: MutableMap<String, FocusRequester>,
-    onRequesterRegistered: () -> Unit,
+    listFocus: TvDetailListFocus,
+    onTargetFocused: (String) -> Unit,
     onRetryEpisodes: () -> Unit,
-    onFocusChanged: (String, Boolean) -> Unit
+    onLoadMore: () -> Unit
 ) {
-    DisposableEffect(retryFocus) {
-        focusRequesters[EPISODES_RETRY_FOCUS_KEY] = retryFocus
-        onRequesterRegistered()
-        onDispose {
-            if (focusRequesters[EPISODES_RETRY_FOCUS_KEY] === retryFocus) {
-                focusRequesters.remove(EPISODES_RETRY_FOCUS_KEY)
-            }
-        }
-    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(metrics.rowGap)
     ) {
-        TvDetailInlineMessage(message = message)
-        TvDetailActionButton(
-            text = stringResource(R.string.tvCommon_retry),
-            onClick = onRetryEpisodes,
-            metrics = metrics,
-            modifier = Modifier
-                .focusRequester(retryFocus)
-                .onFocusChanged { focusState ->
-                    if (focusState.isFocused) {
-                        onFocusChanged(EPISODES_RETRY_FOCUS_KEY, true)
+        val empty = state.episodes.isEmpty()
+        val error = state.episodesError ?: state.loadMoreError?.takeUnless { empty }
+        error?.let { TvDetailInlineMessage(message = it) }
+        when {
+            state.episodesError != null -> TvDetailActionButton(
+                text = stringResource(R.string.tvCommon_retry),
+                onClick = onRetryEpisodes,
+                metrics = metrics,
+                modifier = Modifier.detailTarget(
+                    listFocus,
+                    EPISODES_RETRY_FOCUS_KEY,
+                    onTargetFocused
+                ),
+                primary = false
+            )
+            empty -> Text(
+                text = stringResource(R.string.tvDetail_noEpisodes),
+                style = metrics.typography.rowBody,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+            state.hasMore -> TvDetailActionButton(
+                text = stringResource(
+                    if (state.isLoadingMore) {
+                        R.string.tvCommon_loadingMore
+                    } else {
+                        R.string.tvCommon_loadMore
                     }
-                },
-            primary = false
-        )
+                ),
+                onClick = onLoadMore,
+                metrics = metrics,
+                modifier = Modifier.detailTarget(
+                    listFocus,
+                    EPISODES_LOAD_MORE_FOCUS_KEY,
+                    onTargetFocused
+                )
+                    .testTag(EPISODES_LOAD_MORE_TEST_TAG),
+                enabled = !state.isLoadingMore,
+                primary = false
+            )
+            else -> Text(
+                text = stringResource(R.string.tvDetail_endOfEpisodes),
+                style = metrics.typography.chromeLabel,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
     }
 }
 

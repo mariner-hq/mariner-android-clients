@@ -23,7 +23,7 @@ internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
     resources.releasePlayer()
     resources.clearPendingRecovery()
     extrasEpoch += 1
-    cancelSubtitleJobs()
+    subtitleRenderer.reset()
     extras.reset()
     machine.apply(
         PlaybackPhaseEvent.Fail(context.getString(R.string.playback_localUnavailable))
@@ -54,10 +54,8 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
     val currentPlan = plan ?: return
     val shouldPlay = lifecycle.playIntent && !lifecycle.backgrounded
     val fence = subtitleSelectionFence(itemId)
-    val subtitlePlan = extras.subtitleRenderPlan(itemId, PlaybackMode.Hls, fence)
-    appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
-    activateSubtitlePlan(itemId, subtitlePlan, fence)
-    val burnInTrackId = appliedBurnInTrackId
+    val subtitlePlan = extras.subtitles.renderPlan(itemId, PlaybackMode.Hls, fence)
+    val burnInTrackId = subtitleRenderer.prepare(itemId, subtitlePlan, fence)
     chosenStartPositionMs = targetMs
     val operation = ++generation
     cancelAttemptCore()
@@ -103,7 +101,7 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
     lifecycle.setPlayIntent(false)
     lifecycle.clearSource()
     extrasEpoch += 1
-    cancelSubtitleJobs()
+    subtitleRenderer.reset()
     extras.reset()
     val message = context.getString(R.string.login_sessionExpired)
     machine.apply(PlaybackPhaseEvent.Unauthorized(message))
@@ -137,7 +135,7 @@ internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
     }
     localPlayback = false
     extrasEpoch += 1
-    cancelSubtitleJobs()
+    subtitleRenderer.reset()
     extras.reset()
     resources.endActiveHlsBestEffort()
     resources.releasePlayer()
@@ -173,7 +171,7 @@ internal fun PlaybackSessionController.resetForSessionChange() {
     closed = false
     unauthorizedRouted = false
     extrasEpoch += 1
-    cancelSubtitleJobs()
+    subtitleRenderer.reset()
     extras.reset()
     progressSync.reset()
     machine.apply(PlaybackPhaseEvent.Reset)

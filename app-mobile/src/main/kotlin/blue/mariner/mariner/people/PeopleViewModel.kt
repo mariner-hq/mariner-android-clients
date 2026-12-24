@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PaginatedPeopleResponse
+import blue.mariner.mariner.core.api.windowPage
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
@@ -133,14 +133,14 @@ class PeopleViewModel @Inject constructor(
                 val current = mutableState.value.state as? PeopleState.Loaded ?: return@launch
                 val upcoming = page.people.map(mapper::person)
                 val merged = peoplePages.append(current.people, upcoming)
-                val pageResult = pageState(page, requestedOffset)
+                val pageResult = page.windowPage(requestedOffset)
                 mutableState.update { state ->
                     val latest = state.state as? PeopleState.Loaded ?: return@update state
                     state.copy(
                         state = latest.copy(
                             people = merged,
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
@@ -214,13 +214,13 @@ class PeopleViewModel @Inject constructor(
                     role = controls.roleParam
                 )
                 if (operation != generation || controlsQueryChanged(controls)) return@launch
-                val pageResult = pageState(page, requestedOffset = 0)
+                val pageResult = page.windowPage(requestedOffset = 0)
                 mutableState.update { state ->
                     state.copy(
                         state = PeopleState.Loaded(
                             people = page.people.map(mapper::person),
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore
                         )
                     )
@@ -280,19 +280,6 @@ class PeopleViewModel @Inject constructor(
 
     private val peoplePages = DistinctPages(PeopleItemUi::id)
 
-    private fun pageState(page: PaginatedPeopleResponse, requestedOffset: Int): PageState {
-        val span = if (page.limit > 0) page.limit else page.people.size.toLong()
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val nextOffsetLong = returnedOffset + span
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = page.people.isNotEmpty() && nextOffsetLong < page.total
-        return PageState(nextOffset = nextOffset, hasMore = hasMore)
-    }
-
     private fun resetForSessionChange() {
         generation += 1
         loadJob?.cancel()
@@ -316,8 +303,6 @@ class PeopleViewModel @Inject constructor(
             }
         }
     }
-
-    private data class PageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 20L

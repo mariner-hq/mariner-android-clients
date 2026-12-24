@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
-import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.api.windowPage
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
@@ -102,11 +102,11 @@ class TvSeasonDetailViewModel @Inject constructor(
                 val page = gateway.seasonItems(seasonId, offset = 0, limit = PAGE_SIZE)
                 if (operation != generation) return@launch
                 val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
-                val pageState = episodePageState(page, requestedOffset = 0)
+                val pageState = page.windowPage(requestedOffset = 0)
                 mutableState.value = current.copy(
                     episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
                     total = page.total,
-                    nextOffset = pageState.nextOffset,
+                    nextOffset = pageState.nextOffsetInt,
                     hasMore = pageState.hasMore,
                     isLoadingEpisodes = false,
                     episodesError = null,
@@ -150,14 +150,14 @@ class TvSeasonDetailViewModel @Inject constructor(
             try {
                 val page = gateway.seasonItems(seasonId, requestedOffset, PAGE_SIZE)
                 if (operation != generation) return@launch
-                val pageState = episodePageState(page, requestedOffset)
+                val pageState = page.windowPage(requestedOffset)
                 val incoming = mapEpisodes(page.items)
                 mutableState.update {
                     val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
                     latest.copy(
                         episodes = episodePages.append(latest.episodes, incoming),
                         total = page.total,
-                        nextOffset = pageState.nextOffset,
+                        nextOffset = pageState.nextOffsetInt,
                         hasMore = pageState.hasMore,
                         isLoadingMore = false,
                         loadMoreError = null
@@ -247,12 +247,12 @@ class TvSeasonDetailViewModel @Inject constructor(
             try {
                 val page = gateway.seasonItems(seasonId, offset = 0, limit = PAGE_SIZE)
                 if (operation != generation) return@launch
-                val pageState = episodePageState(page, requestedOffset = 0)
+                val pageState = page.windowPage(requestedOffset = 0)
                 mutableState.value = TvSeasonDetailState.Loaded(
                     detail = mapped,
                     episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
                     total = page.total,
-                    nextOffset = pageState.nextOffset,
+                    nextOffset = pageState.nextOffsetInt,
                     hasMore = pageState.hasMore,
                     isLoadingEpisodes = false
                 )
@@ -285,19 +285,6 @@ class TvSeasonDetailViewModel @Inject constructor(
         items.filter { TvServerIds.isValid(it.id) }
             .map(mapper::episode)
 
-    private fun episodePageState(page: PaginatedMediaItems, requestedOffset: Int): PageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val span = if (page.limit > 0) page.limit else page.items.size.toLong()
-        val nextOffsetLong = returnedOffset + span
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = page.items.isNotEmpty() && nextOffsetLong < page.total
-        return PageState(nextOffset = nextOffset, hasMore = hasMore)
-    }
-
     private fun resetForSessionChange() {
         generation += 1
         loadJob?.cancel()
@@ -319,8 +306,6 @@ class TvSeasonDetailViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
-
-    private data class PageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 24

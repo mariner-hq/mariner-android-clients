@@ -39,39 +39,6 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
     publishState()
 }
 
-/** Re-runs automatic subtitle selection without overriding manual Off or track choices. */
-internal fun PlaybackSessionController.reapplySubtitlePreferences() {
-    if (closed || localPlayback) return
-    val itemId = currentItemId ?: return
-    if (!extras.isSubtitleAutoChoice(itemId)) return
-    val phase = machine.phase
-    if (phase == PlaybackPhase.Idle ||
-        phase == PlaybackPhase.Ended ||
-        phase is PlaybackPhase.Failed
-    ) {
-        return
-    }
-    val mode = timeline.mode ?: plan?.mode
-    val fence = subtitleSelectionFence(itemId)
-    val renderPlan = extras.subtitleRenderPlan(itemId, mode, fence)
-    activateSubtitlePlan(itemId, renderPlan, fence)
-    val parked = lifecycle.parked != null
-    if (renderPlan is PlaybackSubtitleRenderPlan.BurnIn) {
-        if (!parked && phase == PlaybackPhase.Ready) {
-            pendingBurnInTrackId = null
-            if (renderPlan.trackId != appliedBurnInTrackId) {
-                restartForSubtitleChange(itemId)
-                return
-            }
-        } else {
-            pendingBurnInTrackId = renderPlan.trackId
-        }
-    } else {
-        pendingBurnInTrackId = null
-    }
-    publishState()
-}
-
 internal fun PlaybackSessionController.emitAutoPlayNext(next: PlaybackNextUpUi) {
     if (closed) return
     finishHandled = true
