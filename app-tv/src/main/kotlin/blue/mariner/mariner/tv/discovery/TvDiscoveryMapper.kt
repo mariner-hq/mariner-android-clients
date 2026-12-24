@@ -26,12 +26,7 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
     fun libraryTitle(name: String?): String =
         name.cleaned() ?: context.getString(R.string.tvCommon_unknownLibrary)
 
-    fun libraryTypeLabel(type: String): String = when (type.trim().lowercase(Locale.ROOT)) {
-        "movie" -> context.getString(R.string.tvHome_libraryTypeMovie)
-        "tv", "show", "series" -> context.getString(R.string.tvHome_libraryTypeTv)
-        "music", "audio" -> context.getString(R.string.tvHome_libraryTypeMusic)
-        else -> context.getString(R.string.tvHome_libraryTypeOther)
-    }
+    fun libraryTypeLabel(type: String): String = context.getString(TvLibraryKind.from(type).label)
 
     fun genreLabel(genre: blue.mariner.mariner.core.api.Genre): String = genreLabels.label(genre)
 

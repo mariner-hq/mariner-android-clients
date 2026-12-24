@@ -27,7 +27,6 @@ import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.tv.browse.TvBrowseScreen
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
 import blue.mariner.mariner.tv.browse.TvEntriesState
 import blue.mariner.mariner.tv.browse.TvLibrariesState
@@ -185,17 +184,9 @@ class TvMediaCardGeometryTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = state,
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = {},
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = { opened?.add(it) },
-                    onOpenShow = {}
+                    onOpenItem = { opened?.add(it) }
                 )
             }
         }
@@ -209,17 +200,9 @@ class TvMediaCardGeometryTest {
         val state = TvBrowseUiState(libraries = TvLibrariesState.Loaded(libraries))
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = state,
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = { opened?.add(it.id) },
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onOpenLibrary = { opened?.add(it.id) }
                 )
             }
         }
@@ -625,7 +608,7 @@ class TvMediaCardGeometryTest {
                 LocalDensity provides Density(density = 1f, fontScale = 1.5f)
             ) {
                 MarinerTheme {
-                    TvBrowseScreen(
+                    BrowseScreenFixture(
                         state = TvBrowseUiState(
                             libraries = TvLibrariesState.Loaded(emptyList()),
                             selectedLibrary = TvLibraryUi(
@@ -649,16 +632,7 @@ class TvMediaCardGeometryTest {
                                 nextOffset = 2,
                                 hasMore = false
                             )
-                        ),
-                        onBack = {},
-                        onRetryLibraries = {},
-                        onRefreshLibraries = {},
-                        onOpenLibrary = {},
-                        onRetryEntries = {},
-                        onRefreshEntries = {},
-                        onLoadMore = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
+                        )
                     )
                 }
             }

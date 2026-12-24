@@ -16,6 +16,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.tv.contrastRatio
+import blue.mariner.mariner.tv.lowContrastAlternatives
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,30 +104,11 @@ class TvActionButtonContrastTest {
         primary: String,
         alternative: String
     ): MarinerThemeSnapshot {
-        val tokens = buildMap {
-            put("color-scheme", "dark")
-            put("primary", primary)
-            for (token in ALTERNATIVE_TOKENS) put(token, alternative)
-        }
+        val tokens = lowContrastAlternatives("dark", primary, alternative)
         return MarinerThemeSnapshot.from(ResolvedTheme(id = id, name = id, tokens = tokens))
     }
 
     private companion object {
         const val MIN_CONTRAST = 4.5f
-        val ALTERNATIVE_TOKENS = listOf(
-            "on-primary",
-            "primary-foreground",
-            "on-primary-fixed",
-            "on-primary-fixed-variant",
-            "on-primary-container",
-            "on-surface",
-            "on-background",
-            "text-foam",
-            "on-surface-variant",
-            "muted-foreground",
-            "on-secondary",
-            "on-tertiary",
-            "inverse-on-surface"
-        )
     }
 }

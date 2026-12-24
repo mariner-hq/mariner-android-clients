@@ -29,6 +29,7 @@ import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeCardArtTag
+import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import kotlin.math.abs
@@ -103,7 +104,7 @@ class TvHomeCardFocusRingTest {
                     selected = TvPrimaryDestination.Home,
                     showRail = true,
                     onSelectTab = {},
-                    bleedContent = true
+                    contentFrame = TvContentFrame.Bleed
                 ) {
                     TvHomeScreen(
                         state = state,

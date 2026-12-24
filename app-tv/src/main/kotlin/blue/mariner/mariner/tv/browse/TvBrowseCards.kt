@@ -1,8 +1,13 @@
 package blue.mariner.mariner.tv.browse
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,33 +15,77 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvErrorState
+import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.components.TvLoadingState
 import blue.mariner.mariner.tv.components.TvMediaCard
 import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.discovery.TvLibraryKind
 import blue.mariner.mariner.tv.discovery.dedupeKey
 
 @Composable
 internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TvMediaCard(
-        title = library.name,
-        subtitle = library.typeLabel,
-        metadata = library.countLabel,
-        artworkPath = null,
-        artworkDescription = null,
+    val kind = TvLibraryKind.from(library.type)
+    val accent = MarinerPalette.PortLightForeground
+    TvFocusableSurface(
         onClick = onClick,
         onClickLabel = stringResource(R.string.tvHome_openLibrary, library.name),
-        modifier = modifier.fillMaxWidth()
-    )
+        modifier = modifier.fillMaxWidth(),
+        containerColor = MarinerPalette.SurfaceContainer,
+        idleBorder = null,
+        shape = RoundedCornerShape(MarinerRadius.medium)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.12f), accent.copy(alpha = 0f))
+                    )
+                )
+                .padding(MarinerSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = MarinerSpacing.lg),
+                contentAlignment = Alignment.Center
+            ) {
+                MarinerIconGlyph(
+                    icon = kind.icon,
+                    contentDescription = library.typeLabel.takeUnless {
+                        it.equals(library.name, ignoreCase = true)
+                    },
+                    tint = accent,
+                    modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                )
+            }
+            Text(
+                library.name,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge,
+                color = MarinerPalette.OnSurface
+            )
+            Text(
+                library.countLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable

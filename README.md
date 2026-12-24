@@ -38,7 +38,9 @@ even if the remembered address finishes loading later.
 On TV, you can continue paging through a season or library after a refresh
 interrupts loading the next page.
 
-TV Search keeps Back, the query and Search on one row to leave more room
+TV Search, Library and Account keep controls inside the TV overscan margins.
+Library cards pair each name and count with a movie, TV, music or library icon.
+Search keeps Back, the query and Search on one row to leave more room
 for results. Press Up from the query to reach Back. Submitting a search
 closes the keyboard.
 

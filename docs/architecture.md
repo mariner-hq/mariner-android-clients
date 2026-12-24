@@ -818,7 +818,9 @@ TV Home uses lazy vertical shelves and lazy horizontal rows with stable keyed
 shelf/card identity (disambiguating duplicate keys without renaming real ids);
 lazy composition keeps poster requests bounded to composed cards as shelves
 enter view. `TvBrowseGrid` owns the focus registry for both library and entry
-grids. Only composed cards retain requesters. Returning from a library uses
+grids. `TvLibraryKind` resolves type aliases for the category glyph, accessible
+label and count. Library navigation cards need no artwork requests. Only
+composed cards retain requesters. Returning from a library uses
 the saved index when the identity still matches, otherwise it locates the
 library by ID and scrolls it into view before requesting focus.
 
@@ -909,8 +911,10 @@ single-stack saved navigation state migrates immediately into owning rail
 stacks. Rail and content D-pad directions mirror for RTL, a responsive 5%
 viewport safe frame combined with system safe drawing insets (never summed)
 keeps rail brand, markers, rings, icons and labels inside overscan margins
-while content keeps its horizontal safe inset without shrinking vertical
-scroll bounds. `TvSearchQuery` keeps Back, the field and Submit in one row.
+and protects all four edges of Search, Browse and Account. The destination
+selects its `TvContentFrame`: detail lists keep full-height scroll bounds
+and apply vertical margins themselves, while Home draws behind the rail.
+`TvSearchQuery` keeps Back, the field and Submit in one row.
 Up from the field reaches Back. Both submission paths commit current text
 and dismiss the keyboard. The TV Search query uses the explicit non-sensitive
 `MarinerSearchTextField` and hands the toward-rail D-pad key to the selected

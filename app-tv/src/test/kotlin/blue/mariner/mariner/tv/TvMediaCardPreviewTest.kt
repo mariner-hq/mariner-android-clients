@@ -23,7 +23,6 @@ import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.tv.browse.TvBrowseScreen
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
 import blue.mariner.mariner.tv.browse.TvEntriesState
 import blue.mariner.mariner.tv.browse.TvLibrariesState
@@ -242,7 +241,7 @@ class TvMediaCardPreviewTest {
                             .fillMaxSize()
                             .background(MarinerPalette.Background)
                     ) {
-                        TvBrowseScreen(
+                        BrowseScreenFixture(
                             state = TvBrowseUiState(
                                 libraries = TvLibrariesState.Loaded(emptyList()),
                                 selectedLibrary = TvLibraryUi(
@@ -258,16 +257,7 @@ class TvMediaCardPreviewTest {
                                     nextOffset = entries.size.toLong(),
                                     hasMore = false
                                 )
-                            ),
-                            onBack = {},
-                            onRetryLibraries = {},
-                            onRefreshLibraries = {},
-                            onOpenLibrary = {},
-                            onRetryEntries = {},
-                            onRefreshEntries = {},
-                            onLoadMore = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
+                            )
                         )
                     }
                 }

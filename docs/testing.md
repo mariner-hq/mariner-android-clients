@@ -88,9 +88,11 @@ that crosses the cap.
   survives and no expiry is dispatched.
 - `DistinctPagesTest` counts key reads across 500 overlapping pages and checks
   that retries and removals can branch without changing published snapshots.
-- TV Browse checks independent library refresh and entry loading, duplicate
+- TV Browse checks library names, counts and accessible category labels,
+  independent library refresh and entry loading, duplicate
   first-page identities and cursor recovery after an interrupted append.
-- TV Search previews cover a 960x540 title and people shelf, a suggestion
+- TV shell tests check the Search field against the 5% top crop in both
+  reading directions. TV Search previews cover a 960x540 title and people shelf, a suggestion
   with the full paging action inside the viewport, and Arabic at 200% with
   remote traversal between the field and Back.
 - `core:api` tests shared paging with omitted offsets, duplicate rows,
@@ -744,7 +746,8 @@ that crosses the cap.
   horizontal artwork peeks remain, focused last-card activation lands fully
   safe with enabled focus, and pure visible-slice bounds cover both overflow
   sides and offscreen cards.
-  Hero text contrast regression tests render full-shell Home and item detail
+  `TvContrastFixture` shares theme cases and measurement output between the
+  hero and action suites. Hero tests render full-shell Home and item detail
   screens across embedded, production server and low-contrast custom themes,
   missing art and real bright and dark local reference photographs, verifying
   rendered glyph pixels against adjacent background pixels at 4.5:1 normal

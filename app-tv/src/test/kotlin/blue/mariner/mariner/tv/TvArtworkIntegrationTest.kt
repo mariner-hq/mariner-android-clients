@@ -28,7 +28,6 @@ import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.account.TvAccountScreen
-import blue.mariner.mariner.tv.browse.TvBrowseScreen
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
 import blue.mariner.mariner.tv.browse.TvEntriesState
 import blue.mariner.mariner.tv.browse.TvLibraryUi
@@ -220,7 +219,7 @@ class TvArtworkIntegrationTest {
         configureShared(requests)
         composeRule.setContent {
             MarinerTheme {
-                TvBrowseScreen(
+                BrowseScreenFixture(
                     state = TvBrowseUiState(
                         selectedLibrary = TvLibraryUi(
                             "lib",
@@ -243,16 +242,7 @@ class TvArtworkIntegrationTest {
                             nextOffset = 1,
                             hasMore = false
                         )
-                    ),
-                    onBack = {},
-                    onRetryLibraries = {},
-                    onRefreshLibraries = {},
-                    onOpenLibrary = {},
-                    onRetryEntries = {},
-                    onRefreshEntries = {},
-                    onLoadMore = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    )
                 )
             }
         }

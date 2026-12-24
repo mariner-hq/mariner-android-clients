@@ -97,7 +97,8 @@ internal fun TvSearchQuery(
     }
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
+            .padding(horizontal = MarinerSpacing.lg)
+            .padding(top = MarinerSpacing.xs, bottom = MarinerSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {

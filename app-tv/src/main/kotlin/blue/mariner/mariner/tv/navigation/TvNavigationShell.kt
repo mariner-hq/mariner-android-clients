@@ -46,11 +46,18 @@ import blue.mariner.mariner.core.design.MarinerMotion
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-/**
- * Whether the active destination draws a full-bleed cinematic canvas behind
- * the rail and applies the responsive overscan safe frame itself. Kept opt-in
- * so secondary routes continue to receive the shell's padded content frame.
- */
+/** Home draws behind the rail; detail lists handle their own vertical overscan. */
+internal enum class TvContentFrame { Bleed, FullHeight, Safe }
+
+internal val TvDestination.contentFrame: TvContentFrame
+    get() = when (this) {
+        TvDestination.Home, is TvDestination.Playback -> TvContentFrame.Bleed
+        TvDestination.Search, TvDestination.Browse, TvDestination.Account -> TvContentFrame.Safe
+        is TvDestination.ItemDetail,
+        is TvDestination.ShowDetail,
+        is TvDestination.SeasonDetail -> TvContentFrame.FullHeight
+    }
+
 internal val LocalTvContentBleed = staticCompositionLocalOf { false }
 
 /**
@@ -64,7 +71,7 @@ internal fun TvNavigationShell(
     onSelectTab: (TvPrimaryDestination) -> Unit,
     modifier: Modifier = Modifier,
     focusState: TvNavigationFocusState? = null,
-    bleedContent: Boolean = false,
+    contentFrame: TvContentFrame = TvContentFrame.FullHeight,
     content: @Composable () -> Unit
 ) {
     val rememberedFocusState = remember { TvNavigationFocusState() }
@@ -102,7 +109,7 @@ internal fun TvNavigationShell(
                 focusRequesters[selected]?.requestFocus()
             }
         ),
-        LocalTvContentBleed provides bleedContent
+        LocalTvContentBleed provides (contentFrame == TvContentFrame.Bleed)
     ) {
         BoxWithConstraints(
             modifier = modifier
@@ -181,16 +188,17 @@ internal fun TvNavigationShell(
                         )
                     }
             ) {
-                val contentModifier = if (bleedContent) {
+                val insetVertically = contentFrame == TvContentFrame.Safe
+                val contentModifier = if (contentFrame == TvContentFrame.Bleed) {
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
                         .fillMaxSize()
                         .padding(
                             start = safeStart + MarinerSpacing.tvNavigationRailWidth,
-                            top = systemTop,
+                            top = if (insetVertically) safeTop else systemTop,
                             end = safeEnd,
-                            bottom = systemBottom
+                            bottom = if (insetVertically) safeBottom else systemBottom
                         )
                 }
                 Box(
