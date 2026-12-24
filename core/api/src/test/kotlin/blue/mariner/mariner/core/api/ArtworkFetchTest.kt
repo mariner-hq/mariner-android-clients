@@ -7,13 +7,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.MediaType
 import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
-import okio.BufferedSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -350,15 +346,15 @@ class ArtworkFetchTest {
                     .code(200)
                     .addHeader("Content-Type", "image/png")
                     .body("x".repeat(4096))
-                    .throttleBody(64, 30, TimeUnit.MILLISECONDS)
                     .build()
             )
             server.start()
+            val readGate = BodyReadGate()
             val trackingClient = OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val response = chain.proceed(chain.request())
                     response.newBuilder()
-                        .body(TrackingResponseBody(response.body, closed))
+                        .body(TrackingResponseBody(response.body, closed, readGate))
                         .build()
                 }
                 .build()
@@ -373,12 +369,8 @@ class ArtworkFetchTest {
             val deferred = async(Dispatchers.IO) {
                 client.fetchArtwork("/api/v1/items/item-1/images/poster")
             }
-            val received = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertTrue(received != null)
-            withContext(Dispatchers.IO) { Thread.sleep(60) }
-            deferred.cancel()
+            readGate.cancelDuringRead(deferred)
+            assertEquals(1, server.requestCount)
 
             val error = try {
                 deferred.await()
@@ -409,22 +401,6 @@ class ArtworkFetchTest {
             val error = (result as ArtworkFetchResult.Failed).error
             assertTrue("expected Network but was $error", error is MarinerError.Network)
             assertTrue((error as MarinerError.Network).cause is IOException)
-        }
-    }
-
-    private class TrackingResponseBody(
-        private val delegate: ResponseBody,
-        private val closed: AtomicBoolean
-    ) : ResponseBody() {
-        override fun contentType(): MediaType? = delegate.contentType()
-
-        override fun contentLength(): Long = delegate.contentLength()
-
-        override fun source(): BufferedSource = delegate.source()
-
-        override fun close() {
-            closed.set(true)
-            delegate.close()
         }
     }
 

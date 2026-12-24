@@ -1,20 +1,14 @@
 package blue.mariner.mariner.core.api
 
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.MediaType
 import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
-import okio.BufferedSource
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -199,20 +193,16 @@ class SubtitlePreviewApiTest {
                         .code(200)
                         .addHeader("Content-Type", "text/vtt; charset=utf-8")
                         .body("x".repeat(200))
-                        .throttleBody(1, 20, TimeUnit.MILLISECONDS)
                         .build()
                 )
                 server.start()
-                val client = client(server, closed, maxPreviewBytes = 1024L)
+                val readGate = BodyReadGate()
+                val client = client(server, closed, maxPreviewBytes = 1024L, readGate = readGate)
                 val deferred = async(Dispatchers.IO) {
                     client.previewSubtitle("item-1", request)
                 }
-                val received = withContext(Dispatchers.IO) {
-                    server.takeRequest(2, TimeUnit.SECONDS)
-                }
-                assertNotNull(received)
-                withContext(Dispatchers.IO) { Thread.sleep(80) }
-                deferred.cancel()
+                readGate.cancelDuringRead(deferred)
+                assertEquals(1, server.requestCount)
 
                 val error = try {
                     deferred.await()
@@ -232,14 +222,15 @@ class SubtitlePreviewApiTest {
     private fun client(
         server: MockWebServer,
         closed: AtomicBoolean,
-        maxPreviewBytes: Long = MarinerApiClient.MAX_SUBTITLE_PREVIEW_BYTES
+        maxPreviewBytes: Long = MarinerApiClient.MAX_SUBTITLE_PREVIEW_BYTES,
+        readGate: BodyReadGate? = null
     ): MarinerApiClient {
         val trackingClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val response = chain.proceed(chain.request())
                 val body = response.body
                 response.newBuilder()
-                    .body(TrackingResponseBody(body, closed))
+                    .body(TrackingResponseBody(body, closed, readGate))
                     .build()
             }
             .build()
@@ -252,21 +243,5 @@ class SubtitlePreviewApiTest {
             languageProvider = { "fr-CA" },
             maxSubtitlePreviewBytes = maxPreviewBytes
         )
-    }
-
-    private class TrackingResponseBody(
-        private val delegate: ResponseBody,
-        private val closed: AtomicBoolean
-    ) : ResponseBody() {
-        override fun contentType(): MediaType? = delegate.contentType()
-
-        override fun contentLength(): Long = delegate.contentLength()
-
-        override fun source(): BufferedSource = delegate.source()
-
-        override fun close() {
-            closed.set(true)
-            delegate.close()
-        }
     }
 }

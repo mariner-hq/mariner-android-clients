@@ -11,11 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -50,7 +52,8 @@ internal fun TvAccountAvatarPicker(
     val initials = TvAvatarCatalog.initialsFor(displayName)
     val selectedKey = TvAvatarCatalog.normalizedKey(avatarKey)
     val selectedLabel = stringResource(R.string.tvAccount_avatarSelected)
-    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    val selectedFocus = remember { FocusRequester() }
+    val heading = remember { BringIntoViewRequester() }
     val choices = remember { listOf<String?>(null) + TvAvatarCatalog.keys }
     val rows = remember { choices.chunked(AVATAR_COLUMNS) }
     val selectedRow = remember(selectedKey) {
@@ -59,8 +62,11 @@ internal fun TvAccountAvatarPicker(
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedRow)
     LaunchedEffect(selectedKey) {
-        val focusKey = selectedKey ?: CLEAR_FOCUS_KEY
-        requesters[focusKey]?.requestFocus()
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == selectedRow }) {
+            listState.scrollToItem(selectedRow)
+        }
+        selectedFocus.requestFocus()
+        if (selectedRow == 0) heading.bringIntoView()
     }
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -70,7 +76,7 @@ internal fun TvAccountAvatarPicker(
             text = stringResource(R.string.tvAccount_avatarTitle),
             style = MaterialTheme.typography.titleLarge,
             color = MarinerPalette.OnSurface,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier.bringIntoViewRequester(heading).semantics { heading() }
         )
         Text(
             text = stringResource(R.string.tvAccount_avatarHint),
@@ -113,22 +119,24 @@ internal fun TvAccountAvatarPicker(
                     verticalAlignment = Alignment.Top
                 ) {
                     rowChoices.forEach { key ->
-                        val focusKey = key ?: CLEAR_FOCUS_KEY
                         val label = avatarLabel(key)
                         val selected = selectedKey == key
-                        val requester = remember(focusKey) { FocusRequester() }
-                        SideEffect { requesters[focusKey] = requester }
+                        val focus = if (selected) {
+                            Modifier.focusRequester(
+                                selectedFocus
+                            )
+                        } else {
+                            Modifier
+                        }
                         AvatarChoice(
                             label = label,
                             selectedLabel = selectedLabel,
                             selected = selected,
                             enabled = !busy,
                             onClick = { onSelect(key) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(requester)
+                            modifier = Modifier.weight(1f).then(focus)
                         ) {
-                            TvAccountAvatarImage(
+                            MarinerAccountAvatar(
                                 initials = initials,
                                 avatarKey = key,
                                 modifier = Modifier
@@ -169,6 +177,7 @@ private fun AvatarChoice(
         role = Role.RadioButton,
         onClickLabel = label,
         selected = selected,
+        showSelectionBorder = false,
         containerColor = if (selected) {
             MarinerPalette.SurfaceContainerHigh
         } else {
@@ -220,4 +229,3 @@ private fun avatarLabel(key: String?): String {
 }
 
 private const val AVATAR_COLUMNS = 5
-private const val CLEAR_FOCUS_KEY = "__clear__"

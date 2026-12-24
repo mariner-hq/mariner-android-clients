@@ -17,10 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Interceptor
-import okhttp3.MediaType
 import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
-import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -686,22 +683,6 @@ class SseStreamApiTest {
             return response.newBuilder()
                 .body(TrackingResponseBody(response.body, closed))
                 .build()
-        }
-    }
-
-    private class TrackingResponseBody(
-        private val delegate: ResponseBody,
-        private val closed: AtomicBoolean
-    ) : ResponseBody() {
-        override fun contentType(): MediaType? = delegate.contentType()
-
-        override fun contentLength(): Long = delegate.contentLength()
-
-        override fun source(): BufferedSource = delegate.source()
-
-        override fun close() {
-            closed.set(true)
-            delegate.close()
         }
     }
 }

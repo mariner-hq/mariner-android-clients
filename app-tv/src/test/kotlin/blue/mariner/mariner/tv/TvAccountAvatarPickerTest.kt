@@ -16,6 +16,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -299,12 +302,18 @@ class TvAccountAvatarPickerTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AR").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.tvAccount_avatarDescription, "Alex Rivera")
-        ).performScrollTo().assert(
+        val description = context.getString(R.string.tvAccount_avatarDescription, "Alex Rivera")
+        val initials = composeRule.onNode(
+            hasText("AR") and hasAnyAncestor(hasContentDescription(description)),
+            useUnmergedTree = true
+        ).performScrollTo().assertIsDisplayed()
+        val avatar = composeRule.onNodeWithContentDescription(description).performScrollTo().assert(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
         )
+        val labelCenter = initials.fetchSemanticsNode().boundsInRoot.center
+        val avatarCenter = avatar.fetchSemanticsNode().boundsInRoot.center
+        assertEquals(avatarCenter.x, labelCenter.x, 1f)
+        assertEquals(avatarCenter.y, labelCenter.y, 1f)
         assertEquals(null, MarinerImageLoader.Shared.namespace)
     }
 

@@ -1,10 +1,8 @@
 package blue.mariner.mariner.account
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -32,63 +30,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerImageRendition
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
-
-/** Remote avatar with an initials/Port Light placeholder for missing art or errors. */
-@Composable
-internal fun AccountAvatarImage(
-    initials: String,
-    avatarKey: String?,
-    modifier: Modifier = Modifier
-) {
-    val path = AvatarCatalog.pathFor(avatarKey)
-    Surface(
-        modifier = modifier.clip(CircleShape),
-        shape = CircleShape,
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (path != null) {
-                MarinerRemoteImage(
-                    path = path,
-                    contentDescription = null,
-                    rendition = MarinerImageRendition.Avatar,
-                    modifier = Modifier.fillMaxSize(),
-                    placeholder = { AvatarFallback(initials = initials) }
-                )
-            } else {
-                AvatarFallback(initials = initials)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AvatarFallback(initials: String) {
-    if (initials.isNotBlank()) {
-        Text(
-            text = initials,
-            style = MaterialTheme.typography.titleLarge,
-            color = MarinerPalette.PortLight,
-            textAlign = TextAlign.Center
-        )
-    } else {
-        PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-            contentDescription = null
-        )
-    }
-}
 
 /** Built-in avatar grid with initials fallback matching the shipped Web/Apple artwork. */
 @Composable
@@ -157,7 +103,7 @@ internal fun AccountAvatarPickerDialog(
                             enabled = !busy,
                             onClick = { onSelect(null) }
                         ) {
-                            AccountAvatarImage(
+                            MarinerAccountAvatar(
                                 initials = initials,
                                 avatarKey = null,
                                 modifier = Modifier.size(MarinerSpacing.minTouchTarget)
@@ -173,7 +119,7 @@ internal fun AccountAvatarPickerDialog(
                             enabled = !busy,
                             onClick = { onSelect(key) }
                         ) {
-                            AccountAvatarImage(
+                            MarinerAccountAvatar(
                                 initials = initials,
                                 avatarKey = key,
                                 modifier = Modifier.size(MarinerSpacing.minTouchTarget)

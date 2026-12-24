@@ -6,6 +6,11 @@ ADR-004 reserves `*Fixture.kt` and `*Fixtures.kt` for shared test setup
 that can stand alone without a test method. Each module needs an annotated
 test, and the disabled-test check applies to fixtures too.
 
+The API streaming suites share `ResponseBodyFixture.kt`. Artwork and subtitle
+cancellation tests hold the reader after its first byte, cancel the job and
+release the read before checking cancellation and closure. Request arrival
+alone does not establish that the client owns a response body.
+
 - Pure Kotlin logic (server address normalization, scope validation, retry
   policy, JSON configuration, session state, playback source selection,
   offline path safety) runs as JVM unit tests with JUnit4.

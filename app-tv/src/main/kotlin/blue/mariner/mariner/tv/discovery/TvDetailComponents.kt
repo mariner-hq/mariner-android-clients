@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import blue.mariner.mariner.core.design.MarinerHeadshotAvatar
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -47,7 +48,6 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.account.TvAvatarCatalog
-import blue.mariner.mariner.tv.account.TvHeadshotAvatar
 import blue.mariner.mariner.tv.components.TvFocusRingStyle
 import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.components.tvHeroMediaColors
@@ -235,7 +235,7 @@ internal fun TvDetailCreditRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        TvHeadshotAvatar(
+        MarinerHeadshotAvatar(
             initials = TvAvatarCatalog.initialsFor(credit.name),
             headshotPath = credit.headshotPath,
             modifier = Modifier.size(MarinerSpacing.minTouchTarget)

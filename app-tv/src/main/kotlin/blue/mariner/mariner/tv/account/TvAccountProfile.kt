@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -81,7 +82,7 @@ private fun ProfileIdentity(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TvAccountAvatarImage(
+        MarinerAccountAvatar(
             initials = TvAvatarCatalog.initialsFor(profile.displayName),
             avatarKey = profile.avatarKey,
             contentDescription = stringResource(

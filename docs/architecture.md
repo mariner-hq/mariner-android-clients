@@ -1141,6 +1141,8 @@ localizes nine built-in theme names/descriptions in six locales while
 uploaded/unknown keep server text, keeps explicit retry and mobile refresh
 forced, fences stale catalog responses across account switches, and refreshes
 boot on foreground after a cancelled post-PUT refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
+`core:design` owns the avatar catalog and circular avatar rendering. Missing,
+loading and failed portraits use the same centered initials or Port Light mark.
 Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
 decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
 power-of-two sampling plus exact cap/aspect downscale via AndroidX Core
