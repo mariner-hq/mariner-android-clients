@@ -5,28 +5,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
-import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.api.browsePage
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvDiscoveryRequests
 import blue.mariner.mariner.tv.discovery.appendDistinctEntries
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** Lists libraries from /home and pages one library via POST /browse. */
 @HiltViewModel
@@ -34,32 +29,19 @@ class TvBrowseViewModel @Inject constructor(
     private val gateway: TvGateway,
     private val sessionGateway: SessionGateway,
     private val discoveryMapper: TvDiscoveryMapper,
-    private val errorMessages: TvErrorMessages,
+    errorMessages: TvErrorMessages,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(TvBrowseUiState())
     val uiState: StateFlow<TvBrowseUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: TvAccountIdentity? =
-        sessionGateway.session.value?.let(TvAccountIdentity::from)
-    private var librariesGeneration: Long = 0L
-    private var entriesGeneration: Long = 0L
-    private var librariesJob: Job? = null
-    private var entriesJob: Job? = null
-    private var loadMoreJob: Job? = null
     private var started = false
-
-    init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(TvAccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
-            }
-        }
+    private val requests = TvDiscoveryRequests(viewModelScope, sessionGateway, errorMessages) {
+        started = false
+        mutableState.value = TvBrowseUiState()
     }
+    private val libraries = requests.slot()
+    private val entries = requests.slot()
 
     fun loadLibraries() {
         if (started && mutableState.value.libraries !is TvLibrariesState.Error) return
@@ -73,73 +55,32 @@ class TvBrowseViewModel @Inject constructor(
     }
 
     fun refreshLibraries() {
-        if (observedAccount == null) return
-        val operation = ++librariesGeneration
-        librariesJob?.cancel()
+        if (sessionGateway.session.value == null) return
         val previous = mutableState.value.libraries as? TvLibrariesState.Loaded
-        if (previous != null) {
-            mutableState.update {
-                it.copy(libraries = previous.copy(isRefreshing = true, refreshError = null))
-            }
-        } else {
-            mutableState.update { it.copy(libraries = TvLibrariesState.Loading) }
+        fun publish(value: TvLibrariesState) {
+            mutableState.update { it.copy(libraries = value) }
         }
-        librariesJob = viewModelScope.launch {
-            try {
-                val response = gateway.home()
-                if (operation != librariesGeneration) return@launch
-                val libraries = response.libraries
+        publish(
+            previous?.copy(isRefreshing = true, refreshError = null) ?: TvLibrariesState.Loading
+        )
+        libraries.replace(
+            fetch = {
+                val rows = gateway.home().libraries
                     .filter { TvServerIds.isValid(it.id) }
+                    .distinctBy { it.id }
                     .map(::mapLibrary)
-                mutableState.update {
-                    it.copy(libraries = TvLibrariesState.Loaded(libraries))
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != librariesGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                } else if (previous != null) {
-                    mutableState.update {
-                        it.copy(
-                            libraries = previous.copy(
-                                isRefreshing = false,
-                                refreshError = context.getString(R.string.tvBrowse_refreshFailed)
-                            )
-                        )
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            libraries = TvLibrariesState.Error(
-                                errorMessages.sessionMessage(error)
-                            )
-                        )
-                    }
-                }
-            } catch (_: RuntimeException) {
-                if (operation != librariesGeneration) return@launch
-                if (previous != null) {
-                    mutableState.update {
-                        it.copy(
-                            libraries = previous.copy(
-                                isRefreshing = false,
-                                refreshError = context.getString(R.string.tvBrowse_refreshFailed)
-                            )
-                        )
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            libraries = TvLibrariesState.Error(
-                                errorMessages.unexpectedMessage()
-                            )
-                        )
-                    }
-                }
-            }
-        }
+                TvLibrariesState.Loaded(rows)
+            },
+            failure = { message ->
+                publish(
+                    previous?.copy(
+                        isRefreshing = false,
+                        refreshError = context.getString(R.string.tvBrowse_refreshFailed)
+                    ) ?: TvLibrariesState.Error(message)
+                )
+            },
+            success = ::publish
+        )
     }
 
     fun openLibrary(library: TvLibraryUi) {
@@ -149,202 +90,88 @@ class TvBrowseViewModel @Inject constructor(
         ) {
             return
         }
-        mutableState.update {
-            it.copy(selectedLibrary = library, entries = TvEntriesState.Loading)
-        }
-        startEntries(library, resetContent = true)
+        loadEntries(library)
     }
 
-    /** Closes the current library and returns to the libraries list. */
     fun closeLibrary() {
-        entriesGeneration += 1
-        entriesJob?.cancel()
-        loadMoreJob?.cancel()
-        entriesJob = null
-        loadMoreJob = null
-        mutableState.update {
-            it.copy(selectedLibrary = null, entries = TvEntriesState.None)
-        }
+        entries.cancel()
+        mutableState.update { it.copy(selectedLibrary = null, entries = TvEntriesState.None) }
     }
 
     fun retryEntries() {
         val library = mutableState.value.selectedLibrary ?: return
-        startEntries(library, resetContent = true)
+        loadEntries(library)
     }
 
     fun refreshEntries() {
-        val library = mutableState.value.selectedLibrary ?: return
-        startEntries(library, resetContent = false)
+        val current = mutableState.value
+        val library = current.selectedLibrary ?: return
+        loadEntries(library, current.entries as? TvEntriesState.Loaded)
     }
 
     fun loadMore() {
-        val library = mutableState.value.selectedLibrary ?: return
-        val loaded = mutableState.value.entries as? TvEntriesState.Loaded ?: return
+        val current = mutableState.value
+        val library = current.selectedLibrary ?: return
+        val loaded = current.entries as? TvEntriesState.Loaded ?: return
         if (!loaded.hasMore || loaded.isLoadingMore || loaded.isRefreshing) return
-        val operation = entriesGeneration
-        val requestedOffset = loaded.nextOffset
-        val cursor = loaded.nextCursor
-        loadMoreJob?.cancel()
-        mutableState.update {
-            it.copy(entries = loaded.copy(isLoadingMore = true, loadMoreError = null))
+        loadEntries(library, loaded, append = true)
+    }
+
+    private fun loadEntries(
+        library: TvLibraryUi,
+        previous: TvEntriesState.Loaded? = null,
+        append: Boolean = false
+    ) {
+        val base = previous?.takeIf { append }
+        val offset = base?.nextOffset ?: 0L
+        val cursor = base?.nextCursor
+        val pending = previous?.copy(
+            isRefreshing = !append,
+            refreshError = if (append) previous.refreshError else null,
+            isLoadingMore = append,
+            loadMoreError = null
+        )
+        fun publish(value: TvEntriesState) {
+            mutableState.update { it.copy(selectedLibrary = library, entries = value) }
         }
-        loadMoreJob = viewModelScope.launch {
-            try {
+        publish(pending ?: TvEntriesState.Loading)
+        entries.replace(
+            fetch = {
                 val page = gateway.browse(
                     BrowseRequest(
                         scope = BrowseScope(kind = SCOPE_KIND, id = library.id),
                         cursor = cursor,
-                        offset = if (cursor == null) requestedOffset else null,
+                        offset = if (cursor == null) offset else null,
                         limit = PAGE_SIZE
                     )
                 )
-                if (operation != entriesGeneration) return@launch
-                val current = mutableState.value.entries as? TvEntriesState.Loaded ?: return@launch
-                val merged = current.entries.appendDistinctEntries(
-                    page.items.mapNotNull(discoveryMapper::libraryEntry)
+                val window = page.browsePage(offset)
+                val incoming = page.items.mapNotNull(discoveryMapper::libraryEntry)
+                TvEntriesState.Loaded(
+                    entries = base?.entries.orEmpty().appendDistinctEntries(incoming),
+                    total = page.total,
+                    nextOffset = window.nextOffset,
+                    hasMore = window.hasMore,
+                    nextCursor = window.nextCursor,
+                    refreshError = base?.refreshError
                 )
-                val pageState = page.browsePage(requestedOffset)
-                mutableState.update {
-                    it.copy(
-                        entries = current.copy(
-                            entries = merged,
-                            total = page.total,
-                            nextOffset = pageState.nextOffset,
-                            hasMore = pageState.hasMore,
-                            nextCursor = pageState.nextCursor,
-                            isLoadingMore = false,
-                            loadMoreError = null
-                        )
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != entriesGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    resetEntriesAfterUnauthorized()
-                } else {
-                    val current =
-                        mutableState.value.entries as? TvEntriesState.Loaded ?: return@launch
-                    mutableState.update {
-                        it.copy(
-                            entries = current.copy(
-                                isLoadingMore = false,
-                                loadMoreError = context.getString(R.string.tvBrowse_loadMoreFailed)
-                            )
-                        )
-                    }
-                }
-            } catch (_: RuntimeException) {
-                if (operation != entriesGeneration) return@launch
-                val current = mutableState.value.entries as? TvEntriesState.Loaded ?: return@launch
-                mutableState.update {
-                    it.copy(
-                        entries = current.copy(
-                            isLoadingMore = false,
-                            loadMoreError = context.getString(R.string.tvBrowse_loadMoreFailed)
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    private fun startEntries(library: TvLibraryUi, resetContent: Boolean) {
-        val operation = ++entriesGeneration
-        entriesJob?.cancel()
-        loadMoreJob?.cancel()
-        loadMoreJob = null
-        val previous = if (resetContent) {
-            null
-        } else {
-            mutableState.value.entries as? TvEntriesState.Loaded
-        }
-        mutableState.update {
-            it.copy(
-                selectedLibrary = library,
-                entries = when {
-                    previous != null -> previous.copy(
-                        isRefreshing = true,
-                        refreshError = null,
+            },
+            failure = { message ->
+                val failed = when {
+                    pending == null -> TvEntriesState.Error(message)
+                    append -> pending.copy(
                         isLoadingMore = false,
-                        loadMoreError = null
+                        loadMoreError = context.getString(R.string.tvBrowse_loadMoreFailed)
                     )
-                    resetContent -> TvEntriesState.Loading
-                    else -> TvEntriesState.Loading
-                }
-            )
-        }
-        entriesJob = viewModelScope.launch {
-            try {
-                val page = gateway.browse(
-                    BrowseRequest(
-                        scope = BrowseScope(kind = SCOPE_KIND, id = library.id),
-                        offset = 0L,
-                        limit = PAGE_SIZE
-                    )
-                )
-                if (operation != entriesGeneration) return@launch
-                val pageState = page.browsePage(requestedOffset = 0L)
-                mutableState.update {
-                    it.copy(
-                        entries = TvEntriesState.Loaded(
-                            entries = page.items.mapNotNull(discoveryMapper::libraryEntry),
-                            total = page.total,
-                            nextOffset = pageState.nextOffset,
-                            hasMore = pageState.hasMore,
-                            nextCursor = pageState.nextCursor
-                        )
+                    else -> pending.copy(
+                        isRefreshing = false,
+                        refreshError = context.getString(R.string.tvBrowse_refreshLibraryFailed)
                     )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != entriesGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    resetEntriesAfterUnauthorized()
-                } else if (previous != null) {
-                    mutableState.update {
-                        it.copy(
-                            entries = previous.copy(
-                                isRefreshing = false,
-                                refreshError = context.getString(
-                                    R.string.tvBrowse_refreshLibraryFailed
-                                )
-                            )
-                        )
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            entries = TvEntriesState.Error(
-                                errorMessages.sessionMessage(error)
-                            )
-                        )
-                    }
-                }
-            } catch (_: RuntimeException) {
-                if (operation != entriesGeneration) return@launch
-                if (previous != null) {
-                    mutableState.update {
-                        it.copy(
-                            entries = previous.copy(
-                                isRefreshing = false,
-                                refreshError = context.getString(
-                                    R.string.tvBrowse_refreshLibraryFailed
-                                )
-                            )
-                        )
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(entries = TvEntriesState.Error(errorMessages.unexpectedMessage()))
-                    }
-                }
-            }
-        }
+                publish(failed)
+            },
+            success = ::publish
+        )
     }
 
     private fun mapLibrary(library: MediaLibrary): TvLibraryUi {
@@ -363,40 +190,6 @@ class TvBrowseViewModel @Inject constructor(
             typeLabel = typeLabel,
             countLabel = countLabel
         )
-    }
-
-    private fun resetForSessionChange() {
-        librariesGeneration += 1
-        entriesGeneration += 1
-        librariesJob?.cancel()
-        entriesJob?.cancel()
-        loadMoreJob?.cancel()
-        librariesJob = null
-        entriesJob = null
-        loadMoreJob = null
-        started = false
-        mutableState.value = TvBrowseUiState()
-    }
-
-    private fun resetEntriesAfterUnauthorized() {
-        entriesGeneration += 1
-        entriesJob?.cancel()
-        loadMoreJob?.cancel()
-        entriesJob = null
-        loadMoreJob = null
-        mutableState.update {
-            it.copy(selectedLibrary = null, entries = TvEntriesState.None)
-        }
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
     }
 
     private companion object {

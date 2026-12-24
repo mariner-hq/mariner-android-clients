@@ -1,7 +1,6 @@
 package blue.mariner.mariner.tv.discovery
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,10 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -319,39 +314,6 @@ internal fun TvDetailHeroIdentity(
             }
             actions()
         }
-    }
-}
-
-/** Quiet directional Back arrow mirrored for RTL layouts. */
-@Composable
-internal fun TvDetailBackArrow(
-    modifier: Modifier = Modifier,
-    tint: Color = MarinerPalette.OnMedia
-) {
-    val layoutDirection = LocalLayoutDirection.current
-    Canvas(modifier = modifier) {
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val width = size.width
-        val height = size.height
-        val tipX = if (isRtl) width * 0.8f else width * 0.2f
-        val armX = if (isRtl) width * 0.56f else width * 0.44f
-        val shaftEndX = if (isRtl) width * 0.2f else width * 0.8f
-        val arrowPath = Path().apply {
-            moveTo(armX, height * 0.25f)
-            lineTo(tipX, height * 0.5f)
-            lineTo(armX, height * 0.75f)
-            moveTo(tipX, height * 0.5f)
-            lineTo(shaftEndX, height * 0.5f)
-        }
-        drawPath(
-            path = arrowPath,
-            color = tint,
-            style = Stroke(
-                width = MarinerSpacing.xs.toPx() / 2,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
     }
 }
 

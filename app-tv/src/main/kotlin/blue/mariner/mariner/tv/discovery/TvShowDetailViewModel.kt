@@ -44,7 +44,8 @@ class TvShowDetailViewModel @Inject constructor(
     )
     val uiState = loader.uiState
 
-    fun load(showId: String) = loader.load(showId, retry = uiState.value is TvShowDetailState.Error)
+    fun load(showId: String) =
+        loader.load(showId, failed = uiState.value is TvShowDetailState.Error)
 
     fun retry() = loader.retry()
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -258,7 +259,8 @@ class ProductionTvShellSmokeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
         composeRule.onAllNodes(hasSetTextAction())[0].assertTextContains("Arr")
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.tvCommon_back))
+            .performClick()
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()

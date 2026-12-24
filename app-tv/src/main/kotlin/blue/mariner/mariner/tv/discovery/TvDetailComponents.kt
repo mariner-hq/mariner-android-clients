@@ -48,6 +48,7 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.account.TvAvatarCatalog
+import blue.mariner.mariner.tv.components.TvBackArrow
 import blue.mariner.mariner.tv.components.TvFocusRingStyle
 import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.components.tvHeroMediaColors
@@ -316,7 +317,7 @@ internal fun TvDetailActionButton(
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             if (leadingArrow) {
-                TvDetailBackArrow(
+                TvBackArrow(
                     modifier = Modifier.size(MarinerSpacing.xxl),
                     tint = contentColor
                 )
@@ -359,7 +360,7 @@ internal fun TvDetailBackButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs),
             content = {
-                TvDetailBackArrow(
+                TvBackArrow(
                     modifier = Modifier.size(MarinerSpacing.xxl),
                     tint = media.content
                 )

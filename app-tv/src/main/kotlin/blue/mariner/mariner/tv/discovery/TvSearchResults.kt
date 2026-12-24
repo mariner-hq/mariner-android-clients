@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +36,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerHeadshotAvatar
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -139,37 +142,30 @@ internal fun TvSearchResults(
             }
         }
         if (result.items.isNotEmpty()) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val gap = MarinerSpacing.md
-                val minimum = MarinerSpacing.minTouchTarget *
-                    if (LocalDensity.current.fontScale > 1.3f) 5 else 4
-                val columns = ((maxWidth + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
-                val width = (maxWidth - gap * (columns - 1)) / columns
-                LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    itemsIndexed(result.items, key = { _, item -> item.dedupeKey }) { index, item ->
-                        val target = if (index == targetIndex) {
-                            Modifier.focusRequester(itemFocus)
-                        } else {
-                            Modifier
-                        }
-                        val backdrop = item.backdropPath?.trim()?.takeIf(String::isNotEmpty)
-                        TvMediaCard(
-                            title = item.title,
-                            subtitle = item.subtitle,
-                            metadata = item.metadata,
-                            artworkPath = backdrop ?: item.artworkPath,
-                            artworkDescription = if (item.hasArtwork) null else noArtwork,
-                            onClickLabel = stringResource(R.string.tvBrowse_openEntry, item.title),
-                            onClick = {
-                                when (item.kind) {
-                                    TvEntryKind.Show -> onOpenShow(item.id)
-                                    TvEntryKind.Item -> onOpenItem(item.id)
-                                }
-                            },
-                            modifier = Modifier.width(width).then(target)
-                                .onFocusChanged { if (it.isFocused) focusedIndex = index }
-                        )
+            SearchShelf(minimumSlots = 4, state = shelf) { width ->
+                itemsIndexed(result.items, key = { _, item -> item.dedupeKey }) { index, item ->
+                    val target = if (index == targetIndex) {
+                        Modifier.focusRequester(itemFocus)
+                    } else {
+                        Modifier
                     }
+                    val backdrop = item.backdropPath?.trim()?.takeIf(String::isNotEmpty)
+                    TvMediaCard(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        metadata = item.metadata,
+                        artworkPath = backdrop ?: item.artworkPath,
+                        artworkDescription = if (item.hasArtwork) null else noArtwork,
+                        onClickLabel = stringResource(R.string.tvBrowse_openEntry, item.title),
+                        onClick = {
+                            when (item.kind) {
+                                TvEntryKind.Show -> onOpenShow(item.id)
+                                TvEntryKind.Item -> onOpenItem(item.id)
+                            }
+                        },
+                        modifier = Modifier.width(width).then(target)
+                            .onFocusChanged { if (it.isFocused) focusedIndex = index }
+                    )
                 }
             }
         }
@@ -189,9 +185,9 @@ internal fun TvSearchResults(
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+            SearchShelf(minimumSlots = 6) { width ->
                 itemsIndexed(result.people, key = { _, person -> person.id }) { _, person ->
-                    TvSearchPerson(person)
+                    TvSearchPerson(person, Modifier.width(width))
                 }
             }
         }
@@ -225,12 +221,31 @@ internal fun TvSearchResults(
     }
 }
 
+/** Fit whole cards at rest so a partial face or title never sits at the screen edge. */
+@Composable
+private fun SearchShelf(
+    minimumSlots: Int,
+    state: LazyListState = rememberLazyListState(),
+    content: LazyListScope.(Dp) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = MarinerSpacing.md
+        val slots = if (LocalDensity.current.fontScale > 1.3f) minimumSlots + 1 else minimumSlots
+        val minimum = MarinerSpacing.minTouchTarget * slots
+        val columns = ((maxWidth + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
+        val width = (maxWidth - gap * (columns - 1)) / columns
+        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(gap)) {
+            content(width)
+        }
+    }
+}
+
 /** Read-only matches still need a D-pad stop to reach the end of the shelf. */
 @Composable
-private fun TvSearchPerson(person: TvPersonUi) {
+private fun TvSearchPerson(person: TvPersonUi, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.width(MarinerSpacing.minTouchTarget * 6)
+        modifier = modifier
             .tvActionFocusRing(
                 focused,
                 RoundedCornerShape(MarinerRadius.medium),

@@ -39,6 +39,8 @@ import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import blue.mariner.mariner.tv.navigation.railItemTag
 import java.net.ConnectException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +103,77 @@ class TvBrowseViewModelTest {
         }
 
     @Test
+    fun `opening entries leaves the library refresh active and ignores duplicate library ids`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val viewModel = createViewModel(gateway)
+            viewModel.loadLibraries()
+            val initial = viewModel.uiState.value.libraries as TvLibrariesState.Loaded
+            val release = CompletableDeferred<Unit>()
+            gateway.homeHandler = {
+                release.await()
+                val home = sampleTvHome()
+                home.copy(libraries = home.libraries + home.libraries.first())
+            }
+            viewModel.refreshLibraries()
+            viewModel.openLibrary(initial.libraries.first())
+            val browsing = viewModel.uiState.value
+            assertTrue((browsing.libraries as TvLibrariesState.Loaded).isRefreshing)
+            assertTrue(browsing.entries is TvEntriesState.Loaded)
+            release.complete(Unit)
+            viewModel.uiState.awaitTvState { it.libraries == initial }
+            assertEquals(browsing.entries, viewModel.uiState.value.entries)
+        }
+
+    @Test
+    fun `failed refresh during pagination keeps entries and allows retrying the cursor`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val cancelled = CompletableDeferred<Unit>()
+            gateway.browseHandler = { request ->
+                when {
+                    !cancelled.isCompleted && request.cursor == null -> PaginatedLibraryEntries(
+                        items = listOf(sampleTvMediaEntry(id = "first")),
+                        nextCursor = "next",
+                        limit = 1,
+                        total = 2
+                    )
+                    !cancelled.isCompleted -> try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled.complete(Unit)
+                    }
+                    request.cursor == null -> throw MarinerError.Server(503)
+                    else -> PaginatedLibraryEntries(
+                        items = listOf(sampleTvMediaEntry(id = "last")),
+                        offset = 1,
+                        limit = 1,
+                        total = 2
+                    )
+                }
+            }
+            val viewModel = createViewModel(gateway)
+            viewModel.loadLibraries()
+            val libraries = viewModel.uiState.value.libraries as TvLibrariesState.Loaded
+            viewModel.openLibrary(libraries.libraries.first())
+            viewModel.loadMore()
+            viewModel.refreshEntries()
+            val failed = viewModel.uiState.value.entries as TvEntriesState.Loaded
+            assertTrue(cancelled.isCompleted)
+            assertTrue(failed.refreshError != null)
+            assertFalse(failed.isLoadingMore)
+            viewModel.loadMore()
+            val loaded = viewModel.uiState.value.entries as TvEntriesState.Loaded
+            assertEquals(listOf("first", "last"), loaded.entries.map { it.id })
+            assertEquals(
+                listOf(null, "next", null, "next"),
+                gateway.browseRequests.map {
+                    it.cursor
+                }
+            )
+        }
+
+    @Test
     fun `browse paging uses next cursor and merges distinct entries`() = runTest {
         val gateway = FakeTvGateway()
         var call = 0
@@ -110,6 +183,7 @@ class TvBrowseViewModelTest {
                 PaginatedLibraryEntries(
                     items = listOf(
                         sampleTvMediaEntry(id = "movie-1", title = "First"),
+                        sampleTvMediaEntry(id = "movie-1", title = "Duplicate"),
                         sampleTvShowEntry(id = "show-1", title = "Show")
                     ),
                     total = 4,
