@@ -207,7 +207,8 @@ credentials; loopback and `.local` hosts remain exempt and guidance never
 suggests a downgrade. Credentials summaries show only the normalized address
 and never echo invalid input, while editable fields keep the address as
 entered and login state diagnostics redact address, username and password. The
-remembered address never overwrites an edit, and the password
+mobile and TV forms cancel `restoreForSignIn` on the first address edit.
+Neither a late address nor a late read error replaces that edit. The mobile password
 stays in the view model and clears atomically only when the normalized server
 changes. System Back returns from credentials to server without restoring a
 stale step, and the next Back exits natively. Mobile Home keeps the title
@@ -787,8 +788,10 @@ or preference off; replay resets cached/gate state so next-up re-offers.
 Finish routing applies stay/home/details only after next-up resolves without an
 offer, is one-shot, lifecycle-gated to STARTED, and never navigates on auth or
 failure. Resume behaviour supports ask (prompt above 30s and away from end),
-resume, and restart for online and offline playback; pending prompts stay
-paused across background and resolve on foreground/preference change; retry
+resume, and restart for online and offline playback. `PendingResumePrompt`
+holds the resolved attempt and supplies the displayed position. The first
+choice consumes it. Prompts stay paused in the background and use the latest
+preference on return. Retry
 after seek/reanchor/runtime failure uses current absolute/saved position.
 Default volume applies to standard and party engines actively with clamping.
 Subtitle auto-selection matches Apple/Web inputs (mode, preferred language,
@@ -950,7 +953,10 @@ vertical scroll position and stay inside the safe end edge in LTR and RTL.
 Down at the final shelf stays on the current card with no scroll or rail
 opening, while Up, horizontal moves, intentional toward-rail entry and Back
 retain their behavior.
-TV item, show and season detail share a measured cinematic detail frame using
+`TvDetailLoader` owns the current title, account and request for item, show
+and season routes. Season detail retains its metadata while replacing or
+appending an episode page. A refresh cancels any in-flight append and clears
+its busy state. TV item, show and season detail share a measured cinematic detail frame using
 the same 10-foot `MarinerTvTypography` and `MarinerTvSpacing` tiers, including
 row and section title tokens and detail content/feather tokens. The frame
 reserves the 5% overscan safe crop, centers a bounded reading column, pins a

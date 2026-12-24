@@ -2,7 +2,9 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
+import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.Season
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.browse.TvBrowseViewModel
@@ -16,7 +18,11 @@ import blue.mariner.mariner.tv.discovery.TvSeasonDetailViewModel
 import blue.mariner.mariner.tv.discovery.TvShowDetailState
 import blue.mariner.mariner.tv.discovery.TvShowDetailViewModel
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -123,6 +129,62 @@ class TvDiscoveryHardeningTest {
     }
 
     @Test
+    fun `late expiry cleanup cannot replace newer account detail`() = runTest {
+        val gateway = FakeTvGateway()
+        val session = FakeTvSessionGateway()
+        val release = CompletableDeferred<Unit>()
+        session.unauthorizedHandler = { withContext(NonCancellable) { release.await() } }
+        gateway.itemHandler = { throw MarinerError.Unauthorized() }
+        val viewModel = itemVm(gateway, session)
+        viewModel.load("expired")
+        assertEquals(1, session.unauthorizedCalls)
+        session.sessionState.value = testTvSession(userId = "other")
+        gateway.itemHandler = { sampleTvItemDetail(it) }
+        viewModel.load("current")
+        viewModel.load("current")
+        val current = viewModel.uiState.value as TvItemDetailState.Loaded
+        assertEquals("current", current.detail.id)
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(current, viewModel.uiState.value)
+        assertEquals(listOf("expired", "current"), gateway.itemRequests)
+    }
+
+    @Test
+    fun `refresh cancels the pending episode page and allows paging the refreshed season`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val viewModel = seasonVm(gateway)
+            val cancelled = CompletableDeferred<Unit>()
+            gateway.seasonItemsHandler = { _, offset, _ ->
+                if (offset == 1 && !cancelled.isCompleted) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled.complete(Unit)
+                    }
+                }
+                PaginatedMediaItems(
+                    items = listOf(sampleTvEpisode(id = "episode-$offset")),
+                    total = 2,
+                    offset = offset?.toLong() ?: 0L,
+                    limit = 1
+                )
+            }
+            viewModel.load("season-1")
+            viewModel.loadMore()
+            viewModel.loadMore()
+            viewModel.retryEpisodes()
+            assertTrue(cancelled.isCompleted)
+            val refreshed = viewModel.uiState.value as TvSeasonDetailState.Loaded
+            assertFalse(refreshed.isLoadingMore)
+            viewModel.loadMore()
+            val loaded = viewModel.uiState.value as TvSeasonDetailState.Loaded
+            assertEquals(listOf("episode-0", "episode-1"), loaded.episodes.map { it.id })
+            assertEquals(listOf(0, 1, 0, 1), gateway.seasonItemRequests.map { it.second })
+        }
+
+    @Test
     fun `season detail rejects mismatched identity and filters unsafe episode ids`() = runTest {
         val expected = context.getString(R.string.tvErrors_requestFailed)
         val gateway = FakeTvGateway()
@@ -136,7 +198,7 @@ class TvDiscoveryHardeningTest {
 
         gateway.seasonHandler = { sampleTvSeasonDetail(id = it) }
         gateway.seasonItemsHandler = { _, _, _ ->
-            blue.mariner.mariner.core.api.PaginatedMediaItems(
+            PaginatedMediaItems(
                 items = listOf(
                     sampleTvEpisode(id = "../evil"),
                     sampleTvEpisode(id = "episode-ok")

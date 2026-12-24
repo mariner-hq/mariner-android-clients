@@ -7,7 +7,9 @@ import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.testing.DeferredServerAddressPreferences
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.core.testing.RecordingServerAddressPreferences
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.login.TvLoginField
 import blue.mariner.mariner.tv.login.TvLoginFlow
@@ -62,19 +64,17 @@ class TvLoginViewModelTest {
         assertNull(state.noticeMessage)
     }
 
-    private class RecordingServerAddressPreferences : ServerAddressPreferences {
-        private val delegate = InMemoryServerAddressPreferences()
-        val remembered = mutableListOf<String>()
-
-        override suspend fun restore(): String? = delegate.restore()
-
-        override suspend fun remember(serverAddress: String): String? {
-            remembered += serverAddress
-            return delegate.remember(serverAddress)
-        }
-
-        override suspend fun clear() {
-            delegate.clear()
+    @Test
+    fun `late remembered address never overwrites edits or clearing`() = runTest {
+        for (address in listOf("https://typed.example.com", "")) {
+            val preferences = DeferredServerAddressPreferences()
+            val viewModel = createViewModel(preferences = preferences)
+            viewModel.onServerAddressChange("https://temporary.example.com")
+            viewModel.onServerAddressChange(address)
+            preferences.result.complete("https://remembered.example.com")
+            testScheduler.advanceUntilIdle()
+            assertEquals(address, viewModel.uiState.value.serverAddress)
+            assertNull(viewModel.uiState.value.errorMessage)
         }
     }
 

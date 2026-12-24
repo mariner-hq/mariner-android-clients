@@ -24,7 +24,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -61,6 +60,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.RecordingKeyboardController
 import blue.mariner.mariner.tv.SafeCrop
 import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
@@ -1482,19 +1482,6 @@ class TvNavigationShellTest {
             .build()
         activity.window.decorView.dispatchApplyWindowInsets(insets)
         composeRule.waitForIdle()
-    }
-
-    private class RecordingKeyboardController : SoftwareKeyboardController {
-        var shows = 0
-        var hides = 0
-
-        override fun show() {
-            shows += 1
-        }
-
-        override fun hide() {
-            hides += 1
-        }
     }
 
     private companion object {

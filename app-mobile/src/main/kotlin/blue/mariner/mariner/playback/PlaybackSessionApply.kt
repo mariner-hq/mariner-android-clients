@@ -22,17 +22,15 @@ internal suspend fun PlaybackSessionController.applyResolved(
     val promptMs = resolved.promptPositionMs
     if (promptMs != null && promptMs > 0L) {
         lifecycle.setPlayIntent(false)
-        resumePrompt = PlaybackResumePromptUi(promptMs, resolved.knownDurationMs)
         pendingPrompt = PendingResumePrompt(
             itemId = itemId,
-            resolved = resolved.copy(promptPositionMs = null),
+            resolved = resolved,
             operation = operation
         )
         chosenStartPositionMs = promptMs
         publishState()
         return
     }
-    resumePrompt = null
     pendingPrompt = null
     chosenStartPositionMs = resolved.resumeMs
     lifecycle.useSource(owner)

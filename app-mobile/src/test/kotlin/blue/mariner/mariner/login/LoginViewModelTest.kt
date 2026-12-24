@@ -11,7 +11,9 @@ import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.testing.DeferredServerAddressPreferences
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.core.testing.RecordingServerAddressPreferences
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import java.io.IOException
@@ -653,20 +655,16 @@ class LoginViewModelTest {
 
     @Test
     fun `late remembered address never overwrites edits or clearing`() = runTest {
-        val preferences = DeferredServerAddressPreferences()
-        val viewModel = createViewModel(FakeSessionGateway(), preferences)
-
-        viewModel.onServerAddressChange("https://typed.example.com")
-        preferences.result.complete("https://remembered.example.com")
-        testScheduler.advanceUntilIdle()
-        assertEquals("https://typed.example.com", viewModel.uiState.value.serverAddress)
-
-        val cleared = DeferredServerAddressPreferences()
-        val clearedViewModel = createViewModel(FakeSessionGateway(), cleared)
-        clearedViewModel.onServerAddressChange("")
-        cleared.result.complete("https://remembered.example.com")
-        testScheduler.advanceUntilIdle()
-        assertEquals("", clearedViewModel.uiState.value.serverAddress)
+        for (address in listOf("https://typed.example.com", "")) {
+            val preferences = DeferredServerAddressPreferences()
+            val viewModel = createViewModel(FakeSessionGateway(), preferences)
+            viewModel.onServerAddressChange("https://temporary.example.com")
+            viewModel.onServerAddressChange(address)
+            preferences.result.complete("https://remembered.example.com")
+            testScheduler.advanceUntilIdle()
+            assertEquals(address, viewModel.uiState.value.serverAddress)
+            assertNull(viewModel.uiState.value.errorMessage)
+        }
     }
 
     private fun createViewModel(
@@ -703,32 +701,6 @@ class LoginViewModelTest {
         username = username,
         displayName = "Alex"
     )
-
-    private class RecordingServerAddressPreferences : ServerAddressPreferences {
-        private val delegate = InMemoryServerAddressPreferences()
-        val remembered = mutableListOf<String>()
-
-        override suspend fun restore(): String? = delegate.restore()
-
-        override suspend fun remember(serverAddress: String): String? {
-            remembered += serverAddress
-            return delegate.remember(serverAddress)
-        }
-
-        override suspend fun clear() {
-            delegate.clear()
-        }
-    }
-
-    private class DeferredServerAddressPreferences : ServerAddressPreferences {
-        val result = CompletableDeferred<String?>()
-
-        override suspend fun restore(): String? = result.await()
-
-        override suspend fun remember(serverAddress: String): String? = null
-
-        override suspend fun clear() {}
-    }
 
     private class FakeSessionGateway : SessionGateway {
         val sessionState = MutableStateFlow<Session?>(null)

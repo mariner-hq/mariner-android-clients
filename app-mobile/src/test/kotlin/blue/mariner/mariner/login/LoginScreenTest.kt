@@ -57,13 +57,7 @@ class LoginScreenTest {
     fun `fresh install opens server entry with branding and disabled continue`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture()
             }
         }
 
@@ -93,18 +87,7 @@ class LoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
 
@@ -142,13 +125,7 @@ class LoginScreenTest {
     fun `first step heading does not repeat the Mariner title`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture()
             }
         }
 
@@ -165,13 +142,7 @@ class LoginScreenTest {
         var state by mutableStateOf(LoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                LoginFormFixture(state) { state = it }
             }
         }
 
@@ -203,13 +174,7 @@ class LoginScreenTest {
         var state by mutableStateOf(LoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                LoginFormFixture(state) { state = it }
             }
         }
 
@@ -234,18 +199,7 @@ class LoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
 
@@ -275,13 +229,7 @@ class LoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
 
@@ -371,13 +319,7 @@ class LoginScreenTest {
         var state by mutableStateOf(LoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                LoginFormFixture(state) { state = it }
             }
         }
 
@@ -415,13 +357,7 @@ class LoginScreenTest {
     fun `landscape two pane places brand beside the bounded form`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture()
             }
         }
 
@@ -440,13 +376,7 @@ class LoginScreenTest {
     fun `tablet landscape uses two panes when measured space allows`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture()
             }
         }
 
@@ -462,13 +392,7 @@ class LoginScreenTest {
     fun `tablet portrait stacks brand above a bounded form`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture()
             }
         }
 
@@ -485,16 +409,12 @@ class LoginScreenTest {
     fun `large text in landscape falls back to one reachable column`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
+                LoginFormFixture(
+                    LoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret"
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -658,16 +578,12 @@ class LoginScreenTest {
                 LocalNavigationEventDispatcherOwner provides owner
             ) {
                 MarinerTheme {
-                    LoginScreen(
-                        state = LoginUiState(
+                    LoginFormFixture(
+                        LoginUiState(
                             serverAddress = "https://media.example.com",
                             username = "alex",
                             password = "secret"
-                        ),
-                        onServerAddressChange = {},
-                        onUsernameChange = {},
-                        onPasswordChange = {},
-                        onConnect = {}
+                        )
                     )
                 }
             }
@@ -700,13 +616,7 @@ class LoginScreenTest {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                LoginFormFixture(state)
             }
         }
         composeRule.waitForIdle()
@@ -728,19 +638,15 @@ class LoginScreenTest {
         val notice = context.getString(R.string.login_sessionExpired)
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
+                LoginFormFixture(
+                    LoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret",
                         isSubmitting = true,
                         errorMessage = error,
                         noticeMessage = notice
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -759,13 +665,9 @@ class LoginScreenTest {
         val sessionNotice = context.getString(R.string.login_sessionNotSaved)
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    sessionNotice = sessionNotice,
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                LoginFormFixture(
+                    LoginUiState(),
+                    sessionNotice = sessionNotice
                 )
             }
         }
@@ -812,18 +714,14 @@ class LoginScreenTest {
     fun `invalid server error returns to server entry and focuses address`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
+                LoginFormFixture(
+                    LoginUiState(
                         serverAddress = "not a valid address",
                         username = "alex",
                         password = "secret",
                         errorMessage = context.getString(R.string.login_invalidServer),
                         failureTarget = LoginField.Server
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -840,18 +738,14 @@ class LoginScreenTest {
     fun `missing username error focuses username field`() {
         composeRule.setContent {
             MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
+                LoginFormFixture(
+                    LoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "",
                         password = "secret",
                         errorMessage = context.getString(R.string.login_missingFields),
                         failureTarget = LoginField.Username
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -868,16 +762,12 @@ class LoginScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MarinerTheme {
-                    LoginScreen(
-                        state = LoginUiState(
+                    LoginFormFixture(
+                        LoginUiState(
                             serverAddress = "https://media.example.com",
                             username = "alex",
                             password = "secret"
-                        ),
-                        onServerAddressChange = {},
-                        onUsernameChange = {},
-                        onPasswordChange = {},
-                        onConnect = {}
+                        )
                     )
                 }
             }
