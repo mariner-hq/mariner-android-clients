@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal fun PlaybackSessionController.releaseLocalPlaybackForPurge() {
-    clearResumePromptState()
+    pendingPrompt = null
     localPlayback = false
     generation += 1
     loadJob?.cancel()
@@ -88,7 +88,7 @@ internal fun PlaybackSessionController.reanchorHls(itemId: String, targetMs: Lon
 
 internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long? = null) {
     if (operation != null && operation != generation) return
-    clearResumePromptState()
+    pendingPrompt = null
     if (unauthorizedRouted) return
     val account = observedAccount
     if (account != null && !isCurrentAccount(account)) return
@@ -121,7 +121,7 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure(operation: Long
 }
 
 internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
-    clearResumePromptState()
+    pendingPrompt = null
     finishHandled = false
     chosenStartPositionMs = null
     generation += 1
@@ -148,7 +148,7 @@ internal fun PlaybackSessionController.finishPlayback(resetState: Boolean) {
 }
 
 internal fun PlaybackSessionController.resetForSessionChange() {
-    clearResumePromptState()
+    pendingPrompt = null
     finishHandled = false
     chosenStartPositionMs = null
     generation += 1

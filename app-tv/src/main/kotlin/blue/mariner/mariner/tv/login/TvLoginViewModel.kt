@@ -7,12 +7,12 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.restoreForSignIn
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,18 +25,34 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class TvLoginViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
-    private val serverAddressPreferences: ServerAddressPreferences,
+    serverAddressPreferences: ServerAddressPreferences,
     @ApplicationContext private val context: Context,
     private val errorMessages: TvErrorMessages
 ) : ViewModel() {
     private val state = MutableStateFlow(TvLoginUiState())
     val uiState: StateFlow<TvLoginUiState> = state.asStateFlow()
-
-    init {
-        viewModelScope.launch { loadRememberedAddress() }
-    }
+    private val addressRestore = serverAddressPreferences.restoreForSignIn(
+        scope = viewModelScope,
+        onAddress = { address ->
+            state.update {
+                it.copy(
+                    serverAddress = address,
+                    isCleartextRemote = ServerAddress.isCleartextRemote(address)
+                )
+            }
+        },
+        onFailure = {
+            state.update {
+                it.copy(
+                    errorMessage = context.getString(R.string.tvErrors_requestFailed),
+                    errorTarget = TvLoginField.Server
+                )
+            }
+        }
+    )
 
     fun onServerAddressChange(value: String) {
+        addressRestore.cancel()
         state.update {
             val clearPassword = TvLoginFlow.shouldClearPasswordOnServerChange(
                 previous = it.serverAddress,
@@ -194,29 +210,6 @@ class TvLoginViewModel @Inject constructor(
                         noticeMessage = null
                     )
                 }
-            }
-        }
-    }
-
-    private suspend fun loadRememberedAddress() {
-        try {
-            val remembered = serverAddressPreferences.restore() ?: return
-            if (state.value.serverAddress.isEmpty()) {
-                state.update {
-                    it.copy(
-                        serverAddress = remembered,
-                        isCleartextRemote = ServerAddress.isCleartextRemote(remembered)
-                    )
-                }
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: IOException) {
-            state.update {
-                it.copy(
-                    errorMessage = context.getString(R.string.tvErrors_requestFailed),
-                    errorTarget = TvLoginField.Server
-                )
             }
         }
     }

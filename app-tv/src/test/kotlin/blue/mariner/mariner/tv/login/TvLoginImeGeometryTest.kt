@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -37,10 +36,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.RecordingKeyboardController
+import blue.mariner.mariner.tv.TvLoginFormFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,63 +96,13 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `keyboard up keeps credentials summary fields and connect above IME`() {
-        setCredentialsContent(serverAddress = "http://127.0.0.1:8787")
-        applyKeyboardInsets()
-
-        assertChromeCollapsed()
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText("http://127.0.0.1:8787")
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "summary address"
-        )
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "change server"
-        )
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
-        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "connect"
-        )
+        assertCredentialSummaryAboveIme()
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp", fontScale = 1.5f)
     fun `keyboard up at 150 percent keeps credentials summary fields and connect above IME`() {
-        setCredentialsContent(serverAddress = "http://127.0.0.1:8787")
-        applyKeyboardInsets()
-
-        assertChromeCollapsed()
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText("http://127.0.0.1:8787")
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "large summary address"
-        )
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "large change server"
-        )
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "large username")
-        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "large password")
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "large connect"
-        )
+        assertCredentialSummaryAboveIme()
     }
 
     @Test
@@ -164,13 +116,7 @@ class TvLoginImeGeometryTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
@@ -207,13 +153,7 @@ class TvLoginImeGeometryTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         val password = composeRule.onAllNodes(hasSetTextAction())[1]
@@ -302,184 +242,42 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `error recovery keeps focused field error and connect clear of IME`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            errorMessage = error
-        )
-        applyKeyboardInsets()
-
-        assertChromeCollapsed()
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertDoesNotExist()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveIme(fields[0].fetchSemanticsNode().boundsInRoot, "error username")
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "error password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveIme(message.fetchSemanticsNode().boundsInRoot, "error message")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "error connect")
-
-        clearKeyboardInsets()
-
-        fields[1].assertIsFocused()
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        connect.assertIsDisplayed()
+        assertCredentialRecovery()
     }
 
     @Test
     fun `zero reported IME inset yields error summary and keeps connect above keyboard`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            errorMessage = error
-        )
-        applyKeyboardInsets(imeDp = 0f, imeVisible = true, visualImeDp = 240f)
-
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertDoesNotExist()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveVisualIme(fields[0].fetchSemanticsNode().boundsInRoot, "mismatch username")
-        assertAboveVisualIme(fields[1].fetchSemanticsNode().boundsInRoot, "mismatch password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveVisualIme(message.fetchSemanticsNode().boundsInRoot, "mismatch error")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveVisualIme(connect.fetchSemanticsNode().boundsInRoot, "mismatch connect")
-
-        clearKeyboardInsets()
-
-        fields[1].assertIsFocused()
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        connect.assertIsDisplayed()
+        assertCredentialRecovery(zeroInset = true)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp", fontScale = 1.5f)
     fun `large text zero IME inset yields error summary and keeps connect above keyboard`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            errorMessage = error
-        )
-        applyKeyboardInsets(imeDp = 0f, imeVisible = true, visualImeDp = 240f)
-
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertDoesNotExist()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveVisualIme(message.fetchSemanticsNode().boundsInRoot, "large mismatch error")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveVisualIme(connect.fetchSemanticsNode().boundsInRoot, "large mismatch connect")
+        assertCredentialRecovery(zeroInset = true)
     }
 
     @Test
     @Config(qualifiers = "ar-w960dp-h540dp")
     fun `arabic RTL zero IME inset yields error summary and keeps connect above keyboard`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            rtl = true,
-            errorMessage = error
-        )
-        applyKeyboardInsets(imeDp = 0f, imeVisible = true, visualImeDp = 240f)
-
-        composeRule.onNodeWithText("http://127.0.0.1:8787").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertDoesNotExist()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveVisualIme(message.fetchSemanticsNode().boundsInRoot, "arabic mismatch error")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveVisualIme(connect.fetchSemanticsNode().boundsInRoot, "arabic mismatch connect")
+        assertCredentialRecovery(rtl = true, zeroInset = true)
     }
 
     @Test
     @Config(qualifiers = "ar-w960dp-h540dp")
     fun `arabic RTL error recovery keeps focused password error and connect above IME`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            rtl = true,
-            errorMessage = error
-        )
-        applyKeyboardInsets()
-
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "arabic error password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveIme(message.fetchSemanticsNode().boundsInRoot, "arabic error message")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "arabic error connect")
+        assertCredentialRecovery(rtl = true)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp", fontScale = 1.5f)
     fun `large text error recovery keeps focused password error and connect above IME`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://127.0.0.1:8787",
-            errorMessage = error
-        )
-        applyKeyboardInsets()
-
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "large error password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveIme(message.fetchSemanticsNode().boundsInRoot, "large error message")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "large error connect")
+        assertCredentialRecovery()
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp", fontScale = 1.5f)
     fun `large text remote warning error keeps focused password and connect above IME`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://media.example.invalid:7797/mount",
-            errorMessage = error
-        )
-        applyKeyboardInsets()
-
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveIme(fields[0].fetchSemanticsNode().boundsInRoot, "large warning username")
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "large warning password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveIme(message.fetchSemanticsNode().boundsInRoot, "large warning error")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "large warning connect")
+        assertCredentialRecovery(server = "http://media.example.invalid:7797/mount")
     }
 
     @Test
@@ -509,25 +307,7 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `remote warning with error scrolls to keep focused field error and connect above IME`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://media.example.invalid",
-            errorMessage = error
-        )
-        applyKeyboardInsets()
-
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[1].assertIsFocused()
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "warning error password")
-        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
-        assertAboveIme(message.fetchSemanticsNode().boundsInRoot, "warning error message")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "warning error connect")
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
-            .assertExists()
+        assertCredentialRecovery(server = "http://media.example.invalid")
     }
 
     @Test
@@ -536,18 +316,14 @@ class TvLoginImeGeometryTest {
         val error = context.getString(R.string.tvErrors_offline)
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "http://media.example.invalid:7797/mount",
                         username = "alex",
                         password = "secret",
                         errorMessage = error,
                         errorTarget = TvLoginField.Server
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -663,13 +439,7 @@ class TvLoginImeGeometryTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = { connects += 1 }
-                    )
+                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
                 }
             }
         }
@@ -719,13 +489,7 @@ class TvLoginImeGeometryTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = { connects += 1 }
-                    )
+                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
                 }
             }
         }
@@ -772,13 +536,7 @@ class TvLoginImeGeometryTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -817,13 +575,7 @@ class TvLoginImeGeometryTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = { connects += 1 }
-                    )
+                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
                 }
             }
         }
@@ -864,13 +616,7 @@ class TvLoginImeGeometryTest {
                 LocalSoftwareKeyboardController provides keyboard
             ) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -921,13 +667,7 @@ class TvLoginImeGeometryTest {
                 LocalSoftwareKeyboardController provides keyboard
             ) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -951,6 +691,80 @@ class TvLoginImeGeometryTest {
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertDoesNotExist()
         composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+    }
+
+    private fun assertCredentialSummaryAboveIme() {
+        setCredentialsContent(serverAddress = "http://127.0.0.1:8787")
+        applyKeyboardInsets()
+
+        assertChromeCollapsed()
+        assertInsideSafeBounds(
+            composeRule.onNodeWithText("http://127.0.0.1:8787")
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot,
+            "summary address"
+        )
+        assertInsideSafeBounds(
+            composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot,
+            "change server"
+        )
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(2)
+        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
+        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
+        assertInsideSafeBounds(
+            composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot,
+            "connect"
+        )
+    }
+
+    private fun assertCredentialRecovery(
+        rtl: Boolean = false,
+        zeroInset: Boolean = false,
+        server: String = "http://127.0.0.1:8787"
+    ) {
+        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
+        setCredentialsContent(serverAddress = server, rtl = rtl, errorMessage = error)
+        if (zeroInset) {
+            applyKeyboardInsets(imeDp = 0f, imeVisible = true, visualImeDp = 240f)
+        } else {
+            applyKeyboardInsets()
+        }
+        val remote = ServerAddress.isCleartextRemote(server)
+        val change = composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
+        if (remote) {
+            composeRule.onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
+                .assertExists()
+        } else {
+            assertChromeCollapsed()
+            composeRule.onNodeWithText(server).assertDoesNotExist()
+            change.assertDoesNotExist()
+        }
+        fun check(bounds: Rect, label: String) {
+            if (zeroInset) assertAboveVisualIme(bounds, label) else assertAboveIme(bounds, label)
+        }
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(2)
+        fields[1].assertIsFocused()
+        check(fields[0].fetchSemanticsNode().boundsInRoot, "username")
+        check(fields[1].fetchSemanticsNode().boundsInRoot, "password")
+        val message = composeRule.onNodeWithText(error).assertIsDisplayed()
+        check(message.fetchSemanticsNode().boundsInRoot, "error message")
+        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        check(connect.fetchSemanticsNode().boundsInRoot, "connect")
+        clearKeyboardInsets()
+        fields[1].assertIsFocused()
+        if (!remote) {
+            composeRule.onNodeWithText(server).assertIsDisplayed()
+            change.assertIsDisplayed().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        }
+        connect.assertIsDisplayed()
     }
 
     private fun setServerContent(serverAddress: String) {
@@ -977,18 +791,14 @@ class TvLoginImeGeometryTest {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = TvLoginUiState(
+                    TvLoginFormFixture(
+                        TvLoginUiState(
                             serverAddress = serverAddress,
                             username = "alex",
                             password = "secret",
                             errorMessage = errorMessage,
                             errorTarget = if (errorMessage != null) TvLoginField.Password else null
-                        ),
-                        onServerAddressChange = {},
-                        onUsernameChange = {},
-                        onPasswordChange = {},
-                        onConnect = {}
+                        )
                     )
                 }
             }
@@ -1125,17 +935,4 @@ class TvLoginImeGeometryTest {
     private fun rootBounds(): Rect = composeRule.onAllNodes(isRoot()).fetchSemanticsNodes()
         .maxBy { it.boundsInRoot.width * it.boundsInRoot.height }
         .boundsInRoot
-
-    private class RecordingKeyboardController : SoftwareKeyboardController {
-        var shows = 0
-        var hides = 0
-
-        override fun show() {
-            shows += 1
-        }
-
-        override fun hide() {
-            hides += 1
-        }
-    }
 }

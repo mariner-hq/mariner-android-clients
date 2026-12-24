@@ -91,7 +91,8 @@ that crosses the cap.
 - `core:api` tests shared paging with omitted offsets, duplicate rows,
   numeric overflow, partial season windows and people-only search results.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
-  episode paging, search paging/query fencing/suggestion retry, detail and
+  episode paging, refresh during an append, late expiry cleanup after an
+  account change, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
   headers, shared `DestinationScopeStore` creation extras, isolated handles,
   saved-state round trips with uncomposed entries, popped or cleared state
@@ -130,6 +131,10 @@ that crosses the cap.
   those sections to settle before scrolling to sign-out so async layout growth
   cannot move the tapped control. Emulator instrumentation remains a separate
   later gate.
+- Both login ViewModels use the same suspended address fixture to verify
+  that typing and clearing win over a late restore. TV keyboard recovery
+  checks share field, error and action bounds across reported and zero IME
+  insets, RTL, enlarged text and remote HTTP warnings.
 - Mobile screen tests cover Login/Home and M2 discovery loading, error, empty,
   loaded, refresh, paging, detail/show/season/search states, IME submit,
   remembered address, cleartext warning, stale account switch, navigation
@@ -594,7 +599,8 @@ that crosses the cap.
   Activity recreate/RTL/Accept-Language/Home metadata refresh, Home hidden/
   loading invalidation drain, next-up countdown/auto-play/background fencing/
   lifecycle-gated finish routes/replay re-offer/dismiss/account switches,
-  finish home/details/stay, resume ask/resume/restart thresholds/prompt
+  finish home/details/stay, cancellation of an in-flight next-up request
+  before foreground retry, competing resume and restart taps, resume thresholds,
   background recovery/preference change/offline/retry current position after
   HLS/reanchor failures, default volume standard/party clamp and active
   update, subtitle auto-selection without production device fallback/ISO

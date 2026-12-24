@@ -8,11 +8,11 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.restoreForSignIn
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,23 +25,34 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
-    private val serverAddressPreferences: ServerAddressPreferences,
+    serverAddressPreferences: ServerAddressPreferences,
     @ApplicationContext private val context: Context,
     private val errorMessages: MarinerErrorMessages
 ) : ViewModel() {
     private val state = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = state.asStateFlow()
-
-    private var serverAddressEdited = false
-
-    init {
-        viewModelScope.launch {
-            loadRememberedAddress()
+    private val addressRestore = serverAddressPreferences.restoreForSignIn(
+        scope = viewModelScope,
+        onAddress = { address ->
+            state.update {
+                it.copy(
+                    serverAddress = address,
+                    isCleartextRemote = ServerAddress.isCleartextRemote(address)
+                )
+            }
+        },
+        onFailure = {
+            state.update {
+                it.copy(
+                    errorMessage = context.getString(R.string.errors_requestFailed),
+                    failureTarget = LoginField.Server
+                )
+            }
         }
-    }
+    )
 
     fun onServerAddressChange(value: String) {
-        serverAddressEdited = true
+        addressRestore.cancel()
         state.update { current ->
             val serverChanged = LoginFlow.shouldClearPasswordOnServerChange(
                 previous = current.serverAddress,
@@ -225,30 +236,5 @@ class LoginViewModel @Inject constructor(
         is MarinerError.Server,
         is MarinerError.Decoding -> LoginField.Password
         is MarinerError.Unauthorized -> null
-    }
-
-    private suspend fun loadRememberedAddress() {
-        try {
-            val remembered = serverAddressPreferences.restore() ?: return
-            state.update { current ->
-                if (serverAddressEdited || current.serverAddress.isNotEmpty()) {
-                    current
-                } else {
-                    current.copy(
-                        serverAddress = remembered,
-                        isCleartextRemote = ServerAddress.isCleartextRemote(remembered)
-                    )
-                }
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: IOException) {
-            state.update {
-                it.copy(
-                    errorMessage = context.getString(R.string.errors_requestFailed),
-                    failureTarget = LoginField.Server
-                )
-            }
-        }
     }
 }

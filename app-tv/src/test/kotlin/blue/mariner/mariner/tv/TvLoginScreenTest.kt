@@ -13,7 +13,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -74,13 +73,7 @@ class TvLoginScreenTest {
     fun `fresh install opens staged server entry with branding and disabled continue`() {
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                TvLoginFormFixture()
             }
         }
         composeRule.waitForIdle()
@@ -120,18 +113,7 @@ class TvLoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
 
@@ -170,18 +152,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
 
@@ -199,18 +170,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
 
@@ -277,13 +237,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -308,18 +262,7 @@ class TvLoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
 
@@ -349,13 +292,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState(serverAddress = "https://media.example.com"))
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -394,13 +331,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -432,13 +363,7 @@ class TvLoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -462,18 +387,7 @@ class TvLoginScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -526,18 +440,7 @@ class TvLoginScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -557,18 +460,14 @@ class TvLoginScreenTest {
         val error = context.getString(R.string.tvLogin_missingFields)
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret",
                         isSubmitting = true,
                         errorMessage = error
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -588,18 +487,14 @@ class TvLoginScreenTest {
         val notice = context.getString(R.string.tvLogin_sessionExpired)
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret",
                         errorMessage = error
                     ),
-                    sessionNotice = notice,
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    sessionNotice = notice
                 )
             }
         }
@@ -623,13 +518,7 @@ class TvLoginScreenTest {
         var connects = 0
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = { connects += 1 }
-                )
+                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -652,18 +541,14 @@ class TvLoginScreenTest {
     fun `connection failure returns to server entry and focuses address`() {
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret",
                         errorMessage = context.getString(R.string.tvErrors_offline),
                         errorTarget = TvLoginField.Server
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -736,18 +621,14 @@ class TvLoginScreenTest {
     fun `invalid server error returns to server entry and focuses address`() {
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "not a valid address",
                         username = "alex",
                         password = "secret",
                         errorMessage = context.getString(R.string.tvLogin_invalidServer),
                         errorTarget = TvLoginField.Server
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -764,18 +645,14 @@ class TvLoginScreenTest {
     fun `missing username error focuses username field`() {
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "",
                         password = "secret",
                         errorMessage = context.getString(R.string.tvLogin_missingFields),
                         errorTarget = TvLoginField.Username
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -799,13 +676,7 @@ class TvLoginScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -833,13 +704,7 @@ class TvLoginScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -901,13 +766,7 @@ class TvLoginScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = state,
-                        onServerAddressChange = { state = state.copy(serverAddress = it) },
-                        onUsernameChange = { state = state.copy(username = it) },
-                        onPasswordChange = { state = state.copy(password = it) },
-                        onConnect = {}
-                    )
+                    TvLoginFormFixture(state) { state = it }
                 }
             }
         }
@@ -933,18 +792,14 @@ class TvLoginScreenTest {
         val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(
+                TvLoginFormFixture(
+                    TvLoginUiState(
                         serverAddress = "https://media.example.com",
                         username = "alex",
                         password = "secret",
                         errorMessage = error,
                         errorTarget = TvLoginField.Password
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
+                    )
                 )
             }
         }
@@ -974,13 +829,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -1001,13 +850,7 @@ class TvLoginScreenTest {
     fun `living room viewport places concise brand beside bounded form`() {
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = TvLoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
+                TvLoginFormFixture()
             }
         }
         composeRule.waitForIdle()
@@ -1026,13 +869,7 @@ class TvLoginScreenTest {
         var state by mutableStateOf(TvLoginUiState())
         composeRule.setContent {
             MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
+                TvLoginFormFixture(state) { state = it }
             }
         }
         composeRule.waitForIdle()
@@ -1075,16 +912,12 @@ class TvLoginScreenTest {
                 LocalDensity provides Density(density = 1f, fontScale = 1.5f)
             ) {
                 MarinerTheme {
-                    TvLoginScreen(
-                        state = TvLoginUiState(
+                    TvLoginFormFixture(
+                        TvLoginUiState(
                             serverAddress = "https://media.example.com",
                             username = "alex",
                             password = "secret"
-                        ),
-                        onServerAddressChange = {},
-                        onUsernameChange = {},
-                        onPasswordChange = {},
-                        onConnect = {}
+                        )
                     )
                 }
             }
@@ -1143,18 +976,5 @@ class TvLoginScreenTest {
             }
         }
         return count
-    }
-
-    private class RecordingKeyboardController : SoftwareKeyboardController {
-        var shows = 0
-        var hides = 0
-
-        override fun show() {
-            shows += 1
-        }
-
-        override fun hide() {
-            hides += 1
-        }
     }
 }

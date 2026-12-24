@@ -56,7 +56,6 @@ internal class PlaybackSessionController(
         preferencesSource.playbackPreferences.value.normalized()
     internal val eventsBuffer = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<PlaybackEvent> = eventsBuffer
-    internal var resumePrompt: PlaybackResumePromptUi? = null
     internal var pendingPrompt: PendingResumePrompt? = null
     internal var chosenStartPositionMs: Long? = null
     internal var finishHandled = false
@@ -189,7 +188,7 @@ internal class PlaybackSessionController(
             extrasEpoch += 1
             subtitleRenderer.reset()
             extras.resetForItem(itemId)
-            clearResumePromptState()
+            pendingPrompt = null
             chosenStartPositionMs = null
         }
         currentItemId = itemId
@@ -218,7 +217,7 @@ internal class PlaybackSessionController(
         if (closed || currentItemId == null) return
         progressSync.resetForReplay()
         extras.resetNextUpForReplay()
-        clearResumePromptState()
+        pendingPrompt = null
         chosenStartPositionMs = 0L
         startAttempt(
             fallback = false,
@@ -380,7 +379,6 @@ internal class PlaybackSessionController(
         timeline.knownDurationMs = 0L
         hasFallenBack = fallback
         localPlayback = false
-        resumePrompt = null
         pendingPrompt = null
         finishHandled = false
         if (!fallback) probe = null
@@ -466,7 +464,7 @@ internal class PlaybackSessionController(
             deliveredMode = preparer.deliveredMode,
             isLocal = localPlayback,
             extras = extrasSnapshot,
-            resumePrompt = resumePrompt
+            resumePrompt = pendingPrompt?.ui
         )
         if (itemId.isNotBlank() && !localPlayback) {
             val extrasOperation = extrasEpoch

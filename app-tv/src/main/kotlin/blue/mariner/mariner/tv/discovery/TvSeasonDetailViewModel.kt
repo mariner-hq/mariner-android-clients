@@ -3,27 +3,16 @@ package blue.mariner.mariner.tv.discovery
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.windowPage
 import blue.mariner.mariner.core.design.DistinctPages
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** Loading, loaded with paged episodes or error state for TV season detail. */
 sealed interface TvSeasonDetailState {
@@ -48,263 +37,83 @@ sealed interface TvSeasonDetailState {
 @HiltViewModel
 class TvSeasonDetailViewModel @Inject constructor(
     private val gateway: TvGateway,
-    private val sessionGateway: SessionGateway,
+    sessionGateway: SessionGateway,
     private val mapper: TvDiscoveryMapper,
-    private val errorMessages: TvErrorMessages,
+    errorMessages: TvErrorMessages,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val episodePages = DistinctPages(TvEpisodeUi::id)
-    private val mutableState = MutableStateFlow<TvSeasonDetailState>(TvSeasonDetailState.Loading)
-    val uiState: StateFlow<TvSeasonDetailState> = mutableState.asStateFlow()
-
-    private var observedAccount: TvAccountIdentity? =
-        sessionGateway.session.value?.let(TvAccountIdentity::from)
-    private var generation: Long = 0L
-    private var currentId: String? = null
-    private var loadJob: Job? = null
-    private var episodesJob: Job? = null
-    private var loadMoreJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(TvAccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
+    private val loader = TvDetailLoader<TvSeasonDetailState>(
+        scope = viewModelScope,
+        session = sessionGateway,
+        messages = errorMessages,
+        loading = TvSeasonDetailState.Loading,
+        error = TvSeasonDetailState::Error,
+        fetch = { id ->
+            val detail = gateway.season(id)
+            if (detail.season.id != id || !TvServerIds.isValid(detail.show.id)) {
+                null
+            } else {
+                TvSeasonDetailState.Loaded(mapper.seasonDetail(detail), isLoadingEpisodes = true)
             }
-        }
-    }
+        },
+        onLoaded = { loadEpisodes(append = false) }
+    )
+    val uiState = loader.uiState
 
-    fun load(seasonId: String) {
-        if (seasonId == currentId && mutableState.value !is TvSeasonDetailState.Error) return
-        currentId = seasonId
-        loadDetail(seasonId)
-    }
+    fun load(seasonId: String) =
+        loader.load(seasonId, retry = uiState.value is TvSeasonDetailState.Error)
 
-    fun retry() {
-        val seasonId = currentId ?: return
-        loadDetail(seasonId)
-    }
+    fun retry() = loader.retry()
 
     fun retryEpisodes() {
-        val seasonId = currentId ?: return
-        val loaded = mutableState.value as? TvSeasonDetailState.Loaded ?: return
-        if (loaded.isLoadingEpisodes) return
-        val operation = ++generation
-        episodesJob?.cancel()
-        loadMoreJob?.cancel()
-        loadMoreJob = null
-        mutableState.value = loaded.copy(isLoadingEpisodes = true, episodesError = null)
-        episodesJob = viewModelScope.launch {
-            try {
-                val page = gateway.seasonItems(seasonId, offset = 0, limit = PAGE_SIZE)
-                if (operation != generation) return@launch
-                val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
-                val pageState = page.windowPage(requestedOffset = 0)
-                mutableState.value = current.copy(
-                    episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
-                    total = page.total,
-                    nextOffset = pageState.nextOffsetInt,
-                    hasMore = pageState.hasMore,
-                    isLoadingEpisodes = false,
-                    episodesError = null,
-                    loadMoreError = null
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.value = TvSeasonDetailState.Loading
-                } else {
-                    val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
-                    mutableState.value = current.copy(
-                        isLoadingEpisodes = false,
-                        episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
-                    )
-                }
-            } catch (_: RuntimeException) {
-                if (operation != generation) return@launch
-                val current = mutableState.value as? TvSeasonDetailState.Loaded ?: return@launch
-                mutableState.value = current.copy(
-                    isLoadingEpisodes = false,
-                    episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
-                )
-            }
-        }
+        val loaded = uiState.value as? TvSeasonDetailState.Loaded ?: return
+        if (!loaded.isLoadingEpisodes) loadEpisodes(append = false)
     }
 
     fun loadMore() {
-        val seasonId = currentId ?: return
-        val loaded = mutableState.value as? TvSeasonDetailState.Loaded ?: return
+        val loaded = uiState.value as? TvSeasonDetailState.Loaded ?: return
         if (loaded.episodesError != null || loaded.isLoadingEpisodes) return
-        if (!loaded.hasMore || loaded.isLoadingMore) return
-        val operation = generation
-        val requestedOffset = loaded.nextOffset
-        loadMoreJob?.cancel()
-        mutableState.value = loaded.copy(isLoadingMore = true, loadMoreError = null)
-        loadMoreJob = viewModelScope.launch {
-            try {
-                val page = gateway.seasonItems(seasonId, requestedOffset, PAGE_SIZE)
-                if (operation != generation) return@launch
-                val pageState = page.windowPage(requestedOffset)
-                val incoming = mapEpisodes(page.items)
-                mutableState.update {
-                    val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
-                    latest.copy(
-                        episodes = episodePages.append(latest.episodes, incoming),
-                        total = page.total,
-                        nextOffset = pageState.nextOffsetInt,
-                        hasMore = pageState.hasMore,
-                        isLoadingMore = false,
-                        loadMoreError = null
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.value = TvSeasonDetailState.Loading
-                } else {
-                    mutableState.update {
-                        val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
-                        latest.copy(
-                            isLoadingMore = false,
-                            loadMoreError = context.getString(
-                                R.string.tvDetail_episodesLoadMoreFailed
-                            )
-                        )
-                    }
-                }
-            } catch (_: RuntimeException) {
-                if (operation != generation) return@launch
-                mutableState.update {
-                    val latest = it as? TvSeasonDetailState.Loaded ?: return@update it
-                    latest.copy(
-                        isLoadingMore = false,
-                        loadMoreError = context.getString(
-                            R.string.tvDetail_episodesLoadMoreFailed
-                        )
-                    )
-                }
-            }
-        }
+        if (loaded.hasMore && !loaded.isLoadingMore) loadEpisodes(append = true)
     }
 
-    private fun loadDetail(seasonId: String) {
-        val operation = ++generation
-        loadJob?.cancel()
-        episodesJob?.cancel()
-        loadMoreJob?.cancel()
-        episodesJob = null
-        loadMoreJob = null
-        mutableState.value = TvSeasonDetailState.Loading
-        if (!TvServerIds.isValid(seasonId)) {
-            mutableState.value = TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
-            return
-        }
-        loadJob = viewModelScope.launch {
-            val detail = try {
-                gateway.season(seasonId)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.value = TvSeasonDetailState.Loading
-                } else {
-                    mutableState.value = TvSeasonDetailState.Error(
-                        errorMessages.sessionMessage(error)
+    private fun loadEpisodes(append: Boolean) {
+        val loaded = uiState.value as? TvSeasonDetailState.Loaded ?: return
+        val offset = if (append) loaded.nextOffset else 0
+        val settled = loaded.copy(
+            isLoadingEpisodes = false,
+            isLoadingMore = false,
+            episodesError = null,
+            loadMoreError = null
+        )
+        loader.replace(
+            pending = settled.copy(isLoadingEpisodes = !append, isLoadingMore = append),
+            failure = {
+                if (append) {
+                    settled.copy(
+                        loadMoreError = context.getString(R.string.tvDetail_episodesLoadMoreFailed)
                     )
-                }
-                return@launch
-            } catch (_: RuntimeException) {
-                if (operation == generation) {
-                    mutableState.value =
-                        TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
-                }
-                return@launch
-            }
-            if (operation != generation) return@launch
-            if (!TvServerIds.isValid(detail.season.id) ||
-                detail.season.id != seasonId ||
-                !TvServerIds.isValid(detail.show.id)
-            ) {
-                mutableState.value = TvSeasonDetailState.Error(errorMessages.unexpectedMessage())
-                return@launch
-            }
-            val mapped = mapper.seasonDetail(detail)
-            mutableState.value = TvSeasonDetailState.Loaded(
-                detail = mapped,
-                isLoadingEpisodes = true
-            )
-            try {
-                val page = gateway.seasonItems(seasonId, offset = 0, limit = PAGE_SIZE)
-                if (operation != generation) return@launch
-                val pageState = page.windowPage(requestedOffset = 0)
-                mutableState.value = TvSeasonDetailState.Loaded(
-                    detail = mapped,
-                    episodes = episodePages.append(emptyList(), mapEpisodes(page.items)),
-                    total = page.total,
-                    nextOffset = pageState.nextOffsetInt,
-                    hasMore = pageState.hasMore,
-                    isLoadingEpisodes = false
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.value = TvSeasonDetailState.Loading
                 } else {
-                    mutableState.value = TvSeasonDetailState.Loaded(
-                        detail = mapped,
-                        isLoadingEpisodes = false,
+                    settled.copy(
                         episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
                     )
                 }
-            } catch (_: RuntimeException) {
-                if (operation != generation) return@launch
-                mutableState.value = TvSeasonDetailState.Loaded(
-                    detail = mapped,
-                    isLoadingEpisodes = false,
-                    episodesError = context.getString(R.string.tvDetail_episodesCouldNotLoad)
+            },
+            fetch = { id ->
+                val page = gateway.seasonItems(id, offset, PAGE_SIZE)
+                val window = page.windowPage(offset)
+                val incoming = page.items.filter { TvServerIds.isValid(it.id) }.map(mapper::episode)
+                settled.copy(
+                    episodes = episodePages.append(
+                        if (append) loaded.episodes else emptyList(),
+                        incoming
+                    ),
+                    total = page.total,
+                    nextOffset = window.nextOffsetInt,
+                    hasMore = window.hasMore
                 )
             }
-        }
-    }
-
-    private fun mapEpisodes(items: List<MediaItem>): List<TvEpisodeUi> =
-        items.filter { TvServerIds.isValid(it.id) }
-            .map(mapper::episode)
-
-    private fun resetForSessionChange() {
-        generation += 1
-        loadJob?.cancel()
-        episodesJob?.cancel()
-        loadMoreJob?.cancel()
-        loadJob = null
-        episodesJob = null
-        loadMoreJob = null
-        currentId = null
-        mutableState.value = TvSeasonDetailState.Loading
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
+        )
     }
 
     private companion object {

@@ -7,9 +7,17 @@ import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 
 internal data class PendingResumePrompt(
     val itemId: String,
-    val resolved: ResolvedPlayback,
+    private val resolved: ResolvedPlayback,
     val operation: Long
-)
+) {
+    val ui =
+        PlaybackResumePromptUi(requireNotNull(resolved.promptPositionMs), resolved.knownDurationMs)
+
+    fun resolve(useResume: Boolean): ResolvedPlayback = resolved.copy(
+        resumeMs = if (useResume) ui.positionMs else 0L,
+        promptPositionMs = null
+    )
+}
 
 /** Applies effective preference changes to an active playback session. */
 internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPreferences) {
@@ -26,16 +34,7 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
         previous.preferredSubtitleLanguage != normalized.preferredSubtitleLanguage ||
         previous.preferForced != normalized.preferForced
     if (subtitlesChanged) reapplySubtitlePreferences()
-    if (!lifecycle.backgrounded &&
-        (resumePrompt != null || pendingPrompt != null) &&
-        normalized.resumeBehaviour != previous.resumeBehaviour
-    ) {
-        when (normalized.resumeBehaviour) {
-            PlaybackResumeBehaviour.Resume -> chooseResumePrompt(useResume = true)
-            PlaybackResumeBehaviour.Restart -> chooseResumePrompt(useResume = false)
-            PlaybackResumeBehaviour.Ask -> Unit
-        }
-    }
+    if (normalized.resumeBehaviour != previous.resumeBehaviour) applyResumePreference()
     publishState()
 }
 
@@ -54,7 +53,7 @@ internal fun PlaybackSessionController.evaluateFinishAction(
         return
     }
     if (machine.phase != PlaybackPhase.Ended) return
-    if (resumePrompt != null || pendingPrompt != null) return
+    if (pendingPrompt != null) return
     if (snapshot.nextUp != null) {
         finishHandled = true
         return
@@ -71,26 +70,21 @@ internal fun PlaybackSessionController.evaluateFinishAction(
     }
 }
 
-internal fun PlaybackSessionController.clearResumePromptState() {
-    resumePrompt = null
-    pendingPrompt = null
+internal fun PlaybackSessionController.applyResumePreference() {
+    if (pendingPrompt == null || lifecycle.backgrounded) return
+    when (preferences.resumeBehaviour) {
+        PlaybackResumeBehaviour.Resume -> chooseResumePrompt(useResume = true)
+        PlaybackResumeBehaviour.Restart -> chooseResumePrompt(useResume = false)
+        PlaybackResumeBehaviour.Ask -> Unit
+    }
 }
 
 internal fun PlaybackSessionController.chooseResumePrompt(useResume: Boolean) {
     val pending = pendingPrompt ?: return
-    val prompt = resumePrompt
-    if (closed || currentItemId != pending.itemId || pending.operation != generation) {
-        clearResumePromptState()
-        return
-    }
-    val chosen = if (useResume) {
-        prompt?.positionMs ?: pending.resolved.resumeMs
-    } else {
-        0L
-    }
-    clearResumePromptState()
-    chosenStartPositionMs = chosen
-    val updated = pending.resolved.copy(resumeMs = chosen, promptPositionMs = null)
+    pendingPrompt = null
+    if (closed || currentItemId != pending.itemId || pending.operation != generation) return
+    val updated = pending.resolve(useResume)
+    chosenStartPositionMs = updated.resumeMs
     loadJob = attemptLauncher.launch(pending.operation) {
         applyResolved(pending.itemId, updated, pending.operation)
     }
@@ -98,8 +92,8 @@ internal fun PlaybackSessionController.chooseResumePrompt(useResume: Boolean) {
 
 /** Clears the pending prompt and returns the session to a loadable idle state. */
 internal fun PlaybackSessionController.resetPromptSession() {
-    if (pendingPrompt == null && resumePrompt == null) return
-    clearResumePromptState()
+    if (pendingPrompt == null) return
+    pendingPrompt = null
     generation += 1
     loadJob?.cancel()
     loadJob = null

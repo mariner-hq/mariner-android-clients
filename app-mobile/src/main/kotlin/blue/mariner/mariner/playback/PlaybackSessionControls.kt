@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
-import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import kotlinx.coroutines.cancel
 
 /** User transport, lifecycle and teardown intents for the playback controller. */
@@ -139,15 +138,7 @@ internal fun PlaybackSessionController.onForeground() {
     if (closed) return
     lifecycle.setBackgrounded(false)
     extras.onForeground()
-    if (resumePrompt != null || pendingPrompt != null) {
-        when (preferences.resumeBehaviour) {
-            PlaybackResumeBehaviour.Resume ->
-                chooseResumePrompt(useResume = true)
-            PlaybackResumeBehaviour.Restart ->
-                chooseResumePrompt(useResume = false)
-            PlaybackResumeBehaviour.Ask -> Unit
-        }
-    }
+    applyResumePreference()
     publishState()
 }
 
