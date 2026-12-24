@@ -202,7 +202,7 @@ private fun PartyLiveTopBar(
                 Text(
                     text = stringResource(R.string.party_live),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.Accent
+                    color = MarinerPalette.PortLightForeground
                 )
                 if (state.isSynced) {
                     val syncedLabel = stringResource(R.string.party_synced)
@@ -223,7 +223,7 @@ private fun PartyLiveTopBar(
                             modifier = Modifier
                                 .size(MarinerSpacing.xs)
                                 .clip(CircleShape)
-                                .background(MarinerPalette.Accent)
+                                .background(MarinerPalette.PortLightForeground)
                                 .clearAndSetSemantics {}
                         )
                         Text(
@@ -271,13 +271,13 @@ private fun PartyLiveTopBar(
                         .size(MarinerSpacing.minTouchTarget * 0.45f)
                         .clearAndSetSemantics {},
                     shape = CircleShape,
-                    color = MarinerPalette.Accent
+                    color = MarinerPalette.PortLightActionContainer
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = state.chat.unreadCount.coerceAtMost(99).toString(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MarinerPalette.OnPrimary
+                            color = MarinerPalette.PortLightActionContent
                         )
                     }
                 }

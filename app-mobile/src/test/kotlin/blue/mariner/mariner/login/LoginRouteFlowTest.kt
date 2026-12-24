@@ -12,10 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
-import androidx.navigationevent.OnBackCompletedFallback
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -26,6 +22,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
@@ -67,9 +64,7 @@ class LoginRouteFlowTest {
             context = context,
             errorMessages = MarinerErrorMessages(context)
         )
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
@@ -127,9 +122,7 @@ class LoginRouteFlowTest {
             context = context,
             errorMessages = MarinerErrorMessages(context)
         )
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
@@ -142,13 +135,13 @@ class LoginRouteFlowTest {
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
         assertEquals(0, owner.nativeBacks)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, owner.nativeBacks)
     }
@@ -167,9 +160,7 @@ class LoginRouteFlowTest {
             context = context,
             errorMessages = MarinerErrorMessages(context)
         )
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
@@ -221,7 +212,7 @@ class LoginRouteFlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(error).assertIsDisplayed()
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         val serverAfterBack = composeRule.onAllNodes(hasSetTextAction())
@@ -256,22 +247,5 @@ class LoginRouteFlowTest {
             profile: UserProfile,
             expectedProfileId: String
         ): Boolean = false
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        var nativeBacks = 0
-        override val navigationEventDispatcher = NavigationEventDispatcher(
-            object : OnBackCompletedFallback {
-                override fun onBackCompletedFallback() {
-                    nativeBacks += 1
-                }
-            }
-        )
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
-        }
     }
 }

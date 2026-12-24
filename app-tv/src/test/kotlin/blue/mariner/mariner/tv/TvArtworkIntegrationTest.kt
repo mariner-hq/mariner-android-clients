@@ -1,11 +1,19 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.CastMember
@@ -47,6 +55,7 @@ import blue.mariner.mariner.tv.home.TvHomeUiState
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -274,10 +283,11 @@ class TvArtworkIntegrationTest {
             }
         }
         composeRule.waitUntil(5_000) {
-            shared.cachedImage("/item-backdrop.webp", MarinerImageRendition.Backdrop) != null
+            shared.cachedImage("/item-backdrop.webp", MarinerImageRendition.Backdrop) != null &&
+                shared.cachedImage("/item-poster.webp", MarinerImageRendition.Card) != null
         }
-        assertTrue(requests.contains("/item-backdrop.webp"))
-        assertTrue(!requests.contains("/item-poster.webp"))
+        assertEquals(1, requests.count { it == "/item-backdrop.webp" })
+        assertEquals(1, requests.count { it == "/item-poster.webp" })
     }
 
     @Test
@@ -304,13 +314,15 @@ class TvArtworkIntegrationTest {
             }
         }
         composeRule.waitUntil(5_000) {
-            shared.cachedImage("/show-backdrop.webp", MarinerImageRendition.Backdrop) != null
+            shared.cachedImage("/show-backdrop.webp", MarinerImageRendition.Backdrop) != null &&
+                shared.cachedImage("/show-poster.webp", MarinerImageRendition.Card) != null
         }
-        assertTrue(requests.contains("/show-backdrop.webp"))
-        assertTrue(!requests.contains("/show-poster.webp"))
+        assertEquals(1, requests.count { it == "/show-backdrop.webp" })
+        assertEquals(1, requests.count { it == "/show-poster.webp" })
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h1400dp")
     fun `show detail season rows and credits render remote artwork`() {
         val requests = CopyOnWriteArrayList<String>()
         configureShared(requests)
@@ -349,6 +361,7 @@ class TvArtworkIntegrationTest {
                 )
             }
         }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Lead Actor"))
         composeRule.waitUntil(5_000) {
             shared.cachedImage("/season-row-poster.webp") != null &&
                 shared.cachedImage(
@@ -391,6 +404,161 @@ class TvArtworkIntegrationTest {
         }
         assertTrue(requests.contains("/season-poster.webp"))
     }
+
+    @Test
+    fun `detail hero requests a shared poster backdrop path only once`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val mapper = TvDiscoveryMapper(context)
+        val item = mapper.itemDetail(
+            sampleTvItemDetail().copy(
+                posterUrl = "/shared-art.webp",
+                backdropUrl = "/shared-art.webp"
+            )
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvItemDetailScreen(
+                    state = TvItemDetailState.Loaded(item),
+                    onBack = {},
+                    onRetry = {},
+                    onPlay = { _, _ -> }
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/shared-art.webp", MarinerImageRendition.Backdrop) != null
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, requests.count { it == "/shared-art.webp" })
+        assertTrue(
+            "unexpected detail image requests: ${compactList(requests)}",
+            compactList(requests).size <= 2
+        )
+    }
+
+    @Test
+    fun `show detail lazily bounds season artwork requests while browsing`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val mapper = TvDiscoveryMapper(context)
+        val base = sampleTvShowDetail()
+        val seasons = (1..12).map { index ->
+            Season(
+                id = "season-$index",
+                showId = "show-1",
+                seasonNumber = index.toLong(),
+                name = "Season $index",
+                overview = "Season $index overview.",
+                year = 2010L + index,
+                posterUrl = "/season-$index.webp"
+            )
+        }
+        val show = mapper.showDetail(base.copy(seasons = seasons))
+        composeRule.setContent {
+            MarinerTheme {
+                TvShowDetailScreen(
+                    state = TvShowDetailState.Loaded(show),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenSeason = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/season-1.webp") != null
+        }
+        composeRule.waitForIdle()
+        assertTrue("first season artwork missing", requests.contains("/season-1.webp"))
+        assertTrue(
+            "offscreen season artwork should not be requested initially: $requests",
+            requests.none { it == "/season-10.webp" || it == "/season-12.webp" }
+        )
+        assertTrue("initial season requests must stay bounded: $requests", requests.size <= 4)
+
+        repeat(9) {
+            composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Season 10").assertIsFocused().assertIsDisplayed()
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/season-10.webp") != null
+        }
+        composeRule.waitForIdle()
+        assertTrue("scrolled season artwork missing", requests.contains("/season-10.webp"))
+        assertTrue(
+            "unseen season artwork should stay unrequested: $requests",
+            requests.none { it == "/season-12.webp" }
+        )
+        assertTrue(
+            "browsed season requests must stay bounded to visited rows: $requests",
+            requests.size <= 13
+        )
+    }
+
+    @Test
+    fun `season detail lazily bounds episode artwork requests while paging`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val mapper = TvDiscoveryMapper(context)
+        val detail = mapper.seasonDetail(sampleTvSeasonDetail())
+        val episodes = (1..12).map { index ->
+            mapper.episode(
+                sampleTvEpisode(
+                    id = "episode-$index",
+                    title = "Episode $index",
+                    episodeNumber = index
+                ).copy(backdropUrl = "/episode-$index.webp")
+            )
+        }
+        val state = TvSeasonDetailState.Loaded(
+            detail = detail,
+            episodes = episodes,
+            total = 24,
+            nextOffset = 12,
+            hasMore = true
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                TvSeasonDetailScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRetryEpisodes = {},
+                    onLoadMore = {},
+                    onOpenEpisode = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/episode-1.webp", MarinerImageRendition.Backdrop) != null
+        }
+        composeRule.waitForIdle()
+        assertTrue("first episode artwork missing", requests.contains("/episode-1.webp"))
+        assertTrue(
+            "offscreen episode artwork should not be requested initially: $requests",
+            requests.none { it == "/episode-10.webp" || it == "/episode-12.webp" }
+        )
+        assertTrue("initial episode requests must stay bounded: $requests", requests.size <= 5)
+
+        repeat(8) {
+            composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Episode 9").assertIsFocused().assertIsDisplayed()
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/episode-9.webp", MarinerImageRendition.Backdrop) != null
+        }
+        composeRule.waitForIdle()
+        assertTrue("scrolled episode artwork missing", requests.contains("/episode-9.webp"))
+        assertTrue(
+            "unseen episode artwork should stay unrequested: $requests",
+            requests.none { it == "/episode-12.webp" }
+        )
+        assertTrue("browsed episode requests must stay bounded: $requests", requests.size <= 12)
+    }
+
+    private fun compactList(values: List<String>): List<String> = values.distinct()
 
     @Test
     fun `search item results and person headshots use remote artwork`() {

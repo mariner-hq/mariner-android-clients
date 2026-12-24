@@ -33,7 +33,8 @@ fun TvActionButton(
         modifier = modifier,
         enabled = enabled,
         onClickLabel = onClickLabel,
-        containerColor = container
+        containerColor = container,
+        focusRingStyle = TvFocusRingStyle.Action
     ) {
         Row(
             modifier = Modifier

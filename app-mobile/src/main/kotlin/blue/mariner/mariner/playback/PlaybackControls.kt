@@ -1,14 +1,13 @@
 package blue.mariner.mariner.playback
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
@@ -33,8 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,6 +48,10 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PlaybackJumpGlyph
+import blue.mariner.mariner.core.design.PlaybackSeekThumb
+import blue.mariner.mariner.core.design.PlaybackSeekTrack
+import blue.mariner.mariner.core.design.playbackMediaColors
 import java.util.Locale
 
 @Composable
@@ -67,7 +67,9 @@ internal fun PlaybackControls(
     onClearSeekPreview: () -> Unit = {},
     onPreviousChapter: () -> Unit = {},
     onNextChapter: () -> Unit = {},
-    playPauseFocusRequester: FocusRequester? = null
+    playPauseFocusRequester: FocusRequester? = null,
+    onSkipMarker: () -> Unit = {},
+    inlineSkip: Boolean = false
 ) {
     val media = playbackMediaColors()
     var playPauseFocused by remember { mutableStateOf(false) }
@@ -83,55 +85,14 @@ internal fun PlaybackControls(
     } else {
         emptyList()
     }
+    val marker = state.extras.activeSkipMarker.takeIf { state.extras.available }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = MarinerSpacing.lg,
-                vertical = MarinerSpacing.sm
-            ),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            .padding(horizontal = MarinerSpacing.xl)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(
-                space = MarinerSpacing.sm,
-                alignment = Alignment.CenterHorizontally
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (chapters.isNotEmpty()) {
-                MarinerIconButton(
-                    icon = MarinerIcon.Previous,
-                    contentDescription = stringResource(R.string.playback_chapterPrevious),
-                    onClick = onPreviousChapter,
-                    enabled = state.extras.currentChapterIndex > 0,
-                    tint = media.content,
-                    disabledTint = media.mutedContent
-                )
-            }
-            PlayPauseButton(
-                isPlaying = state.isPlaying,
-                onTogglePlayPause = onTogglePlayPause,
-                focusRequester = playPauseFocusRequester,
-                focused = playPauseFocused,
-                onFocusChanged = { playPauseFocused = it }
-            )
-            if (chapters.isNotEmpty()) {
-                MarinerIconButton(
-                    icon = MarinerIcon.Next,
-                    contentDescription = stringResource(R.string.playback_chapterNext),
-                    onClick = onNextChapter,
-                    enabled = state.extras.currentChapterIndex < chapters.lastIndex,
-                    tint = media.content,
-                    disabledTint = media.mutedContent
-                )
-            }
-        }
-        if (durationMs > 0L && state.extras.available) {
-            state.extras.trickplayPreview?.let { preview ->
-                PlaybackTrickplayPreviewCard(preview = preview)
-            }
+        if (marker != null && !inlineSkip) {
+            PlaybackSkipPrompt(marker, onSkipMarker, Modifier.align(Alignment.End))
         }
         val durationText = if (durationMs > 0L) {
             formatPlaybackTime(durationMs)
@@ -190,61 +151,75 @@ internal fun PlaybackControls(
                     onValueChangeFinished = {
                         onScrubCommit(sliderState.value.coerceIn(0f, 1f))
                     },
-                    colors = SliderDefaults.colors(
-                        thumbColor = media.content,
-                        activeTrackColor = media.content,
-                        inactiveTrackColor = media.content.copy(alpha = TRACK_INACTIVE_ALPHA),
-                        disabledThumbColor = media.mutedContent,
-                        disabledActiveTrackColor = media.mutedContent,
-                        disabledInactiveTrackColor = media.content.copy(
-                            alpha = TRACK_INACTIVE_ALPHA
-                        )
-                    ),
-                    thumb = {
-                        Box(
-                            modifier = Modifier
-                                .size(MarinerSpacing.md)
-                                .background(media.content, CircleShape)
-                        )
-                    },
+                    thumb = { PlaybackSeekThumb(active = scrubFraction != null) },
                     track = { trackState ->
-                        val trackFraction = trackState.value.coerceIn(0f, 1f)
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(MarinerSpacing.xs)
-                        ) {
-                            val centerY = size.height / 2f
-                            drawLine(
-                                color = media.content.copy(alpha = TRACK_INACTIVE_ALPHA),
-                                start = Offset(0f, centerY),
-                                end = Offset(size.width, centerY),
-                                strokeWidth = size.height,
-                                cap = StrokeCap.Round
-                            )
-                            if (trackFraction > 0f) {
-                                drawLine(
-                                    color = media.content,
-                                    start = Offset(0f, centerY),
-                                    end = Offset(size.width * trackFraction, centerY),
-                                    strokeWidth = size.height,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
+                        PlaybackSeekTrack(trackState.value, active = scrubFraction != null)
                     }
                 )
             }
         }
-        Text(
-            text = stringResource(
-                R.string.playback_timePosition,
-                positionText,
-                durationText
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = media.mutedContent
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val clock = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+            Text(positionText, style = clock, color = media.content)
+            Text(durationText, style = clock, color = media.mutedContent)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = MarinerSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PlayPauseButton(
+                isPlaying = state.isPlaying,
+                onTogglePlayPause = onTogglePlayPause,
+                focusRequester = playPauseFocusRequester,
+                focused = playPauseFocused,
+                onFocusChanged = { playPauseFocused = it }
+            )
+            if (durationMs > 0L) {
+                val seekBy: (Long) -> Unit = { delta ->
+                    onClearSeekPreview()
+                    onSeek((positionMs + delta).coerceIn(0L, durationMs))
+                }
+                JumpButton(forward = false, onClick = { seekBy(-10_000L) })
+                JumpButton(forward = true, onClick = { seekBy(10_000L) })
+            }
+            if (marker != null && inlineSkip) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    PlaybackSkipPrompt(marker, onSkipMarker)
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (chapters.isNotEmpty()) {
+                MarinerIconButton(
+                    icon = MarinerIcon.Previous,
+                    contentDescription = stringResource(R.string.playback_chapterPrevious),
+                    onClick = onPreviousChapter,
+                    enabled = state.extras.currentChapterIndex > 0,
+                    tint = media.content,
+                    disabledTint = media.mutedContent
+                )
+                MarinerIconButton(
+                    icon = MarinerIcon.Next,
+                    contentDescription = stringResource(R.string.playback_chapterNext),
+                    onClick = onNextChapter,
+                    enabled = state.extras.currentChapterIndex < chapters.lastIndex,
+                    tint = media.content,
+                    disabledTint = media.mutedContent
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JumpButton(forward: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (forward) R.string.party_goForward10 else R.string.party_goBack10)
+    val tint = playbackMediaColors().content
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+    ) {
+        PlaybackJumpGlyph(forward = forward, label = label, tint = tint)
     }
 }
 
@@ -305,14 +280,14 @@ private fun PlayPauseButton(
         modifier = buttonModifier.size(PLAY_PAUSE_SIZE),
         shape = CircleShape,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = media.scrim.copy(alpha = PLAY_PAUSE_SCRIM_ALPHA),
+            containerColor = media.scrim.copy(alpha = 0.78f),
             contentColor = media.content
         )
     ) {
         Icon(
             painter = painterResource(icon.resourceId),
             contentDescription = null,
-            modifier = Modifier.size(MarinerSpacing.xxl)
+            modifier = Modifier.size(MarinerSpacing.xxl + MarinerSpacing.sm)
         )
     }
 }
@@ -320,8 +295,6 @@ private fun PlayPauseButton(
 private fun isPlayPauseActivationKey(key: Key): Boolean =
     key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 
-private const val TRACK_INACTIVE_ALPHA = 0.38f
-private const val PLAY_PAUSE_SCRIM_ALPHA = 0.8f
 private val PLAY_PAUSE_SIZE = MarinerSpacing.minTouchTarget + MarinerSpacing.sm
 
 internal fun formatPlaybackTime(positionMs: Long): String {

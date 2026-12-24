@@ -39,10 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.playback.PlaybackReason
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -107,60 +104,6 @@ class PlaybackControlsFollowupTest {
         }
     }
 
-    private fun readyState(
-        itemId: String = "item-1",
-        isPlaying: Boolean = true,
-        phase: PlaybackUiPhase = PlaybackUiPhase.Ready,
-        positionMs: Long = 30_000L,
-        durationMs: Long = 120_000L,
-        extras: PlaybackExtrasUi = PlaybackExtrasUi()
-    ) = PlaybackUiState(
-        itemId = itemId,
-        title = "Arrival",
-        phase = phase,
-        positionMs = positionMs,
-        durationMs = durationMs,
-        isPlaying = isPlaying,
-        mode = PlaybackMode.Direct,
-        reason = PlaybackReason.DirectSupported,
-        extras = extras
-    )
-
-    private fun chapters(count: Int = 2) = PlaybackChaptersUi.Loaded(
-        chapters = (0 until count).map { index ->
-            PlaybackChapterUi("c$index", "Chapter ${index + 1}", index * 10_000L)
-        },
-        analysis = PlaybackMarkerAnalysisState.Completed,
-        analysisPending = false
-    )
-
-    private fun callbacks(
-        onTogglePlayPause: () -> Unit = {},
-        onSeek: (Long) -> Unit = {},
-        onSkipMarker: () -> Unit = {},
-        onPreviewTrickplay: (Long) -> Unit = {},
-        onClearTrickplayPreview: () -> Unit = {}
-    ) = PlaybackScreenCallbacks(
-        onClose = {},
-        onRetry = {},
-        onTogglePlayPause = onTogglePlayPause,
-        onSeek = onSeek,
-        onReplay = {},
-        onResumeFromPrompt = {},
-        onRestartFromPrompt = {},
-        onDismissNextUp = {},
-        onSelectSubtitle = {},
-        onReloadSubtitles = {},
-        onSkipMarker = onSkipMarker,
-        onPreviousChapter = {},
-        onNextChapter = {},
-        onSeekChapter = {},
-        onPreviewTrickplay = onPreviewTrickplay,
-        onClearTrickplayPreview = onClearTrickplayPreview,
-        onManageSubtitles = {},
-        onPlayNext = { _, _ -> }
-    )
-
     private fun advance(controls: PlaybackControlsVisibility, deltaMs: Long) {
         virtualNowMs += deltaMs
         composeRule.runOnIdle { controls.onIdleTimeout() }
@@ -184,8 +127,8 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -207,7 +150,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         val seeks = mutableListOf<Long>()
         var clears = 0
-        val state = readyState(
+        val state = playingVideo.copy(
             extras = PlaybackExtrasUi(
                 available = true,
                 trickplayAvailable = true,
@@ -217,7 +160,7 @@ class PlaybackControlsFollowupTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onSeek = { seeks += it },
                     onClearTrickplayPreview = { clears += 1 }
                 ),
@@ -247,10 +190,10 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     extras = PlaybackExtrasUi(available = true)
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -264,7 +207,7 @@ class PlaybackControlsFollowupTest {
         ).performClick()
         composeRule.waitForIdle()
         assertFalse(controls.isHeld)
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.waitForIdle()
         assertFalse(
@@ -282,11 +225,11 @@ class PlaybackControlsFollowupTest {
     @Test
     fun `item change releases holds and starts fresh idle timing`() {
         val controls = controls()
-        var state by mutableStateOf(readyState())
+        var state by mutableStateOf(playingVideo)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -296,7 +239,8 @@ class PlaybackControlsFollowupTest {
         composeRule.waitForIdle()
         assertTrue(controls.isHeld)
         composeRule.runOnUiThread {
-            state = readyState(itemId = "item-2", extras = PlaybackExtrasUi(available = true))
+            state =
+                playingVideo.copy(itemId = "item-2", extras = PlaybackExtrasUi(available = true))
         }
         composeRule.waitForIdle()
         assertFalse(controls.isHeld)
@@ -309,11 +253,11 @@ class PlaybackControlsFollowupTest {
     @Test
     fun `pointer hold releases when item changes mid gesture`() {
         val controls = controls()
-        var state by mutableStateOf(readyState())
+        var state by mutableStateOf(playingVideo)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -325,7 +269,7 @@ class PlaybackControlsFollowupTest {
         composeRule.waitForIdle()
         assertTrue(controls.isHeld)
         composeRule.runOnUiThread {
-            state = readyState(itemId = "item-2")
+            state = playingVideo.copy(itemId = "item-2")
         }
         composeRule.waitForIdle()
         assertFalse(controls.isHeld)
@@ -339,7 +283,7 @@ class PlaybackControlsFollowupTest {
         val lifecycleOwner = TestLifecycleOwner()
         var clears = 0
         val seeks = mutableListOf<Long>()
-        val state = readyState(
+        val state = playingVideo.copy(
             extras = PlaybackExtrasUi(
                 available = true,
                 trickplayAvailable = true,
@@ -349,7 +293,7 @@ class PlaybackControlsFollowupTest {
         setPlaybackContent(lifecycleOwner = lifecycleOwner) {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onSeek = { seeks += it },
                     onClearTrickplayPreview = { clears += 1 }
                 ),
@@ -378,7 +322,7 @@ class PlaybackControlsFollowupTest {
 
     @Test
     fun `direct ready item swap keys idle effects to the new control owner`() {
-        var state by mutableStateOf(readyState(itemId = "item-1"))
+        var state by mutableStateOf(playingVideo)
         var currentControls: PlaybackControlsVisibility? = null
         setPlaybackContent {
             val itemControls = remember(state.itemId) {
@@ -387,7 +331,7 @@ class PlaybackControlsFollowupTest {
             currentControls = itemControls
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = itemControls,
                 touchExplorationEnabled = false
             )
@@ -398,7 +342,7 @@ class PlaybackControlsFollowupTest {
         assertControlsHidden()
 
         composeRule.runOnUiThread {
-            state = readyState(itemId = "item-2")
+            state = playingVideo.copy(itemId = "item-2")
         }
         composeRule.waitForIdle()
         assertControlsVisible()
@@ -416,8 +360,8 @@ class PlaybackControlsFollowupTest {
         val lifecycleOwner = TestLifecycleOwner()
         setPlaybackContent(lifecycleOwner = lifecycleOwner) {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -443,8 +387,8 @@ class PlaybackControlsFollowupTest {
         var toggles = 0
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(onTogglePlayPause = { toggles += 1 }),
+                state = playingVideo,
+                callbacks = playbackCallbacks.copy(onTogglePlayPause = { toggles += 1 }),
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -472,8 +416,8 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -520,7 +464,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         var skipped = 0
         var state by mutableStateOf(
-            readyState(
+            playingVideo.copy(
                 extras = PlaybackExtrasUi(
                     available = true,
                     activeSkipMarker = PlaybackSkipUi(
@@ -534,7 +478,7 @@ class PlaybackControlsFollowupTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(onSkipMarker = { skipped += 1 }),
+                callbacks = playbackCallbacks.copy(onSkipMarker = { skipped += 1 }),
                 controls = controls,
                 touchExplorationEnabled = false,
                 playerSurface = { modifier -> Box(modifier.testTag("player-surface")) }
@@ -569,7 +513,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -584,7 +528,7 @@ class PlaybackControlsFollowupTest {
                         trickplayPreview = PlaybackTrickplayPreviewUi.Failed(30_000L)
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -610,13 +554,13 @@ class PlaybackControlsFollowupTest {
         val previews = mutableListOf<Long>()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     extras = PlaybackExtrasUi(
                         available = true,
                         trickplayAvailable = true
                     )
                 ),
-                callbacks = callbacks(onPreviewTrickplay = { previews += it }),
+                callbacks = playbackCallbacks.copy(onPreviewTrickplay = { previews += it }),
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -639,7 +583,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         var showPlayback by mutableStateOf(true)
         var clears = 0
-        val state = readyState(
+        val state = playingVideo.copy(
             extras = PlaybackExtrasUi(
                 available = true,
                 trickplayAvailable = true,
@@ -650,7 +594,7 @@ class PlaybackControlsFollowupTest {
             if (showPlayback) {
                 PlaybackScreenContent(
                     state = state,
-                    callbacks = callbacks(onClearTrickplayPreview = { clears += 1 }),
+                    callbacks = playbackCallbacks.copy(onClearTrickplayPreview = { clears += 1 }),
                     controls = controls,
                     touchExplorationEnabled = false
                 )
@@ -669,13 +613,13 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     extras = PlaybackExtrasUi(
                         available = true,
                         subtitleOverlayText = "Hello caption"
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false,
                 videoBounds = Rect(0f, 180f, 360f, 400f)
@@ -695,14 +639,14 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
                         subtitleOverlayText = "Hello caption"
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false,
                 videoBounds = Rect(0f, 0f, 360f, 640f)
@@ -723,7 +667,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     phase = PlaybackUiPhase.Buffering,
                     extras = PlaybackExtrasUi(
@@ -738,7 +682,7 @@ class PlaybackControlsFollowupTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -779,7 +723,7 @@ class PlaybackControlsFollowupTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = playingVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -793,7 +737,7 @@ class PlaybackControlsFollowupTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -844,7 +788,10 @@ class PlaybackControlsFollowupTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .fetchSemanticsNode().boundsInRoot
-        val time = composeRule.onNodeWithText("0:30 / 2:00")
+        val time = composeRule.onNodeWithText("0:30")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val total = composeRule.onNodeWithText("2:00")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
 
@@ -856,7 +803,8 @@ class PlaybackControlsFollowupTest {
             "previous" to previous,
             "next" to next,
             "seek" to seek,
-            "time" to time
+            "time" to time,
+            "duration" to total
         ).forEach { (name, bounds) ->
             assertTrue(
                 "$name $bounds must stay fully inside the root $root without scrolling",
@@ -870,11 +818,15 @@ class PlaybackControlsFollowupTest {
             "title $title must stay on one line at 200% inside row height ${close.height}",
             title.height <= close.height + 1f
         )
-        val playCenterX = (play.left + play.right) / 2f
-        val rootCenterX = (root.left + root.right) / 2f
         assertTrue(
-            "play button $play must stay horizontally centered in $root",
-            kotlin.math.abs(playCenterX - rootCenterX) <= 1f
+            "RTL transport starts at the right and ends with chapter controls",
+            play.left >= root.center.x && next.right <= root.center.x
+        )
+        assertTrue(
+            "RTL elapsed and duration clocks must flank the timeline",
+            time.left >= root.center.x &&
+                total.right <= root.center.x &&
+                total.top >= seek.bottom - 0.5f
         )
         assertTrue(
             "previous $previous and play $play must not overlap",
@@ -897,8 +849,8 @@ class PlaybackControlsFollowupTest {
         val longTitle = "The Extraordinary Arrival of a Very Long Named Vessel"
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = false).copy(title = longTitle),
-                callbacks = callbacks(),
+                state = pausedVideo.copy(title = longTitle),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )

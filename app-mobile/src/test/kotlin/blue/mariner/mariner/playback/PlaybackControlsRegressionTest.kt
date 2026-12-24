@@ -44,10 +44,9 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
-import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
+import blue.mariner.mariner.core.design.PlaybackMediaColors
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.playback.PlaybackReason
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,61 +99,6 @@ class PlaybackControlsRegressionTest {
         }
     }
 
-    private fun readyState(
-        isPlaying: Boolean = false,
-        phase: PlaybackUiPhase = PlaybackUiPhase.Ready,
-        extras: PlaybackExtrasUi = PlaybackExtrasUi(),
-        resumePrompt: PlaybackResumePromptUi? = null
-    ) = PlaybackUiState(
-        itemId = "item-1",
-        title = "Arrival",
-        phase = phase,
-        positionMs = 30_000L,
-        durationMs = 120_000L,
-        isPlaying = isPlaying,
-        mode = PlaybackMode.Direct,
-        reason = PlaybackReason.DirectSupported,
-        extras = extras,
-        resumePrompt = resumePrompt
-    )
-
-    private fun chapters(count: Int = 2) = PlaybackChaptersUi.Loaded(
-        chapters = (0 until count).map { index ->
-            PlaybackChapterUi("c$index", "Chapter ${index + 1}", index * 10_000L)
-        },
-        analysis = PlaybackMarkerAnalysisState.Completed,
-        analysisPending = false
-    )
-
-    private fun callbacks(
-        onSeek: (Long) -> Unit = {},
-        onSkipMarker: () -> Unit = {},
-        onPreviousChapter: () -> Unit = {},
-        onNextChapter: () -> Unit = {},
-        onSeekChapter: (Int) -> Unit = {},
-        onPreviewTrickplay: (Long) -> Unit = {},
-        onClearTrickplayPreview: () -> Unit = {}
-    ) = PlaybackScreenCallbacks(
-        onClose = {},
-        onRetry = {},
-        onTogglePlayPause = {},
-        onSeek = onSeek,
-        onReplay = {},
-        onResumeFromPrompt = {},
-        onRestartFromPrompt = {},
-        onDismissNextUp = {},
-        onSelectSubtitle = {},
-        onReloadSubtitles = {},
-        onSkipMarker = onSkipMarker,
-        onPreviousChapter = onPreviousChapter,
-        onNextChapter = onNextChapter,
-        onSeekChapter = onSeekChapter,
-        onPreviewTrickplay = onPreviewTrickplay,
-        onClearTrickplayPreview = onClearTrickplayPreview,
-        onManageSubtitles = {},
-        onPlayNext = { _, _ -> }
-    )
-
     private fun advance(controls: PlaybackControlsVisibility, deltaMs: Long) {
         virtualNowMs += deltaMs
         composeRule.runOnIdle { controls.onIdleTimeout() }
@@ -178,8 +122,8 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = true),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -206,8 +150,8 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = true),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -233,8 +177,8 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = true),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -261,8 +205,8 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(isPlaying = true),
-                callbacks = callbacks(),
+                state = playingVideo,
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -279,7 +223,7 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = pausedVideo.copy(
                     isPlaying = true,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -292,7 +236,7 @@ class PlaybackControlsRegressionTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -326,7 +270,7 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         val seeks = mutableListOf<Long>()
         var clears = 0
-        val state = readyState(
+        val state = pausedVideo.copy(
             isPlaying = true,
             extras = PlaybackExtrasUi(
                 available = true,
@@ -337,7 +281,7 @@ class PlaybackControlsRegressionTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onSeek = { seeks += it },
                     onClearTrickplayPreview = { clears += 1 }
                 ),
@@ -368,7 +312,7 @@ class PlaybackControlsRegressionTest {
         val seeks = mutableListOf<Long>()
         var clears = 0
         var state by mutableStateOf(
-            readyState(
+            pausedVideo.copy(
                 isPlaying = true,
                 extras = PlaybackExtrasUi(
                     available = true,
@@ -380,7 +324,7 @@ class PlaybackControlsRegressionTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(
+                callbacks = playbackCallbacks.copy(
                     onSeek = { seeks += it },
                     onClearTrickplayPreview = { clears += 1 }
                 ),
@@ -434,7 +378,7 @@ class PlaybackControlsRegressionTest {
     fun `trickplay preview clears when playback leaves active phase`() {
         var clears = 0
         var state by mutableStateOf(
-            readyState(
+            pausedVideo.copy(
                 isPlaying = false,
                 extras = PlaybackExtrasUi(
                     available = true,
@@ -446,7 +390,7 @@ class PlaybackControlsRegressionTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(onClearTrickplayPreview = { clears += 1 }),
+                callbacks = playbackCallbacks.copy(onClearTrickplayPreview = { clears += 1 }),
                 controls = controls(),
                 touchExplorationEnabled = false
             )
@@ -465,7 +409,7 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = pausedVideo.copy(
                     isPlaying = false,
                     extras = PlaybackExtrasUi(
                         available = true,
@@ -478,7 +422,7 @@ class PlaybackControlsRegressionTest {
                         )
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false,
                 playerSurface = { modifier -> Box(modifier.testTag("player-surface")) }
@@ -502,11 +446,11 @@ class PlaybackControlsRegressionTest {
     @Test
     fun `newly available skip marker reveals hidden controls`() {
         val controls = controls()
-        var state by mutableStateOf(readyState(isPlaying = true))
+        var state by mutableStateOf(playingVideo)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -537,7 +481,7 @@ class PlaybackControlsRegressionTest {
     fun `subtitle clearance follows measured controls height instead of a fixed gap`() {
         val controls = controls()
         var state by mutableStateOf(
-            readyState(
+            pausedVideo.copy(
                 isPlaying = false,
                 extras = PlaybackExtrasUi(
                     available = true,
@@ -548,7 +492,7 @@ class PlaybackControlsRegressionTest {
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -584,14 +528,14 @@ class PlaybackControlsRegressionTest {
         val controls = controls()
         setPlaybackContent {
             PlaybackScreenContent(
-                state = readyState(
+                state = pausedVideo.copy(
                     isPlaying = true,
                     extras = PlaybackExtrasUi(
                         available = true,
                         subtitleOverlayText = "Hello caption"
                     )
                 ),
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false,
                 playerSurface = { modifier -> Box(modifier.testTag("player-surface")) }
@@ -617,11 +561,11 @@ class PlaybackControlsRegressionTest {
     @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 2f)
     fun `centered overlays stay below top controls in rtl two hundred percent`() {
         val controls = controls()
-        var state by mutableStateOf(readyState(isPlaying = false))
+        var state by mutableStateOf(pausedVideo)
         setPlaybackContent {
             PlaybackScreenContent(
                 state = state,
-                callbacks = callbacks(),
+                callbacks = playbackCallbacks,
                 controls = controls,
                 touchExplorationEnabled = false
             )
@@ -722,8 +666,8 @@ class PlaybackControlsRegressionTest {
             }
             if (showPlayback) {
                 PlaybackScreenContent(
-                    state = readyState(isPlaying = false),
-                    callbacks = callbacks(),
+                    state = pausedVideo,
+                    callbacks = playbackCallbacks,
                     controls = controls(),
                     touchExplorationEnabled = false
                 )

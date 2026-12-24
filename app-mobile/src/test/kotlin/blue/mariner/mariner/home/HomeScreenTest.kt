@@ -250,15 +250,17 @@ class HomeScreenTest {
         composeRule.onNodeWithText(
             context.getString(R.string.home_seasonEpisode, 2, 3)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(
+        composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_progressPercentage, 50)
         ).assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         composeRule.onNodeWithText(
             context.getString(R.string.home_episode, 4)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(
+        composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_progressPercentage, 75)
         ).assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         composeRule.onNodeWithText(
             context.getString(R.string.home_season, 5)
         ).assertIsDisplayed()
@@ -420,7 +422,9 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyNoLibraries))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.home_refresh))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_refreshDescription)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()

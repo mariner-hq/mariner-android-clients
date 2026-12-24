@@ -271,14 +271,22 @@ private fun PartySeatRow(seat: PartySeat, isMe: Boolean, viewerId: String, showR
                 Text(
                     text = presence,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (present) MarinerPalette.Accent else MarinerPalette.Warning
+                    color = if (present) {
+                        MarinerPalette.PortLightForeground
+                    } else {
+                        MarinerPalette.Warning
+                    }
                 )
             }
             if (showReady) {
                 Text(
                     text = readyLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (seat.ready) MarinerPalette.Accent else MarinerPalette.TextMuted
+                    color = if (seat.ready) {
+                        MarinerPalette.PortLightForeground
+                    } else {
+                        MarinerPalette.TextMuted
+                    }
                 )
             }
         }

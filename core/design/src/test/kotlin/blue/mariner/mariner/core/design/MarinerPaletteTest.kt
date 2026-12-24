@@ -37,7 +37,10 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFFFFB4AB), MarinerPalette.Error)
         assertEquals(Color(0xFFFBBF24), MarinerPalette.Warning)
         assertEquals(Color(0xFF37D2BC), MarinerPalette.PortLight)
+        assertEquals(Color(0xFF37D2BC), MarinerPalette.PortLightForeground)
         assertEquals(Color(0xFFC9FFF3), MarinerPalette.PortLightGlow)
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.FocusRing)
+        assertEquals(Color(0xFF131314), MarinerPalette.FocusRingSeparator)
     }
 
     @Test
@@ -49,7 +52,10 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFF0F766E), MarinerPalette.Primary)
         assertEquals(Color(0xFF115E59), MarinerPalette.Accent)
         assertEquals(Color(0xFF115E59), MarinerPalette.PortLight)
+        assertEquals(Color(0xFF115E59), MarinerPalette.PortLightForeground)
         assertEquals(Color(0xFFCCFBF1), MarinerPalette.PortLightGlow)
+        assertEquals(Color(0xFF0F172A), MarinerPalette.FocusRing)
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.FocusRingSeparator)
     }
 
     @Test

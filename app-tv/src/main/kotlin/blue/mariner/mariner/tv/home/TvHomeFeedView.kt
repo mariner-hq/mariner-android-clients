@@ -28,11 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -41,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
@@ -54,6 +50,8 @@ internal fun TvHomeFeed(
     displayName: String,
     focusTracker: TvHomeFocusTracker,
     metrics: TvHomeLayoutMetrics,
+    canvasInsets: TvHomeCanvasInsets,
+    viewportWidth: Dp,
     viewportHeight: Dp,
     lowerShelfSpacingPx: Int,
     onRefresh: () -> Unit,
@@ -91,6 +89,22 @@ internal fun TvHomeFeed(
         existingBottomInsetPx = with(density) { existingBottomInset.toPx() }
     )
     val landingBottomInset = with(density) { landingBottomInsetPx.toDp() }
+    val preludeCount = if (state.refreshError != null) 2 else 1
+    fun baseShelfTopSpacing(index: Int): Dp = when {
+        index != 0 -> lowerShelfSpacing
+        state.refreshError != null -> metrics.spacing.shelfEyebrowGap
+        else -> metrics.spacing.heroShelfSpacing
+    }
+    val shelfPlacement = rememberTvShelfPlacement(
+        shelves = shelves,
+        listState = listState,
+        preludeCount = preludeCount,
+        baseTopSpacing = ::baseShelfTopSpacing,
+        refreshError = state.refreshError,
+        metrics = metrics,
+        lowerShelfSpacingPx = lowerShelfSpacingPx,
+        viewportHeight = viewportHeight
+    )
     val navigationFocusScope = LocalTvNavigationFocusScope.current
     val railOwnsDeliberateFocus = navigationFocusScope?.railOwnsDeliberateFocus == true
     val navigationFocusState = navigationFocusScope?.state
@@ -232,44 +246,22 @@ internal fun TvHomeFeed(
     }
 
     suspend fun landOnShelf(itemIndex: Int, shelfIndex: Int) {
-        if (shelfIndex == 0) {
-            if (
-                listState.firstVisibleItemIndex != 0 ||
-                listState.firstVisibleItemScrollOffset != 0
-            ) {
-                listState.scrollToItem(0)
-            }
-            return
-        }
-        val layoutInfo = listState.layoutInfo
-        val viewportStart = layoutInfo.viewportStartOffset.toFloat()
-        val containerSize = layoutInfo.viewportEndOffset.toFloat() - viewportStart
-        val topPadding = lowerShelfSpacingPx.toFloat()
-        if (containerSize <= 0f) {
-            listState.scrollToItem(itemIndex)
-            return
-        }
-        val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }
-        val alreadyLanded = item != null &&
-            item.offset <= layoutInfo.viewportStartOffset &&
-            tvHomeShelfContentInsideSafe(
-                itemOffset = item.offset.toFloat(),
-                itemSize = item.size.toFloat(),
-                viewportStartOffset = viewportStart,
-                topPadding = topPadding,
-                containerSize = containerSize
-            )
-        if (!alreadyLanded) {
-            val contentPaddingTop = with(density) {
-                metrics.spacing.feedVerticalPadding.roundToPx()
-            }.toFloat()
-            val scrollOffset = tvHomeShelfLandingScrollOffset(
-                contentPaddingTop = contentPaddingTop,
-                topPadding = topPadding,
-                containerSize = containerSize
-            )
-            listState.scrollToItem(itemIndex, scrollOffset)
-        }
+        val contentPaddingTopPx = with(density) {
+            (if (canvasInsets.bleed) 0.dp else metrics.spacing.feedVerticalPadding)
+                .roundToPx()
+        }.toFloat()
+        landTvHomeShelf(
+            listState = listState,
+            itemIndex = itemIndex,
+            shelfIndex = shelfIndex,
+            shelfExtraPx = if (shelfIndex > 0) {
+                shelfPlacement.topExtraPx(shelves[shelfIndex].key)
+            } else {
+                0
+            },
+            lowerShelfSpacingPx = lowerShelfSpacingPx,
+            contentPaddingTopPx = contentPaddingTopPx
+        )
     }
 
     LaunchedEffect(shelves, spotlight) {
@@ -288,7 +280,13 @@ internal fun TvHomeFeed(
         restoreSavedFocus()
     }
 
-    val preludeCount = if (state.refreshError != null) 2 else 1
+    val outerStart = canvasInsets.contentStart
+    val outerEnd = canvasInsets.contentEnd
+    val topContentInset = if (canvasInsets.bleed && spotlight == null) {
+        canvasInsets.top + metrics.spacing.feedVerticalPadding
+    } else {
+        0.dp
+    }
     LaunchedEffect(
         focusRequest?.sequence,
         shelves,
@@ -365,7 +363,7 @@ internal fun TvHomeFeed(
             modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(
-                top = metrics.spacing.feedVerticalPadding,
+                top = if (canvasInsets.bleed) 0.dp else metrics.spacing.feedVerticalPadding,
                 bottom = landingBottomInset
             ),
             verticalArrangement = Arrangement.Top
@@ -377,6 +375,9 @@ internal fun TvHomeFeed(
                         metrics = metrics,
                         displayName = displayName,
                         isRefreshing = state.isRefreshing,
+                        canvas = canvasInsets,
+                        viewportWidth = viewportWidth,
+                        viewportHeight = viewportHeight,
                         onRefresh = onRefresh,
                         onPlay = { onPlay(spotlight.id, spotlight.title) },
                         onDetails = {
@@ -399,17 +400,20 @@ internal fun TvHomeFeed(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = metrics.spacing.shelfHorizontalPadding),
+                            .padding(
+                                start = outerStart + metrics.spacing.shelfHorizontalPadding,
+                                end = outerEnd + metrics.spacing.shelfHorizontalPadding,
+                                top = topContentInset
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(
                             metrics.spacing.heroTextGap
                         )
                     ) {
-                        TvHomeChromeAction(
+                        TvHomeRefreshAction(
                             text = stringResource(R.string.tvCommon_refresh),
                             onClick = onRefresh,
                             isRefreshing = state.isRefreshing,
-                            metrics = metrics,
                             modifier = refreshModifier
                         )
                         if (state.isRefreshing) {
@@ -431,8 +435,10 @@ internal fun TvHomeFeed(
                         message = message,
                         accent = MarinerPalette.Error,
                         modifier = Modifier.padding(
-                            horizontal = metrics.spacing.shelfHorizontalPadding,
-                            vertical = MarinerSpacing.xs
+                            start = outerStart + metrics.spacing.shelfHorizontalPadding,
+                            end = outerEnd + metrics.spacing.shelfHorizontalPadding,
+                            top = MarinerSpacing.xs,
+                            bottom = MarinerSpacing.xs
                         )
                     )
                 }
@@ -441,19 +447,22 @@ internal fun TvHomeFeed(
                 items = shelves,
                 key = { _, shelf -> SHELF_ITEM_KEY_PREFIX + shelf.key }
             ) { index, shelf ->
-                val topSpacing = when {
-                    index != 0 -> lowerShelfSpacing
-                    state.refreshError != null -> metrics.spacing.shelfEyebrowGap
-                    else -> metrics.spacing.heroShelfSpacing
-                }
+                val extraPx = shelfPlacement.topExtraPx(shelf.key)
+                val topSpacing = baseShelfTopSpacing(index) +
+                    with(density) { extraPx.toDp() }
                 TvHomeShelf(
                     shelf = shelf,
                     metrics = metrics,
+                    canvasStart = outerStart,
+                    canvasEnd = outerEnd,
                     modifier = Modifier.padding(top = topSpacing),
                     onContentHeightChanged = { height ->
                         if (height > 0 && shelfContentHeights[shelf.key] != height) {
                             shelfContentHeights[shelf.key] = height
                         }
+                    },
+                    onHeadingMetrics = { top, height ->
+                        shelfPlacement.onHeadingMetrics(shelf.key, top, height)
                     },
                     onRowState = onRowState,
                     onCardRequester = onFocusRequester,
@@ -478,17 +487,3 @@ private const val SHELF_ITEM_KEY_PREFIX = "home-shelf:"
 private const val KIND_CARD = "card"
 private const val KIND_HERO_PRIMARY = "hero-primary"
 private const val KIND_HERO_DETAILS = "hero-details"
-
-internal fun Modifier.tvHomeRefreshTarget(
-    focusRequester: FocusRequester,
-    tracker: TvHomeFocusTracker,
-    onDirectionDown: () -> Boolean
-): Modifier = focusRequester(focusRequester)
-    .trackHomeFocus(tracker, REFRESH_FOCUS_SOURCE)
-    .onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-            onDirectionDown()
-        } else {
-            false
-        }
-    }

@@ -158,12 +158,11 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
             .background(MarinerPalette.Background),
         contentAlignment = Alignment.TopCenter
     ) {
         when (val contentState = state.state) {
-            HomeState.Loading -> BoundedStateColumn {
+            HomeState.Loading -> BoundedStateScaffold {
                 HomeMasthead(
                     refreshEnabled = refreshEnabled,
                     onRefresh = onRefresh
@@ -176,7 +175,7 @@ fun HomeScreen(
                         .weight(1f)
                 )
             }
-            is HomeState.Error -> BoundedStateColumn {
+            is HomeState.Error -> BoundedStateScaffold {
                 HomeMasthead(
                     refreshEnabled = refreshEnabled,
                     onRefresh = onRefresh
@@ -216,14 +215,21 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BoundedStateColumn(content: @Composable ColumnScope.() -> Unit) {
-    Column(
+private fun BoundedStateScaffold(content: @Composable ColumnScope.() -> Unit) {
+    Box(
         modifier = Modifier
-            .widthIn(max = MarinerSpacing.maxContentWidth)
-            .fillMaxWidth()
-            .fillMaxHeight(),
-        content = content
-    )
+            .fillMaxSize()
+            .safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = MarinerSpacing.maxContentWidth)
+                .fillMaxWidth()
+                .fillMaxHeight(),
+            content = content
+        )
+    }
 }
 
 @Composable

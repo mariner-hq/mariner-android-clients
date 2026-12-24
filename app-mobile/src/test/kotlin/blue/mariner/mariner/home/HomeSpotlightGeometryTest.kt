@@ -212,7 +212,7 @@ class HomeSpotlightGeometryTest {
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val title = composeRule.onNodeWithText("العبور الطويل إلى الحاجز الخارجي")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val lineHeight = MarinerTypography.headlineLarge.lineHeight.value * density * 2f
+        val lineHeight = MarinerTypography.displayLarge.lineHeight.value * density * 2f
         assertTrue(title.height >= lineHeight - 1f)
         assertTrue(title.left >= root.left - 1f && title.right <= root.right + 1f)
         val play = composeRule.onNodeWithTag("home-spotlight-play")
@@ -257,17 +257,16 @@ class HomeSpotlightGeometryTest {
             content.width <= MarinerSpacing.maxContentWidth.value * density + 1f
         )
         assertTrue(content.left >= root.left && content.right <= root.right + 1f)
+        composeRule.onNodeWithTag("home-spotlight-details").performScrollTo()
         val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .fetchSemanticsNode().boundsInRoot
         val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(details.top >= play.bottom - 1f)
+        assertTrue("details=$details play=$play", details.top >= play.bottom - 1f)
         assertTrue(play.left >= root.left && play.right <= root.right + 1f)
         assertTrue(details.left >= root.left && details.right <= root.right + 1f)
     }

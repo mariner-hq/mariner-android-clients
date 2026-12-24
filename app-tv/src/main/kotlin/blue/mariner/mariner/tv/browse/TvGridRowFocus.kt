@@ -17,6 +17,13 @@ import kotlin.math.abs
 internal class TvGridRowFocus(private val state: LazyGridState) {
     private val requesters = mutableMapOf<Int, FocusRequester>()
 
+    suspend fun restore(index: Int) {
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            state.scrollToItem(index)
+        }
+        requesters[index]?.requestFocus()
+    }
+
     fun register(index: Int, requester: FocusRequester) {
         requesters[index] = requester
     }

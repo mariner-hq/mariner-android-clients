@@ -76,7 +76,9 @@ class TvPlaybackScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_loadingAccessibility)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsDisplayed()
             .assertIsFocused()
             .performClick()
@@ -111,16 +113,23 @@ class TvPlaybackScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_modeAdaptive))
             .assertIsDisplayed()
-        composeRule.onNodeWithText("0:30 / 2:00").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekBackward))
+        composeRule.onNodeWithText("0:30").assertIsDisplayed()
+        composeRule.onNodeWithText("2:00").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekBackward)
+        )
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(listOf(20_000L, 40_000L), seeks)
 
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_play))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_playDescription)
+        )
             .assertIsDisplayed()
             .assertIsFocused()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
@@ -173,7 +182,9 @@ class TvPlaybackScreenTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_bufferingAccessibility)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .performClick()
         assertEquals(1, toggles)
     }
@@ -241,7 +252,9 @@ class TvPlaybackScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
             .assertIsFocused()
             .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .performClick()
         assertEquals(1, retries)
         assertEquals(1, closes)
@@ -315,8 +328,12 @@ class TvPlaybackScreenTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(longTitle).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, toggles)

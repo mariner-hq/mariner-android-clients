@@ -52,7 +52,7 @@ class HomeAccountEntryTest {
         composeRule.onNodeWithText(context.getString(R.string.downloads_title))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.home_refresh))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         )

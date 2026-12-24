@@ -88,7 +88,7 @@ internal fun ThemeRepository.loadCatalogInternal(force: Boolean) {
     if (sessionGateway.session.value == null) return
     if (!restoreCompleted || !current.bootSettled || !current.engineEnabled) return
     if (current.catalogLoading) return
-    if (!force && (current.catalog.isNotEmpty() || current.catalogError != null)) return
+    if (!force && (current.catalogLoaded || current.catalogError != null)) return
     val session = sessionGateway.session.value ?: return
     val account = AccountIdentity.from(session)
     val generation = accountGeneration
@@ -103,6 +103,7 @@ internal fun ThemeRepository.loadCatalogInternal(force: Boolean) {
             updateState {
                 it.copy(
                     catalog = catalog,
+                    catalogLoaded = true,
                     catalogLoading = false,
                     catalogError = null
                 )
@@ -111,12 +112,14 @@ internal fun ThemeRepository.loadCatalogInternal(force: Boolean) {
             throw cancellation
         } catch (error: MarinerError) {
             if (request != catalogRequest || !isCurrentAccount(account, generation)) return@launch
-            updateState { it.copy(catalogLoading = false) }
             if (error is MarinerError.Unauthorized) {
                 routeUnauthorized(account, generation)
             } else {
                 updateState {
-                    it.copy(catalogError = errorMessages.themeCatalogMessage(error))
+                    it.copy(
+                        catalogLoading = false,
+                        catalogError = errorMessages.themeCatalogMessage(error)
+                    )
                 }
             }
         } catch (_: Exception) {

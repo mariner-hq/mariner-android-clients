@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedPeopleResponse
+import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
@@ -131,7 +132,7 @@ class PeopleViewModel @Inject constructor(
                 }
                 val current = mutableState.value.state as? PeopleState.Loaded ?: return@launch
                 val upcoming = page.people.map(mapper::person)
-                val merged = appendDistinctPeople(current.people, upcoming)
+                val merged = peoplePages.append(current.people, upcoming)
                 val pageResult = pageState(page, requestedOffset)
                 mutableState.update { state ->
                     val latest = state.state as? PeopleState.Loaded ?: return@update state
@@ -277,17 +278,7 @@ class PeopleViewModel @Inject constructor(
     private fun isInvalidQuery(error: MarinerError): Boolean =
         error is MarinerError.Server && error.statusCode == 422
 
-    private fun appendDistinctPeople(
-        existing: List<PeopleItemUi>,
-        incoming: List<PeopleItemUi>
-    ): List<PeopleItemUi> {
-        val seen = HashSet<String>()
-        val result = ArrayList<PeopleItemUi>(existing.size + incoming.size)
-        for (person in existing + incoming) {
-            if (seen.add(person.id)) result += person
-        }
-        return result
-    }
+    private val peoplePages = DistinctPages(PeopleItemUi::id)
 
     private fun pageState(page: PaginatedPeopleResponse, requestedOffset: Int): PageState {
         val span = if (page.limit > 0) page.limit else page.people.size.toLong()

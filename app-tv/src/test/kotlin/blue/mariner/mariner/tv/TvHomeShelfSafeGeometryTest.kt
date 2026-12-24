@@ -173,7 +173,8 @@ class TvHomeShelfSafeGeometryTest {
                 TvNavigationShell(
                     selected = TvPrimaryDestination.Home,
                     showRail = true,
-                    onSelectTab = {}
+                    onSelectTab = {},
+                    bleedContent = true
                 ) {
                     if (showHome != null && !showHome()) {
                         Text("Detail route")
@@ -210,24 +211,6 @@ class TvHomeShelfSafeGeometryTest {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(1500)
         composeRule.waitForIdle()
-    }
-
-    private data class SafeCrop(
-        val left: Float,
-        val top: Float,
-        val right: Float,
-        val bottom: Float
-    )
-
-    private fun fivePercentSafeCrop(root: DpRect): SafeCrop {
-        val insetX = (root.right.value - root.left.value) * 0.05f
-        val insetY = (root.bottom.value - root.top.value) * 0.05f
-        return SafeCrop(
-            left = root.left.value + insetX,
-            top = root.top.value + insetY,
-            right = root.right.value - insetX,
-            bottom = root.bottom.value - insetY
-        )
     }
 
     private fun assertInsideSafe(
@@ -898,7 +881,7 @@ class TvHomeShelfSafeGeometryTest {
         assertEquals(540.8f, (root.bottom - root.top).value, 1f)
         val density = composeRule.density.density
         assertEquals("final shelf first card top px", 76f, bounds.top.value * density, 2f)
-        assertEquals("final shelf first card bottom px", 324f, bounds.bottom.value * density, 2f)
+        assertEquals("final shelf first card bottom px", 271f, bounds.bottom.value * density, 2f)
         val lastTitle = cardTitle(shelves.lastIndex, 0)
         val heading = textNode(shelves.last().title).getUnclippedBoundsInRoot()
 

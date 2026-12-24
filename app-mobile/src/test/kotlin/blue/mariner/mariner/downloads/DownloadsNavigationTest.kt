@@ -74,6 +74,48 @@ class DownloadsNavigationViewModelTest {
     }
 
     @Test
+    fun `downloads stack survives tab switches and clears on sign out`() = runTest {
+        val savedState = SavedStateHandle()
+        val session = FakeSessionGateway()
+        val navigation = DiscoveryNavigationViewModel(session, savedState)
+        val options = DiscoveryDestination.DownloadOptions("item-1", "Arrival")
+        navigation.navigate(DiscoveryDestination.Downloads)
+        navigation.navigate(options)
+
+        navigation.selectTab(PrimaryDestination.Search)
+        assertEquals(PrimaryDestination.Search, navigation.uiState.value.selected)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(
+            listOf(DiscoveryDestination.Downloads, options),
+            navigation.uiState.value.backStack
+        )
+        assertEquals(options, navigation.uiState.value.current)
+        assertTrue(navigation.back())
+        assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
+
+        navigation.selectTab(PrimaryDestination.Library)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
+
+        navigation.navigate(options)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(
+            "reselecting the active Downloads tab pops it to root",
+            listOf(DiscoveryDestination.Downloads),
+            navigation.uiState.value.backStack
+        )
+
+        navigation.navigate(options)
+        session.sessionState.value = null
+        navigation.uiState.awaitState {
+            it.selected == PrimaryDestination.Home &&
+                it.current == DiscoveryDestination.Home &&
+                it.stackFor(PrimaryDestination.Downloads) ==
+                listOf(DiscoveryDestination.Downloads)
+        }
+    }
+
+    @Test
     fun `download destination keys distinguish items`() {
         assertEquals("downloads", DiscoveryDestination.Downloads.key)
         assertEquals(

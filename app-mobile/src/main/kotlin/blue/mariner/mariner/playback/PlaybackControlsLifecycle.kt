@@ -5,9 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,9 +71,26 @@ internal fun PlaybackControlsIdleEffect(
     controls: PlaybackControlsVisibility,
     eligible: Boolean,
     touchExplorationEnabled: Boolean,
-    fallbackNotice: Boolean,
-    timeoutMs: Long
+    fallbackNotice: Boolean
 ) {
+    val accessibilityManager = LocalAccessibilityManager.current
+    val timeoutMs = remember(
+        fallbackNotice,
+        accessibilityManager,
+        touchExplorationEnabled
+    ) {
+        val baseTimeoutMs = if (fallbackNotice) {
+            PlaybackControlsVisibility.FALLBACK_NOTICE_TIMEOUT_MS
+        } else {
+            PlaybackControlsVisibility.DEFAULT_IDLE_TIMEOUT_MS
+        }
+        accessibilityManager?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = baseTimeoutMs,
+            containsIcons = true,
+            containsText = true,
+            containsControls = true
+        ) ?: baseTimeoutMs
+    }
     LaunchedEffect(
         controls,
         eligible,

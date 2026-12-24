@@ -35,6 +35,15 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 
+/** Focus treatment for a TV focusable surface. */
+enum class TvFocusRingStyle {
+    /** Single Port Light ring used by cards, rows and navigation controls. */
+    PortLight,
+
+    /** Two-band ring with a separating inset used by action controls. */
+    Action
+}
+
 /**
  * TV-ready focusable surface with a visible D-pad focus ring. Uses semantic
  * palette/spacing/radius tokens only and never relies on touch hover states.
@@ -56,16 +65,31 @@ fun TvFocusableSurface(
         MarinerSpacing.xs / 2,
         MarinerPalette.OutlineVariant
     ),
+    focusRingStyle: TvFocusRingStyle = TvFocusRingStyle.PortLight,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val reducedMotion = MarinerMotion.LocalReducedMotion.current
     // Track focus state directly: focus interactions are not replayed to late collectors.
     var focused by remember { mutableStateOf(false) }
+    val actionRing = focusRingStyle == TvFocusRingStyle.Action
     val focusBorder = when {
-        focused && enabled -> BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
+        focused && enabled && !actionRing -> {
+            BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
+        }
+        focused && enabled -> null
         selected == true -> BorderStroke(MarinerSpacing.xs, MarinerPalette.Accent)
         else -> idleBorder
+    }
+    val ringModifier = if (actionRing) {
+        Modifier.tvActionFocusRing(
+            focused = focused && enabled,
+            shape = shape,
+            ringColor = MarinerPalette.FocusRing,
+            separatorColor = MarinerPalette.FocusRingSeparator
+        )
+    } else {
+        Modifier
     }
     val scale = tvFocusScale(
         focused = focused,
@@ -85,6 +109,7 @@ fun TvFocusableSurface(
         .clip(shape)
         .background(containerColor, shape)
         .border(border, shape)
+        .then(ringModifier)
         .onFocusChanged { focused = it.isFocused }
         // Clickable owns the single focus target and key-up activation path;
         // adding a second focusable target here splits focus on remote center.

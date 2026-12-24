@@ -17,13 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -32,7 +32,7 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-/** Horizontal library shelf with cover artwork and bounded labels. */
+/** Horizontal library shelf with cover artwork and captions on the canvas. */
 @Composable
 internal fun HomeLibrariesRail(
     libraries: List<HomeLibraryUi>,
@@ -40,7 +40,7 @@ internal fun HomeLibrariesRail(
     onOpenLibrary: (HomeLibraryUi) -> Unit
 ) {
     val libraryKeys = homeItemKeys("library", libraries.map { it.id })
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
         SectionTitle(text = stringResource(R.string.home_libraries))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
             itemsIndexed(
@@ -59,23 +59,22 @@ internal fun HomeLibrariesRail(
 
 @Composable
 private fun LibraryCover(library: HomeLibraryUi, width: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(MarinerRadius.large)
+    val shape = RoundedCornerShape(MarinerRadius.medium)
     Column(
         modifier = Modifier
             .width(width)
             .testTag("home-library-cover")
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}
-            .background(MarinerPalette.SurfaceContainer)
             .heightIn(min = MarinerSpacing.minTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .background(MarinerPalette.MaritimeInner),
-            contentAlignment = Alignment.Center
+                .clip(shape)
+                .background(MarinerPalette.MaritimeInner)
         ) {
             MarinerRemoteImage(
                 path = library.coverPath,
@@ -89,16 +88,13 @@ private fun LibraryCover(library: HomeLibraryUi, width: Dp, onClick: () -> Unit)
             )
         }
         Column(
-            modifier = Modifier.padding(
-                horizontal = MarinerSpacing.md,
-                vertical = MarinerSpacing.sm
-            ),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            modifier = Modifier.padding(top = MarinerSpacing.xs / 2f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2f)
         ) {
             Text(
                 text = library.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MarinerPalette.TextFoam
             )
             Text(
                 text = library.typeLabel,

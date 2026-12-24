@@ -387,10 +387,61 @@ class DownloadsHardeningViewModelTest {
             )
         )
 
+        assertTrue(localFailed.rowDetails.contains(context.getString(R.string.downloads_hdrTag)))
+        assertTrue(
+            localFailed.rowDetails.contains(
+                context.getString(R.string.downloads_metaSubtitle, "track-1")
+            )
+        )
+        assertTrue(localFailed.rowDetails.contains("Pixel 9"))
+
         val ready = mapper.map(sampleDownloadEntity(expiresAt = null))
         assertTrue(ready.metadata.contains(context.getString(R.string.downloads_metaNeverExpires)))
+        assertEquals(
+            listOf("720p", "MP4", "H264", "AAC"),
+            ready.rowDetails.take(4)
+        )
+        assertTrue(
+            ready.rowDetails.contains(context.getString(R.string.downloads_metaNeverExpires))
+        )
+        assertTrue(
+            localFailed.rowDetails.contains(
+                context.getString(R.string.downloads_deliveredSdrToneMapped)
+            )
+        )
+        assertTrue(localFailed.summary.any { it == "720p" })
+        assertTrue(localFailed.summary.none { it.contains("Pixel 9") })
+        assertTrue(
+            localFailed.summary.none {
+                it == context.getString(R.string.downloads_metaNeverExpires)
+            }
+        )
+        assertEquals(
+            context.getString(R.string.downloads_waitingPlayback),
+            mapper.map(
+                sampleDownloadEntity(
+                    localState = DownloadLocalState.QUEUED,
+                    serverStatus = DownloadServerStatus.WAITING,
+                    waitingReason = "playback_active"
+                )
+            ).waitingLabel
+        )
         val expiring = mapper.map(sampleDownloadEntity(expiresAt = 4_102_444_800_000L))
         assertTrue(expiring.metadata.any { it.startsWith("Expires:") })
+        assertTrue(expiring.summary.any { it.startsWith("Expires ") })
+        assertTrue(expiring.rowDetails.any { it.startsWith("Expires ") })
+        assertEquals(
+            context.getString(
+                R.string.downloads_metaProgress,
+                60
+            ),
+            mapper.map(
+                sampleDownloadEntity(
+                    localState = DownloadLocalState.DOWNLOADING,
+                    progressPercent = 60.0
+                )
+            ).rowDetails.first { it.startsWith("Progress") }
+        )
 
         val serverFailed = mapper.map(
             sampleDownloadEntity(

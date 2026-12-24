@@ -3,6 +3,7 @@ package blue.mariner.mariner.shell
 import android.content.Context
 import android.os.LocaleList
 import android.os.Looper
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -360,6 +361,57 @@ class ProductionShellSmokeTest {
     }
 
     @Test
+    fun `browse opens detail and restores page and tab state without duplicate loads`() {
+        harness.persistSignedInSession()
+        server.publishBrowseResponse(ShellWireFixtures.POPULATED_LIBRARY_ENTRIES_JSON)
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        composeRule.onNodeWithText("Movies")
+            .assertIsDisplayed()
+            .performClick()
+        harness.awaitSignedInText(ShellWireFixtures.SILENT_ORBIT_TITLE)
+        assertEquals(1, server.requestsTo("/api/v1/browse").size)
+
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).performClick()
+        harness.awaitServerRequest("/api/v1/items/${ShellWireFixtures.ITEM_ID}")
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        assertEquals(1, server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        harness.awaitSignedInText(ShellWireFixtures.SILENT_ORBIT_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
+        assertEquals(
+            "Back from detail must not reload the settled browse page",
+            1,
+            server.requestsTo("/api/v1/browse").size
+        )
+
+        harness.selectTab(PrimaryDestination.Home)
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText(ShellWireFixtures.SILENT_ORBIT_TITLE)
+        composeRule.onNodeWithTag("nav-tab-Library").assertIsSelected()
+        assertEquals(
+            "Switching tabs must retain the browse page without another request",
+            1,
+            server.requestsTo("/api/v1/browse").size
+        )
+
+        scenario.recreate()
+        composeRule.waitForIdle()
+        harness.idleMainLooper()
+        harness.awaitSignedInText(ShellWireFixtures.SILENT_ORBIT_TITLE)
+        assertEquals(
+            "Recreation must restore the browse page without another request",
+            1,
+            server.requestsTo("/api/v1/browse").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `wide tablet library hub keeps rail cover card and discover targets in bounds`() {
         harness.persistSignedInSession()
@@ -711,6 +763,143 @@ class ProductionShellSmokeTest {
         assertEquals(
             1,
             server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
+        )
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `search result navigation retains query scope results and scroll`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("search-field").performTextInput("arrival")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("search-submit").performClick()
+        harness.awaitServerRequest("/api/v1/search")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            harness.showsText(context.getString(R.string.search_resultCount, 10L))
+        }
+        composeRule.onNodeWithTag("search-scope-all").assertIsSelected()
+        val firstSearch = server.requestsTo("/api/v1/search").single()
+        assertTrue(
+            "Search must send q without an unsupported type filter: ${firstSearch.target}",
+            firstSearch.target.contains("q=arrival") &&
+                !firstSearch.target.contains("type=")
+        )
+
+        composeRule.onNodeWithTag("search-results")
+            .performScrollToNode(hasText(ShellWireFixtures.ITEM_TITLE))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE)
+            .assertIsDisplayed()
+            .performClick()
+        harness.awaitServerRequest("/api/v1/items/${ShellWireFixtures.ITEM_ID}")
+        harness.awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            harness.showsText(ShellWireFixtures.ITEM_TITLE)
+        }
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+        composeRule.onNodeWithTag("search-scope-all").assertIsSelected()
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
+        assertEquals(
+            "Returning from detail must not repeat the settled search",
+            1,
+            server.requestsTo("/api/v1/search").size
+        )
+
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            harness.showsText(ShellWireFixtures.ITEM_TITLE)
+        }
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+        composeRule.onNodeWithTag("search-scope-all").assertIsSelected()
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            server.requestsTo("/api/v1/search").size == 1
+        }
+
+        composeRule.onNodeWithTag("search-scope-movies").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            server.requestsTo("/api/v1/search").size >= 2
+        }
+        val scopedSearch = server.requestsTo("/api/v1/search")[1]
+        assertTrue(
+            "Movies scope must send the server movie type: ${scopedSearch.target}",
+            scopedSearch.target.contains("q=arrival") &&
+                scopedSearch.target.contains("type=movie")
+        )
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            harness.showsText(context.getString(R.string.search_resultCount, 9L))
+        }
+        composeRule.onNodeWithTag("search-scope-movies").assertIsSelected()
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+
+        harness.selectTab(PrimaryDestination.Library)
+        harness.awaitSignedInText("Movies")
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.onNode(hasSetTextAction() and hasText("arrival")).assertIsDisplayed()
+        composeRule.onNodeWithTag("search-scope-movies").assertIsSelected()
+        composeRule.onNodeWithText("Harbor Result 1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            server.requestsTo("/api/v1/search").size == 2
+        }
+        harness.assertRequestContract()
+    }
+
+    @Test
+    fun `search people scope shows people without media paging or type filter`() {
+        harness.persistSignedInSession()
+        val scenario = harness.launch()
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
+        harness.selectTab(PrimaryDestination.Search)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("search-field").performTextInput("arrival")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("search-submit").performClick()
+        harness.awaitServerRequest("/api/v1/search")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            harness.showsText(context.getString(R.string.search_resultCount, 10L))
+        }
+
+        composeRule.onNodeWithTag("search-scope-people").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            harness.idleMainLooper()
+            server.requestsTo("/api/v1/search").size >= 2
+        }
+        val peopleSearch = server.requestsTo("/api/v1/search")[1]
+        assertTrue(
+            "People scope must request the unfiltered server search: ${peopleSearch.target}",
+            peopleSearch.target.contains("q=arrival") &&
+                !peopleSearch.target.contains("type=")
+        )
+        harness.awaitSignedInText(ShellWireFixtures.SEARCH_PERSON_NAME)
+        composeRule.onNodeWithText(ShellWireFixtures.SEARCH_PERSON_NAME)
+            .assertIsDisplayed()
+            .assert(hasClickAction())
+        composeRule.onNodeWithText(context.getString(R.string.search_resultCount, 1L))
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("search-load-more").assertDoesNotExist()
+        assertTrue(
+            "People scope must hide media results",
+            composeRule.onAllNodesWithText("Harbor Result 1").fetchSemanticsNodes().isEmpty()
         )
         harness.assertRequestContract()
     }

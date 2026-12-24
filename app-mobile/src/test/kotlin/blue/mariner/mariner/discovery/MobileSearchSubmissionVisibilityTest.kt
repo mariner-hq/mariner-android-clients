@@ -1,8 +1,6 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -23,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -31,7 +30,6 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -39,6 +37,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
+import blue.mariner.mariner.visual.applyInsets
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -158,28 +157,6 @@ class MobileSearchSubmissionVisibilityTest {
         composeRule.waitForIdle()
     }
 
-    private fun applyInsets(statusDp: Int, navigationDp: Int, imeDp: Int) {
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val statusPx = (statusDp * density).toInt()
-        val navigationPx = (navigationDp * density).toInt()
-        val imePx = (imeDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusPx, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
-            .setInsets(
-                WindowInsets.Type.systemBars(),
-                Insets.of(0, statusPx, 0, navigationPx)
-            )
-            .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, imePx))
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationDp > 0)
-            .setVisible(WindowInsets.Type.ime(), imeDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
-        composeRule.waitForIdle()
-    }
-
     private fun selectionOf(tag: String): TextRange {
         val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
         return node.config.getOrNull(SemanticsProperties.TextSelectionRange)
@@ -272,7 +249,7 @@ class MobileSearchSubmissionVisibilityTest {
         imeFrames: List<Int>
     ) {
         imeFrames.forEachIndexed { index, imeDp ->
-            applyInsets(statusDp = statusDp, navigationDp = navigationDp, imeDp = imeDp)
+            composeRule.applyInsets(statusDp = statusDp, navigationDp = navigationDp, imeDp = imeDp)
             val frameTrace = "$trace frame=$index ime=${imeDp}dp"
             val field = composeRule.onNodeWithTag("search-field")
             field.assertIsNotFocused()
@@ -328,7 +305,11 @@ class MobileSearchSubmissionVisibilityTest {
         val field = composeRule.onNodeWithTag("search-field")
         field.performClick()
         field.assertIsFocused()
-        applyInsets(statusDp = statusDp, navigationDp = navigationDp, imeDp = initialImeDp)
+        composeRule.applyInsets(
+            statusDp = statusDp,
+            navigationDp = navigationDp,
+            imeDp = initialImeDp
+        )
         field.assertIsFocused()
         typeQuery(trace, harness)
         assertEquals("$trace typing must not dismiss keyboard", 0, keyboard.hideCalls)
@@ -387,9 +368,15 @@ class MobileSearchSubmissionVisibilityTest {
         assertEquals("$trace query retained with results", "the", harness.uiState.query)
 
         val resultCount = composeRule.onNodeWithText(
-            context.getString(R.string.search_resultCount, 22L)
+            context.getString(R.string.search_resultCountShown, 1L)
         ).assertIsDisplayed().fetchSemanticsNode()
         assertFullyInside("$trace results heading", resultCount, viewport)
+        assertTrue(
+            "$trace must not expose media-only server total as visible count",
+            composeRule.onAllNodesWithText(
+                context.getString(R.string.search_resultCount, 22L)
+            ).fetchSemanticsNodes().isEmpty()
+        )
 
         composeRule.onNode(hasScrollToIndexAction())
             .performScrollToNode(hasText("The Silent Orbit"))
@@ -535,7 +522,7 @@ class MobileSearchSubmissionVisibilityTest {
         val field = composeRule.onNodeWithTag("search-field")
         field.performClick()
         field.assertIsFocused()
-        applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
         field.performTextInput("   ")
         composeRule.waitForIdle()
         assertEquals("   ", editableTextOf("search-field"))
@@ -573,7 +560,7 @@ class MobileSearchSubmissionVisibilityTest {
         )
         val keyboard = RecordingKeyboardController()
         setSearchHarness(harness, keyboard)
-        applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
 
         val field = composeRule.onNodeWithTag("search-field")
         field.performClick()

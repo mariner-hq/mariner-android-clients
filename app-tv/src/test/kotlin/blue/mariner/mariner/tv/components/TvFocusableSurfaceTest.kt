@@ -14,22 +14,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import kotlin.math.abs
+import blue.mariner.mariner.tv.portLightPixelCount
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,25 +46,6 @@ class TvFocusableSurfaceTest {
     @After
     fun reset() {
         MarinerThemeRuntime.reset()
-    }
-
-    private fun portLightPixelCount(node: SemanticsNodeInteraction): Int {
-        val pixels = node.captureToImage().toPixelMap()
-        val portLight = MarinerPalette.PortLight
-        var count = 0
-        for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) {
-                val color = pixels[x, y]
-                if (
-                    abs(color.red - portLight.red) < 0.03f &&
-                    abs(color.green - portLight.green) < 0.03f &&
-                    abs(color.blue - portLight.blue) < 0.03f
-                ) {
-                    count += 1
-                }
-            }
-        }
-        return count
     }
 
     @Test

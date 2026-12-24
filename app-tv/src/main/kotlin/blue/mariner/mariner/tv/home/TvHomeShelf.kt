@@ -14,19 +14,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.tv.discovery.TvEntryKind
+import kotlin.math.roundToInt
 
 @Composable
 internal fun TvHomeShelf(
     shelf: TvHomeShelf,
     metrics: TvHomeLayoutMetrics,
+    canvasStart: Dp,
+    canvasEnd: Dp,
     modifier: Modifier = Modifier,
     onContentHeightChanged: (Int) -> Unit,
+    onHeadingMetrics: (Int, Int) -> Unit,
     onRowState: (String, LazyListState, Boolean) -> Unit,
     onCardRequester: (TvHomeFocusTarget, TvHomeFocusHandle, Boolean) -> Unit,
     onFocusGained: (TvHomeFocusTarget) -> Unit,
@@ -36,6 +48,7 @@ internal fun TvHomeShelf(
     onOpenShow: (String) -> Unit
 ) {
     val listState = rememberLazyListState()
+    var rowClip by remember(shelf.key) { mutableStateOf<TvHomeRowClip?>(null) }
     DisposableEffect(shelf.key, listState) {
         onRowState(shelf.key, listState, true)
         onDispose { onRowState(shelf.key, listState, false) }
@@ -47,7 +60,10 @@ internal fun TvHomeShelf(
         verticalArrangement = Arrangement.spacedBy(metrics.spacing.shelfHeaderGap)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = metrics.spacing.shelfHorizontalPadding),
+            modifier = Modifier.padding(
+                start = canvasStart + metrics.spacing.shelfHorizontalPadding,
+                end = canvasEnd + metrics.spacing.shelfHorizontalPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(metrics.spacing.shelfEyebrowGap)
         ) {
             shelf.row.eyebrow?.let { eyebrow ->
@@ -61,16 +77,35 @@ internal fun TvHomeShelf(
                 text = shelf.row.title,
                 style = metrics.typography.shelfTitle,
                 color = MarinerPalette.OnSurface,
-                modifier = Modifier.semantics { heading() }
+                modifier = Modifier
+                    .testTag(tvHomeShelfTitleTag(shelf.key))
+                    .onGloballyPositioned { coordinates ->
+                        val parent = coordinates.parentLayoutCoordinates
+                            ?: return@onGloballyPositioned
+                        val offsetY =
+                            coordinates.positionInRoot().y - parent.positionInRoot().y
+                        onHeadingMetrics(offsetY.roundToInt(), coordinates.size.height)
+                    }
+                    .semantics { heading() }
             )
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides HomeRowBringIntoViewSpec) {
             LazyRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = canvasStart, end = canvasEnd)
+                    .onGloballyPositioned { coordinates ->
+                        val leftPx = coordinates.positionInRoot().x.roundToInt()
+                        val rightPx = leftPx + coordinates.size.width
+                        val next = TvHomeRowClip(leftPx = leftPx, rightPx = rightPx)
+                        if (rowClip != next) rowClip = next
+                    },
                 state = listState,
                 contentPadding = PaddingValues(
-                    horizontal = metrics.spacing.shelfHorizontalPadding,
-                    vertical = metrics.spacing.shelfRowVerticalPadding
+                    start = metrics.spacing.shelfHorizontalPadding,
+                    top = metrics.spacing.shelfRowVerticalPadding,
+                    end = metrics.spacing.shelfHorizontalPadding,
+                    bottom = metrics.spacing.shelfRowVerticalPadding
                 ),
                 horizontalArrangement = Arrangement.spacedBy(metrics.spacing.shelfCardGap)
             ) {
@@ -83,6 +118,8 @@ internal fun TvHomeShelf(
                         card = entry.card,
                         target = target,
                         width = metrics.spacing.shelfCardWidth,
+                        titleStyle = metrics.typography.cardTitle,
+                        horizontalClip = rowClip,
                         onFocusRequester = onCardRequester,
                         onFocusGained = onFocusGained,
                         onFocusLost = onFocusLost,
@@ -99,3 +136,5 @@ internal fun TvHomeShelf(
         }
     }
 }
+
+internal fun tvHomeShelfTitleTag(shelfKey: String): String = "tv-home-shelf-title:$shelfKey"

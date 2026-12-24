@@ -53,21 +53,22 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.SafeCrop
 import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
 import blue.mariner.mariner.tv.discovery.TvSearchScreen
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
+import blue.mariner.mariner.tv.fivePercentSafeCrop
+import blue.mariner.mariner.tv.portLightPixelCount
 import blue.mariner.mariner.tv.sampleTvMediaEntry
 import kotlin.math.abs
 import org.junit.After
@@ -107,25 +108,6 @@ class TvNavigationShellTest {
         )
     }
 
-    private fun portLightPixelCount(node: SemanticsNodeInteraction): Int {
-        val pixels = node.captureToImage().toPixelMap()
-        val portLight = MarinerPalette.PortLight
-        var count = 0
-        for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) {
-                val color = pixels[x, y]
-                if (
-                    abs(color.red - portLight.red) < 0.03f &&
-                    abs(color.green - portLight.green) < 0.03f &&
-                    abs(color.blue - portLight.blue) < 0.03f
-                ) {
-                    count += 1
-                }
-            }
-        }
-        return count
-    }
-
     private fun colorsClose(actual: Color, expected: Color, tolerance: Float = 0.03f): Boolean =
         abs(actual.red - expected.red) < tolerance &&
             abs(actual.green - expected.green) < tolerance &&
@@ -144,6 +126,16 @@ class TvNavigationShellTest {
         return pixels[x, y]
     }
 
+    private fun rootPixelAtDp(xDp: Float, yDp: Float): Color {
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val width = root.right.value - root.left.value
+        val height = root.bottom.value - root.top.value
+        return rootPixelAt(
+            (xDp - root.left.value) / width,
+            (yDp - root.top.value) / height
+        )
+    }
+
     private fun labelFor(destination: TvPrimaryDestination): String = context.getString(
         when (destination) {
             TvPrimaryDestination.Home -> R.string.tvShell_home
@@ -152,24 +144,6 @@ class TvNavigationShellTest {
             TvPrimaryDestination.Account -> R.string.tvShell_account
         }
     )
-
-    private data class SafeCrop(
-        val left: Float,
-        val top: Float,
-        val right: Float,
-        val bottom: Float
-    )
-
-    private fun fivePercentSafeCrop(root: DpRect): SafeCrop {
-        val insetX = (root.right.value - root.left.value) * 0.05f
-        val insetY = (root.bottom.value - root.top.value) * 0.05f
-        return SafeCrop(
-            left = root.left.value + insetX,
-            top = root.top.value + insetY,
-            right = root.right.value - insetX,
-            bottom = root.bottom.value - insetY
-        )
-    }
 
     private fun assertInsideSafeCrop(name: String, bounds: DpRect, safe: SafeCrop) {
         assertTrue(
@@ -322,12 +296,12 @@ class TvNavigationShellTest {
         val account = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Account))
 
         assertTrue(
-            "selected unfocused tab keeps a quiet filled tint",
-            colorsClose(topEdgeColor(home), MarinerPalette.SurfaceContainerHigh)
+            "selected unfocused tab avoids a boxed filled panel",
+            !colorsClose(topEdgeColor(home), MarinerPalette.SurfaceContainerHigh)
         )
         assertTrue(
             "unfocused inactive tab is unboxed against the rail",
-            colorsClose(topEdgeColor(library), MarinerPalette.SurfaceContainerLow)
+            !colorsClose(topEdgeColor(library), MarinerPalette.SurfaceContainerLow)
         )
         assertTrue("selected unfocused tab keeps its slim mark", portLightPixelCount(home) > 0)
         assertEquals(0, portLightPixelCount(library))
@@ -341,16 +315,16 @@ class TvNavigationShellTest {
             colorsClose(topEdgeColor(search), MarinerPalette.PortLight)
         )
         assertTrue(
-            "selected tab keeps its quiet fill without a second focus ring",
-            colorsClose(topEdgeColor(home), MarinerPalette.SurfaceContainerHigh)
+            "selected tab keeps no second focus ring",
+            !colorsClose(topEdgeColor(home), MarinerPalette.PortLight)
         )
         assertTrue(
             "inactive unfocused tab stays unboxed while another tab is focused",
-            colorsClose(topEdgeColor(library), MarinerPalette.SurfaceContainerLow)
+            !colorsClose(topEdgeColor(library), MarinerPalette.SurfaceContainerLow)
         )
         assertTrue(
             "other inactive unfocused tab stays unboxed while another tab is focused",
-            colorsClose(topEdgeColor(account), MarinerPalette.SurfaceContainerLow)
+            !colorsClose(topEdgeColor(account), MarinerPalette.SurfaceContainerLow)
         )
         assertTrue(
             "selected tab still keeps Port Light identity through its marker and icon",
@@ -644,6 +618,140 @@ class TvNavigationShellTest {
     }
 
     @Test
+    fun `expanded rail backdrop is opaque under labels and feathers through full height edge`() {
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(
+                    selected = TvPrimaryDestination.Home,
+                    showRail = true,
+                    onSelectTab = {}
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MarinerPalette.SurfaceContainerHigh)
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val rail = composeRule.onNodeWithTag(RAIL_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val backdrop = composeRule.onNodeWithTag(RAIL_BACKDROP_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            MarinerSpacing.tvNavigationRailExpandedWidth.value,
+            (rail.right - rail.left).value,
+            1f
+        )
+        assertEquals("backdrop must extend through the start edge", root.left, backdrop.left)
+        assertEquals(root.top, backdrop.top)
+        assertEquals(root.bottom, backdrop.bottom)
+        assertTrue(
+            "backdrop must feather beyond the expanded rail: rail=$rail backdrop=$backdrop",
+            backdrop.right.value - rail.right.value >= 80f
+        )
+        val home = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .getUnclippedBoundsInRoot()
+        val homeCenterY = (home.top.value + home.bottom.value) / 2f
+        val edgePixel = rootPixelAtDp(root.left.value + 1f, homeCenterY)
+        assertTrue(
+            "expanded backdrop must be opaque at the physical start edge, was $edgePixel",
+            colorsClose(edgePixel, MarinerPalette.Background)
+        )
+        val topPixel = rootPixelAtDp(rail.left.value + 40f, root.top.value + 1f)
+        assertTrue(
+            "expanded backdrop must cover the full height, was $topPixel",
+            colorsClose(topPixel, MarinerPalette.Background)
+        )
+        val labelBackdrop = rootPixelAtDp(
+            (rail.left.value + rail.right.value) / 2f,
+            home.top.value + 6f
+        )
+        assertTrue(
+            "expanded backdrop must stay opaque under rail labels, was $labelBackdrop",
+            colorsClose(labelBackdrop, MarinerPalette.Background)
+        )
+        val featherPixel = rootPixelAtDp(backdrop.right.value - 2f, homeCenterY)
+        assertTrue(
+            "backdrop feather must blend into content rather than hard stop, was $featherPixel",
+            !colorsClose(featherPixel, MarinerPalette.SurfaceContainerHigh)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
+    fun `rtl expanded rail backdrop stays opaque under labels full height through edge`() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MarinerTheme {
+                    TvNavigationShell(
+                        selected = TvPrimaryDestination.Home,
+                        showRail = true,
+                        onSelectTab = {}
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MarinerPalette.SurfaceContainerHigh)
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val rail = composeRule.onNodeWithTag(RAIL_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val backdrop = composeRule.onNodeWithTag(RAIL_BACKDROP_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            MarinerSpacing.tvNavigationRailExpandedWidth.value,
+            (rail.right - rail.left).value,
+            1f
+        )
+        assertEquals("RTL backdrop must extend through the start edge", root.right, backdrop.right)
+        assertEquals(root.top, backdrop.top)
+        assertEquals(root.bottom, backdrop.bottom)
+        assertTrue(
+            "RTL backdrop must feather beyond the expanded rail: rail=$rail backdrop=$backdrop",
+            rail.left.value - backdrop.left.value >= 80f
+        )
+        val home = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+            .assertIsFocused()
+            .getUnclippedBoundsInRoot()
+        val homeCenterY = (home.top.value + home.bottom.value) / 2f
+        val edgePixel = rootPixelAtDp(root.right.value - 1f, homeCenterY)
+        assertTrue(
+            "RTL expanded backdrop must be opaque at the physical start edge, was $edgePixel",
+            colorsClose(edgePixel, MarinerPalette.Background)
+        )
+        val topPixel = rootPixelAtDp(rail.right.value - 40f, root.top.value + 1f)
+        assertTrue(
+            "RTL expanded backdrop must cover the full height, was $topPixel",
+            colorsClose(topPixel, MarinerPalette.Background)
+        )
+        val labelBackdrop = rootPixelAtDp(
+            (rail.left.value + rail.right.value) / 2f,
+            home.top.value + 6f
+        )
+        assertTrue(
+            "RTL expanded backdrop must stay opaque under rail labels, was $labelBackdrop",
+            colorsClose(labelBackdrop, MarinerPalette.Background)
+        )
+        val featherPixel = rootPixelAtDp(backdrop.left.value + 2f, homeCenterY)
+        assertTrue(
+            "RTL backdrop feather must blend into content rather than hard stop, was $featherPixel",
+            !colorsClose(featherPixel, MarinerPalette.SurfaceContainerHigh)
+        )
+    }
+
+    @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `rtl compact and expanded rail keeps meaningful elements inside five percent overscan`() {
         val contentFocus = FocusRequester()
@@ -787,30 +895,41 @@ class TvNavigationShellTest {
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
     }
 
-    @Test
-    fun `search dpad left escapes at empty query or cursor boundary keeping moves`() {
-        var state by mutableStateOf(TvSearchUiState())
+    private fun setSearchShell(
+        state: () -> TvSearchUiState,
+        onQuery: (String) -> Unit,
+        rtl: Boolean = false
+    ) {
+        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Search,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    TvSearchScreen(
-                        state = state,
-                        onQueryChange = { state = state.copy(query = it) },
-                        onSubmit = {},
-                        onRetry = {},
-                        onLoadMore = {},
-                        onSuggestionClick = {},
-                        onBack = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                MarinerTheme {
+                    TvNavigationShell(
+                        selected = TvPrimaryDestination.Search,
+                        showRail = true,
+                        onSelectTab = {}
+                    ) {
+                        TvSearchScreen(
+                            state = state(),
+                            onQueryChange = onQuery,
+                            onSubmit = {},
+                            onRetry = {},
+                            onLoadMore = {},
+                            onSuggestionClick = {},
+                            onBack = {},
+                            onOpenItem = {},
+                            onOpenShow = {}
+                        )
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun `search dpad left escapes at empty query or cursor boundary keeping moves`() {
+        var state by mutableStateOf(TvSearchUiState())
+        setSearchShell(state = { state }, onQuery = { state = state.copy(query = it) })
         composeRule.waitForIdle()
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
         field.assertIsFocused()
@@ -854,29 +973,7 @@ class TvNavigationShellTest {
     @Test
     fun `rtl search dpad right escapes at empty query or cursor boundary keeping moves`() {
         var state by mutableStateOf(TvSearchUiState())
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Search,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        TvSearchScreen(
-                            state = state,
-                            onQueryChange = { state = state.copy(query = it) },
-                            onSubmit = {},
-                            onRetry = {},
-                            onLoadMore = {},
-                            onSuggestionClick = {},
-                            onBack = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
-                }
-            }
-        }
+        setSearchShell(state = { state }, onQuery = { state = state.copy(query = it) }, rtl = true)
         composeRule.waitForIdle()
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
         field.assertIsFocused()
@@ -920,27 +1017,7 @@ class TvNavigationShellTest {
     @Test
     fun `search dpad moves through mixed arabic latin and trailing whitespace before escaping`() {
         var state by mutableStateOf(TvSearchUiState(query = "abc فيلم "))
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Search,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    TvSearchScreen(
-                        state = state,
-                        onQueryChange = { state = state.copy(query = it) },
-                        onSubmit = {},
-                        onRetry = {},
-                        onLoadMore = {},
-                        onSuggestionClick = {},
-                        onBack = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
-        }
+        setSearchShell(state = { state }, onQuery = { state = state.copy(query = it) })
         composeRule.waitForIdle()
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
         val railSearch = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
@@ -979,27 +1056,7 @@ class TvNavigationShellTest {
     @Test
     fun `search selection stays in field until collapsed at boundary`() {
         var state by mutableStateOf(TvSearchUiState(query = "Arrival"))
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Search,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    TvSearchScreen(
-                        state = state,
-                        onQueryChange = { state = state.copy(query = it) },
-                        onSubmit = {},
-                        onRetry = {},
-                        onLoadMore = {},
-                        onSuggestionClick = {},
-                        onBack = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
-        }
+        setSearchShell(state = { state }, onQuery = { state = state.copy(query = it) })
         composeRule.waitForIdle()
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
         val railSearch = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
@@ -1029,27 +1086,7 @@ class TvNavigationShellTest {
     @Test
     fun `modified selection keys at boundary stay in search field`() {
         var state by mutableStateOf(TvSearchUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Search,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    TvSearchScreen(
-                        state = state,
-                        onQueryChange = { state = state.copy(query = it) },
-                        onSubmit = {},
-                        onRetry = {},
-                        onLoadMore = {},
-                        onSuggestionClick = {},
-                        onBack = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
-        }
+        setSearchShell(state = { state }, onQuery = { state = state.copy(query = it) })
         composeRule.waitForIdle()
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
         val railSearch = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
@@ -1075,9 +1112,7 @@ class TvNavigationShellTest {
         var state by mutableStateOf(TvSearchUiState(query = "Arr"))
         var parentBacks = 0
         val keyboard = RecordingKeyboardController()
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
@@ -1112,7 +1147,7 @@ class TvNavigationShellTest {
         field.assertTextContains("Arr")
         val hidesBeforeBack = keyboard.hides
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertTrue(keyboard.hides > hidesBeforeBack)
@@ -1134,7 +1169,7 @@ class TvNavigationShellTest {
         composeRule.onNodeWithText("Arrival").assertIsFocused()
         field.assertTextContains("Arr")
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, parentBacks)
         assertEquals("Arr", state.query)
@@ -1459,16 +1494,6 @@ class TvNavigationShellTest {
 
         override fun hide() {
             hides += 1
-        }
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
         }
     }
 

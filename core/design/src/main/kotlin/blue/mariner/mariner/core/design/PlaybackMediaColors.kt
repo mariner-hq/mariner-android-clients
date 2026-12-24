@@ -1,11 +1,15 @@
-package blue.mariner.mariner.playback
+package blue.mariner.mariner.core.design
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
@@ -17,7 +21,7 @@ import blue.mariner.mariner.core.design.MarinerThemeSnapshot
  * scrim or content illegible fall back to the embedded dark semantic tokens.
  */
 @Immutable
-internal data class PlaybackMediaColors(
+data class PlaybackMediaColors(
     val scrim: Color,
     val content: Color,
     val mutedContent: Color,
@@ -25,7 +29,7 @@ internal data class PlaybackMediaColors(
 )
 
 @Composable
-internal fun playbackMediaColors(): PlaybackMediaColors {
+fun playbackMediaColors(): PlaybackMediaColors {
     val scrim = MaterialTheme.colorScheme.scrim
     val onMedia = MarinerPalette.OnMedia
     return remember(scrim, onMedia) {
@@ -85,7 +89,7 @@ private fun contrastRatio(first: Color, second: Color): Float {
 }
 
 /** Lightest gradient stop used by in-player chrome so content stays legible. */
-internal const val PLAYBACK_CHROME_MIN_SCRIM_ALPHA = 0.70f
+const val PLAYBACK_CHROME_MIN_SCRIM_ALPHA = 0.70f
 
 private const val OVERLAY_SCRIM_TOKEN = "overlay-scrim"
 private const val ON_MEDIA_TOKEN = "on-media"
@@ -94,3 +98,21 @@ private const val MIN_MEDIA_SCRIM_ALPHA = 0.78f
 private const val MIN_MEDIA_CONTRAST = 4.5f
 private const val MUTED_CONTENT_ALPHA = 0.88f
 private const val LUMINANCE_OFFSET = 0.05f
+
+fun Modifier.videoShade(media: PlaybackMediaColors, top: Boolean) = drawWithCache {
+    val fade = (MarinerSpacing.minTouchTarget + MarinerSpacing.xxl).toPx()
+    val height = size.height + fade
+    val edge = size.height / height
+    val brush = Brush.verticalGradient(
+        0f to media.scrim.copy(alpha = 0.88f),
+        edge to media.scrim.copy(alpha = PLAYBACK_CHROME_MIN_SCRIM_ALPHA),
+        (edge + (1f - edge) * 0.65f) to media.scrim.copy(alpha = 0.12f),
+        1f to media.scrim.copy(alpha = 0f),
+        endY = height
+    )
+    onDrawBehind {
+        scale(1f, if (top) 1f else -1f) {
+            drawRect(brush, size = size.copy(height = height))
+        }
+    }
+}

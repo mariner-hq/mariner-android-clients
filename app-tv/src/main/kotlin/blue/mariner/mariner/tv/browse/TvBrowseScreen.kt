@@ -1,42 +1,29 @@
 package blue.mariner.mariner.tv.browse
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
-import blue.mariner.mariner.tv.components.TvEmptyState
+import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvErrorState
 import blue.mariner.mariner.tv.components.TvLoadingState
-import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.components.TvTopBar
 
 @Composable
@@ -79,6 +66,7 @@ fun TvBrowseScreen(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val libraryState = rememberSaveableStateHolder()
     val selected = state.selectedLibrary
     val backFocus = remember { FocusRequester() }
     LaunchedEffect(selected, state.libraries, state.entries) {
@@ -101,17 +89,32 @@ fun TvBrowseScreen(
             backText = stringResource(R.string.tvCommon_back),
             onBack = onBack,
             backFocusRequester = backFocus
-        )
+        ) {
+            val entries = state.entries as? TvEntriesState.Loaded
+            val libraries = state.libraries as? TvLibrariesState.Loaded
+            if (selected == null && libraries != null && libraries.libraries.isNotEmpty()) {
+                BrowseRefresh(libraries.isRefreshing, onRefreshLibraries)
+            } else if (selected != null && entries != null && entries.entries.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.tvCommon_itemCount, entries.total),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+                BrowseRefresh(entries.isRefreshing, onRefreshEntries)
+            }
+        }
         if (selected == null) {
-            LibrariesContent(
-                state = state.libraries,
-                onRetry = onRetryLibraries,
-                onRefresh = onRefreshLibraries,
-                onOpenLibrary = onOpenLibrary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            libraryState.SaveableStateProvider("libraries") {
+                LibrariesContent(
+                    state = state.libraries,
+                    onRetry = onRetryLibraries,
+                    onRefresh = onRefreshLibraries,
+                    onOpenLibrary = onOpenLibrary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
         } else {
             EntriesContent(
                 state = state.entries,
@@ -147,91 +150,29 @@ private fun LibrariesContent(
             onRetry = onRetry,
             modifier = modifier
         )
-        is TvLibrariesState.Loaded -> {
-            if (state.libraries.isEmpty()) {
-                Column(
-                    modifier = modifier.padding(MarinerSpacing.lg),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    state.refreshError?.let {
-                        TvNoticeBanner(
-                            message = it,
-                            accent = MarinerPalette.Error,
-                            modifier = Modifier.padding(bottom = MarinerSpacing.md)
-                        )
-                    }
-                    TvEmptyState(
-                        title = stringResource(R.string.tvBrowse_emptyLibrariesTitle),
-                        message = stringResource(R.string.tvBrowse_emptyLibrariesMessage),
-                        actionText = stringResource(R.string.tvCommon_refresh),
-                        onAction = onRefresh
-                    )
-                }
-                return
-            }
-            val gridState = rememberLazyGridState()
-            val rowFocus = remember(gridState) { TvGridRowFocus(gridState) }
-            val requesters = remember { mutableMapOf<String, FocusRequester>() }
-            var focusedLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
-            val libraryIds = state.libraries.map { it.id }
-            val hasSavedFocus = focusedLibraryId?.let { it in libraryIds } == true
-            LaunchedEffect(libraryIds.firstOrNull(), hasSavedFocus, libraryIds.size) {
-                val targetId = focusedLibraryId?.takeIf { it in libraryIds }
-                    ?: libraryIds.firstOrNull()
-                if (targetId != null) {
-                    requesters[targetId]?.requestFocus()
-                }
-            }
-            Column(modifier = modifier) {
-                LibraryHeader(
-                    countLabel = stringResource(R.string.tvBrowse_loadingLibraries),
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = onRefresh,
-                    showLabel = false
-                )
-                state.refreshError?.let {
-                    TvNoticeBanner(
-                        message = it,
-                        accent = MarinerPalette.Error,
-                        modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
-                    )
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = MarinerSpacing.minTouchTarget * 5),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    state = gridState,
-                    contentPadding = PaddingValues(MarinerSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-                ) {
-                    itemsIndexed(
-                        items = state.libraries,
-                        key = { index, library -> "${library.id}-$index" }
-                    ) { index, library ->
-                        val requester = remember(library.id) { FocusRequester() }
-                        SideEffect { requesters[library.id] = requester }
-                        DisposableEffect(rowFocus, index, requester) {
-                            rowFocus.register(index, requester)
-                            onDispose { rowFocus.unregister(index, requester) }
-                        }
-                        LibraryCard(
-                            library = library,
-                            modifier = Modifier
-                                .focusRequester(requester)
-                                .onKeyEvent { event ->
-                                    rowFocus.handleHorizontalKey(event, index)
-                                }
-                                .onFocusChanged {
-                                    if (it.isFocused) focusedLibraryId = library.id
-                                },
-                            onClick = { onOpenLibrary(library) }
-                        )
-                    }
-                }
-            }
+        is TvLibrariesState.Loaded -> TvBrowseGrid(
+            cards = state.libraries,
+            identity = TvLibraryUi::id,
+            minimumWidth = MarinerSpacing.minTouchTarget * 5,
+            emptyTitle = stringResource(R.string.tvBrowse_emptyLibrariesTitle),
+            emptyMessage = stringResource(R.string.tvBrowse_emptyLibrariesMessage),
+            isRefreshing = state.isRefreshing,
+            refreshError = state.refreshError,
+            onRefresh = onRefresh,
+            modifier = modifier
+        ) { library, target ->
+            LibraryCard(library, target) { onOpenLibrary(library) }
         }
     }
+}
+
+@Composable
+private fun BrowseRefresh(isRefreshing: Boolean, onRefresh: () -> Unit) {
+    TvActionButton(
+        text = stringResource(R.string.tvCommon_refresh),
+        onClick = onRefresh,
+        enabled = !isRefreshing,
+        primary = false,
+        onClickLabel = stringResource(R.string.tvBrowse_refreshDescription)
+    )
 }

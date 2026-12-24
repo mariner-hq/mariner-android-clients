@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Mirror only the surrounding arrow, never the number. -->
+    <path
+        android:pathData="M10,15 L12.5,13 V21 M19,13 C15.5,13 15.5,21 19,21 C22.5,21 22.5,13 19,13 Z"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.7" />
+</vector>

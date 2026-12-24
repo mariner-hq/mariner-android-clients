@@ -2,8 +2,6 @@ package blue.mariner.mariner.home
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +23,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -41,6 +38,7 @@ import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
+import blue.mariner.mariner.visual.applyInsets
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -72,7 +70,7 @@ class HomeShellGeometryTest {
             content = resumeContent(),
             onPlay = { itemId, title -> played = itemId to title }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
@@ -95,7 +93,8 @@ class HomeShellGeometryTest {
             .fetchSemanticsNode().boundsInRoot
         val minTargetPx = MarinerSpacing.minTouchTarget.value * density
         val minArtPx = MarinerSpacing.minTouchTarget.value * 4f * density
-        val maxArtPx = MarinerSpacing.minTouchTarget.value * 4.5f * density
+        val statusInsetPx = 24f * density
+        val maxArtPx = MarinerSpacing.minTouchTarget.value * 4.5f * density + statusInsetPx
 
         assertTrue(
             "resume target clipped: $play vs navigation top $navigationTop",
@@ -133,6 +132,78 @@ class HomeShellGeometryTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `long title normal scale keeps full title and 48dp hero actions in first viewport`() {
+        val longTitle = "Soft Light on the Eastern Harbor and the Long Road Beyond the Salt Gardens"
+        setHomeInShell(content = resumeContent(title = longTitle, subtitle = "2025"))
+        composeRule.applyInsets()
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val feed = composeRule.onNodeWithTag("home-feed")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val backdrop = composeRule.onNodeWithTag("home-spotlight-backdrop")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithText(longTitle)
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val play = composeRule.onNodeWithTag("home-spotlight-play")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        val details = composeRule.onNodeWithTag("home-spotlight-details")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        val minTargetPx = MarinerSpacing.minTouchTarget.value * density
+        val minArtPx = MarinerSpacing.minTouchTarget.value * 4f * density
+        assertTrue(
+            "long title escapes horizontally: title=$title root=$root",
+            title.left >= root.left - 1f && title.right <= root.right + 1f
+        )
+        assertTrue(
+            "long title must wrap without truncation: height=${title.height}",
+            title.height >= MarinerTypography.headlineLarge.lineHeight.value * density - 1f
+        )
+        assertTrue(
+            "long title overlaps actions: title=$title play=$play",
+            title.bottom <= play.top + 1f
+        )
+        assertTrue(
+            "resume action clipped below first viewport: play=$play feed=$feed",
+            play.top >= feed.top - 1f && play.bottom <= feed.bottom + 1f
+        )
+        assertTrue(
+            "details action clipped below first viewport: details=$details feed=$feed",
+            details.top >= feed.top - 1f && details.bottom <= feed.bottom + 1f
+        )
+        assertTrue(
+            "resume action below status inset: play=$play",
+            play.top >= root.top + 24f * density - 1f
+        )
+        assertTrue(
+            "resume target shorter than 48dp: ${play.height}",
+            play.height >= minTargetPx - 1f
+        )
+        assertTrue(
+            "details target shorter than 48dp: ${details.height}",
+            details.height >= minTargetPx - 1f
+        )
+        assertTrue(
+            "hero actions overlap: play=$play details=$details",
+            play.right <= details.left + 1f
+        )
+        assertTrue(
+            "long title action row overlaps navigation: $details",
+            details.bottom <= feed.bottom + 1f
+        )
+        assertTrue(
+            "cinematic backdrop collapsed: height=${backdrop.height} min=$minArtPx",
+            backdrop.height >= minArtPx - 1f
+        )
+    }
+
+    @Test
     @Config(qualifiers = "ar-w640dp-h360dp", fontScale = 2f)
     fun `compact landscape RTL large text with insets scrolls naturally to stacked actions`() {
         val title = "العبور الطويل إلى الحاجز الخارجي"
@@ -140,7 +211,7 @@ class HomeShellGeometryTest {
             content = resumeContent(title = title, subtitle = "أضواء الميناء"),
             rtl = true
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val navigationTop = root.bottom - 24f * density
         val statusBottom = root.top + 24f * density
@@ -194,7 +265,7 @@ class HomeShellGeometryTest {
             ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
         }
         setHomeInShell(content = resumeContent())
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         composeRule.waitUntil(8_000) {
             requested.isNotEmpty() &&
                 MarinerImageLoader.Shared.cachedImage(
@@ -254,7 +325,7 @@ class HomeShellGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onDismissMaintenanceNotice = { dismissals += 1 }
         )
-        applyInsets(statusDp = 24, navigationDp = 24)
+        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
             .assertIsDisplayed()
@@ -359,25 +430,6 @@ class HomeShellGeometryTest {
                 }
             }
         }
-        composeRule.waitForIdle()
-    }
-
-    private fun applyInsets(statusDp: Int, navigationDp: Int) {
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val statusPx = (statusDp * density).toInt()
-        val navigationPx = (navigationDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusPx, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
-            .setInsets(
-                WindowInsets.Type.systemBars(),
-                Insets.of(0, statusPx, 0, navigationPx)
-            )
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
         composeRule.waitForIdle()
     }
 

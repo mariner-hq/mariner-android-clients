@@ -8,10 +8,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -34,6 +36,7 @@ import blue.mariner.mariner.tv.discovery.TvSeasonDetailScreen
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailState
 import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
 import blue.mariner.mariner.tv.discovery.TvShowDetailState
+import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
@@ -72,7 +75,7 @@ class TvLocalizationResourcesTest {
         val english = strings("en")
         assertTrue(english.size > 80)
         assertTrue(english.containsKey("tvLogin_title"))
-        assertTrue(english.containsKey("tvPlayback_play"))
+        assertTrue(english.containsKey("tvPlayback_playDescription"))
         val placeholder = Regex("%(?:\\d+\\$)?[sdif]")
         for (locale in listOf("ar", "de", "es", "fr", "pt")) {
             val values = strings(locale)
@@ -86,7 +89,8 @@ class TvLocalizationResourcesTest {
             }
         }
         assertFalse(
-            english.getValue("tvPlayback_play") == strings("de").getValue("tvPlayback_play")
+            english.getValue("tvPlayback_playDescription") ==
+                strings("de").getValue("tvPlayback_playDescription")
         )
         for (locale in listOf("en", "ar", "de", "es", "fr", "pt")) {
             val values = strings(locale)
@@ -154,8 +158,10 @@ class TvAccessibilityScreenTest {
                 }
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .assertIsDisplayed()
+            .assertContentDescriptionEquals(context.getString(R.string.tvShell_signedInAs, "Alex"))
+        composeRule.onNodeWithText("Alex", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("The Show").assertIsDisplayed().performClick()
         assertEquals(1, opened)
     }
@@ -183,14 +189,19 @@ class TvAccessibilityScreenTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("0:20 / 1:40").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithText("0:20").assertIsDisplayed()
+        composeRule.onNodeWithText("1:40").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsDisplayed()
             .assertIsFocused()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_pauseDescription)
         ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .assertIsDisplayed()
         val seekDescription = context.getString(
             R.string.tvPlayback_seekBarDescription,
@@ -369,7 +380,9 @@ class TvAccessibilityScreenTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsDisplayed()
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionCenter) }

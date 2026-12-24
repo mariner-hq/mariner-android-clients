@@ -283,12 +283,15 @@ private fun MetadataText(text: String, style: TextStyle) {
 /**
  * Allocates the single metadata line between subtitle and metadata. When both
  * fit they keep their measured widths; when text overflows, a short entry
- * keeps its natural width and the longer entry receives the remainder.
+ * keeps its natural width and the longer entry receives the remainder. With
+ * [prioritizedIndex] set, that entry keeps its complete natural width (up to
+ * the available row width) and the other entry is hidden when both cannot fit.
  */
 internal fun allocateMetadataWidths(
     naturalWidths: List<Int>,
     availableWidth: Int,
-    gap: Int
+    gap: Int,
+    prioritizedIndex: Int? = null
 ): List<Int> {
     if (naturalWidths.isEmpty()) return emptyList()
     val usable = (availableWidth - gap * (naturalWidths.size - 1)).coerceAtLeast(0)
@@ -299,6 +302,15 @@ internal fun allocateMetadataWidths(
     val second = naturalWidths[1]
     val total = first + second
     if (total <= usable) return listOf(first, second)
+    if (prioritizedIndex != null && prioritizedIndex in 0..1) {
+        return naturalWidths.mapIndexed { index, natural ->
+            if (index == prioritizedIndex) {
+                natural.coerceAtMost(availableWidth.coerceAtLeast(0))
+            } else {
+                0
+            }
+        }
+    }
     val half = usable / 2
     return when {
         first <= half -> listOf(first, usable - first)

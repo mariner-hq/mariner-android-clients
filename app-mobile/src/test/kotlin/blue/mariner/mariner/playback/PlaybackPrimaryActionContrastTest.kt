@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +31,8 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
+import blue.mariner.mariner.visual.contrastRatio
+import blue.mariner.mariner.visual.lowContrastAlternatives
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -211,16 +212,6 @@ class PlaybackPrimaryActionContrastTest {
             listOf(Color.White)
         }
 
-    private fun lowContrastAlternatives(
-        scheme: String,
-        primary: String,
-        alternative: String
-    ): Map<String, String> = buildMap {
-        put("color-scheme", scheme)
-        put("primary", primary)
-        for (token in ALTERNATIVE_TOKENS) put(token, alternative)
-    }
-
     private fun customTheme(
         id: String,
         name: String,
@@ -275,35 +266,11 @@ class PlaybackPrimaryActionContrastTest {
         return Color(dominant)
     }
 
-    private fun contrastRatio(first: Color, second: Color): Float {
-        val firstLuminance = first.luminance()
-        val secondLuminance = second.luminance()
-        val lighter = maxOf(firstLuminance, secondLuminance)
-        val darker = minOf(firstLuminance, secondLuminance)
-        return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
-    }
-
     private fun Color.toArgbHex(): String = "#%08X".format(toArgb())
 
     private companion object {
         const val SKIP_PROMPT = "skip-prompt"
         const val SKIP_ACTION = "hidden-skip-action"
         const val MIN_CONTRAST = 4.5f
-        const val LUMINANCE_OFFSET = 0.05f
-        val ALTERNATIVE_TOKENS = listOf(
-            "on-primary",
-            "primary-foreground",
-            "on-primary-fixed",
-            "on-primary-fixed-variant",
-            "on-primary-container",
-            "on-surface",
-            "on-background",
-            "text-foam",
-            "on-surface-variant",
-            "muted-foreground",
-            "on-secondary",
-            "on-tertiary",
-            "inverse-on-surface"
-        )
     }
 }

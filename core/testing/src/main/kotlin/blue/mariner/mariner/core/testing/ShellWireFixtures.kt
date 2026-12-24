@@ -317,6 +317,128 @@ object ShellWireFixtures {
         }
     """.trimIndent()
 
+    val POPULATED_LIBRARY_ENTRIES_JSON: String =
+        """{"items":[{"kind":"movie","item":${compact(ITEM_SUMMARY_JSON)}},""" +
+            """{"kind":"movie","item":${compact(SILENT_ORBIT_SUMMARY_JSON)}}],""" +
+            """"total":2,"offset":0,"limit":24,"next_cursor":null}"""
+
+    const val SEARCH_PERSON_ID = "person-1"
+    const val SEARCH_PERSON_NAME = "Ada Lovelace"
+    const val SEARCH_FILLER_COUNT = 8
+
+    fun searchResponseJson(query: String, type: String?, offset: Int, limit: Int): String {
+        val normalized = query.trim().lowercase()
+        val effectiveLimit = if (limit > 0) limit else 20
+        if (normalized != "arrival") {
+            return searchJson(
+                items = "[]",
+                people = "[]",
+                total = 0,
+                offset = offset,
+                limit = effectiveLimit
+            )
+        }
+        if (type?.trim()?.lowercase() == "tv") {
+            val items = if (offset == 0) "[${searchShowEntryJson()}]" else "[]"
+            return searchJson(
+                items = items,
+                people = "[]",
+                total = 1,
+                offset = offset,
+                limit = effectiveLimit
+            )
+        }
+        val entries = searchMovieEntries()
+        val page = entries.drop(offset.coerceAtLeast(0)).take(effectiveLimit)
+        val items = page.joinToString(separator = ",") { it.second }
+        val people = if (offset == 0) "[${searchPersonJson()}]" else "[]"
+        return searchJson(
+            items = "[$items]",
+            people = people,
+            total = entries.size,
+            offset = offset,
+            limit = effectiveLimit
+        )
+    }
+
+    private fun searchJson(
+        items: String,
+        people: String,
+        total: Int,
+        offset: Int,
+        limit: Int
+    ): String =
+        """{"items":$items,"people":$people,"suggestion":null,"total":$total,"offset":$offset,"limit":$limit}"""
+
+    private fun searchMovieEntries(): List<Pair<String, String>> {
+        val fillers = (1..SEARCH_FILLER_COUNT).map { index ->
+            val id = "result-$index"
+            id to searchMovieEntryJson(
+                id = id,
+                title = "Harbor Result $index",
+                year = 2016
+            )
+        }
+        return fillers + listOf(
+            ITEM_ID to compact(ITEM_SUMMARY_JSON).let {
+                """{"kind":"movie","item":$it}"""
+            }
+        )
+    }
+
+    private fun searchMovieEntryJson(id: String, title: String, year: Int): String = compact(
+        """
+            {
+              "kind": "movie",
+              "item": {
+                "id": "$id",
+                "library_id": "library-1",
+                "path": "/movies/$id.mkv",
+                "size": 123456789,
+                "mtime": 1704067200,
+                "missing_since": null,
+                "created_at": 1704067200,
+                "updated_at": 1704067300,
+                "title": "$title",
+                "year": $year,
+                "runtime": 100,
+                "overview": "A search fixture result.",
+                "poster_url": null,
+                "backdrop_url": null,
+                "art_chain_resolved": false,
+                "needs_review": false,
+                "release_date": "2016-01-01",
+                "vote_average": 7.0,
+                "content_rating": "PG-13",
+                "status": "Released",
+                "original_language": "en",
+                "original_country": "US",
+                "has_overrides": false,
+                "favorited": false,
+                "position_seconds": null,
+                "duration_seconds": null
+              }
+            }
+        """.trimIndent()
+    )
+
+    private fun searchShowEntryJson(): String =
+        """{"kind":"tv","show":${compact(SHOW_SUMMARY_JSON)},"episode_count":1}"""
+
+    private fun searchPersonJson(): String = compact(
+        """
+            {
+              "id": "$SEARCH_PERSON_ID",
+              "name": "$SEARCH_PERSON_NAME",
+              "headshot_url": null,
+              "credit_count": 4,
+              "provider_id": null,
+              "created_at": 1704067200,
+              "updated_at": 1704067300
+            }
+        """.trimIndent()
+    )
+
     val PREFERENCES_RESPONSE_JSON: String = """
         {
           "preferences": [

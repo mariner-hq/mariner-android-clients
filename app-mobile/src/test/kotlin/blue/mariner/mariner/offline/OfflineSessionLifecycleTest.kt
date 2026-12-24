@@ -1,91 +1,24 @@
 package blue.mariner.mariner.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadWorkIdentity
-import blue.mariner.mariner.core.offline.OfflineDatabase
-import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
-import blue.mariner.mariner.core.offline.OfflineDownloadRepository
-import blue.mariner.mariner.core.offline.OfflineFileStore
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
-import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
-import blue.mariner.mariner.core.session.Session
-import java.io.File
-import java.nio.file.Files
-import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineSessionLifecycleTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var repository: OfflineDownloadRepository
-    private lateinit var scheduler: RecordingScheduler
-    private lateinit var queue: WorkManagerDownloadQueue
-    private lateinit var sessionGateway: OfflineFakeSessionGateway
-    private lateinit var coordinator: OfflineDownloadCoordinator
-    private lateinit var gateway: SessionOfflineDownloadsGateway
-    private lateinit var lifecycle: OfflineSessionLifecycle
-    private var now = 1_000_000L
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-lifecycle").toFile()
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = OfflineFileStore(root, clock = { now }),
-            clock = { now }
-        )
-        scheduler = RecordingScheduler()
-        queue = WorkManagerDownloadQueue(scheduler)
-        sessionGateway = OfflineFakeSessionGateway(null)
-        val cleaner = SessionRemoteDownloadCleaner(sessionGateway)
-        coordinator = OfflineDownloadCoordinator(repository, queue, cleaner)
-        gateway = SessionOfflineDownloadsGateway(
-            sessionGateway = sessionGateway,
-            repository = repository,
-            coordinator = coordinator,
-            queue = queue,
-            clock = { now }
-        )
-        lifecycle = OfflineSessionLifecycle(
-            sessionGateway = sessionGateway,
-            downloadsGateway = gateway,
-            coordinator = coordinator,
-            queue = queue,
-            repository = repository
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
     @Test
     fun `on signed in restores local catalogue retries cleanup and syncs server downloads`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(
                     offlineJsonResponse(
@@ -125,7 +58,7 @@ class OfflineSessionLifecycleTest {
         }
 
     @Test
-    fun `on restore without session retries local pending cleanup without network`() = runBlocking {
+    fun `on restore without session retries local pending cleanup without network`() = gatewayTest {
         MockWebServer().use { server ->
             server.start()
             val session = offlineTestSession(serverUrl = server.url("/").toString().trimEnd('/'))
@@ -157,7 +90,7 @@ class OfflineSessionLifecycleTest {
     }
 
     @Test
-    fun `on account switched cancels previous work and syncs the new account`() = runBlocking {
+    fun `on account switched cancels previous work and syncs the new account`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(
                 offlineJsonResponse(
@@ -205,7 +138,7 @@ class OfflineSessionLifecycleTest {
 
     @Test
     fun `on sign out purges active account locally cancels work and makes no remote calls`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.start()
                 val session = connectTo(server)
@@ -248,7 +181,7 @@ class OfflineSessionLifecycleTest {
         }
 
     @Test
-    fun `pending sign out local marker is retried on next sign in before syncing`() = runBlocking {
+    fun `pending sign out local marker is retried on next sign in before syncing`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
             server.start()
@@ -306,7 +239,7 @@ class OfflineSessionLifecycleTest {
 
     @Test
     fun `expiry purge removes local copies and remote cleanup markers without remote calls`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
                 server.start()
@@ -358,7 +291,7 @@ class OfflineSessionLifecycleTest {
 
     @Test
     fun `on restore without session after tracked account cancels work and purges local copies`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.enqueue(
                     offlineJsonResponse(
@@ -392,7 +325,7 @@ class OfflineSessionLifecycleTest {
         }
 
     @Test
-    fun `retry pending maintenance cleans active pending deletions`() = runBlocking {
+    fun `retry pending maintenance cleans active pending deletions`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse.Builder().code(204).build())
             server.start()
@@ -422,7 +355,7 @@ class OfflineSessionLifecycleTest {
 
     @Test
     fun `foreground maintenance cleans expired local copies and resume without network`() =
-        runBlocking {
+        gatewayTest {
             MockWebServer().use { server ->
                 server.start()
                 val session = connectTo(server)
@@ -456,23 +389,4 @@ class OfflineSessionLifecycleTest {
                 assertEquals(0, server.requestCount)
             }
         }
-
-    private fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
-        val base = server.url("/").toString().trimEnd('/')
-        val session = offlineTestSession(serverUrl = base, userId = userId)
-        sessionGateway.sessionState.value = session
-        sessionGateway.client = MarinerApiClient(
-            baseUrl = base,
-            credentials = AuthCredentialsProvider {
-                sessionGateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return session
-    }
-
-    private fun keyFor(session: Session): OfflineAccountKey =
-        requireNotNull(OfflineAccountIdentity.from(session))
 }

@@ -64,12 +64,13 @@ class DiscoveryShellTest {
                 .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         }
         composeRule.onNodeWithTag("nav-tab-Home").assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.navigation_library))
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithTag("nav-tab-Search").performClick()
         composeRule.waitForIdle()
         assertEquals(PrimaryDestination.Search, state.selected)
         composeRule.onNodeWithTag("nav-tab-Search").assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.search_title)).assertIsDisplayed()
         composeRule.onNodeWithText("destination content").assertIsDisplayed()
     }
 
@@ -160,11 +161,28 @@ class DiscoveryShellTest {
                     .contains(expectedLabel)
             )
         }
-        composeRule.onNodeWithTag("primary-navigation-selected-title")
+        val homeTitle = composeRule.onNodeWithTag("primary-navigation-selected-title")
             .assertIsDisplayed()
+        assertTrue(
+            "Missing selected Home title",
+            homeTitle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .any { it.text == context.getString(R.string.home_title) }
+        )
         composeRule.onNodeWithTag("nav-tab-Account").performClick()
         composeRule.waitForIdle()
         assertEquals(PrimaryDestination.Account, state.selected)
+        composeRule.onNodeWithTag("nav-tab-Account").assertIsSelected()
+        val accountNode = composeRule.onNodeWithTag("nav-tab-Account")
+            .fetchSemanticsNode()
+        assertTrue(
+            "Missing selected Account label",
+            accountNode.config.getOrNull(SemanticsProperties.ContentDescription)
+                .orEmpty()
+                .contains(context.getString(R.string.account_title))
+        )
+        composeRule.onNodeWithTag("primary-navigation-selected-title")
+            .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.account_title))
             .assertIsDisplayed()
     }

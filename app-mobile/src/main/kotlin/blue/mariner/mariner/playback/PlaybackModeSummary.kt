@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 

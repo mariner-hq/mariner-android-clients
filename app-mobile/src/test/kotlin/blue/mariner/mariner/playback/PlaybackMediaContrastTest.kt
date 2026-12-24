@@ -23,6 +23,9 @@ import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.core.design.PLAYBACK_CHROME_MIN_SCRIM_ALPHA
+import blue.mariner.mariner.core.design.PlaybackMediaColors
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 import org.junit.After

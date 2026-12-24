@@ -13,25 +13,24 @@ import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.FakeDiscoveryGateway
 import blue.mariner.mariner.discovery.FakeSessionGateway
+import blue.mariner.mariner.discovery.FilterListing
 import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.discovery.checkStaleFilterLookups
+import blue.mariner.mariner.discovery.checkStalePersonName
+import blue.mariner.mariner.discovery.checkStalePersonSearch
+import blue.mariner.mariner.discovery.runFilterTest
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -710,145 +709,19 @@ class FavoritesViewModelTest {
 
     @Test
     fun `stale genre and library 401 after account switch do not expire the new account`() =
-        runFilterTest {
-            val genreSession = FakeSessionGateway()
-            val genreGate = CompletableDeferred<Unit>()
-            val genreStarted = CompletableDeferred<Unit>()
-            val genreBreadth = FakeDiscoveryBreadthGateway()
-            genreBreadth.genresHandler = {
-                genreStarted.complete(Unit)
-                withContext(NonCancellable) { genreGate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val genreViewModel = createViewModel(genreBreadth, genreSession)
-            genreViewModel.load()
-            advanceUntilIdle()
-            genreViewModel.openFilters()
-            advanceUntilIdle()
-            assertTrue(genreStarted.isCompleted)
-            genreGate.complete(Unit)
-            genreSession.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, genreSession.unauthorizedCalls)
-            assertNotNull(genreSession.sessionState.value)
-
-            val librarySession = FakeSessionGateway()
-            val libraryGate = CompletableDeferred<Unit>()
-            val libraryStarted = CompletableDeferred<Unit>()
-            val libraryBreadth = FakeDiscoveryBreadthGateway()
-            libraryBreadth.genresHandler = {
-                listOf(
-                    blue.mariner.mariner.discovery.sampleGenre(
-                        id = "g1",
-                        key = "drama",
-                        name = "Drama"
-                    )
-                )
-            }
-            libraryBreadth.librariesHandler = {
-                libraryStarted.complete(Unit)
-                withContext(NonCancellable) { libraryGate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val libraryViewModel = createViewModel(libraryBreadth, librarySession)
-            libraryViewModel.load()
-            advanceUntilIdle()
-            libraryViewModel.openFilters()
-            advanceUntilIdle()
-            assertTrue(libraryStarted.isCompleted)
-            libraryGate.complete(Unit)
-            librarySession.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, librarySession.unauthorizedCalls)
-            assertNotNull(librarySession.sessionState.value)
-        }
+        checkStaleFilterLookups(listing)
 
     @Test
     fun `stale person search 401 after account switch does not expire the new account`() =
-        runFilterTest {
-            val discovery = FakeDiscoveryGateway()
-            val gate = CompletableDeferred<Unit>()
-            val started = CompletableDeferred<Unit>()
-            discovery.searchHandler = { _, _, _, _ ->
-                started.complete(Unit)
-                withContext(NonCancellable) { gate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val gateway = FakeDiscoveryBreadthGateway()
-            val session = FakeSessionGateway()
-            val viewModel = FavoritesViewModel(
-                breadthGateway = gateway,
-                discoveryGateway = discovery,
-                sessionGateway = session,
-                contentMapper = DiscoveryContentMapper(context),
-                errorMessages = MarinerErrorMessages(context),
-                context = context
-            )
-            viewModel.load()
-            advanceUntilIdle()
-            viewModel.openFilters()
-            advanceUntilIdle()
-            val rootId = viewModel.uiState.value.query.filter.sheetDraft!!.root.id
-            viewModel.addFilterClause(rootId)
-            advanceUntilIdle()
-            val clauseId = viewModel.uiState.value.query.filter.sheetDraft!!
-                .root.let { root ->
-                    (
-                        root.kind as
-                            blue.mariner.mariner.smartplaylists.SmartPlaylistRuleNode.Kind.Group
-                        )
-                        .group.children.single().id
-                }
-            viewModel.updateFilterField(clauseId, SmartPlaylistRuleField.Person)
-            viewModel.onPersonQueryChange("ja")
-            advanceUntilIdle()
-            assertTrue(started.isCompleted)
-            gate.complete(Unit)
-            session.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, session.unauthorizedCalls)
-            assertNotNull(session.sessionState.value)
-        }
+        checkStalePersonSearch(listing)
 
     @Test
     fun `stale person name 401 after account switch does not expire the new account`() =
-        runFilterTest {
-            val gateway = FakeDiscoveryBreadthGateway()
-            val gate = CompletableDeferred<Unit>()
-            val started = CompletableDeferred<Unit>()
-            gateway.personHandler = {
-                started.complete(Unit)
-                withContext(NonCancellable) { gate.await() }
-                throw MarinerError.Unauthorized()
-            }
-            val session = FakeSessionGateway()
-            val viewModel = createViewModel(gateway, session)
-            viewModel.load()
-            advanceUntilIdle()
-            viewModel.openFilters()
-            advanceUntilIdle()
-            val rootId = viewModel.uiState.value.query.filter.sheetDraft!!.root.id
-            viewModel.addFilterClause(rootId)
-            advanceUntilIdle()
-            val clauseId = viewModel.uiState.value.query.filter.sheetDraft!!
-                .root.let { root ->
-                    (
-                        root.kind as
-                            blue.mariner.mariner.smartplaylists.SmartPlaylistRuleNode.Kind.Group
-                        )
-                        .group.children.single().id
-                }
-            viewModel.updateFilterField(clauseId, SmartPlaylistRuleField.Person)
-            viewModel.toggleFilterListValue(clauseId, "person-1")
-            viewModel.applyFilter()
-            advanceUntilIdle()
-            assertTrue(started.isCompleted)
-            gate.complete(Unit)
-            session.sessionState.value = testSession(userId = "user-2", username = "other")
-            advanceUntilIdle()
-            assertEquals(0, session.unauthorizedCalls)
-            assertNotNull(session.sessionState.value)
-        }
+        checkStalePersonName(listing)
+
+    private val listing = FilterListing { discovery, breadth, session ->
+        createViewModel(breadth, session, discovery).apply { load() }
+    }
 
     @Test
     fun `removal while load more is in flight discards stale pre-removal page`() = runTest {
@@ -1022,23 +895,13 @@ class FavoritesViewModelTest {
             assertFalse(afterRemove.isLoadingMore)
         }
 
-    private fun runFilterTest(block: suspend TestScope.() -> Unit) {
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                block()
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
-    }
-
     private fun createViewModel(
         gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
+        session: FakeSessionGateway = FakeSessionGateway(),
+        discovery: FakeDiscoveryGateway = FakeDiscoveryGateway()
     ): FavoritesViewModel = FavoritesViewModel(
         breadthGateway = gateway,
-        discoveryGateway = FakeDiscoveryGateway(),
+        discoveryGateway = discovery,
         sessionGateway = session,
         contentMapper = DiscoveryContentMapper(context),
         errorMessages = MarinerErrorMessages(context),

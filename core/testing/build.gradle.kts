@@ -7,6 +7,7 @@ android {
 }
 
 dependencies {
+    api(libs.androidx.navigationevent)
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)
     implementation(libs.okhttp.mockwebserver)

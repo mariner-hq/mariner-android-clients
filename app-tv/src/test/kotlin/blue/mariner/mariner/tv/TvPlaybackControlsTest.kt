@@ -22,14 +22,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.playback.TvPlaybackControlsHolder
 import blue.mariner.mariner.tv.playback.TvPlaybackScreen
 import blue.mariner.mariner.tv.playback.TvPlaybackScreenContent
@@ -98,11 +96,17 @@ class TvPlaybackControlsTest {
 
     private fun assertHidden() {
         composeRule.onNodeWithText("Arrival").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_seekBarDescription, "0:30", "2:00")
@@ -111,9 +115,13 @@ class TvPlaybackControlsTest {
 
     private fun assertVisible() {
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .assertIsDisplayed()
     }
 
@@ -135,7 +143,9 @@ class TvPlaybackControlsTest {
         }
         composeRule.waitForIdle()
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
         assertTrue(accessibilityManager.requestedTimeouts.isNotEmpty())
         assertTrue(accessibilityManager.requestedTimeouts.all { it == 3_000L })
@@ -180,7 +190,9 @@ class TvPlaybackControlsTest {
         }
         composeRule.waitForIdle()
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
         assertEquals(0, toggles)
         assertEquals(0, seeks)
@@ -213,11 +225,15 @@ class TvPlaybackControlsTest {
         }
         composeRule.waitForIdle()
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
         assertEquals(0, toggles)
 
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(1, toggles)
@@ -248,7 +264,9 @@ class TvPlaybackControlsTest {
             }
             composeRule.waitForIdle()
             assertVisible()
-            composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+            composeRule.onNodeWithContentDescription(
+                context.getString(R.string.tvPlayback_pauseDescription)
+            )
                 .assertIsFocused()
             composeRule.onNode(isFocused()).performKeyInput {
                 pressKey(Key.DirectionRight)
@@ -287,7 +305,9 @@ class TvPlaybackControlsTest {
         composeRule.runOnIdle { uiState = uiState.copy(isPlaying = false) }
         composeRule.waitForIdle()
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_play))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_playDescription)
+        )
             .assertIsDisplayed()
             .assertIsFocused()
         advance(controls, 60_000L)
@@ -322,11 +342,15 @@ class TvPlaybackControlsTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
             .assertIsFocused()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsDisplayed()
         advance(controls, 60_000L)
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_retry))
             .assertIsDisplayed()
@@ -417,9 +441,7 @@ class TvPlaybackControlsTest {
     fun `back closes while controls are hidden and close works after reveal`() {
         val controls = controls()
         var closes = 0
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         setPlaybackContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
@@ -440,7 +462,7 @@ class TvPlaybackControlsTest {
         composeRule.waitForIdle()
         advance(controls, 3_000L)
         assertHidden()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, closes)
 
@@ -448,9 +470,13 @@ class TvPlaybackControlsTest {
             pressKey(Key.DirectionRight)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
@@ -484,7 +510,9 @@ class TvPlaybackControlsTest {
         composeRule.waitForIdle()
         assertEquals(1, toggles)
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
 
         advance(controls, 3_000L)
@@ -559,7 +587,9 @@ class TvPlaybackControlsTest {
         composeRule.runOnIdle { touchExplorationEnabled = true }
         composeRule.waitForIdle()
         assertVisible()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
         advance(controls, 60_000L)
         assertVisible()
@@ -703,17 +733,23 @@ class TvPlaybackControlsTest {
             pressKey(Key.DirectionRight)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_pause))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_pauseDescription)
+        )
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(listOf(40_000L), seeks)
 
-        composeRule.onNodeWithText(context.getString(R.string.tvPlayback_seekForward))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_seekForward)
+        )
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
         val seekDescription = context.getString(
@@ -732,7 +768,9 @@ class TvPlaybackControlsTest {
         composeRule.onNodeWithContentDescription(seekDescription)
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_closePlayer)
+        )
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
@@ -757,16 +795,6 @@ class TvPlaybackControlsTest {
             lastContainsText = containsText
             lastContainsControls = containsControls
             return recommendedTimeout(originalTimeoutMillis)
-        }
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
         }
     }
 }

@@ -95,11 +95,15 @@ class HomeLayoutTest {
         assertTrue(continueTop < inviteTop)
         assertTrue(inviteTop < librariesTop)
         assertTrue(librariesTop < featuredTop)
-        val resumeWidth = composeRule.onNodeWithText("Resume Two")
-            .fetchSemanticsNode().boundsInRoot.width
-        val posterWidth = composeRule.onNodeWithText("Featured One")
-            .fetchSemanticsNode().boundsInRoot.width
-        assertTrue(resumeWidth > posterWidth * 2f)
+        val wideCard = composeRule.onNodeWithTag("home-wide-card")
+            .fetchSemanticsNode().boundsInRoot
+        val density = context.resources.displayMetrics.density
+        assertEquals(
+            HomeLayoutMetrics.wideRailCardWidth.value * density,
+            wideCard.width,
+            1f
+        )
+        assertTrue(wideCard.height > 0f)
     }
 
     @Test
@@ -492,7 +496,7 @@ class HomeLayoutTest {
                 }
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching))
+        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching).uppercase())
             .assertIsDisplayed()
         val list = composeRule.onNodeWithTag("home-feed")
         list.performScrollToNode(hasText("Deep Item"))
@@ -500,7 +504,7 @@ class HomeLayoutTest {
         composeRule.onNodeWithText("Detail screen").assertIsDisplayed()
         composeRule.onNodeWithText("Back to home").performClick()
         composeRule.onNodeWithText("Deep Item").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching))
+        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching).uppercase())
             .assertDoesNotExist()
     }
 
@@ -762,8 +766,9 @@ class HomeLayoutTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(hasText(context.getString(R.string.home_continueWatching)))
-        val heading = composeRule.onNodeWithText(context.getString(R.string.home_continueWatching))
+        val continueLabel = context.getString(R.string.home_continueWatching).uppercase()
+        list.performScrollToNode(hasText(continueLabel))
+        val heading = composeRule.onNodeWithText(continueLabel)
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val progressBounds = progress.fetchSemanticsNode().boundsInRoot

@@ -167,6 +167,21 @@ class PlaybackExtrasScreenTest {
     }
 
     @Test
+    fun `caption shortcut opens only tracks and sends selection`() {
+        val selections = mutableListOf<String?>()
+        setScreen(baseState(), onSelectSubtitle = { selections += it })
+        val shortcut = context.getString(R.string.playback_subtitlesSection)
+        composeRule.onNodeWithContentDescription(shortcut)
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_chaptersTitle))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesOff)).performClick()
+        assertEquals(listOf<String?>(null), selections)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
+            .assertDoesNotExist()
+    }
+
+    @Test
     fun `settings sheet lists tracks disables unavailable burn in and invokes selection`() {
         val selected = mutableListOf<String?>()
         var manages = 0
@@ -199,10 +214,10 @@ class PlaybackExtrasScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, manages)
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
-            .performScrollTo()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
+            .assertIsDisplayed()
             .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_settingsOpenDescription)
@@ -360,6 +375,8 @@ class PlaybackExtrasScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Two").performScrollTo().performClick()
         assertEquals(listOf(1), seekChapters)
+        composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
+            .assertDoesNotExist()
     }
 
     @Test
@@ -451,10 +468,8 @@ class PlaybackExtrasScreenTest {
             R.string.playback_trickplayPreviewDescription,
             "0:30"
         )
-        composeRule.onNodeWithContentDescription(description)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("0:30").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
+        composeRule.onNodeWithText("0:30").assertIsDisplayed()
 
         composeRule.runOnUiThread {
             state = state.copy(
@@ -614,7 +629,6 @@ class PlaybackExtrasScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
-            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Player settings").assertDoesNotExist()
         composeRule.onNodeWithText("Off").assertDoesNotExist()

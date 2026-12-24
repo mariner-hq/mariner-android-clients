@@ -48,7 +48,7 @@ fun MarinerInlineError(
                 onClick = onRetry,
                 modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
                 colors = ButtonDefaults.textButtonColors(
-                    contentColor = MarinerPalette.PortLight,
+                    contentColor = MarinerPalette.PortLightForeground,
                     disabledContentColor = MarinerPalette.TextMuted
                 )
             ) {

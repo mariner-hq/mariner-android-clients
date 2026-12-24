@@ -55,7 +55,7 @@ fun TvSignedInShell(
         val railOwnsDeliberateFocus =
             focusState.railOwnsDeliberateFocus(currentState.selected)
         if (
-            shouldRestoreHomeContentFocusOnBack(
+            shouldRestoreContentFocusOnBack(
                 previousDestination = previousDestination,
                 selected = currentState.selected,
                 railOwnsDeliberateFocus = railOwnsDeliberateFocus
@@ -92,7 +92,8 @@ fun TvSignedInShell(
             selected = navigationState.selected,
             showRail = navigationState.showRail,
             onSelectTab = navigationViewModel::selectTab,
-            focusState = focusState
+            focusState = focusState,
+            bleedContent = destination == TvDestination.Home
         ) {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides
@@ -170,16 +171,28 @@ fun TvSignedInShell(
 }
 
 /**
- * Back from a route stacked on Home restores the Home feed's saved content
- * focus unless the viewer deliberately parked focus on the rail.
+ * Back to content restores the previous route's saved focus unless the viewer
+ * deliberately parked focus on the rail. Nested detail routes restore their own
+ * stable season or episode identity on any owning tab; Home still restores
+ * only when returning to the Home tab.
  */
-internal fun shouldRestoreHomeContentFocusOnBack(
+internal fun shouldRestoreContentFocusOnBack(
     previousDestination: TvDestination?,
     selected: TvPrimaryDestination,
     railOwnsDeliberateFocus: Boolean
-): Boolean = previousDestination == TvDestination.Home &&
-    selected == TvPrimaryDestination.Home &&
-    !railOwnsDeliberateFocus
+): Boolean {
+    if (previousDestination == null || railOwnsDeliberateFocus) return false
+    return when (previousDestination) {
+        TvDestination.Home -> selected == TvPrimaryDestination.Home
+        is TvDestination.ItemDetail,
+        is TvDestination.ShowDetail,
+        is TvDestination.SeasonDetail -> true
+        TvDestination.Browse,
+        TvDestination.Search,
+        TvDestination.Account,
+        is TvDestination.Playback -> false
+    }
+}
 
 /** Shell frame that renders the global signed-in notice above destination content. */
 @Composable

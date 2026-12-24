@@ -109,6 +109,7 @@ internal object HomeLayoutMetrics {
     private val portraitMinHeight = MarinerSpacing.minTouchTarget * 5f
     private val portraitCompactMaxHeight = MarinerSpacing.minTouchTarget * 8f
     private val portraitRegularMaxHeight = MarinerSpacing.maxContentWidth * 0.72f
+    private val portraitHeroSafetyMargin = MarinerSpacing.xs
     private const val PORTRAIT_VIEWPORT_FRACTION = 0.49f
     private const val HERO_OVERLAP_FRACTION = 0.31f
     private const val COMPACT_HERO_OVERLAP_FRACTION = 0.35f
@@ -118,6 +119,15 @@ internal object HomeLayoutMetrics {
     private val tabletPosterWidth = MarinerSpacing.minTouchTarget * 3.5f
     private val compactLibraryWidth = MarinerSpacing.minTouchTarget * 4.5f
     private val tabletLibraryWidth = MarinerSpacing.minTouchTarget * 5.5f
+
+    /** Apple Home rails use a fixed 212dp 16:9 Continue Watching and Up next card. */
+    val wideRailCardWidth: Dp = MarinerSpacing.minTouchTarget * 4f + MarinerSpacing.xl
+
+    /** Apple density comfortable section rhythm (28dp) between Home sections. */
+    val sectionSpacing: Dp = MarinerSpacing.xxl + MarinerSpacing.xs
+
+    /** Apple density comfortable text spacing (6dp) between card art and labels. */
+    val cardTextSpacing: Dp = MarinerSpacing.xs + MarinerSpacing.xs / 2f
 
     fun heroArtHeight(viewportWidth: Dp, viewportHeight: Dp, contentHeight: Dp = 0.dp): Dp {
         if (isCompactHeight(viewportHeight)) {
@@ -139,8 +149,19 @@ internal object HomeLayoutMetrics {
         } else {
             portraitCompactMaxHeight
         }
-        val preferred = viewportHeight * PORTRAIT_VIEWPORT_FRACTION
-        return minOf(maximum, maxOf(portraitMinHeight, preferred))
+        val preferred = minOf(
+            maximum,
+            maxOf(portraitMinHeight, viewportHeight * PORTRAIT_VIEWPORT_FRACTION)
+        )
+        if (contentHeight <= 0.dp) return preferred
+        val available = viewportHeight -
+            heroBottomPadding(viewportHeight) -
+            contentHeight -
+            portraitHeroSafetyMargin
+        val overlapRemainder = 1f - heroOverlapFraction(viewportHeight)
+        if (available <= 0.dp || overlapRemainder <= 0f) return portraitMinHeight
+        val fitted = available / overlapRemainder
+        return minOf(preferred, maxOf(portraitMinHeight, fitted))
     }
 
     fun isCompactHeight(viewportHeight: Dp): Boolean = viewportHeight < compactHeightThreshold
@@ -165,7 +186,7 @@ internal object HomeLayoutMetrics {
         if (viewportWidth >= MarinerSpacing.navigationRailMinWidth) {
             MarinerSpacing.xxl
         } else {
-            MarinerSpacing.lg
+            MarinerSpacing.xl
         }
 
     fun posterWidth(viewportWidth: Dp): Dp =

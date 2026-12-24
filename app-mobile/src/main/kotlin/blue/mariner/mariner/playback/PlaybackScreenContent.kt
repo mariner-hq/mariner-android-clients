@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,15 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -43,7 +38,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.playbackMediaColors
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
 
 @Composable
@@ -60,7 +58,8 @@ internal fun PlaybackScreenContent(
     PlaybackScopedSystemBars(backdrop = media.backdrop)
     val focusManager = LocalFocusManager.current
     val session = remember(controls) { PlaybackControlsSession(controls) }
-    var showSettings by rememberSaveable(state.itemId) { mutableStateOf(false) }
+    var panel by rememberSaveable(state.itemId) { mutableStateOf<PlayerPanel?>(null) }
+    val showSettings = panel != null
     var topChromeHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
     var bottomChromeHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
     var hiddenSkipHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
@@ -70,14 +69,11 @@ internal fun PlaybackScreenContent(
         (state.phase == PlaybackUiPhase.Ready || state.phase == PlaybackUiPhase.Buffering)
 
     val closeSettings: () -> Unit = {
-        showSettings = false
+        panel = null
         focusManager.clearFocus()
         controls.onInteraction()
     }
-    val actions = playbackScreenActions(callbacks, controls) {
-        showSettings = true
-        focusManager.clearFocus()
-    }
+    val actions = remember(callbacks, controls) { callbacks.withTransportActivity(controls) }
 
     BackHandler(enabled = showSettings, onBack = closeSettings)
     PlaybackControlsLifecycle(
@@ -114,30 +110,11 @@ internal fun PlaybackScreenContent(
         state.isPlaying &&
         !showSettings &&
         state.resumePrompt == null
-    val accessibilityManager = LocalAccessibilityManager.current
-    val controlsTimeoutMs = remember(
-        state.isFallback,
-        accessibilityManager,
-        touchExplorationEnabled
-    ) {
-        val baseTimeoutMs = if (state.isFallback) {
-            PlaybackControlsVisibility.FALLBACK_NOTICE_TIMEOUT_MS
-        } else {
-            PlaybackControlsVisibility.DEFAULT_IDLE_TIMEOUT_MS
-        }
-        accessibilityManager?.calculateRecommendedTimeoutMillis(
-            originalTimeoutMillis = baseTimeoutMs,
-            containsIcons = true,
-            containsText = true,
-            containsControls = true
-        ) ?: baseTimeoutMs
-    }
     PlaybackControlsIdleEffect(
         controls = controls,
         eligible = autoHideEligible,
         touchExplorationEnabled = touchExplorationEnabled,
-        fallbackNotice = state.isFallback,
-        timeoutMs = controlsTimeoutMs
+        fallbackNotice = state.isFallback
     )
     PlaybackScrollHoldEffect(session, topScrollState, bottomScrollState)
 
@@ -149,13 +126,6 @@ internal fun PlaybackScreenContent(
     var overlayHasFocus by remember(state.itemId) { mutableStateOf(false) }
     val overlayAcceptsFocus = !controlsVisible ||
         (session.input.hasKeyboardHold && overlayHasFocus)
-    val keyHandler: (KeyEvent) -> Boolean = { event ->
-        when (event.type) {
-            KeyEventType.KeyDown -> session.handleKeyDown(event.key)
-            KeyEventType.KeyUp -> session.handleKeyUp(event.key)
-            else -> false
-        }
-    }
     PlaybackControlsFocusEffects(
         session = session,
         controlsVisible = controlsVisible,
@@ -172,24 +142,7 @@ internal fun PlaybackScreenContent(
             .fillMaxSize()
             .background(media.backdrop)
             .onFocusChanged { rootHasFocus = it.hasFocus }
-            .pointerInput(session) {
-                try {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed }) {
-                                session.input.touchDown()
-                            } else {
-                                session.input.touchUp()
-                            }
-                        }
-                    }
-                } finally {
-                    session.input.touchUp()
-                }
-            }
-            .onPointerCancel { session.input.touchUp() }
-            .onPreviewKeyEvent(keyHandler)
+            .playbackInput(session)
     ) {
         val density = LocalDensity.current
         val landscape = maxWidth > maxHeight
@@ -242,10 +195,7 @@ internal fun PlaybackScreenContent(
             modifier = Modifier
                 .matchParentSize()
                 .onFocusChanged { overlayHasFocus = it.hasFocus }
-                .onPreviewKeyEvent(keyHandler)
-                .pointerInput(controls) {
-                    detectTapGestures { controls.onInteraction() }
-                }
+                .videoTapInput(session)
                 .then(
                     if (overlayAcceptsFocus) {
                         Modifier
@@ -298,18 +248,74 @@ internal fun PlaybackScreenContent(
             ) {
                 PlaybackSkipAction(
                     marker = skipActionMarker,
-                    onSkip = actions.extras.onSkipMarker,
+                    onSkip = actions.onSkipMarker,
                     modifier = Modifier.onSizeChanged { hiddenSkipHeightPx = it.height }
                 )
             }
         }
         if (controlsVisible) {
+            val preview = state.extras.trickplayPreview.takeIf {
+                active && state.extras.available && state.durationMs > 0L
+            }
+            if (preview != null) {
+                Box(
+                    Modifier.matchParentSize().safeDrawingPadding()
+                        .padding(top = topClearance, bottom = bottomClearance),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    PlaybackTrickplayPreviewCard(
+                        preview,
+                        Modifier.widthIn(max = MarinerSpacing.minTouchTarget * 4)
+                    )
+                }
+            }
+            val tracks = state.extras.subtitles as? PlaybackSubtitlesUi.Loaded
+            val centerSize = MarinerSpacing.minTouchTarget + MarinerSpacing.xxl + MarinerSpacing.xs
+            if (active &&
+                state.phase == PlaybackUiPhase.Ready &&
+                !state.isPlaying &&
+                preview == null &&
+                session.scrub.fraction == null &&
+                state.extras.subtitleOverlayText.isNullOrBlank() &&
+                maxHeight > centerSize + maxOf(topClearance, bottomClearance) * 2
+            ) {
+                IconButton(
+                    onClick = actions.onTogglePlayPause,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(centerSize)
+                        .background(media.scrim.copy(alpha = 0.72f), CircleShape)
+                ) {
+                    MarinerIconGlyph(
+                        icon = MarinerIcon.Play,
+                        contentDescription = stringResource(R.string.playback_play),
+                        tint = media.content,
+                        modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                    )
+                }
+            }
             PlaybackTopChrome(
                 state = state,
-                actions = actions,
+                onClose = callbacks.onClose,
+                onOpenSettings = {
+                    panel = PlayerPanel.Settings
+                    focusManager.clearFocus()
+                    controls.onInteraction()
+                },
                 showSettingsAction = !showSettings &&
                     (active || state.phase == PlaybackUiPhase.Loading),
                 maxHeight = topMaxHeight,
+                onOpenSubtitles = if (active &&
+                    state.extras.available &&
+                    tracks?.options?.any { it.servable } == true
+                ) {
+                    {
+                        panel = PlayerPanel.Subtitles
+                        focusManager.clearFocus()
+                    }
+                } else {
+                    null
+                },
                 scrollState = topScrollState,
                 onContentHeightChanged = { topChromeHeightPx = it },
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -317,6 +323,7 @@ internal fun PlaybackScreenContent(
             if (active) {
                 PlaybackBottomChrome(
                     state = state,
+                    inlineSkip = maxWidth >= MarinerSpacing.navigationRailMinWidth,
                     actions = actions,
                     scrubFraction = session.scrub.fraction,
                     onScrubStart = { session.scrub.start() },
@@ -356,6 +363,7 @@ internal fun PlaybackScreenContent(
         if (showSettings) {
             PlaybackSettingsSheet(
                 state = state,
+                subtitlesOnly = panel == PlayerPanel.Subtitles,
                 controlsEnabled = active,
                 onClose = closeSettings,
                 onSelectSubtitle = callbacks.onSelectSubtitle,
@@ -366,5 +374,7 @@ internal fun PlaybackScreenContent(
         }
     }
 }
+
+private enum class PlayerPanel { Settings, Subtitles }
 
 private val COMPACT_HEIGHT_THRESHOLD = 480.dp

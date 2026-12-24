@@ -239,11 +239,8 @@
     <string name="tvPlayback_loadingAccessibility">جارٍ تحميل التشغيل</string>
     <string name="tvPlayback_modeAdaptive">بث تكيفي</string>
     <string name="tvPlayback_modeDirect">تشغيل مباشر</string>
-    <string name="tvPlayback_pause">إيقاف مؤقت</string>
     <string name="tvPlayback_pauseDescription">إيقاف الوسائط مؤقتًا</string>
-    <string name="tvPlayback_play">تشغيل</string>
     <string name="tvPlayback_playDescription">تشغيل الوسائط</string>
-    <string name="tvPlayback_positionOfDuration">%1$s / %2$s</string>
     <string name="tvPlayback_replay">إعادة التشغيل</string>
     <string name="tvPlayback_seekBackward">رجوع 10 ثوانٍ</string>
     <string name="tvPlayback_seekBarDescription">موضع البحث، %1$s من %2$s</string>

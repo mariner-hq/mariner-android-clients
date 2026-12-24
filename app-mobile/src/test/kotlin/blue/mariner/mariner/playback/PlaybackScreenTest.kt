@@ -80,7 +80,7 @@ class PlaybackScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonDirectSupported))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
             .assertIsDisplayed()
@@ -124,7 +124,7 @@ class PlaybackScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonProbePending))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_playDescription)
@@ -132,7 +132,16 @@ class PlaybackScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, toggles)
-        composeRule.onNodeWithText("0:30 / 2:00").assertIsDisplayed()
+        composeRule.onNodeWithText("0:30").assertIsDisplayed()
+        composeRule.onNodeWithText("2:00").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_play))
+            .assertIsDisplayed().performClick()
+        assertEquals(2, toggles)
+        listOf(R.string.party_goBack10, R.string.party_goForward10).forEach {
+            composeRule.onNodeWithContentDescription(context.getString(it))
+                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget).performClick()
+        }
+        assertEquals(listOf(20_000L, 40_000L), seeks)
         val seekDescription = context.getString(
             R.string.playback_seekDescription,
             "0:30",
@@ -322,7 +331,7 @@ class PlaybackScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_reasonDirectSupported))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsClose))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
             .performClick()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_playDescription)

@@ -239,11 +239,8 @@
     <string name="tvPlayback_loadingAccessibility">Cargando reproducción</string>
     <string name="tvPlayback_modeAdaptive">Transmisión adaptativa</string>
     <string name="tvPlayback_modeDirect">Reproducción directa</string>
-    <string name="tvPlayback_pause">Pausar</string>
     <string name="tvPlayback_pauseDescription">Pausar contenido</string>
-    <string name="tvPlayback_play">Reproducir</string>
     <string name="tvPlayback_playDescription">Reproducir contenido</string>
-    <string name="tvPlayback_positionOfDuration">%1$s / %2$s</string>
     <string name="tvPlayback_replay">Reproducir de nuevo</string>
     <string name="tvPlayback_seekBackward">Retroceder 10 segundos</string>
     <string name="tvPlayback_seekBarDescription">Posición de búsqueda, %1$s de %2$s</string>

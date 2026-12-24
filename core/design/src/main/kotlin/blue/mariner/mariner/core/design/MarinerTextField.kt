@@ -58,7 +58,8 @@ fun MarinerTextField(
     leadingIcon: MarinerIcon? = null,
     contentType: ContentType? = null,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Unspecified,
-    autoCorrectEnabled: Boolean? = null
+    autoCorrectEnabled: Boolean? = null,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
     if (isPassword) {
         MarinerSecureTextField(
@@ -97,6 +98,7 @@ fun MarinerTextField(
         leadingIcon = leadingIcon?.let { icon ->
             { FieldLeadingIcon(icon = icon, focused = focused) }
         },
+        trailingIcon = trailingIcon,
         isError = isError,
         singleLine = true,
         keyboardOptions = marinerKeyboardOptions(

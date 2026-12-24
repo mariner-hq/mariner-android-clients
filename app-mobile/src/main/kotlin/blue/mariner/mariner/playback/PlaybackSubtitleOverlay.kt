@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.playbackMediaColors
 
 /**
  * Custom WebVTT subtitle overlay rendered over the player surface. Text comes

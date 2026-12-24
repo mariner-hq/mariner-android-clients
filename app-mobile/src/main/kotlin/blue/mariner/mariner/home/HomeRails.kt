@@ -1,9 +1,10 @@
 package blue.mariner.mariner.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,12 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -33,6 +35,11 @@ import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.party.PartyArtworkPlaceholder
 import blue.mariner.mariner.party.PartyAvatar
 import blue.mariner.mariner.party.PartyBadge
+
+private const val PARTY_EYEBROW_TRACKING_EM = 0.12f
+private const val PARTY_CARD_BORDER_ALPHA = 0.3f
+private val PartyPosterWidth = MarinerSpacing.minTouchTarget * 1.25f
+private val PartyPosterHeight = MarinerSpacing.minTouchTarget * 1.875f
 
 internal data class HomeMediaRail(
     val key: String,
@@ -54,15 +61,24 @@ internal fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
+            .background(MarinerPalette.SurfaceContainer)
+            .border(
+                width = MarinerSpacing.xs / 4,
+                color = MarinerPalette.OutlineVariant.copy(alpha = PARTY_CARD_BORDER_ALPHA),
+                shape = shape
+            )
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) {}
-            .padding(vertical = MarinerSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            .padding(MarinerSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         Text(
             text = stringResource(R.string.party_activeRoom),
-            style = MaterialTheme.typography.labelLarge,
-            color = MarinerPalette.Accent,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = PARTY_EYEBROW_TRACKING_EM.em
+            ),
+            color = MarinerPalette.PortLight,
             modifier = Modifier.semantics { heading() }
         )
         Row(
@@ -72,8 +88,8 @@ internal fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
         ) {
             PartyArtworkPlaceholder(
                 modifier = Modifier.size(
-                    width = MarinerSpacing.minTouchTarget * 1.5f,
-                    height = MarinerSpacing.minTouchTarget * 2f
+                    width = PartyPosterWidth,
+                    height = PartyPosterHeight
                 ),
                 posterUrl = room.posterUrl
             )
@@ -85,7 +101,9 @@ internal fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
                     text = room.itemTitle.trim().ifEmpty {
                         stringResource(R.string.detail_untitled)
                     },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MarinerPalette.TextFoam
                 )
                 Row(
@@ -119,19 +137,19 @@ internal fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
 internal fun SectionTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleLarge,
-        color = MarinerPalette.OnSurface,
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+        color = MarinerPalette.TextFoam,
         modifier = Modifier.semantics { heading() }
     )
 }
 
 internal fun LazyListScope.homeMediaRailItems(
     rail: HomeMediaRail,
-    viewportHeight: Dp,
     posterWidth: Dp,
     horizontalPadding: Dp,
     onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
+    onOpenShow: (String) -> Unit,
+    onPlay: (String, String) -> Unit
 ) {
     if (rail.rows.isEmpty()) {
         item(key = "rail-${rail.key}") {
@@ -142,10 +160,10 @@ internal fun LazyListScope.homeMediaRailItems(
             ) {
                 HomeMediaRailSection(
                     rail = rail,
-                    viewportHeight = viewportHeight,
                     posterWidth = posterWidth,
                     onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
+                    onOpenShow = onOpenShow,
+                    onPlay = onPlay
                 )
             }
         }
@@ -183,41 +201,27 @@ internal fun LazyListScope.homeMediaRailItems(
 @Composable
 private fun HomeMediaRailSection(
     rail: HomeMediaRail,
-    viewportHeight: Dp,
     posterWidth: Dp,
     onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
+    onOpenShow: (String) -> Unit,
+    onPlay: (String, String) -> Unit
 ) {
     val cardKeys = homeItemKeys("${rail.key}-card", rail.cards.map { it.id })
-    val density = LocalDensity.current
-    val sectionTitleHeight = with(density) {
-        MaterialTheme.typography.titleLarge.lineHeight.toDp()
-    }
-    val cardTitleHeight = with(density) {
-        MaterialTheme.typography.titleMedium.lineHeight.toDp()
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
         SectionTitle(text = rail.title)
         if (rail.wide) {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val cardWidth = wideRailCardWidth(
-                    maxWidth = maxWidth,
-                    viewportHeight = viewportHeight,
-                    sectionTitleHeight = sectionTitleHeight,
-                    cardTitleHeight = cardTitleHeight
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-                    itemsIndexed(
-                        items = rail.cards,
-                        key = { index, _ -> cardKeys[index] }
-                    ) { _, card ->
-                        HomeWideCard(
-                            card = card,
-                            width = cardWidth,
-                            onOpenItem = onOpenItem,
-                            onOpenShow = onOpenShow
-                        )
-                    }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                itemsIndexed(
+                    items = rail.cards,
+                    key = { index, _ -> cardKeys[index] }
+                ) { _, card ->
+                    HomeWideCard(
+                        card = card,
+                        width = HomeLayoutMetrics.wideRailCardWidth,
+                        onOpenItem = onOpenItem,
+                        onOpenShow = onOpenShow,
+                        onPlay = onPlay
+                    )
                 }
             }
         } else {
@@ -236,19 +240,4 @@ private fun HomeMediaRailSection(
             }
         }
     }
-}
-
-private fun wideRailCardWidth(
-    maxWidth: Dp,
-    viewportHeight: Dp,
-    sectionTitleHeight: Dp,
-    cardTitleHeight: Dp
-): Dp {
-    val widthCap = minOf(maxWidth * 0.86f, MarinerSpacing.minTouchTarget * 7.5f)
-    val reservedHeight = MarinerSpacing.sm + sectionTitleHeight + MarinerSpacing.sm +
-        MarinerSpacing.sm + cardTitleHeight + MarinerSpacing.xs
-    val heightCapDp = (viewportHeight - reservedHeight)
-        .coerceAtLeast(MarinerSpacing.minTouchTarget * 2f)
-    val heightCapWidth = heightCapDp * 16f / 9f
-    return minOf(widthCap, heightCapWidth.coerceAtLeast(MarinerSpacing.minTouchTarget * 5f))
 }

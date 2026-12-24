@@ -2,6 +2,7 @@ package blue.mariner.mariner.core.testing
 
 import java.io.Closeable
 import java.io.IOException
+import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
@@ -51,6 +52,10 @@ class ShellFixtureServer : Closeable {
     private val homeHeldCondition = homeLock.newCondition()
     private val homeGateCondition = homeLock.newCondition()
     private var homeBody = ShellWireFixtures.HOME_RESPONSE_JSON
+
+    @Volatile
+    private var browseBody = EMPTY_LIBRARY_ENTRIES_JSON
+    private val detailPayloads = ShellDetailPayloads()
     private var holdNextHome = false
     private var homeHeld = false
     private var homeReleased = false
@@ -107,6 +112,31 @@ class ShellFixtureServer : Closeable {
             homeReleased = true
             homeGateCondition.signalAll()
         }
+    }
+
+    /** Replaces the `/api/v1/browse` library entries payload. */
+    fun publishBrowseResponse(body: String) {
+        browseBody = body
+    }
+
+    /** Replaces one item detail payload for nested detail journey fixtures. */
+    fun publishItemDetailResponse(itemId: String, body: String) {
+        detailPayloads.publishItem(itemId, body)
+    }
+
+    /** Replaces one show detail payload, including its seasons list. */
+    fun publishShowDetailResponse(showId: String, body: String) {
+        detailPayloads.publishShow(showId, body)
+    }
+
+    /** Replaces one season detail payload. */
+    fun publishSeasonDetailResponse(seasonId: String, body: String) {
+        detailPayloads.publishSeason(seasonId, body)
+    }
+
+    /** Replaces one season episodes page payload. */
+    fun publishSeasonItemsResponse(seasonId: String, body: String) {
+        detailPayloads.publishSeasonItems(seasonId, body)
     }
 
     /** Waits until the held home request is blocked inside the fixture. */
@@ -179,6 +209,10 @@ class ShellFixtureServer : Closeable {
 
     private fun dispatchRequest(request: RecordedRequest): MockResponse {
         val path = request.target.substringBefore('?')
+        val itemDetail = detailPayloads.itemDetail(path)
+        val showDetail = detailPayloads.showDetail(path)
+        val seasonDetail = detailPayloads.seasonDetail(path)
+        val seasonItems = detailPayloads.seasonItems(path)
         return when {
             request.method == "POST" && path == "/api/v1/auth/login" -> login(request)
             request.method == "POST" && path == "/api/v1/auth/logout" -> authorized(request) {
@@ -190,27 +224,18 @@ class ShellFixtureServer : Closeable {
             request.method == "GET" && path == "/api/v1/home" -> authorized(request) {
                 homeResponse()
             }
-            request.method == "GET" &&
-                path == "/api/v1/items/${ShellWireFixtures.ITEM_ID}" -> authorized(request) {
-                json(200, ShellWireFixtures.ITEM_DETAIL_JSON)
+            request.method == "GET" && itemDetail != null -> authorized(request) {
+                json(200, itemDetail)
             }
-            request.method == "GET" &&
-                path == "/api/v1/items/${ShellSeriesFixtures.EPISODE_ID}" -> authorized(request) {
-                json(200, ShellSeriesFixtures.EPISODE_DETAIL_JSON)
+            request.method == "GET" && showDetail != null -> authorized(request) {
+                json(200, showDetail)
             }
-            request.method == "GET" &&
-                path == "/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}" -> authorized(request) {
-                json(200, ShellSeriesFixtures.SHOW_DETAIL_JSON)
+            request.method == "GET" && seasonDetail != null -> authorized(request) {
+                json(200, seasonDetail)
             }
-            request.method == "GET" &&
-                path == "/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}" -> authorized(request) {
-                json(200, ShellSeriesFixtures.SEASON_DETAIL_JSON)
+            request.method == "GET" && seasonItems != null -> authorized(request) {
+                json(200, seasonItems)
             }
-            request.method == "GET" &&
-                path == "/api/v1/seasons/${ShellSeriesFixtures.SEASON_ID}/items" ->
-                authorized(request) {
-                    json(200, ShellSeriesFixtures.SEASON_ITEMS_JSON)
-                }
             request.method == "GET" && path == "/api/v1/me/preferences" -> authorized(request) {
                 json(200, ShellWireFixtures.PREFERENCES_RESPONSE_JSON)
             }
@@ -233,7 +258,7 @@ class ShellFixtureServer : Closeable {
                 json(200, "[]")
             }
             request.method == "POST" && path == "/api/v1/browse" -> authorized(request) {
-                json(200, EMPTY_LIBRARY_ENTRIES_JSON)
+                json(200, browseBody)
             }
             request.method == "POST" && path == "/api/v1/browse/favorites" -> authorized(request) {
                 json(200, EMPTY_MEDIA_ITEMS_JSON)
@@ -249,6 +274,13 @@ class ShellFixtureServer : Closeable {
             }
             request.method == "GET" && path == "/api/v1/people" -> authorized(request) {
                 json(200, EMPTY_PEOPLE_JSON)
+            }
+            request.method == "GET" && path == "/api/v1/search" -> authorized(request) {
+                val query = queryParam(request.target, "q").orEmpty()
+                val type = queryParam(request.target, "type")
+                val offset = queryParam(request.target, "offset")?.toIntOrNull() ?: 0
+                val limit = queryParam(request.target, "limit")?.toIntOrNull() ?: 20
+                json(200, ShellWireFixtures.searchResponseJson(query, type, offset, limit))
             }
             request.method == "GET" && path == "/api/v1/events" -> authorized(request) {
                 eventStreamResponse()
@@ -335,6 +367,21 @@ class ShellFixtureServer : Closeable {
 
     private fun isProtectedPath(path: String): Boolean =
         path.startsWith("/api/v1/") && path !in PUBLIC_PATHS
+
+    private fun queryParam(target: String, name: String): String? {
+        val query = target.substringAfter('?', "")
+        if (query.isEmpty()) return null
+        return query.split('&').firstNotNullOfOrNull { part ->
+            val separator = part.indexOf('=')
+            if (separator < 0) return@firstNotNullOfOrNull null
+            val key = URLDecoder.decode(part.substring(0, separator), Charsets.UTF_8.name())
+            if (key != name) {
+                null
+            } else {
+                URLDecoder.decode(part.substring(separator + 1), Charsets.UTF_8.name())
+            }
+        }
+    }
 
     private fun RecordedRequest.toRecord(): RequestRecord {
         val headerMap = headers.names().associate { name ->

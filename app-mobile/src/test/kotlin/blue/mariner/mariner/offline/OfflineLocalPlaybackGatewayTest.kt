@@ -1,80 +1,20 @@
 package blue.mariner.mariner.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
-import blue.mariner.mariner.core.offline.OfflineDatabase
-import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
-import blue.mariner.mariner.core.offline.OfflineDownloadRepository
-import blue.mariner.mariner.core.offline.OfflineFileStore
-import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
-import blue.mariner.mariner.core.session.Session
-import java.io.File
-import java.nio.file.Files
-import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineLocalPlaybackGatewayTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var repository: OfflineDownloadRepository
-    private lateinit var scheduler: RecordingScheduler
-    private lateinit var sessionGateway: OfflineFakeSessionGateway
-    private lateinit var gateway: SessionOfflineDownloadsGateway
-    private var now = 1_000_000L
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-resume").toFile()
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = OfflineFileStore(root, clock = { now }),
-            clock = { now }
-        )
-        scheduler = RecordingScheduler()
-        val queue = WorkManagerDownloadQueue(scheduler)
-        sessionGateway = OfflineFakeSessionGateway(null)
-        val coordinator = OfflineDownloadCoordinator(
-            repository,
-            queue,
-            SessionRemoteDownloadCleaner(sessionGateway)
-        )
-        gateway = SessionOfflineDownloadsGateway(
-            sessionGateway = sessionGateway,
-            repository = repository,
-            coordinator = coordinator,
-            queue = queue,
-            clock = { now }
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
     @Test
-    fun `save read and clear local resume through gateway with account fencing`() = runBlocking {
+    fun `save read and clear local resume through gateway with account fencing`() = gatewayTest {
         val session = offlineTestSession(userId = "user-1")
         sessionGateway.sessionState.value = session
         val key = keyFor(session)
@@ -142,7 +82,7 @@ class OfflineLocalPlaybackGatewayTest {
     }
 
     @Test
-    fun `local resume is removed on expiry delete and account purge`() = runBlocking {
+    fun `local resume is removed on expiry delete and account purge`() = gatewayTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse.Builder().code(204).build())
             server.start()
@@ -204,23 +144,4 @@ class OfflineLocalPlaybackGatewayTest {
             assertEquals(1, server.requestCount)
         }
     }
-
-    private fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
-        val base = server.url("/").toString().trimEnd('/')
-        val session = offlineTestSession(serverUrl = base, userId = userId)
-        sessionGateway.sessionState.value = session
-        sessionGateway.client = MarinerApiClient(
-            baseUrl = base,
-            credentials = AuthCredentialsProvider {
-                sessionGateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return session
-    }
-
-    private fun keyFor(session: Session): OfflineAccountKey =
-        requireNotNull(OfflineAccountIdentity.from(session))
 }

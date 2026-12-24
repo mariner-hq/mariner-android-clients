@@ -24,7 +24,7 @@ fun MarinerLoading(contentDescription: String, modifier: Modifier = Modifier) {
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(MarinerSpacing.xxl),
-            color = MarinerPalette.PortLight,
+            color = MarinerPalette.PortLightForeground,
             trackColor = MarinerPalette.SurfaceContainerHigh,
             strokeWidth = MarinerSpacing.xs
         )

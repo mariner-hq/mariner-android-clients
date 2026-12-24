@@ -27,16 +27,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
-import androidx.navigationevent.OnBackCompletedFallback
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -655,9 +652,7 @@ class LoginScreenTest {
 
     @Test
     fun `system back returns from credentials to server then native back completes`() {
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner
@@ -680,7 +675,7 @@ class LoginScreenTest {
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
@@ -688,7 +683,7 @@ class LoginScreenTest {
             .assertDoesNotExist()
         assertEquals(0, owner.nativeBacks)
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
         assertEquals(1, owner.nativeBacks)
     }
@@ -901,22 +896,5 @@ class LoginScreenTest {
         fields[1].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onAllNodesWithText("Sign in to Mariner").assertCountEquals(0)
         composeRule.onAllNodesWithText("Connect").assertCountEquals(0)
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        var nativeBacks = 0
-        override val navigationEventDispatcher = NavigationEventDispatcher(
-            object : OnBackCompletedFallback {
-                override fun onBackCompletedFallback() {
-                    nativeBacks += 1
-                }
-            }
-        )
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
-        }
     }
 }

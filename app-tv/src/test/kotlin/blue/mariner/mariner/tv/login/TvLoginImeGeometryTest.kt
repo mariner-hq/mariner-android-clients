@@ -35,13 +35,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
-import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -859,9 +857,7 @@ class TvLoginImeGeometryTest {
             )
         )
         val keyboard = RecordingKeyboardController()
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
@@ -888,7 +884,7 @@ class TvLoginImeGeometryTest {
         assertEquals("secretx", state.password)
         val hidesBeforeBack = keyboard.hides
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertTrue(keyboard.hides > hidesBeforeBack)
@@ -898,7 +894,7 @@ class TvLoginImeGeometryTest {
         password.assertIsFocused()
 
         clearKeyboardInsets()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertEquals("", state.password)
@@ -918,9 +914,7 @@ class TvLoginImeGeometryTest {
             )
         )
         val keyboard = RecordingKeyboardController()
-        val owner = TestBackDispatcherOwner()
-        val backInput = TestBackInput()
-        owner.navigationEventDispatcher.addInput(backInput)
+        val owner = BackDispatcherFixture()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
@@ -941,7 +935,7 @@ class TvLoginImeGeometryTest {
         applyKeyboardInsets()
         val hidesBeforeBack = keyboard.hides
 
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertTrue(keyboard.hides > hidesBeforeBack)
@@ -950,7 +944,7 @@ class TvLoginImeGeometryTest {
             .assertIsDisplayed()
 
         clearKeyboardInsets()
-        composeRule.runOnIdle { backInput.pressBack() }
+        composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
         assertTrue(state.password.isEmpty())
@@ -1142,16 +1136,6 @@ class TvLoginImeGeometryTest {
 
         override fun hide() {
             hides += 1
-        }
-    }
-
-    private class TestBackDispatcherOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
-
-    private class TestBackInput : NavigationEventInput() {
-        fun pressBack() {
-            dispatchOnBackCompleted()
         }
     }
 }

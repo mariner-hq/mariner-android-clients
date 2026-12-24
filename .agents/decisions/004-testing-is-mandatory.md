@@ -22,11 +22,14 @@ enforced_by:
    test. ViewModels and stores expose testable state.
 4. Compose UI tests cover screen-level behavior as screens land; emulator
    instrumentation is a later gate, not a replacement for JVM tests.
+5. Share setup across suites in internal `*Fixture.kt` or `*Fixtures.kt`
+   declarations under `src/test`. Only fixture files may omit `@Test`;
+   every module must still contain runnable tests.
 
 ## Enforcement
 
-- `scripts/adr/guards/adr-004.sh` checks each module has a test source
-  directory and the verification tests gate exists.
+- `scripts/adr/guards/adr-004.sh` checks module and suite test annotations,
+  fixture naming and declarations, disabled tests and the verification gate.
 
 ## Consequences
 

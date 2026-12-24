@@ -46,7 +46,7 @@ fun MarinerPrimaryButton(
                     modifier = Modifier
                         .size(MarinerSpacing.lg)
                         .clearAndSetSemantics {},
-                    color = MarinerPalette.PortLight,
+                    color = MarinerPalette.PortLightForeground,
                     strokeWidth = MarinerSpacing.xs / 2
                 )
                 Spacer(modifier = Modifier.width(MarinerSpacing.sm))

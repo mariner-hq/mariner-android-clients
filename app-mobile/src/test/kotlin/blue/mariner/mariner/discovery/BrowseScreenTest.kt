@@ -8,12 +8,16 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -120,8 +124,9 @@ class BrowseScreenTest {
         composeRule.onNodeWithText("The Show").performClick()
         assertEquals(listOf("movie-1"), openedItems)
         assertEquals(listOf("show-1"), openedShows)
-        composeRule.onNodeWithText(context.getString(R.string.browse_refresh))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_refreshDescription)
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
     }
 
     @Test
@@ -225,6 +230,53 @@ class BrowseScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_showCount, 4))
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun `grid scroll position restores across saved instance state`() {
+        val entries = (1..40).map { index ->
+            DiscoveryEntryUi(
+                id = "movie-$index",
+                kind = DiscoveryEntryKind.Item,
+                title = "Library Item $index",
+                subtitle = "2020"
+            )
+        }
+        val state = BrowseUiState(
+            libraryTitle = "Movies",
+            typeLabel = context.getString(R.string.home_libraryTypeMovie),
+            libraryType = "movie",
+            state = BrowseState.Loaded(
+                entries = entries,
+                total = entries.size.toLong(),
+                nextOffset = entries.size.toLong(),
+                hasMore = false
+            )
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("browse-grid")
+            .performScrollToNode(hasText("Library Item 30"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Library Item 30").assertIsDisplayed()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Library Item 30").assertIsDisplayed()
+        composeRule.onNodeWithText("Library Item 1").assertDoesNotExist()
     }
 
     @Test
@@ -335,8 +387,9 @@ class BrowseScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_emptyMessage))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.browse_refresh))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_refreshDescription)
+        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, refreshes)
     }
@@ -402,17 +455,21 @@ class BrowseScreenTest {
             }
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.browse_refreshFailed))
+        composeRule.onNodeWithText(context.getString(R.string.browse_refreshFailedCompact))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.browse_loadMoreFailed))
+        composeRule.onNodeWithText(context.getString(R.string.browse_loadMoreFailedCompact))
             .assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.browse_refreshFailed)
+        ).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.browse_loadMoreFailed)
+        ).assertCountEquals(1)
         composeRule.onNodeWithText("First").assertIsDisplayed()
         composeRule.onAllNodesWithText(context.getString(R.string.common_tryAgain))
             .assertCountEquals(2)
-        composeRule.onAllNodesWithText(context.getString(R.string.common_tryAgain))[0]
-            .performClick()
-        composeRule.onAllNodesWithText(context.getString(R.string.common_tryAgain))[1]
-            .performClick()
+        composeRule.onNodeWithTag("browse-retry-refresh").performClick()
+        composeRule.onNodeWithTag("browse-retry-load-more").performClick()
         assertEquals(1, refreshes)
         assertEquals(1, loadMores)
     }
@@ -453,7 +510,9 @@ class BrowseScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.common_loadMore))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithText(context.getString(R.string.browse_refresh))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_refreshDescription)
+        )
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText("Load more").assertDoesNotExist()

@@ -1,8 +1,6 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -24,7 +22,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -32,6 +29,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
+import blue.mariner.mariner.visual.applyInsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -111,28 +109,6 @@ class MobileSearchImeGeometryTest {
         }
         composeRule.waitForIdle()
         return Pair({ navState.selected }, { submits })
-    }
-
-    private fun applyInsets(statusDp: Int, navigationDp: Int, imeDp: Int) {
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val statusPx = (statusDp * density).toInt()
-        val navigationPx = (navigationDp * density).toInt()
-        val imePx = (imeDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusPx, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigationPx))
-            .setInsets(
-                WindowInsets.Type.systemBars(),
-                Insets.of(0, statusPx, 0, navigationPx)
-            )
-            .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, imePx))
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationDp > 0)
-            .setVisible(WindowInsets.Type.ime(), imeDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
-        composeRule.waitForIdle()
     }
 
     private fun assertCompactSearchRow(trace: String, rtl: Boolean, imeDp: Int, statusDp: Int) {
@@ -234,7 +210,7 @@ class MobileSearchImeGeometryTest {
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `640x360 landscape IME keeps readable search row and scrollable tabs`() {
         val (selected, submits) = setSearchInShell()
-        applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
         composeRule.onNodeWithTag("nav-tab-Search").assertIsSelected()
         assertCompactSearchRow("landscape-ime", rtl = false, imeDp = 239, statusDp = 24)
         composeRule.onNodeWithTag("search-submit").performClick()
@@ -250,7 +226,7 @@ class MobileSearchImeGeometryTest {
     @Config(qualifiers = "en-w640dp-h360dp", fontScale = 2f)
     fun `640x360 landscape 200 percent IME keeps readable search row and reachable tabs`() {
         setSearchInShell()
-        applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
         assertCompactSearchRow("landscape-ime-200", rtl = false, imeDp = 239, statusDp = 24)
         assertTabsReachableAboveIme("landscape-ime-200", imeDp = 239, statusDp = 24)
     }
@@ -259,7 +235,7 @@ class MobileSearchImeGeometryTest {
     @Config(qualifiers = "ar-w640dp-h360dp")
     fun `640x360 arabic rtl compact search keeps field and submit order above IME`() {
         setSearchInShell(rtl = true)
-        applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 239)
         assertCompactSearchRow("landscape-ime-ar", rtl = true, imeDp = 239, statusDp = 24)
         assertTabsReachableAboveIme("landscape-ime-ar", imeDp = 239, statusDp = 24)
     }
@@ -268,7 +244,7 @@ class MobileSearchImeGeometryTest {
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `360x640 portrait 200 percent IME keeps controls above keyboard`() {
         setSearchInShell()
-        applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
+        composeRule.applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val imeTopPx = root.bottom - 299f * density
         val field = composeRule.onNodeWithTag("search-field").assertIsDisplayed()
@@ -289,7 +265,7 @@ class MobileSearchImeGeometryTest {
     }
 
     @Test
-    @Config(qualifiers = "en-w640dp-h360dp")
+    @Config(qualifiers = "en-w360dp-h640dp")
     fun `focused search field keeps focus text and selection across compact threshold`() {
         var state by mutableStateOf(SearchUiState(query = ""))
         composeRule.setContent {
@@ -315,8 +291,9 @@ class MobileSearchImeGeometryTest {
         var expected = ""
         val insetSequence = listOf(0, 160, 0, 239, 120)
         insetSequence.forEachIndexed { index, imeDp ->
-            applyInsets(statusDp = 24, navigationDp = 24, imeDp = imeDp)
-            val compact = 360 - 24 - maxOf(24, imeDp) < 192
+            composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = imeDp)
+            val availableHeightDp = 640 - 24 - maxOf(24, imeDp)
+            val compact = availableHeightDp < CompactSearchControlsHeight.value
             val fieldBounds = field.fetchSemanticsNode().boundsInRoot
             val submitBounds = composeRule.onNodeWithTag("search-submit")
                 .assertIsDisplayed()
@@ -330,21 +307,16 @@ class MobileSearchImeGeometryTest {
             ).fetchSemanticsNodes().size
             if (compact) {
                 assertEquals("$trace compact title should yield", 0, headings)
-                assertTrue(
-                    "$trace field and submit should share a row: field=$fieldBounds " +
-                        "submit=$submitBounds",
-                    fieldBounds.right <= submitBounds.left + 1f &&
-                        fieldBounds.top < submitBounds.bottom &&
-                        submitBounds.top < fieldBounds.bottom
-                )
             } else {
                 assertEquals("$trace expanded title should show", 1, headings)
-                assertTrue(
-                    "$trace field should stack above submit: field=$fieldBounds " +
-                        "submit=$submitBounds",
-                    fieldBounds.bottom <= submitBounds.top + 1f
-                )
             }
+            assertTrue(
+                "$trace field and explicit submit should share a row: " +
+                    "field=$fieldBounds submit=$submitBounds",
+                fieldBounds.right <= submitBounds.left + 1f &&
+                    fieldBounds.top < submitBounds.bottom &&
+                    submitBounds.top < fieldBounds.bottom
+            )
             assertEquals("$trace input before typing", expected, state.query)
             assertEquals("$trace editable text", expected, editableTextOf("search-field"))
             assertEquals(
