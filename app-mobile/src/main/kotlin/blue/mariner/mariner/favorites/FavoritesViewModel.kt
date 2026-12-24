@@ -6,12 +6,12 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.browsePage
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.DiscoveryListingViewModel
 import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.appendDistinctEntries
-import blue.mariner.mariner.discovery.browsePage
 import blue.mariner.mariner.discovery.firstDistinctEntries
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity

@@ -1,22 +1,15 @@
 package blue.mariner.mariner.tv.discovery
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import blue.mariner.mariner.tv.R
 
@@ -28,9 +21,8 @@ internal fun ShowDetailLoaded(
     readingFocus: FocusRequester,
     readingFocused: Boolean,
     onReadingFocusChanged: (Boolean) -> Unit,
-    focusRequesters: MutableMap<String, FocusRequester>,
-    onSeasonFocusChanged: (String, Boolean) -> Unit,
-    onRequesterRegistered: () -> Unit,
+    listFocus: TvDetailListFocus,
+    onTargetFocused: (String) -> Unit,
     onOpenSeason: (String) -> Unit
 ) {
     val metrics = frame.layout
@@ -59,11 +51,14 @@ internal fun ShowDetailLoaded(
         readingLabel = readingLabel,
         onReadingFocusChanged = onReadingFocusChanged
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(bottom = frame.bottomSafe),
-            verticalArrangement = Arrangement.spacedBy(metrics.rowGap)
+        TvDetailList(
+            frame = frame,
+            listState = listState,
+            detailId = detail.id,
+            overview = overview.takeIf { overviewOverflowed },
+            metadata = detailRows,
+            cast = detail.cast,
+            crew = detail.crew
         ) {
             item(key = "show-hero-${detail.id}") {
                 TvDetailHeroStage(
@@ -101,16 +96,6 @@ internal fun ShowDetailLoaded(
                     items = detail.seasons,
                     key = { index, season -> "show-season:$index:${season.id}" }
                 ) { _, season ->
-                    val requester = remember(season.id) { FocusRequester() }
-                    DisposableEffect(season.id, requester) {
-                        focusRequesters[season.id] = requester
-                        onRequesterRegistered()
-                        onDispose {
-                            if (focusRequesters[season.id] === requester) {
-                                focusRequesters.remove(season.id)
-                            }
-                        }
-                    }
                     TvDetailContentSlot(contentWidth = frame.contentWidth) {
                         TvDetailSeasonRow(
                             season = season,
@@ -120,84 +105,12 @@ internal fun ShowDetailLoaded(
                                 season.title
                             ),
                             metrics = metrics,
-                            modifier = Modifier
-                                .focusRequester(requester)
-                                .onFocusChanged { state ->
-                                    if (state.isFocused) {
-                                        onSeasonFocusChanged(season.id, true)
-                                    }
-                                }
+                            modifier = Modifier.detailTarget(
+                                listFocus,
+                                season.id,
+                                onTargetFocused
+                            )
                         )
-                    }
-                }
-            }
-            if (overviewOverflowed && overview != null) {
-                item(key = "show-overview") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailOverviewSection(
-                            title = stringResource(R.string.tvDetail_overview),
-                            overview = overview,
-                            metrics = metrics
-                        )
-                    }
-                }
-            }
-            if (detailRows.isNotEmpty()) {
-                item(key = "show-details") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailMetadataSection(
-                            title = stringResource(R.string.tvDetail_details),
-                            rows = detailRows,
-                            metrics = metrics
-                        )
-                    }
-                }
-            }
-            if (detail.cast.isNotEmpty()) {
-                item(key = "show-cast-header") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailSectionHeader(
-                            title = stringResource(R.string.tvDetail_cast),
-                            metrics = metrics
-                        )
-                    }
-                }
-                itemsIndexed(
-                    items = detail.cast,
-                    key = { index, credit -> "show-cast:$index:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = metrics)
-                    }
-                }
-            }
-            if (detail.crew.isNotEmpty()) {
-                item(key = "show-crew-header") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = metrics.sectionGap)
-                    ) {
-                        TvDetailSectionHeader(
-                            title = stringResource(R.string.tvDetail_crew),
-                            metrics = metrics
-                        )
-                    }
-                }
-                itemsIndexed(
-                    items = detail.crew,
-                    key = { index, credit -> "show-crew:$index:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = metrics)
                     }
                 }
             }

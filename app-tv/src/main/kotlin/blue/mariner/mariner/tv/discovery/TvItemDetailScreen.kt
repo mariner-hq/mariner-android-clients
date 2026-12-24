@@ -1,18 +1,12 @@
 package blue.mariner.mariner.tv.discovery
 
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -180,27 +174,17 @@ fun TvItemDetailScreen(
                 onRetry = onRetry,
                 modifier = Modifier.fillMaxSize()
             )
-            is TvItemDetailState.Loaded -> {
-                val spec = remember(frame.topChromeHeight, frame.verticalSafe, density) {
-                    TvDetailBringIntoViewSpec(
-                        topInsetPx = with(density) { frame.topChromeHeight.roundToPx() },
-                        bottomInsetPx = with(density) { frame.verticalSafe.roundToPx() }
-                    )
-                }
-                CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-                    ItemDetailLoaded(
-                        detail = state.detail,
-                        frame = frame,
-                        listState = listState,
-                        playFocus = playFocus,
-                        readingFocus = readingFocus,
-                        readingFocused = readingFocused,
-                        onReadingFocusChanged = { readingFocused = it },
-                        onPlay = onPlay,
-                        fallbackFocus = backFocus
-                    )
-                }
-            }
+            is TvItemDetailState.Loaded -> ItemDetailLoaded(
+                detail = state.detail,
+                frame = frame,
+                listState = listState,
+                playFocus = playFocus,
+                readingFocus = readingFocus,
+                readingFocused = readingFocused,
+                onReadingFocusChanged = { readingFocused = it },
+                onPlay = onPlay,
+                fallbackFocus = backFocus
+            )
         }
     }
 }
@@ -239,8 +223,6 @@ private fun ItemDetailLoaded(
             it.label == contentRatingLabel
     }
     var overviewOverflowed by remember(detail.id) { mutableStateOf(false) }
-    val sectionPlacement = remember(detail.id) { TvDetailSectionPlacement() }
-    val viewportHeightPx = with(LocalDensity.current) { frame.viewportHeight.toPx() }
     val overview = detail.overview?.trim()?.takeIf(String::isNotEmpty)
     LaunchedEffect(detail.id, detail.missing) {
         if (!detail.missing) {
@@ -255,13 +237,14 @@ private fun ItemDetailLoaded(
         readingLabel = readingLabel,
         onReadingFocusChanged = onReadingFocusChanged
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag(TV_DETAIL_READING_TEST_TAG),
-            state = listState,
-            contentPadding = PaddingValues(bottom = frame.bottomSafe),
-            verticalArrangement = Arrangement.spacedBy(frame.layout.rowGap)
+        TvDetailList(
+            frame = frame,
+            listState = listState,
+            detailId = detail.id,
+            overview = overview.takeIf { overviewOverflowed },
+            metadata = detailRows,
+            cast = detail.cast,
+            crew = detail.crew
         ) {
             item(key = "item-hero-${detail.id}") {
                 ItemDetailHero(
@@ -271,80 +254,6 @@ private fun ItemDetailLoaded(
                     onOverviewOverflow = { overviewOverflowed = it },
                     onPlay = onPlay
                 )
-            }
-            if (overviewOverflowed && overview != null) {
-                item(key = "item-overview") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = frame.layout.sectionGap)
-                    ) {
-                        TvDetailOverviewSection(
-                            title = stringResource(R.string.tvDetail_overview),
-                            overview = overview,
-                            metrics = frame.layout
-                        )
-                    }
-                }
-            }
-            if (detailRows.isNotEmpty()) {
-                item(key = "item-details") {
-                    TvDetailContentSlot(
-                        contentWidth = frame.contentWidth,
-                        modifier = Modifier.padding(top = frame.layout.sectionGap)
-                    ) {
-                        TvDetailMetadataSection(
-                            title = stringResource(R.string.tvDetail_details),
-                            rows = detailRows,
-                            metrics = frame.layout
-                        )
-                    }
-                }
-            }
-            if (detail.cast.isNotEmpty()) {
-                val firstCast = detail.cast.first()
-                val remainingCast = detail.cast.drop(1)
-                item(key = "item-cast-group-${detail.id}") {
-                    TvDetailSectionGroup(
-                        sectionKey = "item-cast",
-                        header = stringResource(R.string.tvDetail_cast),
-                        firstCredit = firstCast,
-                        frame = frame,
-                        placement = sectionPlacement,
-                        listState = listState,
-                        viewportHeightPx = viewportHeightPx
-                    )
-                }
-                itemsIndexed(
-                    items = remainingCast,
-                    key = { index, credit -> "item-cast:${index + 1}:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = frame.layout)
-                    }
-                }
-            }
-            if (detail.crew.isNotEmpty()) {
-                val firstCrew = detail.crew.first()
-                val remainingCrew = detail.crew.drop(1)
-                item(key = "item-crew-group-${detail.id}") {
-                    TvDetailSectionGroup(
-                        sectionKey = "item-crew",
-                        header = stringResource(R.string.tvDetail_crew),
-                        firstCredit = firstCrew,
-                        frame = frame,
-                        placement = sectionPlacement,
-                        listState = listState,
-                        viewportHeightPx = viewportHeightPx
-                    )
-                }
-                itemsIndexed(
-                    items = remainingCrew,
-                    key = { index, credit -> "item-crew:${index + 1}:${credit.id}" }
-                ) { _, credit ->
-                    TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                        TvDetailCreditRow(credit = credit, metrics = frame.layout)
-                    }
-                }
             }
         }
     }
@@ -422,37 +331,6 @@ private fun ItemDetailHero(
                     onClickLabel = playDescription
                 )
             }
-        }
-    }
-}
-
-/**
- * Keeps focus and paging movement inside the 5% overscan safe frame below the
- * pinned Back control instead of the TV 30% pivot or raw viewport edge.
- */
-internal class TvDetailBringIntoViewSpec(
-    private val topInsetPx: Int,
-    private val bottomInsetPx: Int
-) : androidx.compose.foundation.gestures.BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        if (
-            !offset.isFinite() ||
-            !size.isFinite() ||
-            !containerSize.isFinite() ||
-            size <= 0f ||
-            containerSize <= 0f
-        ) {
-            return 0f
-        }
-        val safeStart = topInsetPx.toFloat()
-        val safeEnd = (containerSize - bottomInsetPx).coerceAtLeast(safeStart)
-        val startOverflow = safeStart - offset
-        val endOverflow = offset + size - safeEnd
-        return when {
-            startOverflow > 0f && endOverflow > 0f -> 0f
-            endOverflow > 0f -> endOverflow
-            startOverflow > 0f -> -startOverflow
-            else -> 0f
         }
     }
 }

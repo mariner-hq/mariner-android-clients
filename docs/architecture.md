@@ -619,9 +619,11 @@ servable WebVTT through a custom Compose overlay driven by content position
 (engine position plus HLS anchor/direct resume mapping, or parked absolute
 content time when detached) with scoped bounded VTT
 fetching, separate user-choice vs effective forced-track state, background
-subtitle discovery without blocking playback, queued burn-in changes and
-honest disabled controls outside Ready; burn-in-only PGS/DVD tracks restart
-HLS with the verified `subtitle_track_id`. Subtitle management (search,
+subtitle discovery without blocking playback and queued burn-in changes.
+`PlaybackSubtitleRenderer` owns discovery and overlay jobs, parses WebVTT off
+the main thread and compares the effective track with the active HLS source.
+Changing to or from a burned-in track rebuilds HLS at the current position
+with or without `subtitle_track_id`. Subtitle management (search,
 preview, download, delete) is reachable from playback/ItemDetail, refreshes
 active playback through a scoped change signal and keeps 401 expiry fenced by
 account/item/operation identity. Playback lifecycle ownership survives
@@ -986,7 +988,9 @@ enter the reading area from their last choice to page lower metadata and
 credits and restore the last focused season or episode on the way back. Season and episode artwork,
 cast/crew headshots and detail hero images are requested only for composed rows
 and cached by the scoped bounded image loader, with no new server endpoints,
-DTOs or actions. Item detail cast and crew headings are grouped with their
+DTOs or actions. `TvDetailListFocus` waits for the requested lazy row to attach rather than
+restarting restoration as unrelated rows enter the viewport. The shared
+`TvDetailList` keeps item, show and season cast and crew headings grouped with their
 first credit and measured against the rest viewport so each section stays
 whole inside the 5% safe frame together with its first credit or moves
 entirely below the fold instead of showing a clipped heading at rest, while
@@ -1088,10 +1092,12 @@ verified server filter/sort contract: Browse, Favorites and Person credits use
 the shared recursive filter sheet, ordered sort draft and grid/list toggle;
 `DiscoveryListingViewModel` owns query edits, account observation and
 expiry handling. Each listing supplies its initial sort and layout and owns
-request cancellation and response generations. `ListingPage` advances by
-the number of rows received before deduplication. Browse, Favorites and
-Person credits honor cursors; collection, genre and playlist details use
-offsets only. The rule editor uses the same actions for filters and saved
+request cancellation and response generations. Both shells use `core:api`
+`ListingPage` to advance before filtering or deduplication. Browse, Favorites
+and Person credits honor cursors; collection, genre, playlist and mobile
+season details use row counts only. TV seasons, People and Search prefer
+the server's positive limit, falling back to row count. Search counts only
+media toward that fallback. The rule editor uses the same actions for filters and saved
 smart playlists. On all three filterable listings,
 active filters render removable chips with localized summaries; Person credits
 use POST /api/v1/browse with person scope; 422 invalid-query responses remain

@@ -104,13 +104,6 @@ internal class PlaybackSessionController(
     internal var closed = false
     internal var unauthorizedRouted = false
     internal var loadJob: Job? = null
-    internal var subtitleDiscoveryJob: Job? = null
-    internal var subtitleVttJob: Job? = null
-    internal var subtitleVttToken: Long = 0L
-    internal var subtitleVttItemId: String? = null
-    internal var subtitleVttTrackId: String? = null
-    internal var appliedBurnInTrackId: String? = null
-    internal var pendingBurnInTrackId: String? = null
     internal var buffering = false
     internal val lifecycle = SoloPlaybackLifecycle()
     internal val timeline = PlaybackTimeline(engine, resources)
@@ -141,6 +134,17 @@ internal class PlaybackSessionController(
         audioLanguage = { probe?.audioLanguage }
     )
 
+    internal val subtitleRenderer = PlaybackSubtitleRenderer(
+        tracks = extras.subtitles,
+        gateway = playbackGateway,
+        scope = scope,
+        timing = timing,
+        errorMessages = errorMessages,
+        fileFailure = { context.getString(R.string.playback_subtitlesFileFailed) },
+        onChanged = { publishState() },
+        onUnauthorized = { handleUnauthorizedFailure() }
+    )
+
     init {
         scope.launch {
             sessionGateway.session.collect { session ->
@@ -161,31 +165,7 @@ internal class PlaybackSessionController(
                 if (localPlayback) releaseLocalPlaybackForPurge()
             }
         }
-        scope.launch {
-            playbackGateway.subtitleTrackChanges.collect { change ->
-                val account = observedAccount
-                val changeAccount = account?.takeIf {
-                    it.serverUrl == change.serverUrl && it.userId == change.userId
-                }
-                if (!closed &&
-                    !localPlayback &&
-                    currentItemId == change.itemId &&
-                    account != null &&
-                    changeAccount != null
-                ) {
-                    launchSubtitleDiscovery(
-                        itemId = change.itemId,
-                        isCurrent = {
-                            !closed &&
-                                !localPlayback &&
-                                currentItemId == change.itemId &&
-                                isCurrentAccount(changeAccount)
-                        },
-                        force = true
-                    )
-                }
-            }
-        }
+        scope.launch { playbackGateway.subtitleTrackChanges.collect(::onSubtitleTracksChanged) }
     }
 
     fun load(itemId: String, title: String) {
@@ -207,7 +187,7 @@ internal class PlaybackSessionController(
         if (itemId != currentItemId) {
             progressSync.reset()
             extrasEpoch += 1
-            cancelSubtitleJobs()
+            subtitleRenderer.reset()
             extras.resetForItem(itemId)
             clearResumePromptState()
             chosenStartPositionMs = null
@@ -469,7 +449,7 @@ internal class PlaybackSessionController(
                 playerPositionSeconds = playerPositionSeconds,
                 contentOffsetSeconds = contentOffsetSeconds,
                 overlayVisible = overlayVisible,
-                pendingSubtitleSelection = pendingBurnInTrackId != null
+                pendingSubtitleSelection = subtitleRenderer.pendingChange
             )
         }
         mutableState.value = playbackUiState(

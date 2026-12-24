@@ -23,6 +23,12 @@ import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailScreen
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailState
+import blue.mariner.mariner.tv.discovery.TvSeasonDetailUi
+import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
+import blue.mariner.mariner.tv.discovery.TvShowDetailState
+import blue.mariner.mariner.tv.discovery.TvShowDetailUi
 import blue.mariner.mariner.tv.discovery.tvDetailSectionGroupTopAdjustmentPx
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,22 +105,9 @@ class TvDetailLowerLayoutTest {
     private fun setDetail(state: TvItemDetailState.Loaded, rtl: Boolean = false) {
         composeRule.setContent {
             MarinerTheme {
-                if (rtl) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        TvItemDetailScreen(
-                            state = state,
-                            onBack = {},
-                            onRetry = {},
-                            onPlay = { _, _ -> }
-                        )
-                    }
-                } else {
-                    TvItemDetailScreen(
-                        state = state,
-                        onBack = {},
-                        onRetry = {},
-                        onPlay = { _, _ -> }
-                    )
+                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    TvItemDetailScreen(state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
                 }
             }
         }
@@ -185,6 +178,53 @@ class TvDetailLowerLayoutTest {
         composeRule.waitForIdle()
     }
 
+    private fun assertCreditGroups(root: androidx.compose.ui.geometry.Rect) {
+        assertSectionHeadingWithFirstCredit(
+            heading = context.getString(R.string.tvDetail_cast),
+            firstCredit = "Amy Adams",
+            root = root
+        )
+        assertSectionHeadingWithFirstCredit(
+            heading = context.getString(R.string.tvDetail_crew),
+            firstCredit = "Denis Villeneuve",
+            root = root
+        )
+    }
+
+    @Test
+    fun `show and season with no rows keep credit headings with the first person`() {
+        val credits = itemState().detail
+        val show = TvShowDetailUi("show", "Orbit", cast = credits.cast, crew = credits.crew)
+        val season = TvSeasonDetailUi("season", "Orbit", cast = credits.cast, crew = credits.crew)
+        val showingSeason = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            MarinerTheme {
+                if (showingSeason.value) {
+                    TvSeasonDetailScreen(
+                        TvSeasonDetailState.Loaded(season),
+                        onBack = {},
+                        onRetry = {},
+                        onRetryEpisodes = {},
+                        onLoadMore = {},
+                        onOpenEpisode = {}
+                    )
+                } else {
+                    TvShowDetailScreen(
+                        TvShowDetailState.Loaded(show),
+                        onBack = {},
+                        onRetry = {},
+                        onOpenSeason = {}
+                    )
+                }
+            }
+        }
+        assertCreditGroups(rootBounds())
+        composeRule.runOnIdle { showingSeason.value = true }
+        composeRule.onNodeWithText(context.getString(R.string.tvDetail_noEpisodes))
+            .assertIsDisplayed()
+        assertCreditGroups(rootBounds())
+    }
+
     @Test
     fun `standard movie detail rest keeps headings with first credit or below fold`() {
         setDetail(itemState())
@@ -197,16 +237,7 @@ class TvDetailLowerLayoutTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_play)).assertIsFocused()
 
-        assertSectionHeadingWithFirstCredit(
-            heading = context.getString(R.string.tvDetail_cast),
-            firstCredit = "Amy Adams",
-            root = root
-        )
-        assertSectionHeadingWithFirstCredit(
-            heading = context.getString(R.string.tvDetail_crew),
-            firstCredit = "Denis Villeneuve",
-            root = root
-        )
+        assertCreditGroups(root)
         val castHeading = visibleTextNodes(context.getString(R.string.tvDetail_cast)).firstOrNull()
         val safeBottom = root.bottom - root.height * 0.05f
         assertTrue(
@@ -223,16 +254,7 @@ class TvDetailLowerLayoutTest {
         composeRule.onNodeWithText("A linguist meets visitors.").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvDetail_overview))
             .assertDoesNotExist()
-        assertSectionHeadingWithFirstCredit(
-            heading = context.getString(R.string.tvDetail_cast),
-            firstCredit = "Amy Adams",
-            root = root
-        )
-        assertSectionHeadingWithFirstCredit(
-            heading = context.getString(R.string.tvDetail_crew),
-            firstCredit = "Denis Villeneuve",
-            root = root
-        )
+        assertCreditGroups(root)
 
         val readingLabel = context.getString(R.string.tvDetail_readingArea)
         pressFocusedKey(Key.DirectionDown)

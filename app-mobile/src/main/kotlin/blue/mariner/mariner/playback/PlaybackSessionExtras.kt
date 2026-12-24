@@ -4,38 +4,6 @@ import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import kotlinx.coroutines.launch
 
-internal fun PlaybackSessionController.selectSubtitle(trackId: String?) {
-    if (closed || localPlayback) return
-    val itemId = currentItemId ?: return
-    val phase = machine.phase
-    if (phase == PlaybackPhase.Ended ||
-        phase is PlaybackPhase.Failed ||
-        phase == PlaybackPhase.Idle
-    ) {
-        return
-    }
-    val mode = timeline.mode ?: plan?.mode
-    val fence = subtitleSelectionFence(itemId)
-    if (!extras.selectSubtitle(itemId, mode, trackId)) return
-    val after = extras.subtitleRenderPlan(itemId, mode, fence)
-    activateSubtitlePlan(itemId, after, fence)
-    val parked = lifecycle.parked != null
-    if (after is PlaybackSubtitleRenderPlan.BurnIn) {
-        if (!parked && machine.phase == PlaybackPhase.Ready) {
-            pendingBurnInTrackId = null
-            if (after.trackId != appliedBurnInTrackId) {
-                restartForSubtitleChange(itemId)
-                return
-            }
-        } else {
-            pendingBurnInTrackId = after.trackId
-        }
-    } else {
-        pendingBurnInTrackId = null
-    }
-    publishState()
-}
-
 internal fun PlaybackSessionController.reloadSubtitles() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return

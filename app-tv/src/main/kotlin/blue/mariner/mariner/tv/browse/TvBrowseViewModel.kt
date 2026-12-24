@@ -7,7 +7,7 @@ import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaLibrary
-import blue.mariner.mariner.core.api.PaginatedLibraryEntries
+import blue.mariner.mariner.core.api.browsePage
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
@@ -203,7 +203,7 @@ class TvBrowseViewModel @Inject constructor(
                 val merged = current.entries.appendDistinctEntries(
                     page.items.mapNotNull(discoveryMapper::libraryEntry)
                 )
-                val pageState = pageState(page, requestedOffset)
+                val pageState = page.browsePage(requestedOffset)
                 mutableState.update {
                     it.copy(
                         entries = current.copy(
@@ -286,7 +286,7 @@ class TvBrowseViewModel @Inject constructor(
                     )
                 )
                 if (operation != entriesGeneration) return@launch
-                val pageState = pageState(page, requestedOffset = 0L)
+                val pageState = page.browsePage(requestedOffset = 0L)
                 mutableState.update {
                     it.copy(
                         entries = TvEntriesState.Loaded(
@@ -365,23 +365,6 @@ class TvBrowseViewModel @Inject constructor(
         )
     }
 
-    private fun pageState(page: PaginatedLibraryEntries, requestedOffset: Long): PageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0L) {
-            page.offset
-        } else {
-            requestedOffset
-        }
-        val nextOffset = returnedOffset + page.items.size.toLong()
-        val nextCursor = page.nextCursor?.trim()?.takeIf(String::isNotEmpty)
-        val hasMore = page.items.isNotEmpty() &&
-            (nextCursor != null || nextOffset < page.total)
-        return PageState(
-            nextOffset = nextOffset,
-            nextCursor = nextCursor,
-            hasMore = hasMore
-        )
-    }
-
     private fun resetForSessionChange() {
         librariesGeneration += 1
         entriesGeneration += 1
@@ -415,12 +398,6 @@ class TvBrowseViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
-
-    private data class PageState(
-        val nextOffset: Long,
-        val nextCursor: String?,
-        val hasMore: Boolean
-    )
 
     private companion object {
         const val SCOPE_KIND = "library"

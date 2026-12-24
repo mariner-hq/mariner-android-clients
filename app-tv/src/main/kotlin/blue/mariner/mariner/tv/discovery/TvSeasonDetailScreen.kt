@@ -1,10 +1,8 @@
 package blue.mariner.mariner.tv.discovery
 
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,15 +65,13 @@ fun TvSeasonDetailScreen(
 ) {
     val backFocus = remember { FocusRequester() }
     val readingFocus = remember { FocusRequester() }
-    val retryEpisodesFocus = remember { FocusRequester() }
-    val loadMoreFocus = remember { FocusRequester() }
     val density = LocalDensity.current
     val loadedState = state as? TvSeasonDetailState.Loaded
     val episodeIds = remember(loadedState?.episodes) {
         loadedState?.episodes?.map { it.id }.orEmpty()
     }
     val listState = rememberLazyListState()
-    val focusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val listFocus = remember(listState) { TvDetailListFocus(listState) }
     var focusedTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var savedVisibleIndex by rememberSaveable { mutableIntStateOf(0) }
     var savedVisibleOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -83,7 +79,6 @@ fun TvSeasonDetailScreen(
     var readingFocused by remember(loadedState?.detail?.id) { mutableStateOf(false) }
     var pendingFocusTarget by remember { mutableStateOf<String?>(null) }
     var focusSequence by remember { mutableIntStateOf(0) }
-    var readyVersion by remember { mutableIntStateOf(0) }
     val navigationScope = LocalTvNavigationFocusScope.current
     val currentFocusedTarget by rememberUpdatedState(focusedTarget)
     val currentEpisodeIds by rememberUpdatedState(episodeIds)
@@ -100,7 +95,7 @@ fun TvSeasonDetailScreen(
         focusSequence += 1
     }
 
-    fun targetLazyIndex(loaded: TvSeasonDetailState.Loaded, target: String): Int? {
+    fun targetLazyIndex(target: String): Int? {
         val episodeIndex = episodeIds.indexOf(target)
         return when {
             episodeIndex >= 0 -> EPISODES_START_INDEX + episodeIndex
@@ -198,7 +193,6 @@ fun TvSeasonDetailScreen(
     LaunchedEffect(
         pendingFocusTarget,
         focusSequence,
-        readyVersion,
         loadedState?.detail?.id,
         loadedState?.isLoadingEpisodes,
         loadedState?.episodesError,
@@ -222,7 +216,7 @@ fun TvSeasonDetailScreen(
             return@LaunchedEffect
         }
         if (navigationScope?.railOwnsDeliberateFocus == true) return@LaunchedEffect
-        val lazyIndex = targetLazyIndex(latest, target) ?: run {
+        val lazyIndex = targetLazyIndex(target) ?: run {
             pendingFocusTarget = null
             return@LaunchedEffect
         }
@@ -238,15 +232,7 @@ fun TvSeasonDetailScreen(
             listState.scrollToItem(savedVisibleIndex, savedVisibleOffset)
             awaitTvDetailListLayout(listState)
         }
-        val visible = listState.layoutInfo.visibleItemsInfo.any {
-            it.index == lazyIndex && it.size > 0
-        }
-        if (!visible) {
-            listState.scrollToItem(lazyIndex)
-            awaitTvDetailListLayout(listState)
-        }
-        val requester = focusRequesters[target] ?: return@LaunchedEffect
-        if (requester.requestFocus()) {
+        if (listFocus.request(target, lazyIndex)) {
             focusedTarget = target
             if (pendingFocusTarget == target) pendingFocusTarget = null
             navigationScope?.state?.clearPendingContentRestore()
@@ -408,44 +394,28 @@ fun TvSeasonDetailScreen(
                 onRetry = onRetry,
                 modifier = Modifier.fillMaxSize()
             )
-            is TvSeasonDetailState.Loaded -> {
-                val spec = remember(frame.topChromeHeight, frame.verticalSafe, density) {
-                    TvDetailBringIntoViewSpec(
-                        topInsetPx = with(density) { frame.topChromeHeight.roundToPx() },
-                        bottomInsetPx = with(density) { frame.verticalSafe.roundToPx() }
-                    )
-                }
-                CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-                    SeasonDetailLoaded(
-                        state = state,
-                        frame = frame,
-                        listState = listState,
-                        readingFocus = readingFocus,
-                        readingFocused = readingFocused,
-                        onReadingFocusChanged = { focused ->
-                            readingFocused = focused
-                            if (focused) {
-                                navigationScope?.state?.clearPendingContentRestore()
-                            }
-                        },
-                        episodeIds = episodeIds,
-                        retryEpisodesFocus = retryEpisodesFocus,
-                        loadMoreFocus = loadMoreFocus,
-                        focusRequesters = focusRequesters,
-                        onTargetFocusChanged = { target, focused ->
-                            if (focused) {
-                                focusedTarget = target
-                                if (pendingFocusTarget == target) pendingFocusTarget = null
-                                navigationScope?.state?.clearPendingContentRestore()
-                            }
-                        },
-                        onRequesterRegistered = { readyVersion += 1 },
-                        onRetryEpisodes = onRetryEpisodes,
-                        onLoadMore = onLoadMore,
-                        onOpenEpisode = onOpenEpisode
-                    )
-                }
-            }
+            is TvSeasonDetailState.Loaded -> SeasonDetailLoaded(
+                state = state,
+                frame = frame,
+                listState = listState,
+                readingFocus = readingFocus,
+                readingFocused = readingFocused,
+                onReadingFocusChanged = { focused ->
+                    readingFocused = focused
+                    if (focused) {
+                        navigationScope?.state?.clearPendingContentRestore()
+                    }
+                },
+                listFocus = listFocus,
+                onTargetFocused = { id ->
+                    focusedTarget = id
+                    if (pendingFocusTarget == id) pendingFocusTarget = null
+                    navigationScope?.state?.clearPendingContentRestore()
+                },
+                onRetryEpisodes = onRetryEpisodes,
+                onLoadMore = onLoadMore,
+                onOpenEpisode = onOpenEpisode
+            )
         }
     }
 }

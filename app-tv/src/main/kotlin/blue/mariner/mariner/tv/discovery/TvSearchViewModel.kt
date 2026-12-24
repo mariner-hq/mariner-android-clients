@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.SearchResponse
+import blue.mariner.mariner.core.api.searchPage
+import blue.mariner.mariner.core.api.trimmedSuggestion
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.R
@@ -135,7 +136,7 @@ class TvSearchViewModel @Inject constructor(
                 val current = mutableState.value.result as? TvSearchResultState.Success
                     ?: return@launch
                 if (current.query != result.query) return@launch
-                val pageState = responseState(response, requestedOffset)
+                val pageState = response.searchPage(requestedOffset)
                 val newItems = response.items.mapNotNull(mapper::libraryEntry)
                 val newPeople = response.people.mapNotNull(mapper::person)
                 mutableState.update { state ->
@@ -145,9 +146,9 @@ class TvSearchViewModel @Inject constructor(
                         result = latest.copy(
                             items = latest.items.appendDistinctEntries(newItems),
                             people = peoplePages.append(latest.people, newPeople),
-                            suggestion = latest.suggestion ?: pageState.suggestion,
+                            suggestion = latest.suggestion ?: response.trimmedSuggestion,
                             total = response.total,
-                            nextOffset = pageState.nextOffset,
+                            nextOffset = pageState.nextOffsetInt,
                             hasMore = pageState.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
@@ -216,7 +217,7 @@ class TvSearchViewModel @Inject constructor(
                     limit = PAGE_SIZE
                 )
                 if (operation != generation) return@launch
-                val pageState = responseState(response, requestedOffset = 0)
+                val pageState = response.searchPage(requestedOffset = 0)
                 val items = response.items.mapNotNull(mapper::libraryEntry)
                     .firstDistinctEntries()
                 val people = peoplePages.append(
@@ -230,9 +231,9 @@ class TvSearchViewModel @Inject constructor(
                             query = query,
                             items = items,
                             people = people,
-                            suggestion = pageState.suggestion,
+                            suggestion = response.trimmedSuggestion,
                             total = response.total,
-                            nextOffset = pageState.nextOffset,
+                            nextOffset = pageState.nextOffsetInt,
                             hasMore = pageState.hasMore
                         )
                     )
@@ -270,24 +271,6 @@ class TvSearchViewModel @Inject constructor(
         }
     }
 
-    private fun responseState(response: SearchResponse, requestedOffset: Int): SearchPageState {
-        val returnedOffset = if (response.offset != 0L || requestedOffset == 0) {
-            response.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val span = if (response.limit > 0) response.limit else response.items.size.toLong()
-        val nextOffsetLong = returnedOffset + span
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = nextOffsetLong < response.total &&
-            (response.items.isNotEmpty() || response.people.isNotEmpty())
-        return SearchPageState(
-            nextOffset = nextOffset,
-            hasMore = hasMore,
-            suggestion = response.suggestion?.trim()?.takeIf(String::isNotEmpty)
-        )
-    }
-
     private val peoplePages = DistinctPages(TvPersonUi::id)
 
     private fun TvSearchResultState.submittedQuery(): String? = when (this) {
@@ -315,12 +298,6 @@ class TvSearchViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
-
-    private data class SearchPageState(
-        val nextOffset: Int,
-        val hasMore: Boolean,
-        val suggestion: String?
-    )
 
     private companion object {
         const val PAGE_SIZE = 20

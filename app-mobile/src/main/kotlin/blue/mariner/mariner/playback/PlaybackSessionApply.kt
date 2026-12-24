@@ -53,14 +53,9 @@ internal suspend fun PlaybackSessionController.applyResolved(
     val subtitlePlan = if (localPlayback) {
         PlaybackSubtitleRenderPlan.Off
     } else {
-        extras.subtitleRenderPlan(itemId, resolved.plan.mode, isExtrasCurrent)
+        extras.subtitles.renderPlan(itemId, resolved.plan.mode, isExtrasCurrent)
     }
-    appliedBurnInTrackId = (subtitlePlan as? PlaybackSubtitleRenderPlan.BurnIn)?.trackId
-    if (!localPlayback) {
-        activateSubtitlePlan(itemId, subtitlePlan, isExtrasCurrent)
-    } else {
-        clearSubtitleOverlayAndFetch(itemId)
-    }
+    val burnInTrackId = subtitleRenderer.prepare(itemId, subtitlePlan, isExtrasCurrent)
     if (owner == PlaybackSourceOwner.SoloHls && lifecycle.backgrounded) {
         val durationMs = resolved.knownDurationMs.takeIf { it > 0L } ?: currentDurationMs()
         val parked = lifecycle.detachHls(itemId, resolved.resumeMs, durationMs)
@@ -71,7 +66,6 @@ internal suspend fun PlaybackSessionController.applyResolved(
             return
         }
     }
-    val burnInTrackId = appliedBurnInTrackId
     when (resolved.plan.mode) {
         PlaybackMode.Direct -> preparer.prepareDirect(
             itemId = itemId,

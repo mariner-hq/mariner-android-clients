@@ -88,6 +88,8 @@ that crosses the cap.
   survives and no expiry is dispatched.
 - `DistinctPagesTest` counts key reads across 500 overlapping pages and checks
   that retries and removals can branch without changing published snapshots.
+- `core:api` tests shared paging with omitted offsets, duplicate rows,
+  numeric overflow, partial season windows and people-only search results.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, search paging/query fencing/suggestion retry, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
@@ -514,7 +516,8 @@ that crosses the cap.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in
-  selections, stale-401 fencing, management refresh and retained lifecycle
+  selections, clearing a burned-in track while ready or preparing, stale-401
+  fencing, management refresh and retained lifecycle
   background cleanup, markers/chapters/skip windows/polling, trickplay
   manifest/sprite polling/self-heal/bounded content-type/dimension decode/cache
   reuse, next-up timeout/retry/missing guard/context/navigation, subtitle
@@ -772,7 +775,7 @@ that crosses the cap.
   focus to the rail. Presentation assertions cover concise hero metadata
   and genres without repeated Details rows, unlabelled short synopsis with a
   full Overview section when it overflows, quiet Back and accent icon-led Play
-  geometry. Item detail lower-layout regression tests assert Cast and Crew
+  geometry. Item, show and season lower-layout regression tests assert Cast and Crew
   headings stay grouped with their first credit inside the safe frame or
   entirely below the fold at rest in LTR and RTL 150%, the short inline
   synopsis keeps no fake Overview heading, reading paging still reaches the

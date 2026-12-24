@@ -6,7 +6,8 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.LibraryEntry
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.SearchResponse
+import blue.mariner.mariner.core.api.searchPage
+import blue.mariner.mariner.core.api.trimmedSuggestion
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -164,7 +165,7 @@ class SearchViewModel @Inject constructor(
                 if (latestState.scope != scope) return@launch
                 val latest = latestState.result as? SearchResultState.Success ?: return@launch
                 if (latest.query != result.query) return@launch
-                val pageState = responseState(response, requestedOffset, scope)
+                val pageState = response.searchPage(requestedOffset)
                 val newItems = response.items
                     .filter { isVisibleEntry(it, scope) }
                     .mapNotNull(contentMapper::libraryEntry)
@@ -179,10 +180,10 @@ class SearchViewModel @Inject constructor(
                         result = currentResult.copy(
                             items = currentResult.items.appendDistinctEntries(newItems),
                             people = peoplePages.append(currentResult.people, newPeople),
-                            suggestion = currentResult.suggestion ?: pageState.suggestion,
+                            suggestion = currentResult.suggestion ?: response.trimmedSuggestion,
                             total = response.total,
-                            nextOffset = pageState.nextOffset,
-                            hasMore = pageState.hasMore,
+                            nextOffset = pageState.nextOffsetInt,
+                            hasMore = scope != SearchScope.People && pageState.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
                         )
@@ -272,7 +273,7 @@ class SearchViewModel @Inject constructor(
                     limit = PAGE_SIZE
                 )
                 if (operation != generation) return@launch
-                val pageState = responseState(response, requestedOffset = 0, scope = scope)
+                val pageState = response.searchPage(requestedOffset = 0)
                 val items = response.items
                     .filter { isVisibleEntry(it, scope) }
                     .mapNotNull(contentMapper::libraryEntry)
@@ -289,10 +290,10 @@ class SearchViewModel @Inject constructor(
                             query = query,
                             items = items,
                             people = people,
-                            suggestion = pageState.suggestion,
+                            suggestion = response.trimmedSuggestion,
                             total = response.total,
-                            nextOffset = pageState.nextOffset,
-                            hasMore = pageState.hasMore,
+                            nextOffset = pageState.nextOffsetInt,
+                            hasMore = scope != SearchScope.People && pageState.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null,
                             resultId = resultId
@@ -348,29 +349,6 @@ class SearchViewModel @Inject constructor(
         generation += 1
     }
 
-    private fun responseState(
-        response: SearchResponse,
-        requestedOffset: Int,
-        scope: SearchScope
-    ): SearchPageState {
-        val returnedOffset = if (response.offset != 0L || requestedOffset == 0) {
-            response.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val span = if (response.limit > 0) response.limit else response.items.size.toLong()
-        val nextOffsetLong = returnedOffset + span
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = scope != SearchScope.People &&
-            nextOffsetLong < response.total &&
-            (response.items.isNotEmpty() || response.people.isNotEmpty())
-        return SearchPageState(
-            nextOffset = nextOffset,
-            hasMore = hasMore,
-            suggestion = response.suggestion?.trim()?.takeIf(String::isNotEmpty)
-        )
-    }
-
     private fun isVisibleEntry(entry: LibraryEntry, scope: SearchScope): Boolean {
         val kind = entry.kind.trim().lowercase()
         if (kind == "music" || kind == "audio") return false
@@ -404,12 +382,6 @@ class SearchViewModel @Inject constructor(
             // The session gateway has already exposed the expiry notice.
         }
     }
-
-    private data class SearchPageState(
-        val nextOffset: Int,
-        val hasMore: Boolean,
-        val suggestion: String?
-    )
 
     private companion object {
         const val PAGE_SIZE = 20

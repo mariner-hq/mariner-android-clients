@@ -6,6 +6,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.browsePage
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper

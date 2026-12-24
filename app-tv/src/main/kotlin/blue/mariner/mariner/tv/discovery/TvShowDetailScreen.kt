@@ -1,10 +1,8 @@
 package blue.mariner.mariner.tv.discovery
 
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,13 +62,12 @@ fun TvShowDetailScreen(
         loadedDetail?.seasons?.map { it.id }.orEmpty()
     }
     val listState = rememberLazyListState()
-    val focusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val listFocus = remember(listState) { TvDetailListFocus(listState) }
     var focusedSeasonId by rememberSaveable { mutableStateOf<String?>(null) }
     var backFocused by remember { mutableStateOf(false) }
     var readingFocused by remember(loadedDetail?.id) { mutableStateOf(false) }
     var pendingFocusId by remember { mutableStateOf<String?>(null) }
     var focusSequence by remember { mutableIntStateOf(0) }
-    var readyVersion by remember { mutableIntStateOf(0) }
     val navigationScope = LocalTvNavigationFocusScope.current
     val currentFocusedSeasonId by rememberUpdatedState(focusedSeasonId)
     val currentSeasonIds by rememberUpdatedState(seasonIds)
@@ -111,7 +108,6 @@ fun TvShowDetailScreen(
     LaunchedEffect(
         pendingFocusId,
         focusSequence,
-        readyVersion,
         loadedDetail?.id,
         seasonIds,
         navigationScope?.railOwnsDeliberateFocus
@@ -131,16 +127,7 @@ fun TvShowDetailScreen(
         }
         if (navigationScope?.railOwnsDeliberateFocus == true) return@LaunchedEffect
         val lazyIndex = SHOW_SEASONS_START_INDEX + seasonIds.indexOf(target)
-        awaitTvDetailListLayout(listState)
-        val visible = listState.layoutInfo.visibleItemsInfo.any {
-            it.index == lazyIndex && it.size > 0
-        }
-        if (!visible) {
-            listState.scrollToItem(lazyIndex)
-            awaitTvDetailListLayout(listState)
-        }
-        val requester = focusRequesters[target] ?: return@LaunchedEffect
-        if (requester.requestFocus()) {
+        if (listFocus.request(target, lazyIndex)) {
             focusedSeasonId = target
             if (pendingFocusId == target) pendingFocusId = null
             navigationScope?.state?.clearPendingContentRestore()
@@ -293,39 +280,26 @@ fun TvShowDetailScreen(
                 onRetry = onRetry,
                 modifier = Modifier.fillMaxSize()
             )
-            is TvShowDetailState.Loaded -> {
-                val spec = remember(frame.topChromeHeight, frame.verticalSafe, density) {
-                    TvDetailBringIntoViewSpec(
-                        topInsetPx = with(density) { frame.topChromeHeight.roundToPx() },
-                        bottomInsetPx = with(density) { frame.verticalSafe.roundToPx() }
-                    )
-                }
-                CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-                    ShowDetailLoaded(
-                        detail = state.detail,
-                        frame = frame,
-                        listState = listState,
-                        readingFocus = readingFocus,
-                        readingFocused = readingFocused,
-                        onReadingFocusChanged = { focused ->
-                            readingFocused = focused
-                            if (focused) {
-                                navigationScope?.state?.clearPendingContentRestore()
-                            }
-                        },
-                        focusRequesters = focusRequesters,
-                        onSeasonFocusChanged = { seasonId, focused ->
-                            if (focused) {
-                                focusedSeasonId = seasonId
-                                if (pendingFocusId == seasonId) pendingFocusId = null
-                                navigationScope?.state?.clearPendingContentRestore()
-                            }
-                        },
-                        onRequesterRegistered = { readyVersion += 1 },
-                        onOpenSeason = onOpenSeason
-                    )
-                }
-            }
+            is TvShowDetailState.Loaded -> ShowDetailLoaded(
+                detail = state.detail,
+                frame = frame,
+                listState = listState,
+                readingFocus = readingFocus,
+                readingFocused = readingFocused,
+                onReadingFocusChanged = { focused ->
+                    readingFocused = focused
+                    if (focused) {
+                        navigationScope?.state?.clearPendingContentRestore()
+                    }
+                },
+                listFocus = listFocus,
+                onTargetFocused = { id ->
+                    focusedSeasonId = id
+                    if (pendingFocusId == id) pendingFocusId = null
+                    navigationScope?.state?.clearPendingContentRestore()
+                },
+                onOpenSeason = onOpenSeason
+            )
         }
     }
 }
