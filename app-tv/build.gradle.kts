@@ -39,7 +39,6 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:api"))
     implementation(project(":core:design"))
-    implementation(project(":core:offline"))
     implementation(project(":core:playback"))
     implementation(project(":core:session"))
 

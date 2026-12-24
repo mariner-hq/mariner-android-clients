@@ -6,6 +6,14 @@ ADR-004 reserves `*Fixture.kt` and `*Fixtures.kt` for shared test setup
 that can stand alone without a test method. Each module needs an annotated
 test, and the disabled-test check applies to fixtures too.
 
+The API streaming suites share `ResponseBodyFixture.kt`. Artwork and subtitle
+cancellation tests hold the reader after its first byte, cancel the job and
+release the read before checking cancellation and closure. Request arrival
+alone does not establish that the client owns a response body. Subtitle
+preview tests also count bytes read at the OkHttp boundary: oversized declared
+lengths must fail before reading, and unknown lengths stop at the first buffer
+that crosses the cap.
+
 - Pure Kotlin logic (server address normalization, scope validation, retry
   policy, JSON configuration, session state, playback source selection,
   offline path safety) runs as JVM unit tests with JUnit4.
@@ -108,7 +116,8 @@ test, and the disabled-test check applies to fixtures too.
   and retained state surviving Activity recreation, sign-out clearing retained
   stacks before the next sign-in, one shared `/home` request across Home and
   Library, and Library navigation into Favorites with back returning to the
-  hub. Shell server waits drain
+  hub. Both form sign-ins wait for the signed-in Home tab and a single login
+  request before checking for unexpected returns to login. Shell server waits drain
   Robolectric's paused main looper on each poll so pending theme boot,
   sign-out and event-stream continuations run under constrained CPU. Shared
   shell fixtures also serve show detail, season detail, paged season episodes,
@@ -864,6 +873,11 @@ test, and the disabled-test check applies to fixtures too.
   remove-versus-load-more paging-token races in both server orderings, and
   SessionDiscoveryBreadthGateway POST /api/v1/browse request/fencing parity;
   localization parity covers the new strings.
+- Both shell theme suites run the same `ThemeContractFixture` scenarios through
+  their own repository, session and localized message adapters. `core:testing`
+  supplies the theme gateway fake and verifies the active design palette.
+  Core cache tests suspend reads and writes across account changes
+  to verify that an old snapshot cannot replace a newer theme.
 - M12 theme/artwork tests cover the 0.4.3 manifest (90 endpoints / 91 DTOs),
   theme boot script parsing/bounds/content-type/optional-auth expiry via
   auth/me, no wrong-account cache on anonymous boot, cached snapshot restore/
@@ -937,7 +951,7 @@ runnable:
 | `unit-test` | `bash scripts/verify/unit-test.sh` | `./gradlew test` across modules |
 | `assemble-mobile` | `bash scripts/verify/assemble-mobile.sh` | `:app-mobile:assembleDebug` |
 | `assemble-tv` | `bash scripts/verify/assemble-tv.sh` | both `app-tv` debug flavors |
-| `release-build` | `bash scripts/verify/release-build.sh` | unsigned release builds for mobile and both TV flavors |
+| `release-build` | `bash scripts/verify/release-build.sh` | unsigned release builds for mobile and both TV flavors, plus merged TV permission and startup component checks |
 
 Scopes: `--scope=core` forces core gates, `--scope=app` forces app/lint/test/
 assemble/release gates, `--scope=docs` runs guards only, and `--scope=all` or

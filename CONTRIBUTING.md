@@ -29,7 +29,8 @@ under those terms.
    including the `lint` gate's ktlint and Android debug lint coverage for the
    mobile shell, both TV flavors and all six Android core modules (`api`,
    `offline`, `design`, `playback`, `session`, `testing`), are documented in
-   [`docs/testing.md`](docs/testing.md).
+   [`docs/testing.md`](docs/testing.md). TV dependency changes also require
+   checking the merged release manifests with `bash scripts/verify/release-build.sh`.
 6. To run the app locally, use `./scripts/dev.sh` (or `tv` / `amazon`) as
    described in the [README quickstart](README.md#quickstart).
 7. Keep documentation in sync with behavior and tooling changes.

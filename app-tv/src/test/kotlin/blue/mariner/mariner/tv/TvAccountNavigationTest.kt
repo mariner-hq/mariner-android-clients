@@ -3,11 +3,14 @@ package blue.mariner.mariner.tv
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -151,6 +154,9 @@ class TvAccountScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_kindKid))
             .assertIsDisplayed()
         composeRule.onNodeWithText("PG").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
             .assertIsFocused()
             .performClick()

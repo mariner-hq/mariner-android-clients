@@ -347,6 +347,9 @@ class TvAccessibilityScreenTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_signOut))
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionCenter) }

@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -43,7 +44,7 @@ internal fun AccountProfileCard(
                 R.string.account_avatarDescription,
                 profile.displayName
             )
-            AccountAvatarImage(
+            MarinerAccountAvatar(
                 initials = profile.initials,
                 avatarKey = profile.avatarKey,
                 modifier = Modifier

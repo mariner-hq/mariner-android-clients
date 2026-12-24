@@ -16,7 +16,7 @@ core/
   playback     PlaybackPlanner/PlaybackProbeSummary/PlaybackProgressPolicy/state machine,
                Media3/ExoPlayer boundary, secure OkHttp Media3 DataSource
   offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, OfflineStoragePaths,
-               WorkManager sync boundary
+               WorkManager sync boundary (mobile only)
   design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
                MarinerRadius, Port Light assets, shared DestinationScopeStore
   testing      Shared test fixtures (MockWebServer shell server), test-only
@@ -122,7 +122,8 @@ The server owns the API and data contract. The client uses:
   subtitles, markers, trickplay, next-up, party/live-event, discovery and
   account/onboarding shapes with additive defaults, source-compatible
   constructor ordering for `Person`/`BrowseRequest`/`MediaItem`/`User` and
-  `UserProfile`, bounded preview fetching, tolerant trickplay frame decoding,
+  `UserProfile`, streamed subtitle previews (Retrofit `@Streaming` so the
+  preview reader checks size before buffering), tolerant trickplay frame decoding,
   scoped subtitle/sprite/SSE transport, registry-typed preference JsonElement
   pass-through and typed error mapping for malformed or unknown responses.
 
@@ -366,6 +367,11 @@ the top bar keeps Back and Refresh semantics.
 Reselecting the Downloads tab scrolls to the top, and Back, tab retention,
 account clearing and offline playback stay with the existing shell and
 view-model behavior.
+
+Mobile discovery shares `DiscoveryMediaRow` for poster rows, title fallback
+and metadata formatting. Favorites uses one lazy grid with a single column
+in list mode. `ListingFeedback` renders loading, recovery and paging controls;
+feature state holders own request offsets, cursors and mutation policy.
 
 M2 Discovery adds an auth-safe multi-tab navigation shell with a typed
 `DestinationScopeStore` (`DestinationScopes`) in `core:design` for
@@ -1124,7 +1130,11 @@ authenticated boot, routes expiry there, and never caches anonymous boot under
 an account key (boot 401 remains defensive only). A non-secret, account-scoped
 DataStore theme cache restores the last valid snapshot before network and
 clears on sign-out/account switch; signed-out remembered-server public boot is
-uncached. `core:design` owns token parsing/alias-cycle resolution, embedded
+uncached. Both shells delegate boot, catalog, selection, expiry and lifecycle
+decisions to `ThemeCoordinator` in `core:session`. Its `AccountThemeCache`
+serializes writes and discards late startup reads after an account reset.
+The shells supply localized errors, session and account access, and palette
+callbacks. `core:design` owns token parsing/alias-cycle resolution, embedded
 dark/light baselines, state-backed `MarinerThemeRuntime` driving all existing
 `MarinerPalette` call sites to recompose without per-screen changes and a
 complete Material3 ColorScheme mapping (surface/onBackground/surfaceTint,
@@ -1137,6 +1147,8 @@ localizes nine built-in theme names/descriptions in six locales while
 uploaded/unknown keep server text, keeps explicit retry and mobile refresh
 forced, fences stale catalog responses across account switches, and refreshes
 boot on foreground after a cancelled post-PUT refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
+`core:design` owns the avatar catalog and circular avatar rendering. Missing,
+loading and failed portraits use the same centered initials or Port Light mark.
 Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
 decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
 power-of-two sampling plus exact cap/aspect downscale via AndroidX Core

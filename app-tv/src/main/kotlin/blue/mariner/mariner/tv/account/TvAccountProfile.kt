@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -33,7 +34,6 @@ import blue.mariner.mariner.tv.components.TvActionButton
 @Composable
 internal fun TvAccountProfile(
     profile: TvSignedInProfile,
-    showChange: Boolean,
     changeFocus: FocusRequester,
     onOpenAvatarPicker: () -> Unit
 ) {
@@ -56,7 +56,7 @@ internal fun TvAccountProfile(
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
                 ) {
                     MarinerSectionHeader(title = stringResource(R.string.tvAccount_profile))
-                    ProfileIdentity(profile, showChange, changeFocus, onOpenAvatarPicker)
+                    ProfileIdentity(profile, changeFocus, onOpenAvatarPicker)
                 }
                 Column(
                     modifier = Modifier.weight(1f),
@@ -72,7 +72,6 @@ internal fun TvAccountProfile(
 @Composable
 private fun ProfileIdentity(
     profile: TvSignedInProfile,
-    showChange: Boolean,
     changeFocus: FocusRequester,
     onOpenAvatarPicker: () -> Unit
 ) {
@@ -81,7 +80,7 @@ private fun ProfileIdentity(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TvAccountAvatarImage(
+        MarinerAccountAvatar(
             initials = TvAvatarCatalog.initialsFor(profile.displayName),
             avatarKey = profile.avatarKey,
             contentDescription = stringResource(
@@ -108,18 +107,16 @@ private fun ProfileIdentity(
             }
         }
     }
-    if (showChange) {
-        TvActionButton(
-            text = stringResource(R.string.tvAccount_avatarChange),
-            onClick = onOpenAvatarPicker,
-            modifier = Modifier.focusRequester(changeFocus),
-            primary = false,
-            onClickLabel = stringResource(
-                R.string.tvAccount_avatarChangeDescription,
-                profile.displayName
-            )
+    TvActionButton(
+        text = stringResource(R.string.tvAccount_avatarChange),
+        onClick = onOpenAvatarPicker,
+        modifier = Modifier.focusRequester(changeFocus),
+        primary = false,
+        onClickLabel = stringResource(
+            R.string.tvAccount_avatarChangeDescription,
+            profile.displayName
         )
-    }
+    )
 }
 
 @Composable

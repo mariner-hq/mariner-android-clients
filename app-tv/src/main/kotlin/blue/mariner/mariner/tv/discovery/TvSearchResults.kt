@@ -34,12 +34,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import blue.mariner.mariner.core.design.MarinerHeadshotAvatar
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.account.TvAvatarCatalog
-import blue.mariner.mariner.tv.account.TvHeadshotAvatar
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvMediaCard
@@ -244,7 +244,7 @@ private fun TvSearchPerson(person: TvPersonUi) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        TvHeadshotAvatar(
+        MarinerHeadshotAvatar(
             initials = TvAvatarCatalog.initialsFor(person.name),
             headshotPath = person.headshotPath,
             modifier = Modifier.size(MarinerSpacing.minTouchTarget)

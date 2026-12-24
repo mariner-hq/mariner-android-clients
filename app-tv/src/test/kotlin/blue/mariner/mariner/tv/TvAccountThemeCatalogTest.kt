@@ -13,7 +13,11 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.session.InMemoryThemeCachePreferences
 import blue.mariner.mariner.core.session.SessionProfileFence
+import blue.mariner.mariner.core.testing.FakeThemeGateway
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.core.testing.sampleTheme
+import blue.mariner.mariner.core.testing.sampleThemePayload
+import blue.mariner.mariner.core.testing.sampleThemeSummary
 import blue.mariner.mariner.tv.account.TvAccountMapper
 import blue.mariner.mariner.tv.account.TvAccountRoute
 import blue.mariner.mariner.tv.account.TvAccountViewModel
@@ -66,7 +70,7 @@ class TvAccountThemeCatalogTest {
 
     private fun createRepository(
         session: FakeTvSessionGateway,
-        gateway: FakeTvThemeGateway
+        gateway: FakeThemeGateway
     ): TvThemeRepository = TvThemeRepository(
         themeGateway = gateway,
         sessionGateway = session,
@@ -110,8 +114,8 @@ class TvAccountThemeCatalogTest {
     @Test
     fun `empty catalog through account route loads once and stops without loop`() {
         val session = FakeTvSessionGateway(initialSession = testTvSession())
-        val gateway = FakeTvThemeGateway()
-        gateway.bootHandler = { sampleTvThemePayload(engineEnabled = true) }
+        val gateway = FakeThemeGateway()
+        gateway.bootHandler = { sampleThemePayload(engineEnabled = true) }
         gateway.themesHandler = {
             check(gateway.themesCalls <= MAX_EMPTY_CATALOG_RESPONSES) {
                 "bounded empty catalog guard exceeded"
@@ -147,14 +151,14 @@ class TvAccountThemeCatalogTest {
     @Test
     fun `explicit retry after empty catalog reloads once and selection preserves catalog`() {
         val session = FakeTvSessionGateway(initialSession = testTvSession())
-        val gateway = FakeTvThemeGateway()
+        val gateway = FakeThemeGateway()
         gateway.bootHandler = {
             val themeId = session.sessionState.value?.themeId
             if (themeId == null) {
-                sampleTvThemePayload(engineEnabled = true)
+                sampleThemePayload(engineEnabled = true)
             } else {
-                sampleTvThemePayload(
-                    sampleTvTheme(id = themeId, name = "Selected"),
+                sampleThemePayload(
+                    sampleTheme(id = themeId, name = "Selected"),
                     engineEnabled = true
                 )
             }
@@ -163,7 +167,7 @@ class TvAccountThemeCatalogTest {
             if (gateway.themesCalls == 1) {
                 emptyList()
             } else {
-                listOf(sampleTvThemeSummary("paper", "Paper", "Warm paper"))
+                listOf(sampleThemeSummary("paper", "Paper", "Warm paper"))
             }
         }
         gateway.setThemeHandler = { themeId ->
@@ -216,13 +220,13 @@ class TvAccountThemeCatalogTest {
     @Test
     fun `failed catalog loads once and explicit retry button reloads it`() {
         val session = FakeTvSessionGateway(initialSession = testTvSession())
-        val gateway = FakeTvThemeGateway()
-        gateway.bootHandler = { sampleTvThemePayload(engineEnabled = true) }
+        val gateway = FakeThemeGateway()
+        gateway.bootHandler = { sampleThemePayload(engineEnabled = true) }
         gateway.themesHandler = {
             if (gateway.themesCalls == 1) {
                 throw MarinerError.Network(IOException("offline"))
             }
-            listOf(sampleTvThemeSummary("paper", "Paper"))
+            listOf(sampleThemeSummary("paper", "Paper"))
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
@@ -261,19 +265,19 @@ class TvAccountThemeCatalogTest {
     @Test
     fun `account switch resets scope and fences stale catalog response`() {
         val session = FakeTvSessionGateway(initialSession = testTvSession(userId = "user-1"))
-        val gateway = FakeTvThemeGateway()
+        val gateway = FakeThemeGateway()
         val firstStarted = CompletableDeferred<Unit>()
         val firstGate = CompletableDeferred<List<ThemeSummaryResponse>>()
         gateway.bootHandler = {
             val user = session.sessionState.value?.userId ?: "signed-out"
-            sampleTvThemePayload(sampleTvTheme(id = "boot-$user"), engineEnabled = true)
+            sampleThemePayload(sampleTheme(id = "boot-$user"), engineEnabled = true)
         }
         gateway.themesHandler = {
             if (gateway.themesCalls == 1) {
                 firstStarted.complete(Unit)
                 firstGate.await()
             } else {
-                listOf(sampleTvThemeSummary("paper", "Paper"))
+                listOf(sampleThemeSummary("paper", "Paper"))
             }
         }
         val repository = createRepository(session, gateway)
@@ -295,7 +299,7 @@ class TvAccountThemeCatalogTest {
                 repository.state.value.catalog.map { it.id } == listOf("paper") &&
                 !repository.state.value.catalogLoading
         }
-        firstGate.complete(listOf(sampleTvThemeSummary("stale", "Stale")))
+        firstGate.complete(listOf(sampleThemeSummary("stale", "Stale")))
         composeRule.waitForIdle()
         assertEquals(2, gateway.themesCalls)
         assertEquals(listOf("paper"), repository.state.value.catalog.map { it.id })
@@ -305,10 +309,10 @@ class TvAccountThemeCatalogTest {
     @Test
     fun `each account scope loads an empty catalog once and resets on switch`() {
         val session = FakeTvSessionGateway(initialSession = testTvSession(userId = "user-1"))
-        val gateway = FakeTvThemeGateway()
+        val gateway = FakeThemeGateway()
         gateway.bootHandler = {
             val user = session.sessionState.value?.userId ?: "signed-out"
-            sampleTvThemePayload(sampleTvTheme(id = "boot-$user"), engineEnabled = true)
+            sampleThemePayload(sampleTheme(id = "boot-$user"), engineEnabled = true)
         }
         gateway.themesHandler = {
             check(gateway.themesCalls <= MAX_EMPTY_CATALOG_RESPONSES) {

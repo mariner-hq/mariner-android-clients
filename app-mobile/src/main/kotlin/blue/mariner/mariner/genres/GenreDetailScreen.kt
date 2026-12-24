@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,19 +21,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DiscoveryActionRow
-import blue.mariner.mariner.discovery.DiscoveryEntryKind
+import blue.mariner.mariner.discovery.DiscoveryMediaRow
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingLoading
+import blue.mariner.mariner.discovery.dedupeKey
+import blue.mariner.mariner.discovery.openEntry
 
 @Composable
 fun GenreDetailRoute(
@@ -87,12 +86,15 @@ fun GenreDetailScreen(
             onBack = onBack
         )
         when (val content = state.state) {
-            GenreDetailState.Loading -> GenreDetailLoading(
+            GenreDetailState.Loading -> ListingLoading(
+                label = stringResource(R.string.genres_detailLoading),
+                description = stringResource(R.string.genres_detailLoadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is GenreDetailState.Error -> GenreDetailError(
+            is GenreDetailState.Error -> ListingError(
+                title = stringResource(R.string.genres_detailCouldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
                 modifier = Modifier
@@ -114,46 +116,6 @@ fun GenreDetailScreen(
 }
 
 @Composable
-private fun GenreDetailLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.genres_detailLoadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.genres_detailLoading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun GenreDetailError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.genres_detailCouldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
-    }
-}
-
-@Composable
 private fun GenreDetailLoaded(
     loaded: GenreDetailState.Loaded,
     onRefresh: () -> Unit,
@@ -162,7 +124,6 @@ private fun GenreDetailLoaded(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val separator = stringResource(R.string.common_listSeparator)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -222,69 +183,20 @@ private fun GenreDetailLoaded(
         } else {
             items(
                 items = loaded.entries,
-                key = { "${it.kind.name}-${it.id}" }
+                key = { it.dedupeKey }
             ) { entry ->
-                val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                    .joinToString(separator)
-                    .takeIf { it.isNotEmpty() }
-                val displayTitle = entry.title.ifBlank {
-                    stringResource(R.string.detail_untitled)
+                DiscoveryMediaRow(entry, R.string.genres_openDescription) {
+                    openEntry(entry, onOpenItem, onOpenShow)
                 }
-                DiscoveryActionRow(
-                    title = displayTitle,
-                    subtitle = subtitle,
-                    hasArtwork = entry.hasArtwork,
-                    artworkPath = entry.artworkPath,
-                    openDescription = stringResource(
-                        R.string.genres_openDescription,
-                        displayTitle
-                    ),
-                    onClick = {
-                        when (entry.kind) {
-                            DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-                            DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                        }
-                    }
-                )
             }
         }
         item {
-            GenreDetailFooter(loaded = loaded, onLoadMore = onLoadMore)
-        }
-    }
-}
-
-@Composable
-private fun GenreDetailFooter(loaded: GenreDetailState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.genres_detailEndOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
+            ListingFooter(
+                hasMore = loaded.hasMore,
+                isLoadingMore = loaded.isLoadingMore,
+                loadMoreError = loaded.loadMoreError,
+                endLabel = stringResource(R.string.genres_detailEndOfList),
+                onLoadMore = onLoadMore
             )
         }
     }

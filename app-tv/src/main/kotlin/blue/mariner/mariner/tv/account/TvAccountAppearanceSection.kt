@@ -1,19 +1,25 @@
 package blue.mariner.mariner.tv.account
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -62,16 +68,7 @@ internal fun TvAccountAppearanceSection(
                     applying = theme.selectingTheme && theme.selectingThemeId == null,
                     onClick = { onSelectTheme(null) }
                 )
-                theme.options.forEach { option ->
-                    AccountThemeChoiceRow(
-                        title = option.name,
-                        description = option.description,
-                        selected = theme.selectedThemeId == option.id,
-                        busy = theme.selectingTheme,
-                        applying = theme.selectingTheme && theme.selectingThemeId == option.id,
-                        onClick = { onSelectTheme(option.id) }
-                    )
-                }
+                ThemeChoices(theme, onSelectTheme)
                 theme.selectionError?.let { message ->
                     Text(
                         text = message,
@@ -81,6 +78,37 @@ internal fun TvAccountAppearanceSection(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Unit) {
+    if (theme.options.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = MarinerSpacing.sm
+        val paired = maxWidth >= MarinerSpacing.minTouchTarget * 14 + gap &&
+            LocalDensity.current.fontScale <= 1.3f
+        FlowRow(
+            maxItemsInEachRow = if (paired) 2 else 1,
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            theme.options.forEach { option ->
+                key(option.id) {
+                    AccountThemeChoiceRow(
+                        title = option.name,
+                        description = option.description,
+                        selected = theme.selectedThemeId == option.id,
+                        busy = theme.selectingTheme,
+                        applying = theme.selectingTheme && theme.selectingThemeId == option.id,
+                        onClick = { onSelectTheme(option.id) },
+                        modifier = Modifier.weight(1f).fillMaxRowHeight()
+                    )
+                }
+            }
+            if (paired && theme.options.size % 2 == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -130,17 +158,20 @@ private fun AccountThemeChoiceRow(
     selected: Boolean,
     busy: Boolean,
     applying: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val selectedLabel = stringResource(R.string.tvAccount_themeSelected)
     val applyingLabel = stringResource(R.string.tvAccount_themeApplying)
     TvFocusableSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         enabled = !busy,
         role = Role.RadioButton,
         onClickLabel = title,
         selected = selected,
+        showSelectionBorder = false,
+        idleBorder = null,
         containerColor = if (selected) {
             MarinerPalette.SurfaceContainerHigh
         } else {

@@ -18,6 +18,8 @@ import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.ShowMetadata
 import blue.mariner.mariner.core.api.ShowReference
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.testing.sampleTheme
+import blue.mariner.mariner.core.testing.sampleThemePayload
 import blue.mariner.mariner.tv.account.TvAvatarCatalog
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailUi
@@ -486,7 +488,7 @@ class TvArtworkPathsMapperTest {
         assertTrue(shouldShowTvRatingText("standard"))
         assertFalse(shouldShowTvRatingText("kid"))
         MarinerThemeRuntime.apply(
-            sampleTvThemePayload(sampleTvTheme(showRatingText = false)).theme
+            sampleThemePayload(sampleTheme(showRatingText = false)).theme
         )
         assertFalse(shouldShowTvRatingText("standard"))
         MarinerThemeRuntime.reset()

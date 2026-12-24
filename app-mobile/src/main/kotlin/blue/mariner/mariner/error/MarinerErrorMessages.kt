@@ -3,6 +3,7 @@ package blue.mariner.mariner.error
 import android.content.Context
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.session.theme.ThemeMessages
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -13,7 +14,8 @@ import javax.inject.Inject
 import javax.net.ssl.SSLException
 
 /** Maps typed boundary errors to plain localized text without protocol details. */
-class MarinerErrorMessages @Inject constructor(@ApplicationContext private val context: Context) {
+class MarinerErrorMessages @Inject constructor(@ApplicationContext private val context: Context) :
+    ThemeMessages {
     fun loginMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
@@ -244,7 +246,7 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.preferences_saveError)
     }
 
-    fun themeCatalogMessage(error: MarinerError): String = when (error) {
+    override fun themeCatalogMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
         is MarinerError.Server -> when (error.statusCode) {
@@ -256,7 +258,7 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.account_themeLoadError)
     }
 
-    fun themeSelectionMessage(error: MarinerError): String = when (error) {
+    override fun themeSelectionMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.login_sessionExpired)
         is MarinerError.Server -> when (error.statusCode) {
@@ -269,9 +271,11 @@ class MarinerErrorMessages @Inject constructor(@ApplicationContext private val c
         is MarinerError.Decoding -> context.getString(R.string.account_themeSaveError)
     }
 
-    fun themeCatalogFallbackMessage(): String = context.getString(R.string.account_themeLoadError)
+    override fun themeCatalogFallbackMessage(): String =
+        context.getString(R.string.account_themeLoadError)
 
-    fun themeSelectionFallbackMessage(): String = context.getString(R.string.account_themeSaveError)
+    override fun themeSelectionFallbackMessage(): String =
+        context.getString(R.string.account_themeSaveError)
 
     fun playbackMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.login_invalidServer)

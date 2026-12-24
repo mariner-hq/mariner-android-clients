@@ -147,11 +147,12 @@ internal fun BrowseLoaded(
                                 items = content.entries,
                                 key = { index, entry -> "${entry.dedupeKey}-$index" }
                             ) { _, entry ->
-                                BrowseListRow(
+                                DiscoveryMediaRow(
                                     entry = entry,
+                                    openDescription = R.string.browse_openDescription,
+                                    modifier = Modifier.testTag("browse-list-row"),
                                     aspectRatio = aspectRatio,
-                                    onOpenItem = onOpenItem,
-                                    onOpenShow = onOpenShow
+                                    onClick = { openEntry(entry, onOpenItem, onOpenShow) }
                                 )
                             }
                             item(key = "browse-footer") {

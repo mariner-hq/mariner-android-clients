@@ -7,6 +7,8 @@ android {
 }
 
 dependencies {
+    api(project(":core:session"))
+    implementation(project(":core:design"))
     api(libs.androidx.navigationevent)
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)

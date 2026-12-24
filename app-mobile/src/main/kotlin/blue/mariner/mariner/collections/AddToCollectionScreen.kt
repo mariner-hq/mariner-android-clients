@@ -25,11 +25,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -37,6 +35,9 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryActionRow
+import blue.mariner.mariner.discovery.DiscoveryRowAction
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingLoading
 
 @Composable
 fun AddToCollectionRoute(
@@ -141,12 +142,15 @@ fun AddToCollectionScreen(
             }
         }
         when (val content = state.state) {
-            AddToCollectionState.Loading -> AddToCollectionLoading(
+            AddToCollectionState.Loading -> ListingLoading(
+                label = stringResource(R.string.addToCollection_loading),
+                description = stringResource(R.string.addToCollection_loadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is AddToCollectionState.Error -> AddToCollectionError(
+            is AddToCollectionState.Error -> ListingError(
+                title = stringResource(R.string.addToCollection_couldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
                 modifier = Modifier
@@ -162,50 +166,6 @@ fun AddToCollectionScreen(
                     .weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun AddToCollectionLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.addToCollection_loadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.addToCollection_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun AddToCollectionError(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.addToCollection_couldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
     }
 }
 
@@ -253,30 +213,31 @@ private fun AddToCollectionLoaded(
             DiscoveryActionRow(
                 title = collection.name,
                 subtitle = collection.itemCountLabel,
-                metadata = status,
-                openDescription = null,
-                onClick = null,
-                actionText = stringResource(
-                    when {
-                        isBusy && inCollection -> R.string.addToCollection_removing
-                        isBusy -> R.string.addToCollection_adding
-                        inCollection -> R.string.addToCollection_remove
-                        else -> R.string.addToCollection_add
-                    }
-                ),
-                actionDescription = stringResource(
-                    if (inCollection) {
-                        R.string.addToCollection_removeDescription
-                    } else {
-                        R.string.addToCollection_addDescription
-                    },
-                    displayTarget,
-                    collection.name
-                ),
-                actionEnabled = !isBusy && !state.isCreating,
-                onAction = { onToggle(collection) },
-                errorMessage = state.collectionErrors[collection.id]
-            )
+                metadata = status
+            ) {
+                DiscoveryRowAction(
+                    actionText = stringResource(
+                        when {
+                            isBusy && inCollection -> R.string.addToCollection_removing
+                            isBusy -> R.string.addToCollection_adding
+                            inCollection -> R.string.addToCollection_remove
+                            else -> R.string.addToCollection_add
+                        }
+                    ),
+                    actionDescription = stringResource(
+                        if (inCollection) {
+                            R.string.addToCollection_removeDescription
+                        } else {
+                            R.string.addToCollection_addDescription
+                        },
+                        displayTarget,
+                        collection.name
+                    ),
+                    actionEnabled = !isBusy && !state.isCreating,
+                    onAction = { onToggle(collection) },
+                    errorMessage = state.collectionErrors[collection.id]
+                )
+            }
         }
     }
 }
