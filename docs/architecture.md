@@ -910,7 +910,9 @@ stacks. Rail and content D-pad directions mirror for RTL, a responsive 5%
 viewport safe frame combined with system safe drawing insets (never summed)
 keeps rail brand, markers, rings, icons and labels inside overscan margins
 while content keeps its horizontal safe inset without shrinking vertical
-scroll bounds; the TV Search query uses the explicit non-sensitive
+scroll bounds. `TvSearchQuery` keeps Back, the field and Submit in one row.
+Up from the field reaches Back. Both submission paths commit current text
+and dismiss the keyboard. The TV Search query uses the explicit non-sensitive
 `MarinerSearchTextField` and hands the toward-rail D-pad key to the selected
 rail only at a native text layout line edge for an unmodified key with
 collapsed selection and no composing input, so mixed Arabic/Latin, trailing
@@ -953,8 +955,13 @@ vertical scroll position and stay inside the safe end edge in LTR and RTL.
 Down at the final shelf stays on the current card with no scroll or rail
 opening, while Up, horizontal moves, intentional toward-rail entry and Back
 retain their behavior.
-`TvDetailLoader` owns the current title, account and request for item, show
-and season routes. Season detail retains its metadata while replacing or
+`TvDiscoveryRequests` cancels superseded requests and checks the account
+before publishing Browse, Search and detail results or routing expiry. Browse
+keeps library refresh independent from entry paging. Each page advances by
+the server window before removing duplicate card identities. Search uses
+the same page mapping for submission and pagination. `TvDetailLoader` owns
+title identity and retry for item, show and season routes.
+Season detail retains its metadata while replacing or
 appending an episode page. A refresh cancels any in-flight append and clears
 its busy state. TV item, show and season detail share a measured cinematic detail frame using
 the same 10-foot `MarinerTvTypography` and `MarinerTvSpacing` tiers, including

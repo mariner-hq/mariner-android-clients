@@ -62,7 +62,7 @@ class TvSeasonDetailViewModel @Inject constructor(
     val uiState = loader.uiState
 
     fun load(seasonId: String) =
-        loader.load(seasonId, retry = uiState.value is TvSeasonDetailState.Error)
+        loader.load(seasonId, failed = uiState.value is TvSeasonDetailState.Error)
 
     fun retry() = loader.retry()
 

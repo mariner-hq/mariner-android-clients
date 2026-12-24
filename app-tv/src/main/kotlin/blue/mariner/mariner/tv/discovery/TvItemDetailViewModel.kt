@@ -44,7 +44,8 @@ class TvItemDetailViewModel @Inject constructor(
     )
     val uiState = loader.uiState
 
-    fun load(itemId: String) = loader.load(itemId, retry = uiState.value is TvItemDetailState.Error)
+    fun load(itemId: String) =
+        loader.load(itemId, failed = uiState.value is TvItemDetailState.Error)
 
     fun retry() = loader.retry()
 }

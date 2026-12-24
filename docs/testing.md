@@ -88,11 +88,17 @@ that crosses the cap.
   survives and no expiry is dispatched.
 - `DistinctPagesTest` counts key reads across 500 overlapping pages and checks
   that retries and removals can branch without changing published snapshots.
+- TV Browse checks independent library refresh and entry loading, duplicate
+  first-page identities and cursor recovery after an interrupted append.
+- TV Search previews cover a 960x540 title and people shelf, a suggestion
+  with the full paging action inside the viewport, and Arabic at 200% with
+  remote traversal between the field and Back.
 - `core:api` tests shared paging with omitted offsets, duplicate rows,
   numeric overflow, partial season windows and people-only search results.
 - M2 discovery tests cover browse cursor/offset paging and dedupe, season
   episode paging, refresh during an append, late expiry cleanup after an
-  account change, search paging/query fencing/suggestion retry, detail and
+  account change, search paging/query fencing/suggestion retry, stale 401
+  after resubmitting the same search with surrounding spaces, detail and
   season error preservation, localized genre keys, scoped `Accept-Language`
   headers, shared `DestinationScopeStore` creation extras, isolated handles,
   saved-state round trips with uncomposed entries, popped or cleared state
