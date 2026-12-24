@@ -166,7 +166,8 @@ against `HEAD` (including staged/untracked) and runs the applicable gates;
 - `unit-test` -- JVM unit tests across every module
 - `assemble-mobile` -- debug build for `app-mobile`
 - `assemble-tv` -- Play Store and Amazon debug builds for `app-tv`
-- `release-build` -- unsigned release builds for mobile and both TV flavors
+- `release-build` -- unsigned builds and merged TV manifest checks (ADR-001).
+  For permission or startup changes, follow `docs/release.md`.
 - `--only=a,b`, `--skip=a,b`, `--scope=core|app|docs|all`, `--base=<ref>`, `--list`
 
 A task is not done until applicable gates pass. Never disable a check or suppress

@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.core.session.theme.ThemeSession
 import kotlinx.coroutines.flow.StateFlow
 
 /** Identifies the signed-in account so TV screens and gateways can fence stale work. */
@@ -20,8 +21,8 @@ data class TvAccountIdentity(val serverUrl: String, val userId: String, val user
 }
 
 /** App-facing view of the core session store, so TV screens can be tested with fakes. */
-interface SessionGateway {
-    val session: StateFlow<Session?>
+interface SessionGateway : ThemeSession {
+    override val session: StateFlow<Session?>
 
     val notice: StateFlow<SessionNotice?>
 
@@ -40,13 +41,13 @@ interface SessionGateway {
      * optional-auth boot that must not apply anonymous data to an account.
      * Test fakes default to a no-op; the production store performs the call.
      */
-    suspend fun validateSession() {}
+    override suspend fun validateSession() {}
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
 
     suspend fun signOut()
 
-    suspend fun handleUnauthorized()
+    override suspend fun handleUnauthorized()
 
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean = false
 

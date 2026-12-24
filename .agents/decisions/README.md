@@ -8,7 +8,7 @@ The table below is generated from the ADRs' front-matter by `python3 scripts/adr
 |---|---|---|---|---|
 | [founding premise](founding-premise.md) | Mariner for Android is pre-1.0: quality, architecture and no breaking changes | process | accepted | `premise.sh` |
 | [ADR-000](000-toolchain-and-gradle.md) | Kotlin, Gradle wrapper and version catalog are pinned by the repository | process | accepted | `adr-000.sh` |
-| [ADR-001](001-one-repo-shared-core-and-platform-shells.md) | One repository with shared core modules and separate mobile and TV shells | android | accepted | `adr-001.sh` |
+| [ADR-001](001-one-repo-shared-core-and-platform-shells.md) | One repository with shared core modules and separate mobile and TV shells | android | accepted | `adr-001.sh`, `release-build.sh` |
 | [ADR-002](002-networking-boundary-and-openapi-contract.md) | Networking has one boundary and DTOs follow the server OpenAPI contract | core | accepted | `adr-002.sh`, `AuthInterceptorTest.kt`, `ServerScopeTest.kt` |
 | [ADR-003](003-session-and-credentials.md) | Session state has one owner and secrets live only in encrypted storage | core | accepted | `adr-003.sh`, `AesGcmSessionCipherTest.kt`, `EncryptedSessionPersistenceTest.kt`, `SessionStoreSignOutFenceTest.kt` |
 | [ADR-004](004-testing-is-mandatory.md) | Testing is mandatory and uses JUnit4-compatible Android tooling | process | accepted | `adr-004.sh` |

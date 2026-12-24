@@ -66,6 +66,7 @@ fun TvFocusableSurface(
         MarinerPalette.OutlineVariant
     ),
     focusRingStyle: TvFocusRingStyle = TvFocusRingStyle.PortLight,
+    showSelectionBorder: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -78,7 +79,10 @@ fun TvFocusableSurface(
             BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
         }
         focused && enabled -> null
-        selected == true -> BorderStroke(MarinerSpacing.xs, MarinerPalette.Accent)
+        selected == true && showSelectionBorder -> BorderStroke(
+            MarinerSpacing.xs,
+            MarinerPalette.Accent
+        )
         else -> idleBorder
     }
     val ringModifier = if (actionRing) {

@@ -2,6 +2,7 @@ package blue.mariner.mariner.tv.error
 
 import android.content.Context
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.session.theme.ThemeMessages
 import blue.mariner.mariner.tv.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.ConnectException
@@ -11,7 +12,8 @@ import javax.inject.Inject
 import javax.net.ssl.SSLException
 
 /** Maps typed boundary errors to plain localized TV text without protocol details. */
-class TvErrorMessages @Inject constructor(@ApplicationContext private val context: Context) {
+class TvErrorMessages @Inject constructor(@ApplicationContext private val context: Context) :
+    ThemeMessages {
     fun loginMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
@@ -51,7 +53,7 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
         is MarinerError.Decoding -> context.getString(R.string.tvAccount_profileFailed)
     }
 
-    fun themeCatalogMessage(error: MarinerError): String = when (error) {
+    override fun themeCatalogMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
         is MarinerError.Server -> when (error.statusCode) {
@@ -63,7 +65,7 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
         is MarinerError.Decoding -> context.getString(R.string.tvAccount_themeLoadError)
     }
 
-    fun themeSelectionMessage(error: MarinerError): String = when (error) {
+    override fun themeSelectionMessage(error: MarinerError): String = when (error) {
         is MarinerError.InvalidServerAddress -> context.getString(R.string.tvLogin_invalidServer)
         is MarinerError.Unauthorized -> context.getString(R.string.tvLogin_sessionExpired)
         is MarinerError.Server -> when (error.statusCode) {
@@ -76,9 +78,10 @@ class TvErrorMessages @Inject constructor(@ApplicationContext private val contex
         is MarinerError.Decoding -> context.getString(R.string.tvAccount_themeSaveError)
     }
 
-    fun themeCatalogFallbackMessage(): String = context.getString(R.string.tvAccount_themeLoadError)
+    override fun themeCatalogFallbackMessage(): String =
+        context.getString(R.string.tvAccount_themeLoadError)
 
-    fun themeSelectionFallbackMessage(): String =
+    override fun themeSelectionFallbackMessage(): String =
         context.getString(R.string.tvAccount_themeSaveError)
 
     fun accountProfileFallbackMessage(): String =

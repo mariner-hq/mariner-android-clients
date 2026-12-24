@@ -6,15 +6,7 @@ import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.session.SessionGateway
 
-/** Theme boundary over the optional-auth boot script and authenticated profile theme APIs. */
-interface ThemeGateway {
-    /** Returns the resolved boot payload, or null when no server is known. */
-    suspend fun themeBoot(): ThemeBootPayload?
-
-    suspend fun themes(): List<ThemeSummaryResponse>
-
-    suspend fun setTheme(themeId: String?): UserProfile
-}
+typealias ThemeGateway = blue.mariner.mariner.core.session.theme.ThemeGateway
 
 /**
  * Production theme gateway. Boot uses the authenticated client while signed in

@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.account
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -51,7 +52,7 @@ fun TvAccountScreen(
     val stayFocus = remember { FocusRequester() }
     val signOutFocus = remember { FocusRequester() }
     val changeAvatarFocus = remember { FocusRequester() }
-    var avatarWasOpen by remember { mutableStateOf(false) }
+    var returningFromSignOut by remember { mutableStateOf(false) }
     val handleBack: () -> Unit = {
         when {
             avatarPickerOpen -> onDismissAvatarPicker()
@@ -63,20 +64,24 @@ fun TvAccountScreen(
     LaunchedEffect(confirmSignOut, avatarPickerOpen) {
         when {
             avatarPickerOpen -> {
-                avatarWasOpen = true
+                returningFromSignOut = false
                 confirmSignOut = false
             }
-            avatarWasOpen -> {
-                avatarWasOpen = false
-                changeAvatarFocus.requestFocus()
+            confirmSignOut -> {
+                returningFromSignOut = true
+                stayFocus.requestFocus()
             }
-            confirmSignOut -> stayFocus.requestFocus()
-            else -> signOutFocus.requestFocus()
+            returningFromSignOut -> {
+                returningFromSignOut = false
+                signOutFocus.requestFocus()
+            }
+            else -> changeAvatarFocus.requestFocus()
         }
     }
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MarinerPalette.Background)
             .safeDrawingPadding()
     ) {
         TvTopBar(

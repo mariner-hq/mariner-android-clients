@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.core.session.theme.ThemeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +16,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /** App-facing view of the core session store, so screens can be tested with fakes. */
-interface SessionGateway {
-    val session: StateFlow<Session?>
+interface SessionGateway : ThemeSession {
+    override val session: StateFlow<Session?>
 
     /**
      * Nonsecret fence flow of the active session generation. Test fakes default
@@ -49,7 +50,7 @@ interface SessionGateway {
      * optional-auth boot that must not apply anonymous data to an account.
      * Test fakes default to a no-op; the production store performs the call.
      */
-    suspend fun validateSession() {}
+    override suspend fun validateSession() {}
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
 
@@ -77,7 +78,7 @@ interface SessionGateway {
         )
     }
 
-    suspend fun handleUnauthorized()
+    override suspend fun handleUnauthorized()
 
     /**
      * Applies a server-confirmed profile update to the active session when

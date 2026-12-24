@@ -16,7 +16,7 @@ core/
   playback     PlaybackPlanner/PlaybackProbeSummary/PlaybackProgressPolicy/state machine,
                Media3/ExoPlayer boundary, secure OkHttp Media3 DataSource
   offline      OfflineDatabase (Room), OfflineDownloadEntity/DAO, OfflineStoragePaths,
-               WorkManager sync boundary
+               WorkManager sync boundary (mobile only)
   design       MarinerPalette, MarinerTheme, MarinerTypography, MarinerSpacing,
                MarinerRadius, Port Light assets, shared DestinationScopeStore
   testing      Shared test fixtures (MockWebServer shell server), test-only
@@ -1124,7 +1124,11 @@ authenticated boot, routes expiry there, and never caches anonymous boot under
 an account key (boot 401 remains defensive only). A non-secret, account-scoped
 DataStore theme cache restores the last valid snapshot before network and
 clears on sign-out/account switch; signed-out remembered-server public boot is
-uncached. `core:design` owns token parsing/alias-cycle resolution, embedded
+uncached. Both shells delegate boot, catalog, selection, expiry and lifecycle
+decisions to `ThemeCoordinator` in `core:session`. Its `AccountThemeCache`
+serializes writes and discards late startup reads after an account reset.
+The shells supply localized errors, session and account access, and palette
+callbacks. `core:design` owns token parsing/alias-cycle resolution, embedded
 dark/light baselines, state-backed `MarinerThemeRuntime` driving all existing
 `MarinerPalette` call sites to recompose without per-screen changes and a
 complete Material3 ColorScheme mapping (surface/onBackground/surfaceTint,

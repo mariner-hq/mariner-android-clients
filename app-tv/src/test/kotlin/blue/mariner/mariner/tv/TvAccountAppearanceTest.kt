@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -16,10 +18,12 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -28,10 +32,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.account.TvAccountScreen
 import blue.mariner.mariner.tv.account.TvAccountThemeOptionUi
 import blue.mariner.mariner.tv.account.TvAccountThemeUi
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -102,6 +108,39 @@ class TvAccountAppearanceTest {
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvAccount_avatarDescription, "Alex Rivera")
         ).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h540dp-mdpi")
+    fun `remote moves from profile to default then across paired theme choices`() {
+        composeRule.setContent {
+            MarinerTheme {
+                TvAccountScreen(profile(), onSignOut = {}, onBack = {}, theme = themeState())
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText(context.getString(R.string.tvAccount_serverDefaultTheme))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        val paper = composeRule.onNodeWithText("Paper")
+        val midnight = composeRule.onNodeWithText("Midnight")
+        paper.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        midnight.assertIsFocused().assertIsDisplayed()
+        val left = paper.fetchSemanticsNode().boundsInRoot
+        val right = midnight.fetchSemanticsNode().boundsInRoot
+        assertTrue(left.right < right.left)
+        assertEquals(left.top, right.top)
+        assertEquals(left.bottom, right.bottom)
+        val image = composeRule.onRoot().captureToImage()
+        val pixels = image.toPixelMap()
+        val edge = left.top.toInt() + 1
+        assertEquals(MarinerPalette.SurfaceContainerHigh, pixels[left.center.x.toInt(), edge])
+        assertEquals(MarinerPalette.PortLight, pixels[right.center.x.toInt(), edge])
+        image.asAndroidBitmap().writeTvPreview(
+            File(tvPreviewDirectory("tv-account-previews"), "appearance.png")
+        )
     }
 
     @Test
@@ -236,6 +275,9 @@ class TvAccountAppearanceTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals("paper", selected)
+        val paper = composeRule.onNodeWithText("Paper").fetchSemanticsNode().boundsInRoot
+        val midnight = composeRule.onNodeWithText("Midnight").fetchSemanticsNode().boundsInRoot
+        assertTrue(paper.bottom < midnight.top)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvAccount_avatarDescription, "Alex Rivera")
         ).assertIsDisplayed()

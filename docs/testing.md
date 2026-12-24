@@ -864,6 +864,9 @@ test, and the disabled-test check applies to fixtures too.
   remove-versus-load-more paging-token races in both server orderings, and
   SessionDiscoveryBreadthGateway POST /api/v1/browse request/fencing parity;
   localization parity covers the new strings.
+- Both shell theme suites exercise the shared coordinator through their live
+  adapters. Core cache tests suspend reads and writes across account changes
+  to verify that an old snapshot cannot replace a newer theme.
 - M12 theme/artwork tests cover the 0.4.3 manifest (90 endpoints / 91 DTOs),
   theme boot script parsing/bounds/content-type/optional-auth expiry via
   auth/me, no wrong-account cache on anonymous boot, cached snapshot restore/
@@ -937,7 +940,7 @@ runnable:
 | `unit-test` | `bash scripts/verify/unit-test.sh` | `./gradlew test` across modules |
 | `assemble-mobile` | `bash scripts/verify/assemble-mobile.sh` | `:app-mobile:assembleDebug` |
 | `assemble-tv` | `bash scripts/verify/assemble-tv.sh` | both `app-tv` debug flavors |
-| `release-build` | `bash scripts/verify/release-build.sh` | unsigned release builds for mobile and both TV flavors |
+| `release-build` | `bash scripts/verify/release-build.sh` | unsigned release builds for mobile and both TV flavors, plus merged TV permission and startup component checks |
 
 Scopes: `--scope=core` forces core gates, `--scope=app` forces app/lint/test/
 assemble/release gates, `--scope=docs` runs guards only, and `--scope=all` or

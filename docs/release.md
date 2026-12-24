@@ -26,6 +26,11 @@ only.
 
 ## Privacy and permissions
 
+- Both TV release manifests are checked against `scripts/verify/tv-manifest.py`.
+  Review each changed permission, provider, startup initializer, receiver or
+  service with its owning feature. Offline downloads, Room and WorkManager
+  belong to mobile; TV does not request boot or foreground-service access.
+
 - No tracking SDK, advertising SDK or analytics dependency is present. Any
   addition requires a new ADR and a privacy review.
 - Both manifests disable automatic backup and device-transfer extraction

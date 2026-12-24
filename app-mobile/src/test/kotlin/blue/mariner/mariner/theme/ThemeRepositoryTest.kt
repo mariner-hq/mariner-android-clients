@@ -512,7 +512,7 @@ class ThemeRepositoryTest {
 
             assertNull(session.sessionState.value)
             assertNull(cache.stored)
-            assertNull(repository.cacheOwner)
+            assertFalse(repository.hasCachedOwner)
             assertEquals(1, session.unauthorizedCalls)
             assertEquals("public-server", repository.state.value.resolvedThemeId)
         }
