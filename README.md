@@ -62,7 +62,7 @@ To sign out on mobile, open Account > This device > Sign out and confirm. The pr
 
 TV Library keeps Refresh beside the title so more artwork fits on screen. Returning to the library grid restores focus to the library you opened, even if its position changed.
 
-TV Account opens on Change avatar and returns there when you close the picker. On wide screens, your name and avatar sit beside the server and profile details. Below Server default, you can move left and right between theme choices. Larger text stacks the profile details and theme choices in one column.
+TV Account opens on Change avatar and returns there when you close the picker. The avatar grid keeps your current portrait and Close button visible while you browse. On wide screens, your name and avatar sit beside the server and profile details. Below Server default, you can move left and right between theme choices. Larger text stacks the profile details and theme choices in one column.
 
 TV Search groups matching titles and people into separate rows. Move sideways to browse a row or down to switch rows. Select a title to open its details. People show names, photos and available credits and are read-only.
 

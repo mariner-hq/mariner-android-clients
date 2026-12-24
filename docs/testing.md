@@ -113,7 +113,8 @@ alone does not establish that the client owns a response body.
   and retained state surviving Activity recreation, sign-out clearing retained
   stacks before the next sign-in, one shared `/home` request across Home and
   Library, and Library navigation into Favorites with back returning to the
-  hub. Shell server waits drain
+  hub. Both form sign-ins wait for the signed-in Home tab and a single login
+  request before checking for unexpected returns to login. Shell server waits drain
   Robolectric's paused main looper on each poll so pending theme boot,
   sign-out and event-stream continuations run under constrained CPU. Shared
   shell fixtures also serve show detail, season detail, paged season episodes,
@@ -869,8 +870,10 @@ alone does not establish that the client owns a response body.
   remove-versus-load-more paging-token races in both server orderings, and
   SessionDiscoveryBreadthGateway POST /api/v1/browse request/fencing parity;
   localization parity covers the new strings.
-- Both shell theme suites exercise the shared coordinator through their live
-  adapters. Core cache tests suspend reads and writes across account changes
+- Both shell theme suites run the same `ThemeContractFixture` scenarios through
+  their own repository, session and localized message adapters. `core:testing`
+  supplies the theme gateway fake and verifies the active design palette.
+  Core cache tests suspend reads and writes across account changes
   to verify that an old snapshot cannot replace a newer theme.
 - M12 theme/artwork tests cover the 0.4.3 manifest (90 endpoints / 91 DTOs),
   theme boot script parsing/bounds/content-type/optional-auth expiry via

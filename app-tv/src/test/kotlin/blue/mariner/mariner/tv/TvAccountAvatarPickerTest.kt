@@ -104,10 +104,8 @@ class TvAccountAvatarPickerTest {
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
-            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarHint))
-            .performScrollTo()
             .assertIsDisplayed()
         val nour = context.getString(R.string.tvAccount_avatarPortraitNour)
         composeRule.onNodeWithContentDescription(nour)
@@ -146,17 +144,15 @@ class TvAccountAvatarPickerTest {
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_profileFailed))
-            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_loading))
-            .performScrollTo()
             .assertIsDisplayed()
         val zaina = context.getString(R.string.tvAccount_avatarPortraitZaina)
         composeRule.onNodeWithContentDescription(zaina)
             .performScrollTo()
             .assertIsNotEnabled()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AR").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("AR").assertIsDisplayed()
     }
 
     @Test
@@ -181,7 +177,6 @@ class TvAccountAvatarPickerTest {
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
-            .performScrollTo()
             .assertIsDisplayed()
         val clearDescription = context.getString(R.string.tvAccount_avatarUseInitials)
         composeRule.onNodeWithContentDescription(clearDescription)
@@ -195,7 +190,6 @@ class TvAccountAvatarPickerTest {
         composeRule.waitForIdle()
         assertEquals(listOf<String?>(null), selected)
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_close))
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, closed)
@@ -247,6 +241,34 @@ class TvAccountAvatarPickerTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w960dp-h540dp")
+    fun `horizontal remote movement keeps the avatar heading and row anchored`() {
+        composeRule.setContent {
+            MarinerTheme {
+                TvAccountScreen(
+                    profile = profile(avatarKey = null),
+                    onSignOut = {},
+                    onBack = {},
+                    avatarPickerOpen = true
+                )
+            }
+        }
+        val title = composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
+        val initials = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvAccount_avatarUseInitials)
+        )
+        val heading = title.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val rowTop = initials.assertIsFocused().fetchSemanticsNode().boundsInRoot.top
+        initials.performKeyInput { pressKey(Key.DirectionRight) }
+        val next = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvAccount_avatarPortraitNour)
+        )
+        next.assertIsFocused().assertIsDisplayed()
+        assertEquals(rowTop, next.fetchSemanticsNode().boundsInRoot.top, 1f)
+        assertEquals(heading, title.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
     fun `opening picker focuses selected choice and top bar back closes it first`() {
         var pickerOpen by mutableStateOf(false)
         var backs = 0
@@ -267,7 +289,6 @@ class TvAccountAvatarPickerTest {
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
-            .performScrollTo()
             .assertIsDisplayed()
         val nour = context.getString(R.string.tvAccount_avatarPortraitNour)
         composeRule.onNodeWithContentDescription(nour)
@@ -306,8 +327,8 @@ class TvAccountAvatarPickerTest {
         val initials = composeRule.onNode(
             hasText("AR") and hasAnyAncestor(hasContentDescription(description)),
             useUnmergedTree = true
-        ).performScrollTo().assertIsDisplayed()
-        val avatar = composeRule.onNodeWithContentDescription(description).performScrollTo().assert(
+        ).assertIsDisplayed()
+        val avatar = composeRule.onNodeWithContentDescription(description).assert(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
         )
         val labelCenter = initials.fetchSemanticsNode().boundsInRoot.center
@@ -350,7 +371,6 @@ class TvAccountAvatarPickerTest {
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarTitle))
-            .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_signOutTitle))
             .assertDoesNotExist()

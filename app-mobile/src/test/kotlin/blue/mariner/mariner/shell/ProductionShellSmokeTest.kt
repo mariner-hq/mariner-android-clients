@@ -94,27 +94,8 @@ class ProductionShellSmokeTest {
     @Test
     fun `sign in opens home detail back and survives activity recreation`() {
         val scenario = harness.launch()
-        harness.awaitLogin()
-
-        composeRule.onAllNodes(hasSetTextAction())[0]
-            .performScrollTo()
-            .performTextInput(server.baseUrl())
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.login_continue))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
-        composeRule.waitForIdle()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields[0].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
-        fields[1].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.login_connect))
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
-
-        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
+        harness.signInThroughForm(requireServerEntry = true)
+        harness.awaitHomeItem(ShellWireFixtures.ITEM_TITLE)
         harness.assertHomeTitleVisible()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
@@ -1178,10 +1159,13 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
     fun launch(): ActivityScenario<MainActivity> =
         ActivityScenario.launch(MainActivity::class.java).also { scenarios += it }
 
-    fun signInThroughForm() {
+    fun signInThroughForm(requireServerEntry: Boolean = false) {
         awaitLogin()
         val continueLabel = context.getString(R.string.login_continue)
-        if (composeRule.onAllNodesWithText(continueLabel).fetchSemanticsNodes().isNotEmpty()) {
+        val enteringServer = composeRule.onAllNodesWithText(continueLabel)
+            .fetchSemanticsNodes().isNotEmpty()
+        if (requireServerEntry) assertTrue("Expected the server address step", enteringServer)
+        if (enteringServer) {
             val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
                 .performScrollTo()
             serverField.performTextClearance()
@@ -1197,11 +1181,21 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         fields[0].performScrollTo().performTextInput(ShellWireFixtures.USERNAME)
         fields[1].performScrollTo().performTextInput(ShellWireFixtures.PASSWORD)
         composeRule.waitForIdle()
+        val loginPath = "/api/v1/auth/login"
+        val expectedRequests = server.requestsTo(loginPath).size + 1
         composeRule.onNodeWithText(context.getString(R.string.login_connect))
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
-        composeRule.waitForIdle()
+        // A quiet Compose tree can still be waiting for HTTP or encrypted persistence.
+        // Only start enforcing signed-in navigation once the form has actually exited.
+        awaitMainLooperCondition {
+            !showsText(context.getString(R.string.login_title)) &&
+                composeRule.onAllNodes(
+                    hasTestTag("nav-tab-Home")
+                ).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(expectedRequests, server.requestsTo(loginPath).size)
     }
 
     fun pressBack(scenario: ActivityScenario<MainActivity>) {
@@ -1217,10 +1211,9 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
     }
 
-    fun awaitHomeItem(text: String, allowTransientLogin: Boolean = false) {
+    fun awaitHomeItem(text: String) {
         awaitCondition(
             description = text,
-            allowTransientLogin = allowTransientLogin,
             condition = {
                 if (showsText(text)) return@awaitCondition true
                 if (hasScrollable()) {
@@ -1251,10 +1244,9 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
     }
 
-    fun awaitSignedInText(text: String, allowTransientLogin: Boolean = false) {
+    fun awaitSignedInText(text: String) {
         awaitCondition(
             description = text,
-            allowTransientLogin = allowTransientLogin,
             condition = { showsText(text) }
         )
         composeRule.onAllNodesWithText(text)[0].assertIsDisplayed()
@@ -1279,13 +1271,8 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
         }
     }
 
-    private fun awaitCondition(
-        description: String,
-        allowTransientLogin: Boolean,
-        condition: () -> Boolean
-    ) {
+    private fun awaitCondition(description: String, condition: () -> Boolean) {
         val loginTitle = context.getString(R.string.login_title)
-        val connectText = context.getString(R.string.login_connect)
         val sessionNotices = listOf(
             R.string.login_sessionExpired,
             R.string.login_sessionNotSaved,
@@ -1305,10 +1292,7 @@ internal class ProductionShellTestHarness(private val composeRule: ComposeTestRu
                     )
                     return@waitUntil true
                 }
-                val loginVisible = showsText(loginTitle)
-                val loginReady = showsText(connectText)
-                val bounced = loginVisible && (loginReady || !allowTransientLogin)
-                if (bounced) {
+                if (showsText(loginTitle)) {
                     failure = AssertionError(
                         "Unexpected login bounce while waiting for '$description'; " +
                             "requests=${server.requestTargets()}; " +

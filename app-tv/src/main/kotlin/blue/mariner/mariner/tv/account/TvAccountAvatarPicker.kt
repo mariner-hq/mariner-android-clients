@@ -1,18 +1,16 @@
 package blue.mariner.mariner.tv.account
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -53,36 +52,52 @@ internal fun TvAccountAvatarPicker(
     val selectedKey = TvAvatarCatalog.normalizedKey(avatarKey)
     val selectedLabel = stringResource(R.string.tvAccount_avatarSelected)
     val selectedFocus = remember { FocusRequester() }
-    val heading = remember { BringIntoViewRequester() }
     val choices = remember { listOf<String?>(null) + TvAvatarCatalog.keys }
-    val rows = remember { choices.chunked(AVATAR_COLUMNS) }
-    val selectedRow = remember(selectedKey) {
-        val index = choices.indexOf(selectedKey).takeIf { it >= 0 } ?: 0
-        index / AVATAR_COLUMNS
-    }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedRow)
-    LaunchedEffect(selectedKey) {
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == selectedRow }) {
-            listState.scrollToItem(selectedRow)
+    val selectedIndex = choices.indexOf(selectedKey).coerceAtLeast(0)
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = selectedIndex)
+    LaunchedEffect(selectedIndex) {
+        if (grid.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
+            grid.scrollToItem(selectedIndex)
         }
         selectedFocus.requestFocus()
-        if (selectedRow == 0) heading.bringIntoView()
     }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        Text(
-            text = stringResource(R.string.tvAccount_avatarTitle),
-            style = MaterialTheme.typography.titleLarge,
-            color = MarinerPalette.OnSurface,
-            modifier = Modifier.bringIntoViewRequester(heading).semantics { heading() }
-        )
-        Text(
-            text = stringResource(R.string.tvAccount_avatarHint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.OnSurfaceVariant
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            MarinerAccountAvatar(
+                initials = initials,
+                avatarKey = avatarKey,
+                contentDescription = stringResource(
+                    R.string.tvAccount_avatarDescription,
+                    displayName
+                ),
+                modifier = Modifier.size(MarinerSpacing.minTouchTarget * 1.5f)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.tvAccount_avatarTitle),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MarinerPalette.OnSurface,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = stringResource(R.string.tvAccount_avatarHint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
+            TvActionButton(
+                text = stringResource(R.string.tvCommon_close),
+                onClick = onClose,
+                enabled = !busy,
+                primary = false
+            )
+        }
         if (busy) {
             val loadingLabel = stringResource(R.string.tvCommon_loading)
             Row(
@@ -105,58 +120,33 @@ internal fun TvAccountAvatarPicker(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = MarinerSpacing.minTouchTarget * 7),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        val columns = if (LocalDensity.current.fontScale > 1.3f) 3 else 5
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            state = grid,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
-            itemsIndexed(rows, key = { index, _ -> "avatar-row-$index" }) { _, rowChoices ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.Top
+            items(choices, key = { it ?: "initials" }) { key ->
+                val selected = selectedKey == key
+                AvatarChoice(
+                    label = avatarLabel(key),
+                    selectedLabel = selectedLabel,
+                    selected = selected,
+                    enabled = !busy,
+                    onClick = { onSelect(key) },
+                    modifier = if (selected) Modifier.focusRequester(selectedFocus) else Modifier
                 ) {
-                    rowChoices.forEach { key ->
-                        val label = avatarLabel(key)
-                        val selected = selectedKey == key
-                        val focus = if (selected) {
-                            Modifier.focusRequester(
-                                selectedFocus
-                            )
-                        } else {
-                            Modifier
-                        }
-                        AvatarChoice(
-                            label = label,
-                            selectedLabel = selectedLabel,
-                            selected = selected,
-                            enabled = !busy,
-                            onClick = { onSelect(key) },
-                            modifier = Modifier.weight(1f).then(focus)
-                        ) {
-                            MarinerAccountAvatar(
-                                initials = initials,
-                                avatarKey = key,
-                                modifier = Modifier
-                                    .size(MarinerSpacing.minTouchTarget)
-                                    .clearAndSetSemantics {}
-                            )
-                        }
-                    }
-                    repeat(AVATAR_COLUMNS - rowChoices.size) {
-                        Box(modifier = Modifier.weight(1f))
-                    }
+                    MarinerAccountAvatar(
+                        initials = initials,
+                        avatarKey = key,
+                        modifier = Modifier.size(MarinerSpacing.minTouchTarget * 1.5f)
+                            .clearAndSetSemantics {}
+                    )
                 }
             }
         }
-        TvActionButton(
-            text = stringResource(R.string.tvCommon_close),
-            onClick = onClose,
-            enabled = !busy,
-            primary = false
-        )
     }
 }
 
@@ -187,7 +177,7 @@ private fun AvatarChoice(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(MarinerSpacing.xs),
+                .padding(MarinerSpacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
@@ -227,5 +217,3 @@ private fun avatarLabel(key: String?): String {
         stringResource(R.string.tvAccount_avatarUseInitials)
     }
 }
-
-private const val AVATAR_COLUMNS = 5
