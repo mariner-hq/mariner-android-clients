@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +27,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -43,8 +38,15 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DiscoveryActionRow
-import blue.mariner.mariner.discovery.DiscoveryEntryKind
+import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.discovery.DiscoveryMediaRow
+import blue.mariner.mariner.discovery.DiscoveryRowAction
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingLoading
+import blue.mariner.mariner.discovery.dedupeKey
+import blue.mariner.mariner.discovery.entryTitle
+import blue.mariner.mariner.discovery.openEntry
 
 @Composable
 fun CollectionDetailRoute(
@@ -83,7 +85,7 @@ fun CollectionDetailScreen(
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onRemove: (blue.mariner.mariner.discovery.DiscoveryEntryUi) -> Unit,
+    onRemove: (DiscoveryEntryUi) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     onRename: (String) -> Unit,
@@ -112,12 +114,15 @@ fun CollectionDetailScreen(
             }
         )
         when (val content = state.state) {
-            CollectionDetailState.Loading -> CollectionDetailLoading(
+            CollectionDetailState.Loading -> ListingLoading(
+                label = stringResource(R.string.collections_detailLoading),
+                description = stringResource(R.string.collections_detailLoadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is CollectionDetailState.Error -> CollectionDetailError(
+            is CollectionDetailState.Error -> ListingError(
+                title = stringResource(R.string.collections_detailCouldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
                 modifier = Modifier
@@ -210,62 +215,17 @@ fun CollectionDetailScreen(
 }
 
 @Composable
-private fun CollectionDetailLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.collections_detailLoadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.collections_detailLoading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun CollectionDetailError(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.collections_detailCouldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
-    }
-}
-
-@Composable
 private fun CollectionDetailLoaded(
     state: CollectionDetailUiState,
     loaded: CollectionDetailState.Loaded,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onRemove: (blue.mariner.mariner.discovery.DiscoveryEntryUi) -> Unit,
+    onRemove: (DiscoveryEntryUi) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val separator = stringResource(R.string.common_listSeparator)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -352,49 +312,40 @@ private fun CollectionDetailLoaded(
         } else {
             items(
                 items = loaded.entries,
-                key = { "${it.kind.name}-${it.id}" }
+                key = { it.dedupeKey }
             ) { entry ->
-                val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                    .joinToString(separator)
-                    .takeIf { it.isNotEmpty() }
-                val isRemoving = state.removingEntryIds.contains(entry.id)
-                val displayTitle = entry.title.ifBlank {
-                    stringResource(R.string.detail_untitled)
+                val isRemoving = entry.id in state.removingEntryIds
+                Column {
+                    DiscoveryMediaRow(entry, R.string.collections_openDescription) {
+                        openEntry(entry, onOpenItem, onOpenShow)
+                    }
+                    DiscoveryRowAction(
+                        actionText = stringResource(
+                            if (isRemoving) {
+                                R.string.collections_removingItem
+                            } else {
+                                R.string.collections_removeItem
+                            }
+                        ),
+                        actionDescription = stringResource(
+                            R.string.collections_removeItemDescription,
+                            entryTitle(entry)
+                        ),
+                        actionEnabled = !isRemoving && !state.isMutating,
+                        onAction = { onRemove(entry) },
+                        errorMessage = state.removeErrors[entry.id]
+                    )
                 }
-                DiscoveryActionRow(
-                    title = displayTitle,
-                    subtitle = subtitle,
-                    hasArtwork = entry.hasArtwork,
-                    artworkPath = entry.artworkPath,
-                    openDescription = stringResource(
-                        R.string.collections_openDescription,
-                        displayTitle
-                    ),
-                    onClick = {
-                        when (entry.kind) {
-                            DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-                            DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                        }
-                    },
-                    actionText = stringResource(
-                        if (isRemoving) {
-                            R.string.collections_removingItem
-                        } else {
-                            R.string.collections_removeItem
-                        }
-                    ),
-                    actionDescription = stringResource(
-                        R.string.collections_removeItemDescription,
-                        displayTitle
-                    ),
-                    actionEnabled = !isRemoving && !state.isMutating,
-                    onAction = { onRemove(entry) },
-                    errorMessage = state.removeErrors[entry.id]
-                )
             }
         }
         item {
-            CollectionDetailFooter(loaded = loaded, onLoadMore = onLoadMore)
+            ListingFooter(
+                hasMore = loaded.hasMore,
+                isLoadingMore = loaded.isLoadingMore,
+                loadMoreError = loaded.loadMoreError,
+                endLabel = stringResource(R.string.collections_detailEndOfList),
+                onLoadMore = onLoadMore
+            )
         }
     }
 }
@@ -407,40 +358,4 @@ private fun MutationErrorText(message: String) {
         color = MarinerPalette.Error,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
-}
-
-@Composable
-private fun CollectionDetailFooter(loaded: CollectionDetailState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.collections_detailEndOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
 }

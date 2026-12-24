@@ -13,23 +13,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingLoading
 
 @Composable
 fun DownloadOptionsRoute(
@@ -74,12 +73,15 @@ fun DownloadOptionsScreen(
             onBack = onBack
         )
         when (val content = state.state) {
-            DownloadOptionsState.Loading -> DownloadOptionsLoading(
+            DownloadOptionsState.Loading -> ListingLoading(
+                label = stringResource(R.string.downloads_optionsLoading),
+                description = stringResource(R.string.downloads_optionsLoadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is DownloadOptionsState.Error -> DownloadOptionsError(
+            is DownloadOptionsState.Error -> ListingError(
+                title = stringResource(R.string.downloads_optionsCouldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
                 modifier = Modifier
@@ -99,50 +101,6 @@ fun DownloadOptionsScreen(
                     .weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun DownloadOptionsLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.downloads_optionsLoadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.downloads_optionsLoading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun DownloadOptionsError(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.downloads_optionsCouldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
     }
 }
 

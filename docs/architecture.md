@@ -122,7 +122,8 @@ The server owns the API and data contract. The client uses:
   subtitles, markers, trickplay, next-up, party/live-event, discovery and
   account/onboarding shapes with additive defaults, source-compatible
   constructor ordering for `Person`/`BrowseRequest`/`MediaItem`/`User` and
-  `UserProfile`, bounded preview fetching, tolerant trickplay frame decoding,
+  `UserProfile`, streamed subtitle previews (Retrofit `@Streaming` so the
+  preview reader checks size before buffering), tolerant trickplay frame decoding,
   scoped subtitle/sprite/SSE transport, registry-typed preference JsonElement
   pass-through and typed error mapping for malformed or unknown responses.
 
@@ -366,6 +367,11 @@ the top bar keeps Back and Refresh semantics.
 Reselecting the Downloads tab scrolls to the top, and Back, tab retention,
 account clearing and offline playback stay with the existing shell and
 view-model behavior.
+
+Mobile discovery shares `DiscoveryMediaRow` for poster rows, title fallback
+and metadata formatting. Favorites uses one lazy grid with a single column
+in list mode. `ListingFeedback` renders loading, recovery and paging controls;
+feature state holders own request offsets, cursors and mutation policy.
 
 M2 Discovery adds an auth-safe multi-tab navigation shell with a typed
 `DestinationScopeStore` (`DestinationScopes`) in `core:design` for

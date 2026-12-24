@@ -3,6 +3,7 @@ package blue.mariner.mariner.core.api
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -44,9 +45,20 @@ internal class BodyReadGate {
 internal class TrackingResponseBody(
     private val delegate: ResponseBody,
     private val closed: AtomicBoolean,
-    gate: BodyReadGate? = null
+    gate: BodyReadGate? = null,
+    bytesRead: AtomicLong? = null
 ) : ResponseBody() {
-    private val source by lazy { gate?.wrap(delegate.source()) ?: delegate.source() }
+    private val source by lazy {
+        val input = gate?.wrap(delegate.source()) ?: delegate.source()
+        if (bytesRead == null) {
+            input
+        } else {
+            object : ForwardingSource(input) {
+                override fun read(sink: Buffer, byteCount: Long): Long =
+                    super.read(sink, byteCount).also { if (it > 0) bytesRead.addAndGet(it) }
+            }.buffer()
+        }
+    }
 
     override fun contentType(): MediaType? = delegate.contentType()
 

@@ -103,7 +103,13 @@ class GenresScreenTest {
                                 itemCountLabel = context.getString(R.string.genres_itemCount, 2L)
                             ),
                             entries = listOf(
-                                DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival", "2016"),
+                                DiscoveryEntryUi(
+                                    "m1",
+                                    DiscoveryEntryKind.Item,
+                                    "Arrival",
+                                    subtitle = "2016",
+                                    metadata = " 2016 "
+                                ),
                                 DiscoveryEntryUi("s1", DiscoveryEntryKind.Show, "Show", "2020")
                             ),
                             total = 3,
@@ -120,6 +126,7 @@ class GenresScreenTest {
                 )
             }
         }
+        composeRule.onNodeWithText("2016").assertIsDisplayed()
         composeRule.onNodeWithText("Arrival").performClick()
         composeRule.onNodeWithText("Show").performClick()
         assertEquals("m1", item)

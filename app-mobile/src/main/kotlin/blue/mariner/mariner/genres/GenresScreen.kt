@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,18 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryActionRow
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingLoading
 
 @Composable
 fun GenresRoute(
@@ -74,12 +72,15 @@ fun GenresScreen(
             onBack = onBack
         )
         when (val content = state.state) {
-            GenresState.Loading -> GenresLoading(
+            GenresState.Loading -> ListingLoading(
+                label = stringResource(R.string.genres_loading),
+                description = stringResource(R.string.genres_loadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is GenresState.Error -> GenresError(
+            is GenresState.Error -> ListingError(
+                title = stringResource(R.string.genres_couldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
                 modifier = Modifier
@@ -95,44 +96,6 @@ fun GenresScreen(
                     .weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun GenresLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(contentDescription = stringResource(R.string.genres_loadingAccessibility))
-        Text(
-            text = stringResource(R.string.genres_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun GenresError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.genres_couldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
     }
 }
 

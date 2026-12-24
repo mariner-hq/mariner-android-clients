@@ -25,17 +25,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingLoading
 
 @Composable
 fun PeopleRoute(
@@ -102,7 +102,11 @@ fun PeopleScreen(
                     onClearRoles = onClearRoles,
                     modifier = Modifier.padding(horizontal = MarinerSpacing.lg)
                 )
-                PeopleLoading(modifier = Modifier.fillMaxWidth())
+                ListingLoading(
+                    label = stringResource(R.string.people_loading),
+                    description = stringResource(R.string.people_loadingAccessibility),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             is PeopleState.Error -> Column(
                 modifier = Modifier
@@ -142,26 +146,6 @@ fun PeopleScreen(
                     .weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun PeopleLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(contentDescription = stringResource(R.string.people_loadingAccessibility))
-        Text(
-            text = stringResource(R.string.people_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
@@ -306,7 +290,13 @@ private fun PeopleLoaded(
             }
         }
         item {
-            PeopleFooter(loaded = loaded, onLoadMore = onLoadMore)
+            ListingFooter(
+                hasMore = loaded.hasMore,
+                isLoadingMore = loaded.isLoadingMore,
+                loadMoreError = loaded.loadMoreError,
+                endLabel = stringResource(R.string.people_endOfList),
+                onLoadMore = onLoadMore
+            )
         }
     }
 }
@@ -372,40 +362,4 @@ private fun PeopleRefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
         enabled = !isRefreshing,
         modifier = Modifier.semantics { contentDescription = description }
     )
-}
-
-@Composable
-private fun PeopleFooter(loaded: PeopleState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.people_endOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
 }

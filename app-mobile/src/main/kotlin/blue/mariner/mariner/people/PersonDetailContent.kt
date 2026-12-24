@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -18,21 +17,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
-import blue.mariner.mariner.artwork.ArtworkMediaCard
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.discovery.DiscoveryActionRow
-import blue.mariner.mariner.discovery.DiscoveryEntryKind
-import blue.mariner.mariner.discovery.DiscoveryEntryUi
 import blue.mariner.mariner.discovery.DiscoveryLayout
+import blue.mariner.mariner.discovery.DiscoveryMediaCell
 import blue.mariner.mariner.discovery.DiscoveryQueryBar
+import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.dedupeKey
 import blue.mariner.mariner.discovery.initialsFor
+import blue.mariner.mariner.discovery.mediaColumns
+import blue.mariner.mariner.discovery.openEntry
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 
 @Composable
@@ -53,16 +52,10 @@ internal fun PersonDetailContent(
     onResetQuery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val separator = stringResource(R.string.common_listSeparator)
     val person = (state.person as? PersonRecordState.Loaded)?.person
-    val isGrid = state.query.layout == DiscoveryLayout.Grid
-    val columns = if (isGrid) {
-        GridCells.Adaptive(minSize = MarinerSpacing.minTouchTarget * 3)
-    } else {
-        GridCells.Fixed(1)
-    }
+    val layout = state.query.layout
     LazyVerticalGrid(
-        columns = columns,
+        columns = layout.mediaColumns(),
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
@@ -164,41 +157,13 @@ internal fun PersonDetailContent(
                             )
                         }
                     }
-                } else if (isGrid) {
+                } else {
                     items(
                         items = credits.entries,
-                        key = { "${it.kind.name}-${it.id}" }
+                        key = { it.dedupeKey }
                     ) { entry ->
-                        val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                            .joinToString(separator)
-                            .takeIf { it.isNotEmpty() }
-                        val title = entry.title.ifBlank {
-                            stringResource(R.string.detail_untitled)
-                        }
-                        ArtworkMediaCard(
-                            title = title,
-                            subtitle = subtitle,
-                            artworkContentDescription = if (entry.hasArtwork) {
-                                null
-                            } else {
-                                stringResource(R.string.home_noPosterDescription)
-                            },
-                            artworkPath = entry.artworkPath,
-                            onClick = { openEntry(entry, onOpenItem, onOpenShow) }
-                        )
-                    }
-                } else {
-                    credits.entries.forEach { entry ->
-                        item(
-                            span = { GridItemSpan(maxLineSpan) },
-                            key = "list-${entry.kind.name}-${entry.id}"
-                        ) {
-                            PersonCreditRow(
-                                entry = entry,
-                                separator = separator,
-                                onOpenItem = onOpenItem,
-                                onOpenShow = onOpenShow
-                            )
+                        DiscoveryMediaCell(entry, layout, R.string.people_openDescription) {
+                            openEntry(entry, onOpenItem, onOpenShow)
                         }
                     }
                 }
@@ -207,8 +172,11 @@ internal fun PersonDetailContent(
                     credits.hasMore
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        PersonCreditsFooter(
-                            loaded = credits,
+                        ListingFooter(
+                            hasMore = credits.hasMore,
+                            isLoadingMore = credits.isLoadingMore,
+                            loadMoreError = credits.loadMoreError,
+                            endLabel = stringResource(R.string.people_detailEndOfList),
                             onLoadMore = onLoadMoreCredits
                         )
                     }
@@ -246,74 +214,6 @@ private fun PersonHeader(person: PeopleItemUi?, displayName: String) {
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PersonCreditRow(
-    entry: DiscoveryEntryUi,
-    separator: String,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-        .joinToString(separator)
-        .takeIf { it.isNotEmpty() }
-    val title = entry.title.ifBlank { stringResource(R.string.detail_untitled) }
-    DiscoveryActionRow(
-        title = title,
-        subtitle = subtitle,
-        hasArtwork = entry.hasArtwork,
-        artworkPath = entry.artworkPath,
-        openDescription = stringResource(R.string.people_openDescription, title),
-        onClick = { openEntry(entry, onOpenItem, onOpenShow) }
-    )
-}
-
-private fun openEntry(
-    entry: DiscoveryEntryUi,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    when (entry.kind) {
-        DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-        DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-    }
-}
-
-@Composable
-private fun PersonCreditsFooter(loaded: PersonCreditsState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.people_detailEndOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

@@ -9,7 +9,10 @@ test, and the disabled-test check applies to fixtures too.
 The API streaming suites share `ResponseBodyFixture.kt`. Artwork and subtitle
 cancellation tests hold the reader after its first byte, cancel the job and
 release the read before checking cancellation and closure. Request arrival
-alone does not establish that the client owns a response body.
+alone does not establish that the client owns a response body. Subtitle
+preview tests also count bytes read at the OkHttp boundary: oversized declared
+lengths must fail before reading, and unknown lengths stop at the first buffer
+that crosses the cap.
 
 - Pure Kotlin logic (server address normalization, scope validation, retry
   policy, JSON configuration, session state, playback source selection,

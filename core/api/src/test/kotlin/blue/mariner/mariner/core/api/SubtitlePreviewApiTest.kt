@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.api
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -69,6 +70,7 @@ class SubtitlePreviewApiTest {
         MockWebServer().use { server ->
             val closed = AtomicBoolean(false)
             val oversized = "x".repeat((MarinerApiClient.MAX_SUBTITLE_PREVIEW_BYTES + 1L).toInt())
+            val bytesRead = AtomicLong()
             server.enqueue(
                 MockResponse.Builder()
                     .code(200)
@@ -77,11 +79,12 @@ class SubtitlePreviewApiTest {
                     .build()
             )
             server.start()
-            val client = client(server, closed)
+            val client = client(server, closed, bytesRead = bytesRead)
 
             val error = runCatching { client.previewSubtitle("item-1", request) }.exceptionOrNull()
 
             assertTrue("expected Decoding but was $error", error is MarinerError.Decoding)
+            assertEquals("Reject oversized Content-Length before reading", 0L, bytesRead.get())
             assertTrue(closed.get())
             assertEquals(1, server.requestCount)
         }
@@ -95,15 +98,17 @@ class SubtitlePreviewApiTest {
                 MockResponse.Builder()
                     .code(200)
                     .addHeader("Content-Type", "text/vtt; charset=utf-8")
-                    .chunkedBody("x".repeat(64), 8)
+                    .chunkedBody("x".repeat(32768), 4096)
                     .build()
             )
             server.start()
-            val client = client(server, closed, maxPreviewBytes = 16L)
+            val bytesRead = AtomicLong()
+            val client = client(server, closed, maxPreviewBytes = 16L, bytesRead = bytesRead)
 
             val error = runCatching { client.previewSubtitle("item-1", request) }.exceptionOrNull()
 
             assertTrue("expected Decoding but was $error", error is MarinerError.Decoding)
+            assertTrue("Do not drain the whole chunked body", bytesRead.get() in 1L..8192L)
             assertTrue(closed.get())
             assertEquals(1, server.requestCount)
         }
@@ -223,14 +228,15 @@ class SubtitlePreviewApiTest {
         server: MockWebServer,
         closed: AtomicBoolean,
         maxPreviewBytes: Long = MarinerApiClient.MAX_SUBTITLE_PREVIEW_BYTES,
-        readGate: BodyReadGate? = null
+        readGate: BodyReadGate? = null,
+        bytesRead: AtomicLong? = null
     ): MarinerApiClient {
         val trackingClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val response = chain.proceed(chain.request())
                 val body = response.body
                 response.newBuilder()
-                    .body(TrackingResponseBody(body, closed, readGate))
+                    .body(TrackingResponseBody(body, closed, readGate, bytesRead))
                     .build()
             }
             .build()

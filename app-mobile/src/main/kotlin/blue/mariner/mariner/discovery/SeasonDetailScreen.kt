@@ -29,7 +29,6 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 
 @Composable
@@ -211,9 +210,13 @@ private fun SeasonDetailLoaded(
                     }
                     item(key = "season-detail-episodes-footer") {
                         DetailSectionContainer(viewportWidth = viewportWidth) {
-                            EpisodesFooter(
-                                content = content,
-                                onLoadMore = onLoadMore
+                            ListingFooter(
+                                hasMore = content.hasMore,
+                                isLoadingMore = content.isLoadingMore,
+                                loadMoreError = content.loadMoreError,
+                                endLabel = stringResource(R.string.detail_endOfEpisodes),
+                                onLoadMore = onLoadMore,
+                                contentPadding = PaddingValues()
                             )
                         }
                     }
@@ -284,39 +287,5 @@ private fun SeasonDetailLoaded(
             testTagPrefix = "season-detail",
             modifier = Modifier.align(Alignment.TopCenter)
         )
-    }
-}
-
-@Composable
-private fun EpisodesFooter(content: SeasonDetailState.Loaded, onLoadMore: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            content.loadMoreError != null -> MarinerInlineError(
-                message = content.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            content.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (content.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !content.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.detail_endOfEpisodes),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
-        }
     }
 }
