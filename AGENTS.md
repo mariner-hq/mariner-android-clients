@@ -187,5 +187,9 @@ with an ADR amendment.
 - Licensing/scaffolding: keep `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`,
   `CODE_OF_CONDUCT.md`, `SECURITY.md` and `CHANGELOG.md` in sync with the
   project state.
-- Run `bash scripts/verify.sh --all` before declaring done and report the exact
-  gates that passed.
+- For Android RC work, run focused checks during iteration and
+  `bash scripts/verify.sh --all` once per integration checkpoint. Report the
+  gates that passed. Publish the exact verified tree directly to
+  `feature/android-v1-rc` with a signed, fast-forward commit. Check the
+  remote parent, tree and signature. Leave `main` for final review.
+  No intermediate PR or CI wait is needed.

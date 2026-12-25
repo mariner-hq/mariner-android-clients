@@ -168,7 +168,6 @@ class PlaybackSystemBarsOwnershipTest {
         assertPlaybackBars(scenario)
 
         scenario.moveToState(Lifecycle.State.CREATED)
-        awaitUi()
         assertWindowTheme(
             scenario,
             expectedBackground = MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark),
@@ -202,7 +201,6 @@ class PlaybackSystemBarsOwnershipTest {
         assertPlaybackBars(scenario)
 
         scenario.moveToState(Lifecycle.State.STARTED)
-        awaitUi()
         assertWindowTheme(
             scenario,
             expectedBackground = MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerLight),
@@ -273,7 +271,7 @@ class PlaybackSystemBarsOwnershipTest {
         snapshot: MarinerThemeSnapshot
     ) {
         scenario.onActivity { MarinerThemeRuntime.apply(snapshot, cache = false) }
-        awaitUi()
+        awaitWindow(scenario)
     }
 
     private fun setPlayback(scenario: ActivityScenario<MainActivity>, active: Boolean) {
@@ -315,7 +313,7 @@ class PlaybackSystemBarsOwnershipTest {
         expectedBackground: Color,
         expectDarkIcons: Boolean
     ) {
-        awaitUi()
+        awaitWindow(scenario)
         scenario.onActivity { activity ->
             assertWindowBackground(activity, expectedBackground.toArgb())
             assertIconAppearance(activity, expectDarkIcons)
@@ -429,6 +427,15 @@ class PlaybackSystemBarsOwnershipTest {
             assertEquals(expectDarkIcons, controller.isAppearanceLightNavigationBars)
         } else {
             assertFalse(controller.isAppearanceLightNavigationBars)
+        }
+    }
+
+    private fun awaitWindow(scenario: ActivityScenario<MainActivity>) {
+        // A paused host has no resumed Compose root. Drain its window callbacks directly.
+        if (scenario.state == Lifecycle.State.RESUMED) {
+            awaitUi()
+        } else {
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

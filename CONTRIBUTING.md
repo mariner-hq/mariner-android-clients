@@ -16,6 +16,13 @@ terms.
 By submitting a pull request, you agree that your contribution is licensed
 under those terms.
 
+## Android RC integration
+
+Maintainers integrating Android RC checkpoints run `bash scripts/verify.sh --all`
+locally and publish the tested tree directly to `feature/android-v1-rc`.
+Use a signed fast-forward update and verify the parent and tree afterward.
+Reserve `main` for final review.
+
 ## Before opening a pull request
 
 1. Search existing issues and pull requests before starting work.

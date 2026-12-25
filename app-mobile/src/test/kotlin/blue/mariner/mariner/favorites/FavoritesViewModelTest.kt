@@ -28,7 +28,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -365,53 +364,8 @@ class FavoritesViewModelTest {
     }
 
     @Test
-    fun `removing a favorite shifts pagination so load more does not skip an item`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        val serverItems = (1..21).map { index ->
-            MediaItem(id = "item-$index", title = "Item $index")
-        }.toMutableList()
-        gateway.browseFavoritesHandler = { request ->
-            val start = (request.offset ?: 0L).toInt()
-            val size = (request.limit ?: 20L).toInt()
-            PaginatedMediaItems(
-                items = serverItems.drop(start).take(size),
-                total = serverItems.size.toLong(),
-                offset = request.offset ?: 0L,
-                limit = request.limit ?: 20L
-            )
-        }
-        gateway.removeFavoriteHandler = { id ->
-            serverItems.removeAll { it.id == id }
-        }
-        val viewModel = createViewModel(gateway)
-        viewModel.load()
-        val initial = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.entries?.size == 20
-        }
-        val page = initial.state as FavoritesState.Loaded
-        assertTrue(page.hasMore)
-        assertEquals(20, page.nextOffset)
-
-        viewModel.removeFavorite("item-1")
-        val afterRemove = viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
-            loaded != null && loaded.entries.size == 19 && it.busyItemIds.isEmpty()
-        }
-        val shifted = afterRemove.state as FavoritesState.Loaded
-        assertEquals(20L, shifted.total)
-        assertEquals(19, shifted.nextOffset)
-        assertTrue(shifted.hasMore)
-
-        viewModel.loadMore()
-        val loadedAll = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.hasMore == false
-        }
-        val all = loadedAll.state as FavoritesState.Loaded
-        assertEquals(19L, gateway.browseFavoritesCalls.last().offset)
-        assertEquals((2..21).map { "item-$it" }, all.entries.map { it.id })
-        assertEquals(20L, all.total)
-        assertFalse(all.hasMore)
-    }
+    fun `removing a favorite shifts pagination so load more does not skip an item`() =
+        checkRemoval(RemovalOrder.BeforePaging)
 
     @Test
     fun `refresh failure while load more is in flight clears loading flags`() = runTest {
@@ -724,176 +678,104 @@ class FavoritesViewModelTest {
     }
 
     @Test
-    fun `removal while load more is in flight discards stale pre-removal page`() = runTest {
+    fun `removal while load more is in flight discards stale pre-removal page`() =
+        checkRemoval(RemovalOrder.BeforePageDelivery)
+
+    @Test
+    fun `removal while load more is in flight ignores post-removal empty page`() =
+        checkRemoval(RemovalOrder.BeforePageRead)
+
+    @Test
+    fun `removal finishing after load more applies keeps totals and next offset consistent`() =
+        checkRemoval(RemovalOrder.AfterPaging)
+
+    @Test
+    fun `page arriving during removal preserves busy state until the removal completes`() =
+        checkRemoval(RemovalOrder.DuringRemoval)
+
+    private enum class RemovalOrder {
+        BeforePaging,
+        BeforePageDelivery,
+        BeforePageRead,
+        AfterPaging,
+        DuringRemoval
+    }
+
+    private fun checkRemoval(order: RemovalOrder) = runTest {
         val gateway = FakeDiscoveryBreadthGateway()
-        val serverItems = (1..21).map { index ->
-            MediaItem(id = "item-$index", title = "Item $index")
-        }.toMutableList()
-        val loadMoreStarted = CompletableDeferred<Unit>()
-        val loadMoreGate = CompletableDeferred<Unit>()
+        val items = (1..21).map { MediaItem(id = "item-$it", title = "Item $it") }.toMutableList()
+        val releasePage = CompletableDeferred<Unit>()
+        val releaseRemoval = CompletableDeferred<Unit>()
         gateway.browseFavoritesHandler = { request ->
-            val offset = (request.offset ?: 0L).toInt()
-            val size = (request.limit ?: 20L).toInt()
-            if (offset == 20) {
-                val staleSnapshot = PaginatedMediaItems(
-                    items = serverItems.drop(offset).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset.toLong(),
-                    limit = size.toLong()
-                )
-                loadMoreStarted.complete(Unit)
-                withContext(NonCancellable) { loadMoreGate.await() }
-                staleSnapshot
+            val offset = request.offset ?: 0L
+            val limit = request.limit ?: 20L
+            fun page() = PaginatedMediaItems(
+                items = items.drop(offset.toInt()).take(limit.toInt()),
+                total = items.size.toLong(),
+                offset = offset,
+                limit = limit
+            )
+            if (offset == 20L) {
+                val snapshot = if (order == RemovalOrder.BeforePageRead) null else page()
+                withContext(NonCancellable) { releasePage.await() }
+                snapshot ?: page()
             } else {
-                PaginatedMediaItems(
-                    items = serverItems.drop(offset).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset.toLong(),
-                    limit = size.toLong()
-                )
+                page()
             }
         }
-        gateway.removeFavoriteHandler = { id -> serverItems.removeAll { it.id == id } }
+        gateway.removeFavoriteHandler = { id ->
+            releaseRemoval.await()
+            items.removeAll { it.id == id }
+        }
         val viewModel = createViewModel(gateway)
+        fun loaded(): FavoritesState.Loaded = viewModel.uiState.value.state as FavoritesState.Loaded
+        fun requestPage() {
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertEquals(20L, gateway.browseFavoritesCalls.last().offset)
+            assertTrue(loaded().isLoadingMore)
+        }
+        fun deliverPage() {
+            releasePage.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(21, loaded().entries.size)
+            assertFalse(loaded().isLoadingMore)
+        }
         viewModel.load()
-        viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.nextOffset == 20
-        }
-        viewModel.loadMore()
-        loadMoreStarted.await()
+        advanceUntilIdle()
+        assertEquals(20, loaded().entries.size)
+        assertEquals(20, loaded().nextOffset)
+        assertTrue(loaded().hasMore)
+        if (order != RemovalOrder.BeforePaging) requestPage()
+        if (order == RemovalOrder.AfterPaging) deliverPage()
         viewModel.removeFavorite("item-1")
-        viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
-            loaded != null && loaded.entries.size == 19 && it.busyItemIds.isEmpty()
+        advanceUntilIdle()
+        if (order == RemovalOrder.DuringRemoval) deliverPage()
+        assertEquals(setOf("item-1"), viewModel.uiState.value.busyItemIds)
+        releaseRemoval.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.busyItemIds.isEmpty())
+        if (!releasePage.isCompleted) {
+            // Drain the late response before checking that it cannot restore the old offset.
+            releasePage.complete(Unit)
+            advanceUntilIdle()
+            val shifted = loaded()
+            assertEquals((2..20).map { "item-$it" }, shifted.entries.map { it.id })
+            assertEquals(20L, shifted.total)
+            assertEquals(19, shifted.nextOffset)
+            assertTrue(shifted.hasMore)
+            assertFalse(shifted.isLoadingMore)
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertEquals(19L, gateway.browseFavoritesCalls.last().offset)
         }
-        loadMoreGate.complete(Unit)
-        val afterStale = viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
-            loaded != null && !loaded.isLoadingMore
-        }.state as FavoritesState.Loaded
-        assertEquals((2..20).map { "item-$it" }, afterStale.entries.map { it.id })
-        assertEquals(20L, afterStale.total)
-        assertEquals(19, afterStale.nextOffset)
-        assertTrue(afterStale.hasMore)
-
-        viewModel.loadMore()
-        val all = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.hasMore == false
-        }.state as FavoritesState.Loaded
-        assertEquals(19L, gateway.browseFavoritesCalls.last().offset)
+        val all = loaded()
         assertEquals((2..21).map { "item-$it" }, all.entries.map { it.id })
         assertEquals(20L, all.total)
         assertEquals(20, all.nextOffset)
         assertFalse(all.hasMore)
+        assertFalse(all.isLoadingMore)
     }
-
-    @Test
-    fun `removal while load more is in flight ignores post-removal empty page`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        val serverItems = (1..21).map { index ->
-            MediaItem(id = "item-$index", title = "Item $index")
-        }.toMutableList()
-        val loadMoreStarted = CompletableDeferred<Unit>()
-        val loadMoreGate = CompletableDeferred<Unit>()
-        gateway.browseFavoritesHandler = { request ->
-            val offset = (request.offset ?: 0L).toInt()
-            val size = (request.limit ?: 20L).toInt()
-            if (offset == 20) {
-                loadMoreStarted.complete(Unit)
-                withContext(NonCancellable) { loadMoreGate.await() }
-                PaginatedMediaItems(
-                    items = serverItems.drop(offset).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset.toLong(),
-                    limit = size.toLong()
-                )
-            } else {
-                PaginatedMediaItems(
-                    items = serverItems.drop(offset).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset.toLong(),
-                    limit = size.toLong()
-                )
-            }
-        }
-        gateway.removeFavoriteHandler = { id -> serverItems.removeAll { it.id == id } }
-        val viewModel = createViewModel(gateway)
-        viewModel.load()
-        viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.nextOffset == 20
-        }
-        viewModel.loadMore()
-        loadMoreStarted.await()
-        viewModel.removeFavorite("item-1")
-        viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
-            loaded != null && loaded.entries.size == 19 && it.busyItemIds.isEmpty()
-        }
-        loadMoreGate.complete(Unit)
-        val afterStale = viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
-            loaded != null && !loaded.isLoadingMore
-        }.state as FavoritesState.Loaded
-        assertEquals((2..20).map { "item-$it" }, afterStale.entries.map { it.id })
-        assertEquals(20L, afterStale.total)
-        assertEquals(19, afterStale.nextOffset)
-        assertTrue(afterStale.hasMore)
-
-        viewModel.loadMore()
-        val all = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.hasMore == false
-        }.state as FavoritesState.Loaded
-        assertEquals((2..21).map { "item-$it" }, all.entries.map { it.id })
-        assertEquals(20L, all.total)
-        assertFalse(all.hasMore)
-    }
-
-    @Test
-    fun `removal finishing after load more applies keeps totals and next offset consistent`() =
-        runTest {
-            val gateway = FakeDiscoveryBreadthGateway()
-            val serverItems = (1..21).map { index ->
-                MediaItem(id = "item-$index", title = "Item $index")
-            }.toMutableList()
-            val removeStarted = CompletableDeferred<Unit>()
-            val removeGate = CompletableDeferred<Unit>()
-            gateway.browseFavoritesHandler = { request ->
-                val offset = (request.offset ?: 0L).toInt()
-                val size = (request.limit ?: 20L).toInt()
-                PaginatedMediaItems(
-                    items = serverItems.drop(offset).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset.toLong(),
-                    limit = size.toLong()
-                )
-            }
-            gateway.removeFavoriteHandler = { id ->
-                removeStarted.complete(Unit)
-                withContext(NonCancellable) { removeGate.await() }
-                serverItems.removeAll { it.id == id }
-            }
-            val viewModel = createViewModel(gateway)
-            viewModel.load()
-            viewModel.uiState.awaitState {
-                (it.state as? FavoritesState.Loaded)?.nextOffset == 20
-            }
-            viewModel.loadMore()
-            viewModel.uiState.awaitState {
-                (it.state as? FavoritesState.Loaded)?.entries?.size == 21
-            }
-            viewModel.removeFavorite("item-1")
-            removeStarted.await()
-            removeGate.complete(Unit)
-            val afterRemove = viewModel.uiState.awaitState {
-                val loaded = it.state as? FavoritesState.Loaded
-                loaded != null && it.busyItemIds.isEmpty() && loaded.entries.size == 20
-            }.state as FavoritesState.Loaded
-            assertEquals((2..21).map { "item-$it" }, afterRemove.entries.map { it.id })
-            assertEquals(20L, afterRemove.total)
-            assertEquals(20, afterRemove.nextOffset)
-            assertFalse(afterRemove.hasMore)
-            assertFalse(afterRemove.isLoadingMore)
-        }
 
     private fun createViewModel(
         gateway: FakeDiscoveryBreadthGateway,
@@ -907,7 +789,4 @@ class FavoritesViewModelTest {
         errorMessages = MarinerErrorMessages(context),
         context = context
     )
-
-    @Suppress("unused")
-    private fun nullFilter(): JsonNull = JsonNull
 }

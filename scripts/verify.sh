@@ -148,8 +148,15 @@ fi
 
 echo "=== Mariner Android verification ==="
 printf 'Gates: %s\n' "${gates[*]}"
+started=$SECONDS
 for gate in "${gates[@]}"; do
     echo "--- $gate"
-    bash "scripts/verify/$gate.sh"
+    gate_started=$SECONDS
+    status=0
+    bash "scripts/verify/$gate.sh" || status=$?
+    printf 'Time: %s %ds (total %ds)\n' "$gate" "$((SECONDS - gate_started))" "$((SECONDS - started))"
+    if [ "$status" -ne 0 ]; then
+        exit "$status"
+    fi
 done
 echo "Verification passed"

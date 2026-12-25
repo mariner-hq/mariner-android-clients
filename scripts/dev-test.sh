@@ -18,7 +18,6 @@ cleanup() {
         rm -rf "$dir"
     done
 }
-trap cleanup EXIT
 fail_test() {
     echo "dev-test: FAIL: $*" >&2
     exit 1
@@ -552,17 +551,31 @@ test_scrcpy_startup_failure_fails_clearly() {
     pass_test "scrcpy startup failure fails clearly instead of reporting false success"
 }
 
-test_new_mobile_avd_is_configured_and_launches
-test_tv_target_configures_tv_avd
-test_existing_stopped_avd_is_repaired_and_data_preserved
-test_running_misconfigured_avd_requires_restart
-test_running_configured_avd_reused_without_edit
-test_gpu_mode_overrides
-test_wayland_scrcpy_cold_launch_is_headless
-test_wayland_scrcpy_from_local_bin
-test_wayland_without_scrcpy_falls_back_to_visible
-test_running_headless_reattaches_preview_without_duplicates
-test_external_serial_scrcpy_is_detected
-test_running_headless_without_scrcpy_fails_clearly
-test_scrcpy_startup_failure_fails_clearly
+# Each case owns a fake SDK and its own child processes. Keep cleanup local
+# to the subshell, and reap every case even when an earlier one failed.
+cases=(
+    test_new_mobile_avd_is_configured_and_launches
+    test_tv_target_configures_tv_avd
+    test_existing_stopped_avd_is_repaired_and_data_preserved
+    test_running_misconfigured_avd_requires_restart
+    test_running_configured_avd_reused_without_edit
+    test_gpu_mode_overrides
+    test_wayland_scrcpy_cold_launch_is_headless
+    test_wayland_scrcpy_from_local_bin
+    test_wayland_without_scrcpy_falls_back_to_visible
+    test_running_headless_reattaches_preview_without_duplicates
+    test_external_serial_scrcpy_is_detected
+    test_running_headless_without_scrcpy_fails_clearly
+    test_scrcpy_startup_failure_fails_clearly
+)
+pids=()
+for test_case in "${cases[@]}"; do
+    (trap cleanup EXIT; "$test_case") &
+    pids+=("$!")
+done
+failed=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
+done
+if [ "$failed" -ne 0 ]; then exit 1; fi
 echo "dev-test: all dev launcher tests passed"
