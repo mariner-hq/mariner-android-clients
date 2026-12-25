@@ -4,11 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,7 +23,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +33,7 @@ import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvErrorState
 import blue.mariner.mariner.tv.components.TvLoadingState
 import blue.mariner.mariner.tv.components.TvNoticeBanner
-import blue.mariner.mariner.tv.navigation.LocalTvContentBleed
+import blue.mariner.mariner.tv.navigation.LocalTvBleedInsets
 
 @Stable
 internal class TvHomeFocusTracker {
@@ -88,27 +87,38 @@ fun TvHomeScreen(
     onPlay: (String, String) -> Unit = { _, _ -> }
 ) {
     val focusTracker = remember { TvHomeFocusTracker() }
-    val loadedSpotlight = (state.state as? TvHomeState.Loaded)?.content?.spotlight
-    val bleed = LocalTvContentBleed.current
+    val loaded = (state.state as? TvHomeState.Loaded)?.content
+    val insets = LocalTvBleedInsets.current
+    val feedVisible = loaded != null && !loaded.isEmpty
+    val frame = when {
+        insets == null -> Modifier.safeDrawingPadding()
+        feedVisible -> Modifier
+        else -> Modifier.padding(insets)
+    }
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MarinerPalette.Background)
-            .then(if (bleed) Modifier else Modifier.safeDrawingPadding())
+        modifier = modifier.fillMaxSize().background(MarinerPalette.Background).then(frame)
     ) {
-        if (loadedSpotlight == null && state.displayName.isNotBlank()) {
+        if (loaded?.spotlight == null && state.displayName.isNotBlank()) {
+            val identityFrame = if (feedVisible && insets != null) {
+                val direction = LocalLayoutDirection.current
+                Modifier.padding(
+                    start = insets.calculateStartPadding(direction),
+                    end = insets.calculateEndPadding(direction),
+                    top = insets.calculateTopPadding()
+                )
+            } else {
+                Modifier
+            }
             TvHomeIdentity(
                 displayName = state.displayName,
                 style = MaterialTheme.typography.bodyMedium,
                 iconSize = MarinerSpacing.xl,
                 contentColor = MarinerPalette.OnSurfaceVariant,
                 iconTint = MarinerPalette.OnSurfaceVariant,
-                modifier = Modifier
-                    .then(if (bleed) Modifier.safeDrawingPadding() else Modifier)
-                    .padding(
-                        horizontal = MarinerSpacing.lg,
-                        vertical = MarinerSpacing.md
-                    )
+                modifier = identityFrame.padding(
+                    horizontal = MarinerSpacing.lg,
+                    vertical = MarinerSpacing.md
+                )
             )
         }
         when (val contentState = state.state) {
@@ -117,7 +127,6 @@ fun TvHomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .then(if (bleed) Modifier.safeDrawingPadding() else Modifier)
             )
             is TvHomeState.Error -> TvErrorState(
                 title = stringResource(R.string.tvHome_couldNotLoad),
@@ -126,7 +135,6 @@ fun TvHomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .then(if (bleed) Modifier.safeDrawingPadding() else Modifier)
             )
             is TvHomeState.Loaded -> TvHomeLoaded(
                 state = contentState,
@@ -156,11 +164,8 @@ private fun TvHomeLoaded(
     modifier: Modifier = Modifier
 ) {
     if (state.content.isEmpty) {
-        val bleed = LocalTvContentBleed.current
         Column(
-            modifier = modifier
-                .then(if (bleed) Modifier.safeDrawingPadding() else Modifier)
-                .padding(MarinerSpacing.lg),
+            modifier = modifier.padding(MarinerSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -189,7 +194,7 @@ private fun TvHomeLoaded(
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
-        val bleed = LocalTvContentBleed.current
+        val insets = LocalTvBleedInsets.current
         val fontScale = density.fontScale
         val metrics = remember(maxHeight, fontScale) {
             TvHomeLayoutMetrics.resolve(viewportHeight = maxHeight, fontScale = fontScale)
@@ -200,43 +205,17 @@ private fun TvHomeLoaded(
                 containerSizePx = constraints.maxHeight.toFloat()
             )
         }
-        val canvasInsets = if (bleed) {
-            val isRtl = layoutDirection == LayoutDirection.Rtl
-            val safeDrawing = WindowInsets.safeDrawing
-            val overscanHorizontal =
-                maxWidth * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
-            val overscanVertical =
-                maxHeight * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION
-            val systemLeft = with(density) {
-                safeDrawing.getLeft(density, layoutDirection).toDp()
-            }
-            val systemRight = with(density) {
-                safeDrawing.getRight(density, layoutDirection).toDp()
-            }
-            val systemTop = with(density) { safeDrawing.getTop(density).toDp() }
-            val systemBottom = with(density) { safeDrawing.getBottom(density).toDp() }
-            val safeLeft = maxOf(overscanHorizontal, systemLeft)
-            val safeRight = maxOf(overscanHorizontal, systemRight)
-            val safeTop = maxOf(overscanVertical, systemTop)
-            val safeBottom = maxOf(overscanVertical, systemBottom)
-            val safeStart = if (isRtl) safeRight else safeLeft
-            val safeEnd = if (isRtl) safeLeft else safeRight
-            TvHomeCanvasInsets(
-                bleed = true,
-                contentStart = safeStart + MarinerSpacing.tvNavigationRailWidth,
-                contentEnd = safeEnd,
-                top = safeTop,
-                bottom = safeBottom
-            )
-        } else {
-            TvHomeCanvasInsets(
-                bleed = false,
-                contentStart = 0.dp,
-                contentEnd = 0.dp,
-                top = 0.dp,
-                bottom = 0.dp
-            )
-        }
+        val canvasInsets = TvHomeCanvasInsets(
+            bleed = insets != null,
+            contentStart = insets?.calculateStartPadding(layoutDirection) ?: 0.dp,
+            contentEnd = insets?.calculateEndPadding(layoutDirection) ?: 0.dp,
+            top = if (state.content.spotlight == null && displayName.isNotBlank()) {
+                0.dp
+            } else {
+                insets?.calculateTopPadding() ?: 0.dp
+            },
+            bottom = insets?.calculateBottomPadding() ?: 0.dp
+        )
         TvHomeFeed(
             state = state,
             displayName = displayName,

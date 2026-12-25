@@ -39,6 +39,7 @@ On TV, you can continue paging through a season or library after a refresh
 interrupts loading the next page.
 
 TV Search, Library and Account keep controls inside the TV overscan margins.
+Home keeps the signed-in name clear of the rail while loading or showing an error.
 Library cards pair each name and count with a movie, TV, music or library icon.
 Search keeps Back, the query and Search on one row to leave more room
 for results. Press Up from the query to reach Back. Submitting a search

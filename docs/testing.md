@@ -86,6 +86,9 @@ that crosses the cap.
   genre, library, person search and person name lookups against Browse,
   Favorites and person credits. Each case checks the replacement account
   survives and no expiry is dispatched.
+- Favorites tests control when the server reads and delivers a page relative
+  to removal. They check busy state, shifted offsets, totals and item order
+  after late responses have drained.
 - `DistinctPagesTest` counts key reads across 500 overlapping pages and checks
   that retries and removals can branch without changing published snapshots.
 - TV Browse checks library names, counts and accessible category labels,
@@ -438,7 +441,9 @@ that crosses the cap.
   from Library to Browse and every discovery destination with Back returning
   to the hub, confirm no duplicate Home load or eager artwork fetch, and
   measure wide tablet rail-safe library cover and Discover bounds.
-  Mobile Library Browse tests cover the adaptive lazy poster grid and list
+  Mobile Library Browse tests share one shell fixture for layout, individual
+  failures and combined recovery transitions across the same device sizes.
+  Layout tests cover the adaptive lazy poster grid and list
   rows: phone portrait three-column dense bounds, compact phone long-title
   wrapping inside cards, compact landscape 640x360 with status and navigation
   insets measuring the unified single-row header height, the readable first
@@ -746,6 +751,8 @@ that crosses the cap.
   horizontal artwork peeks remain, focused last-card activation lands fully
   safe with enabled focus, and pure visible-slice bounds cover both overflow
   sides and offscreen cards.
+  Home shell tests check that the signed-in identity clears both the compact
+  rail and top crop during loading and an RTL large-text error.
   `TvContrastFixture` shares theme cases and measurement output between the
   hero and action suites. Hero tests render full-shell Home and item detail
   screens across embedded, production server and low-contrast custom themes,

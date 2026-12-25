@@ -268,6 +268,31 @@ class TvHomeInstalledFixesTest {
     }
 
     @Test
+    fun `loading identity clears the compact rail and top crop`() {
+        setShellHome(TvHomeUiState(displayName = "Alex", state = TvHomeState.Loading))
+        assertIdentityVisible(rtl = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w962dp-h541dp-213dpi", fontScale = 2f)
+    fun `rtl error identity clears the compact rail and top crop`() {
+        setShellHome(
+            TvHomeUiState(displayName = "Alex", state = TvHomeState.Error("Offline")),
+            rtl = true
+        )
+        assertIdentityVisible(rtl = true)
+    }
+
+    private fun assertIdentityVisible(rtl: Boolean) {
+        val safe = fivePercentSafeCrop(composeRule.onRoot().getUnclippedBoundsInRoot())
+        val name = composeRule.onNodeWithText("Alex").getUnclippedBoundsInRoot()
+        val rail = MarinerSpacing.tvNavigationRailWidth.value
+        val gap = if (rtl) safe.right - name.right.value else name.left.value - safe.left
+        assertTrue("identity overlaps the rail: $name", gap >= rail - 1f)
+        assertTrue("identity crosses the top crop: $name", name.top.value >= safe.top - 1f)
+    }
+
+    @Test
     fun `refresh error keeps continue shelf heading whole or below fold and reachable`() {
         val notice = context.getString(R.string.tvHome_refreshFailed)
         setShellHome(state(refreshError = notice))

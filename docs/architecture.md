@@ -914,6 +914,8 @@ keeps rail brand, markers, rings, icons and labels inside overscan margins
 and protects all four edges of Search, Browse and Account. The destination
 selects its `TvContentFrame`: detail lists keep full-height scroll bounds
 and apply vertical margins themselves, while Home draws behind the rail.
+The shell passes its measured safe padding to Home for the hero, shelves
+and signed-in identity, including loading, empty and error states.
 `TvSearchQuery` keeps Back, the field and Submit in one row.
 Up from the field reaches Back. Both submission paths commit current text
 and dismiss the keyboard. The TV Search query uses the explicit non-sensitive

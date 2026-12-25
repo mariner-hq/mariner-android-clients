@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -58,7 +59,7 @@ internal val TvDestination.contentFrame: TvContentFrame
         is TvDestination.SeasonDetail -> TvContentFrame.FullHeight
     }
 
-internal val LocalTvContentBleed = staticCompositionLocalOf { false }
+internal val LocalTvBleedInsets = staticCompositionLocalOf<PaddingValues?> { null }
 
 /**
  * Remote-first TV shell that keeps a persistent compact rail beside content and
@@ -108,8 +109,7 @@ internal fun TvNavigationShell(
                 activeFocusState.clearPendingContentRestore()
                 focusRequesters[selected]?.requestFocus()
             }
-        ),
-        LocalTvContentBleed provides (contentFrame == TvContentFrame.Bleed)
+        )
     ) {
         BoxWithConstraints(
             modifier = modifier
@@ -188,23 +188,24 @@ internal fun TvNavigationShell(
                         )
                     }
             ) {
-                val insetVertically = contentFrame == TvContentFrame.Safe
-                val contentModifier = if (contentFrame == TvContentFrame.Bleed) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = safeStart + MarinerSpacing.tvNavigationRailWidth,
-                            top = if (insetVertically) safeTop else systemTop,
-                            end = safeEnd,
-                            bottom = if (insetVertically) safeBottom else systemBottom
-                        )
-                }
+                val fullHeight = contentFrame == TvContentFrame.FullHeight
+                val contentInsets = PaddingValues(
+                    start = safeStart + MarinerSpacing.tvNavigationRailWidth,
+                    top = if (fullHeight) systemTop else safeTop,
+                    end = safeEnd,
+                    bottom = if (fullHeight) systemBottom else safeBottom
+                )
+                val bleed = contentFrame == TvContentFrame.Bleed
+                val contentModifier = if (bleed) Modifier else Modifier.padding(contentInsets)
                 Box(
-                    modifier = contentModifier.focusRequester(contentEntryFocus)
+                    modifier = Modifier.fillMaxSize().then(
+                        contentModifier
+                    ).focusRequester(contentEntryFocus)
                 ) {
-                    content()
+                    CompositionLocalProvider(
+                        LocalTvBleedInsets provides contentInsets.takeIf { bleed },
+                        content = content
+                    )
                 }
                 Box(
                     modifier = Modifier
