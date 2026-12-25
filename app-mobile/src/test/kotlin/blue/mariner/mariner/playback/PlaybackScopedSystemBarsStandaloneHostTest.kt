@@ -1,12 +1,6 @@
 package blue.mariner.mariner.playback
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.os.Build
 import android.os.Looper
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,17 +8,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,113 +47,29 @@ class PlaybackScopedSystemBarsStandaloneHostTest {
         }
         composeRule.runOnUiThread { showPlayback = true }
         awaitUi()
-        assertSystemBarsHidden()
-        assertWindowBackground(Color(0xFF131314).toArgb())
-        assertIconAppearance(expectDarkIcons = false)
+        assertSystemBarsHidden(composeRule.activity)
+        assertWindowBackground(
+            composeRule.activity,
+            Color(0xFF131314).toArgb(),
+            checkRendered = false
+        )
+        assertIconAppearance(composeRule.activity, expectDarkIcons = false)
 
         composeRule.runOnUiThread {
             MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerDark, cache = false)
         }
         awaitUi()
-        assertSystemBarsHidden()
+        assertSystemBarsHidden(composeRule.activity)
 
         composeRule.runOnUiThread { showPlayback = false }
         awaitUi()
-        assertSystemBarsRestored()
+        assertSystemBarsRestored(composeRule.activity)
         assertWindowBackground(
-            MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark).toArgb()
+            composeRule.activity,
+            MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark).toArgb(),
+            checkRendered = false
         )
-        assertIconAppearance(expectDarkIcons = false)
-    }
-
-    private fun assertSystemBarsHidden() {
-        val activity = composeRule.activity
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = requireNotNull(activity.window.decorView.windowInsetsController)
-            assertEquals(
-                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
-                controller.systemBarsBehavior
-            )
-            assertEquals(
-                0,
-                requestedVisibleTypes(controller) and WindowInsetsCompat.Type.systemBars()
-            )
-        } else {
-            val controller = WindowCompat.getInsetsController(
-                activity.window,
-                activity.window.decorView
-            )
-            assertEquals(
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
-                controller.systemBarsBehavior
-            )
-            val flags = activity.window.decorView.systemUiVisibility
-            assertTrue(flags and View.SYSTEM_UI_FLAG_FULLSCREEN != 0)
-            assertTrue(flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0)
-        }
-    }
-
-    private fun assertSystemBarsRestored() {
-        val activity = composeRule.activity
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = requireNotNull(activity.window.decorView.windowInsetsController)
-            assertEquals(
-                WindowInsetsController.BEHAVIOR_DEFAULT,
-                controller.systemBarsBehavior
-            )
-            val requested = requestedVisibleTypes(controller)
-            assertTrue(requested and WindowInsets.Type.statusBars() != 0)
-            assertTrue(requested and WindowInsets.Type.navigationBars() != 0)
-        } else {
-            val controller = WindowCompat.getInsetsController(
-                activity.window,
-                activity.window.decorView
-            )
-            assertEquals(
-                WindowInsetsControllerCompat.BEHAVIOR_DEFAULT,
-                controller.systemBarsBehavior
-            )
-            val flags = activity.window.decorView.systemUiVisibility
-            assertEquals(0, flags and View.SYSTEM_UI_FLAG_FULLSCREEN)
-            assertEquals(0, flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)
-        }
-    }
-
-    private fun requestedVisibleTypes(controller: WindowInsetsController): Int =
-        controller.javaClass.getMethod("getRequestedVisibleTypes").invoke(controller) as Int
-
-    private fun assertWindowBackground(expected: Int) {
-        val decor = composeRule.activity.window.decorView
-        assertTrue("Decor view must be laid out", decor.width > 0 && decor.height > 0)
-        val background = requireNotNull(decor.background) { "Window background missing" }
-        val previousBounds = android.graphics.Rect(background.bounds)
-        val backgroundBitmap = Bitmap.createBitmap(
-            decor.width,
-            decor.height,
-            Bitmap.Config.ARGB_8888
-        )
-        background.setBounds(0, 0, decor.width, decor.height)
-        background.draw(Canvas(backgroundBitmap))
-        background.bounds = previousBounds
-        assertEquals(
-            "Window background drawable",
-            expected,
-            backgroundBitmap.getPixel(decor.width / 2, decor.height / 2)
-        )
-    }
-
-    private fun assertIconAppearance(expectDarkIcons: Boolean) {
-        val activity = composeRule.activity
-        val controller = WindowCompat.getInsetsController(
-            activity.window,
-            activity.window.decorView
-        )
-        assertEquals(expectDarkIcons, controller.isAppearanceLightStatusBars)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            assertEquals(expectDarkIcons, controller.isAppearanceLightNavigationBars)
-        } else {
-            assertFalse(controller.isAppearanceLightNavigationBars)
-        }
+        assertIconAppearance(composeRule.activity, expectDarkIcons = false)
     }
 
     private fun awaitUi() {

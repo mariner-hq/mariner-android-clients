@@ -2,110 +2,37 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
-import androidx.activity.ComponentDialog
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibilityManager
-import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.dp
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
-import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h640dp")
-class PlaybackImmersiveControlsTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val accessibilityManager = RecordingAccessibilityManager()
-    private var virtualNowMs = 0L
-
-    private fun controls(): PlaybackControlsVisibility =
-        PlaybackControlsVisibility(clockMs = { virtualNowMs })
-
-    private fun setPlaybackContent(
-        accessibility: ComposeAccessibilityManager = accessibilityManager,
-        content: @Composable () -> Unit
-    ) {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalAccessibilityManager provides accessibility) {
-                MarinerTheme {
-                    content()
-                }
-            }
-        }
-    }
-
-    private fun advance(controls: PlaybackControlsVisibility, deltaMs: Long) {
-        virtualNowMs += deltaMs
-        composeRule.runOnIdle { controls.onIdleTimeout() }
-        composeRule.waitForIdle()
-    }
-
-    private fun assertVisible() {
-        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_pauseDescription)
-        ).assertIsDisplayed()
-    }
-
-    private fun assertHidden() {
-        composeRule.onNodeWithText("Arrival").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
-            .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_pauseDescription)
-        ).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_playDescription)
-        ).assertDoesNotExist()
-    }
-
+internal class PlaybackImmersiveControlsTest : PlaybackControlsFixture() {
     @Test
     fun `steady idle hides overlay under progress ticks and tap reveals without activation`() {
         val controls = controls()
@@ -120,18 +47,17 @@ class PlaybackImmersiveControlsTest {
             )
         )
         setPlaybackContent {
-            PlaybackScreenContent(
+            Player(
+                controls,
                 state = uiState,
                 callbacks = playbackCallbacks.copy(
                     onTogglePlayPause = { toggles += 1 },
                     onSeek = { seeks += it }
-                ),
-                controls = controls,
-                touchExplorationEnabled = false
+                )
             )
         }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
         val seekDescription = context.getString(
             R.string.playback_seekDescription,
@@ -149,13 +75,13 @@ class PlaybackImmersiveControlsTest {
         assertTrue(accessibilityManager.lastContainsControls)
 
         advance(controls, 2_000L)
-        assertVisible()
+        assertTransportVisible()
         composeRule.runOnIdle { uiState = uiState.copy(positionMs = 40_000L) }
         composeRule.waitForIdle()
         advance(controls, 999L)
-        assertVisible()
+        assertTransportVisible()
         advance(controls, 1L)
-        assertHidden()
+        assertTransportHidden()
         composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.playback_seekDescription, "0:40", "2:00")
@@ -163,11 +89,11 @@ class PlaybackImmersiveControlsTest {
 
         composeRule.onRoot().performTouchInput { click() }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         composeRule.onRoot().performTouchInput { click() }
-        assertHidden()
+        assertTransportHidden()
         composeRule.onRoot().performTouchInput { click() }
-        assertVisible()
+        assertTransportVisible()
         composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
         assertEquals(0, toggles)
         assertTrue(seeks.isEmpty())
@@ -178,15 +104,13 @@ class PlaybackImmersiveControlsTest {
         val controls = controls()
         val seeks = mutableListOf<Long>()
         setPlaybackContent {
-            PlaybackScreenContent(
-                state = playingVideo,
-                callbacks = playbackCallbacks.copy(onSeek = { seeks += it }),
-                controls = controls,
-                touchExplorationEnabled = false
+            Player(
+                controls,
+                callbacks = playbackCallbacks.copy(onSeek = { seeks += it })
             )
         }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         val seekNode = composeRule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
         )
@@ -196,16 +120,16 @@ class PlaybackImmersiveControlsTest {
         }
         composeRule.waitForIdle()
         advance(controls, 5_000L)
-        assertVisible()
+        assertTransportVisible()
         composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
             .performTouchInput { up() }
         composeRule.waitForIdle()
         assertTrue(seeks.isNotEmpty())
         assertTrue(seeks.last() > 30_000L)
         advance(controls, 2_999L)
-        assertVisible()
+        assertTransportVisible()
         advance(controls, 1L)
-        assertHidden()
+        assertTransportHidden()
     }
 
     @Test
@@ -213,16 +137,14 @@ class PlaybackImmersiveControlsTest {
         val controls = controls()
         var uiState by mutableStateOf(playingVideo)
         setPlaybackContent {
-            PlaybackScreenContent(
-                state = uiState,
-                callbacks = playbackCallbacks,
-                controls = controls,
-                touchExplorationEnabled = false
+            Player(
+                controls,
+                state = uiState
             )
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
-        assertHidden()
+        assertTransportHidden()
 
         composeRule.runOnIdle { uiState = uiState.copy(isPlaying = false) }
         composeRule.waitForIdle()
@@ -237,7 +159,7 @@ class PlaybackImmersiveControlsTest {
         composeRule.runOnIdle { uiState = playingVideo }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
-        assertHidden()
+        assertTransportHidden()
 
         composeRule.runOnIdle {
             uiState = playingVideo.copy(phase = PlaybackUiPhase.Buffering)
@@ -269,14 +191,13 @@ class PlaybackImmersiveControlsTest {
             )
         )
         setPlaybackContent {
-            PlaybackScreenContent(
+            Player(
+                controls,
                 state = uiState,
                 callbacks = playbackCallbacks.copy(
                     onRetry = { retries += 1 },
                     onTogglePlayPause = { toggles += 1 }
-                ),
-                controls = controls,
-                touchExplorationEnabled = false
+                )
             )
         }
         composeRule.waitForIdle()
@@ -316,10 +237,10 @@ class PlaybackImmersiveControlsTest {
             context.getString(R.string.playback_pauseDescription)
         ).assertIsDisplayed()
         advance(controls, 3_000L)
-        assertHidden()
+        assertTransportHidden()
         composeRule.onRoot().performTouchInput { click() }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         assertEquals(0, toggles)
     }
 
@@ -337,20 +258,20 @@ class PlaybackImmersiveControlsTest {
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
-        assertHidden()
+        assertTransportHidden()
 
         composeRule.runOnIdle { touchExplorationEnabled = true }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         advance(controls, 60_000L)
-        assertVisible()
+        assertTransportVisible()
 
         composeRule.runOnIdle { touchExplorationEnabled = false }
         composeRule.waitForIdle()
         advance(controls, 2_999L)
-        assertVisible()
+        assertTransportVisible()
         advance(controls, 1L)
-        assertHidden()
+        assertTransportHidden()
     }
 
     @Test
@@ -360,12 +281,7 @@ class PlaybackImmersiveControlsTest {
             recommendedTimeout = { original -> original + 4_000L }
         }
         setPlaybackContent(accessibility = recommended) {
-            PlaybackScreenContent(
-                state = playingVideo,
-                callbacks = playbackCallbacks,
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            Player(controls)
         }
         composeRule.waitForIdle()
         assertTrue(recommended.requestedTimeouts.isNotEmpty())
@@ -377,9 +293,9 @@ class PlaybackImmersiveControlsTest {
         assertTrue(recommended.lastContainsText)
         assertTrue(recommended.lastContainsControls)
         advance(controls, 6_999L)
-        assertVisible()
+        assertTransportVisible()
         advance(controls, 1L)
-        assertHidden()
+        assertTransportHidden()
     }
 
     @Test
@@ -407,11 +323,11 @@ class PlaybackImmersiveControlsTest {
             )
         }
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
         assertEquals(listOf(3_000L), recommended.requestedTimeouts)
         ShadowSystemClock.advanceBy(Duration.ofMillis(60_000L))
         composeRule.waitForIdle()
-        assertVisible()
+        assertTransportVisible()
 
         composeRule.runOnIdle {
             Shadows.shadowOf(androidAccessibilityManager).setTouchExplorationEnabled(false)
@@ -421,7 +337,7 @@ class PlaybackImmersiveControlsTest {
         ShadowSystemClock.advanceBy(Duration.ofMillis(3_000L))
         composeRule.mainClock.advanceTimeBy(3_000L)
         composeRule.waitForIdle()
-        assertHidden()
+        assertTransportHidden()
     }
 
     @Test
@@ -429,11 +345,9 @@ class PlaybackImmersiveControlsTest {
         val controls = controls()
         val uiState = playingVideo.copy(reason = PlaybackReason.PlaybackError, isFallback = true)
         setPlaybackContent {
-            PlaybackScreenContent(
-                state = uiState,
-                callbacks = playbackCallbacks,
-                controls = controls,
-                touchExplorationEnabled = false
+            Player(
+                controls,
+                state = uiState
             )
         }
         composeRule.waitForIdle()
@@ -448,222 +362,8 @@ class PlaybackImmersiveControlsTest {
         composeRule.onNodeWithText(context.getString(R.string.playback_fallbackTitle))
             .assertIsDisplayed()
         advance(controls, 1)
-        assertHidden()
+        assertTransportHidden()
         composeRule.onNodeWithText(context.getString(R.string.playback_fallbackTitle))
             .assertDoesNotExist()
-    }
-
-    @Test
-    @Config(qualifiers = "w640dp-h360dp")
-    fun `compact landscape fills dark surface and settings sheet stays reachable`() {
-        val controls = controls()
-        var closes = 0
-        setPlaybackContent {
-            PlaybackScreenContent(
-                state = playingVideo.copy(
-                    isPlaying = false,
-                    extras = PlaybackExtrasUi(
-                        available = true,
-                        chapters = PlaybackChaptersUi.Loaded(
-                            chapters = listOf(PlaybackChapterUi("c1", "One", 10_000L)),
-                            analysis = PlaybackMarkerAnalysisState.Completed,
-                            analysisPending = false
-                        )
-                    )
-                ),
-                callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
-                controls = controls,
-                touchExplorationEnabled = false,
-                playerSurface = { modifier ->
-                    Box(modifier.testTag("player-surface"))
-                }
-            )
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("player-surface")
-            .assertWidthIsEqualTo(640.dp)
-            .assertHeightIsEqualTo(360.dp)
-        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_playDescription)
-        ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_settingsOpenDescription)
-        ).assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesManage))
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
-            .assertDoesNotExist()
-        composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
-            .assertIsDisplayed()
-        assertEquals(0, closes)
-    }
-
-    @Test
-    @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 2f)
-    fun `rtl two hundred percent keeps overlay controls and settings reachable`() {
-        val controls = controls()
-        setPlaybackContent {
-            PlaybackScreenContent(
-                state = playingVideo.copy(
-                    isPlaying = false,
-                    extras = PlaybackExtrasUi(
-                        available = true,
-                        subtitleOverlayText = "Hello caption",
-                        chapters = PlaybackChaptersUi.Loaded(
-                            chapters = listOf(PlaybackChapterUi("c1", "One", 10_000L)),
-                            analysis = PlaybackMarkerAnalysisState.Completed,
-                            analysisPending = false
-                        )
-                    )
-                ),
-                callbacks = playbackCallbacks,
-                controls = controls,
-                touchExplorationEnabled = false
-            )
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Hello caption").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_close))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_playDescription)
-        )
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_settingsOpenDescription)
-        )
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        composeRule.onNodeWithText("Player settings").assertDoesNotExist()
-        composeRule.onNodeWithText("Play").assertDoesNotExist()
-    }
-
-    @Test
-    fun `back dismisses settings sheet before closing playback`() {
-        val controls = controls()
-        var closes = 0
-        val owner = BackDispatcherFixture()
-        setPlaybackContent {
-            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                BackHandler { closes += 1 }
-                PlaybackScreenContent(
-                    state = playingVideo.copy(extras = PlaybackExtrasUi(available = true)),
-                    callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_settingsOpenDescription)
-        ).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
-            .assertIsDisplayed()
-        composeRule.waitForIdle()
-
-        composeRule.runOnIdle { owner.pressBack() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
-            .assertDoesNotExist()
-        composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
-        assertEquals(0, closes)
-
-        composeRule.runOnIdle { owner.pressBack() }
-        composeRule.waitForIdle()
-        assertEquals(1, closes)
-    }
-
-    @Test
-    fun `system back on settings dialog dismisses sheet without leaving playback`() {
-        val controls = controls()
-        var closes = 0
-        setPlaybackContent {
-            PlaybackScreenContent(
-                state = playingVideo.copy(extras = PlaybackExtrasUi(available = true)),
-                callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
-                controls = controls,
-                touchExplorationEnabled = false
-            )
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.playback_settingsOpenDescription)
-        ).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.playback_settingsTitle))
-            .assertIsDisplayed()
-        composeRule.waitForIdle()
-        val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
-        composeRule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsClose))
-            .assertDoesNotExist()
-        composeRule.onNodeWithTag("playback-settings-sheet").assertDoesNotExist()
-        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
-        assertEquals(0, closes)
-    }
-
-    @Test
-    fun `back closes playback while controls are hidden`() {
-        val controls = controls()
-        var closes = 0
-        val owner = BackDispatcherFixture()
-        setPlaybackContent {
-            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                BackHandler { closes += 1 }
-                PlaybackScreenContent(
-                    state = playingVideo,
-                    callbacks = playbackCallbacks.copy(onClose = { closes += 1 }),
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        advance(controls, 3_000L)
-        assertHidden()
-        composeRule.runOnIdle { owner.pressBack() }
-        composeRule.waitForIdle()
-        assertEquals(1, closes)
-    }
-
-    private class RecordingAccessibilityManager : ComposeAccessibilityManager {
-        var recommendedTimeout: (Long) -> Long = { it }
-        val requestedTimeouts = mutableListOf<Long>()
-        var lastContainsIcons = false
-        var lastContainsText = false
-        var lastContainsControls = false
-
-        override fun calculateRecommendedTimeoutMillis(
-            originalTimeoutMillis: Long,
-            containsIcons: Boolean,
-            containsText: Boolean,
-            containsControls: Boolean
-        ): Long {
-            requestedTimeouts += originalTimeoutMillis
-            lastContainsIcons = containsIcons
-            lastContainsText = containsText
-            lastContainsControls = containsControls
-            return recommendedTimeout(originalTimeoutMillis)
-        }
     }
 }

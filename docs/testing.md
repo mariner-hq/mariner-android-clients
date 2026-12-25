@@ -497,6 +497,10 @@ that crosses the cap.
   reachability in the JVM test harness, not installed-device layout, touch,
   TalkBack or physical-device checks; manual installed checks remain in
   `docs/release.md`.
+- Mobile playback controls share a virtual clock, recording accessibility
+  manager and lifecycle host across input, lifecycle, layout, media contrast,
+  immersive playback and settings navigation tests. Both the standalone host
+  and production activity check system bar visibility and icon appearance.
 - M3 playback tests cover planner/progress/state-machine rules, Media3 source
   and OkHttp data-source scoping/Range/redirect behavior, Media3 subtitle role
   and selection flag mapping through the boundary including hearing-impaired
