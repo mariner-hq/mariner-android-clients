@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryEntryKind
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class FavoritesScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 FavoritesScreen(
-                    state = FavoritesUiState(state = FavoritesState.Error(message)),
+                    state = FavoritesUiState(state = BrowseState.Error(message)),
                     onBack = {},
                     onRetry = {},
                     onRefresh = {},
@@ -60,7 +61,7 @@ class FavoritesScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 FavoritesScreen(
-                    state = FavoritesUiState(state = FavoritesState.Loading),
+                    state = FavoritesUiState(state = BrowseState.Loading),
                     onBack = {},
                     onRetry = {},
                     onRefresh = {},
@@ -83,7 +84,7 @@ class FavoritesScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(entries = emptyList(), total = 0)
+                        state = BrowseState.Loaded(entries = emptyList(), total = 0)
                     ),
                     onBack = {},
                     onRetry = {},
@@ -118,7 +119,7 @@ class FavoritesScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 entry,
                                 entry.copy(id = "movie-2", title = "Dune")
@@ -168,7 +169,7 @@ class FavoritesScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi(
                                     id = "m1",

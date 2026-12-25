@@ -24,7 +24,9 @@ Connect to your own Mariner server, browse your collection, pick up where you le
 
 ## Project status
 
-On mobile, Favorites, collection contents, genre titles, smart playlist
+On mobile, you can retry loading more titles after a failed library refresh.
+Refreshing Favorites while removing a title keeps the removal in progress.
+Favorites, collection contents, genre titles, smart playlist
 results and person credits use the same poster rows as Browse. Titles wrap,
 repeated metadata appears once, and removal actions are separate from opening
 a title.

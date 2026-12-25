@@ -21,7 +21,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.favorites.FavoritesScreen
-import blue.mariner.mariner.favorites.FavoritesState
 import blue.mariner.mariner.favorites.FavoritesUiState
 import blue.mariner.mariner.people.PeopleControlUi
 import blue.mariner.mariner.people.PeopleItemUi
@@ -30,7 +29,6 @@ import blue.mariner.mariner.people.PeopleSortDirection
 import blue.mariner.mariner.people.PeopleSortOption
 import blue.mariner.mariner.people.PeopleState
 import blue.mariner.mariner.people.PeopleUiState
-import blue.mariner.mariner.people.PersonCreditsState
 import blue.mariner.mariner.people.PersonDetailScreen
 import blue.mariner.mariner.people.PersonDetailUiState
 import blue.mariner.mariner.people.PersonRecordState
@@ -174,7 +172,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Error(
+                        state = BrowseState.Error(
                             context.getString(R.string.errors_invalidQuery)
                         ),
                         query = queryWithFilter(DiscoveryLayout.List)
@@ -211,7 +209,7 @@ class DiscoveryListingScreenTest {
                         personId = "p1",
                         routeName = "Jane Doe",
                         person = PersonRecordState.Error("Offline"),
-                        credits = PersonCreditsState.Error("Offline"),
+                        credits = BrowseState.Error("Offline"),
                         query = queryWithFilter(DiscoveryLayout.List)
                     ),
                     fallbackName = "Jane Doe",
@@ -280,7 +278,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi(
                                     id = "m1",
@@ -438,7 +436,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi(
                                     id = "m1",
@@ -484,7 +482,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(entries = emptyList(), total = 0),
+                        state = BrowseState.Loaded(entries = emptyList(), total = 0),
                         query = queryWithFilter(DiscoveryLayout.List)
                     ),
                     onBack = {},
@@ -529,7 +527,7 @@ class DiscoveryListingScreenTest {
                                 )
                             )
                         ),
-                        credits = PersonCreditsState.Loaded(
+                        credits = BrowseState.Loaded(
                             entries = emptyList(),
                             total = 0
                         ),

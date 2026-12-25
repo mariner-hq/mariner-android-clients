@@ -1,6 +1,6 @@
 package blue.mariner.mariner.people
 
-import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryQueryUi
 import blue.mariner.mariner.discovery.DiscoverySortDraft
@@ -116,30 +116,12 @@ sealed interface PersonRecordState {
     data class Error(val message: String) : PersonRecordState
 }
 
-/** Person credits state independent from the person record. */
-sealed interface PersonCreditsState {
-    data object Loading : PersonCreditsState
-
-    data class Error(val message: String) : PersonCreditsState
-
-    data class Loaded(
-        val entries: List<DiscoveryEntryUi> = emptyList(),
-        val total: Long = 0,
-        val nextOffset: Int = 0,
-        val hasMore: Boolean = false,
-        val offset: Long = 0,
-        val nextCursor: String? = null,
-        val isLoadingMore: Boolean = false,
-        val loadMoreError: String? = null
-    ) : PersonCreditsState
-}
-
 /** Immutable person detail state with route-name fallback and independent errors. */
 data class PersonDetailUiState(
     val personId: String = "",
     val routeName: String = "",
     val person: PersonRecordState = PersonRecordState.Loading,
-    val credits: PersonCreditsState = PersonCreditsState.Loading,
+    val credits: BrowseState = BrowseState.Loading,
     val query: DiscoveryQueryUi = DiscoveryQueryUi(
         sort = DiscoverySortDraft.titleAsc(),
         layout = DiscoveryLayout.List
@@ -153,12 +135,12 @@ data class PersonDetailUiState(
 
     val hasUsableContent: Boolean
         get() = person is PersonRecordState.Loaded ||
-            (credits as? PersonCreditsState.Loaded)?.entries?.isNotEmpty() == true
+            (credits as? BrowseState.Loaded)?.entries?.isNotEmpty() == true
 
     val presentation: PersonDetailPresentation
         get() = when {
             hasUsableContent -> PersonDetailPresentation.Content
-            person is PersonRecordState.Loading || credits is PersonCreditsState.Loading ->
+            person is PersonRecordState.Loading || credits is BrowseState.Loading ->
                 PersonDetailPresentation.Loading
             else -> PersonDetailPresentation.Failed
         }
@@ -167,7 +149,7 @@ data class PersonDetailUiState(
         get() = when {
             presentation != PersonDetailPresentation.Failed -> null
             person is PersonRecordState.Error -> person.message
-            credits is PersonCreditsState.Error -> credits.message
+            credits is BrowseState.Error -> credits.message
             else -> null
         }
 }

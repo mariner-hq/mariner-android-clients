@@ -82,11 +82,13 @@ that crosses the cap.
   real Android Keystore; the real `AndroidKeystoreSessionCipher` remains guarded
   by ADR-003 and the physical-device Keystore trace protocol in
   `docs/release.md`.
-- `FilterListingFixture` runs the same delayed unauthorized responses for
+- `FilterListingFixture` runs the same delayed unauthorized responses for first pages,
   genre, library, person search and person name lookups against Browse,
   Favorites and person credits. Each case checks the replacement account
   survives and no expiry is dispatched.
-- Favorites tests control when the server reads and delivers a page relative
+- Browse tests retry the same cursor after a refresh interrupts paging and
+  fails. Favorites tests cover removals finishing on either side of refresh
+  and control when the server reads and delivers a page relative
   to removal. They check busy state, shifted offsets, totals and item order
   after late responses have drained.
 - `DistinctPagesTest` counts key reads across 500 overlapping pages and checks

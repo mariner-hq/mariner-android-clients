@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoverySortDraft
@@ -16,6 +17,7 @@ import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.FilterListing
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.checkStaleFilterLookups
+import blue.mariner.mariner.discovery.checkStalePage
 import blue.mariner.mariner.discovery.checkStalePersonName
 import blue.mariner.mariner.discovery.checkStalePersonSearch
 import blue.mariner.mariner.discovery.runFilterTest
@@ -37,12 +39,74 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FavoritesViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `a refresh captured before removal cannot resurrect the removed favorite`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val stale = CompletableDeferred<Unit>()
+        val initial = PaginatedMediaItems(
+            items = listOf(MediaItem(id = "a", title = "Arrival")),
+            total = 1
+        )
+        var calls = 0
+        gateway.browseFavoritesHandler = {
+            when (++calls) {
+                1 -> initial
+                2 -> withContext(NonCancellable) {
+                    stale.await()
+                    initial
+                }
+                else -> PaginatedMediaItems()
+            }
+        }
+        gateway.removeFavoriteHandler = {}
+        val model = createViewModel(gateway)
+        model.load()
+        advanceUntilIdle()
+        model.refresh()
+        advanceUntilIdle()
+        assertEquals(2, calls)
+        model.removeFavorite("a")
+        advanceUntilIdle()
+        stale.complete(Unit)
+        advanceUntilIdle()
+        val loaded = model.uiState.value.state as BrowseState.Loaded
+        assertTrue(loaded.entries.isEmpty())
+        assertEquals(0L, loaded.total)
+        assertFalse(loaded.isRefreshing)
+        assertTrue(model.uiState.value.busyItemIds.isEmpty())
+    }
+
+    @Test
+    fun `failed refresh cannot strand a pending removal`() = runTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val removal = CompletableDeferred<Unit>()
+        gateway.removeFavoriteHandler = { removal.await() }
+        gateway.browseFavoritesHandler = {
+            PaginatedMediaItems(items = listOf(MediaItem(id = "a", title = "Arrival")), total = 1)
+        }
+        val model = createViewModel(gateway)
+        model.load()
+        advanceUntilIdle()
+        model.removeFavorite("a")
+        advanceUntilIdle()
+        gateway.browseFavoritesHandler = { throw MarinerError.Server(500) }
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue((model.uiState.value.state as BrowseState.Loaded).refreshError != null)
+        assertEquals(setOf("a"), model.uiState.value.busyItemIds)
+        removal.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(model.uiState.value.busyItemIds.isEmpty())
+        assertTrue((model.uiState.value.state as BrowseState.Loaded).entries.isEmpty())
+    }
 
     @Test
     fun `loads paged favorites via browse with added_desc default and dedupes pages`() = runTest {
@@ -75,7 +139,7 @@ class FavoritesViewModelTest {
         }
         val viewModel = createViewModel(gateway)
         viewModel.load()
-        assertEquals(FavoritesState.Loading, viewModel.uiState.value.state)
+        assertEquals(BrowseState.Loading, viewModel.uiState.value.state)
         assertEquals(1, gateway.browseFavoritesCalls.size)
         val firstRequest = gateway.browseFavoritesCalls.single()
         assertEquals("favorites", firstRequest.scope.kind)
@@ -87,9 +151,9 @@ class FavoritesViewModelTest {
         assertNull(firstRequest.cursor)
         firstPageGate.complete(Unit)
         val loaded = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.entries?.size == 2
+            (it.state as? BrowseState.Loaded)?.entries?.size == 2
         }
-        val page = loaded.state as FavoritesState.Loaded
+        val page = loaded.state as BrowseState.Loaded
         assertEquals(3, page.total)
         assertTrue(page.hasMore)
         assertEquals(listOf("added_desc"), loaded.query.sort.tokens)
@@ -98,9 +162,9 @@ class FavoritesViewModelTest {
         viewModel.loadMore()
         viewModel.loadMore()
         val more = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.hasMore == false
+            (it.state as? BrowseState.Loaded)?.hasMore == false
         }
-        val morePage = more.state as FavoritesState.Loaded
+        val morePage = more.state as BrowseState.Loaded
         assertEquals(listOf("a", "b", "c"), morePage.entries.map { it.id })
         assertEquals(3, morePage.total)
         assertFalse(morePage.isLoadingMore)
@@ -146,14 +210,14 @@ class FavoritesViewModelTest {
         val viewModel = createViewModel(gateway)
         viewModel.load()
         val first = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.nextCursor == "cursor-1"
-        }.state as FavoritesState.Loaded
+            (it.state as? BrowseState.Loaded)?.nextCursor == "cursor-1"
+        }.state as BrowseState.Loaded
         assertTrue(first.hasMore)
 
         viewModel.loadMore()
         val more = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.entries?.size == 3
-        }.state as FavoritesState.Loaded
+            (it.state as? BrowseState.Loaded)?.entries?.size == 3
+        }.state as BrowseState.Loaded
         assertEquals(listOf("a", "b", "c"), more.entries.map { it.id })
         val secondRequest = gateway.browseFavoritesCalls[1]
         assertEquals("cursor-1", secondRequest.cursor)
@@ -162,9 +226,9 @@ class FavoritesViewModelTest {
 
         viewModel.applySort(DiscoverySortDraft.fromTokens(listOf("rating_desc"), "added_desc"))
         val reset = viewModel.uiState.awaitState {
-            val state = it.state as? FavoritesState.Loaded
+            val state = it.state as? BrowseState.Loaded
             state != null && state.entries.map { entry -> entry.id } == listOf("z")
-        }.state as FavoritesState.Loaded
+        }.state as BrowseState.Loaded
         assertNull(reset.nextCursor)
         assertEquals(0L, reset.offset)
         val sortRequest = gateway.browseFavoritesCalls.last()
@@ -192,23 +256,23 @@ class FavoritesViewModelTest {
         }
         val viewModel = createViewModel(gateway)
         viewModel.load()
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
 
         viewModel.refresh()
         val refreshed = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.refreshError != null
+            (it.state as? BrowseState.Loaded)?.refreshError != null
         }
         assertEquals(
             context.getString(R.string.favorites_refreshFailed),
-            (refreshed.state as FavoritesState.Loaded).refreshError
+            (refreshed.state as BrowseState.Loaded).refreshError
         )
-        assertEquals(1, (refreshed.state as FavoritesState.Loaded).entries.size)
+        assertEquals(1, refreshed.state.entries.size)
 
         viewModel.loadMore()
         val failedMore = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.loadMoreError != null
+            (it.state as? BrowseState.Loaded)?.loadMoreError != null
         }
-        val morePage = failedMore.state as FavoritesState.Loaded
+        val morePage = failedMore.state as BrowseState.Loaded
         assertFalse(morePage.isLoadingMore)
         assertTrue(morePage.loadMoreError.orEmpty().isNotBlank())
     }
@@ -232,22 +296,22 @@ class FavoritesViewModelTest {
         }
         val viewModel = createViewModel(gateway)
         viewModel.load()
-        val failed = viewModel.uiState.awaitState { it.state is FavoritesState.Error }
-        val message = (failed.state as FavoritesState.Error).message
+        val failed = viewModel.uiState.awaitState { it.state is BrowseState.Error }
+        val message = (failed.state as BrowseState.Error).message
         assertEquals(context.getString(R.string.errors_requestFailed), message)
         assertFalse(message.contains("raw server prose"))
 
         viewModel.retry()
-        val invalid = viewModel.uiState.awaitState { it.state is FavoritesState.Error }
+        val invalid = viewModel.uiState.awaitState { it.state is BrowseState.Error }
         assertEquals(
             context.getString(R.string.errors_invalidQuery),
-            (invalid.state as FavoritesState.Error).message
+            (invalid.state as BrowseState.Error).message
         )
-        assertFalse((invalid.state as FavoritesState.Error).message.contains("raw"))
+        assertFalse(invalid.state.message.contains("raw"))
 
         viewModel.retry()
-        val loaded = viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
-        assertEquals(1, (loaded.state as FavoritesState.Loaded).entries.size)
+        val loaded = viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
+        assertEquals(1, (loaded.state as BrowseState.Loaded).entries.size)
     }
 
     @Test
@@ -277,7 +341,7 @@ class FavoritesViewModelTest {
             }
             val viewModel = createViewModel(gateway)
             viewModel.load()
-            viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+            viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
 
             viewModel.removeFavorite("a")
             started.await()
@@ -286,10 +350,10 @@ class FavoritesViewModelTest {
             assertEquals(1, gateway.removeFavoriteCalls.count { it == "a" })
             gate.complete(Unit)
             val removed = viewModel.uiState.awaitState {
-                val loaded = it.state as? FavoritesState.Loaded
+                val loaded = it.state as? BrowseState.Loaded
                 loaded != null && loaded.entries.size == 1 && it.busyItemIds.isEmpty()
             }
-            val loaded = removed.state as FavoritesState.Loaded
+            val loaded = removed.state as BrowseState.Loaded
             assertEquals(listOf("b"), loaded.entries.map { it.id })
             assertEquals(1, loaded.total)
             assertTrue(removed.busyItemIds.isEmpty())
@@ -300,7 +364,7 @@ class FavoritesViewModelTest {
                 context.getString(R.string.favorites_removeFailed),
                 failed.itemErrors["b"]
             )
-            assertEquals(listOf("b"), (failed.state as FavoritesState.Loaded).entries.map { it.id })
+            assertEquals(listOf("b"), (failed.state as BrowseState.Loaded).entries.map { it.id })
         }
 
     @Test
@@ -310,7 +374,7 @@ class FavoritesViewModelTest {
         val session = FakeSessionGateway()
         val viewModel = createViewModel(gateway, session)
         viewModel.load()
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loading }
+        viewModel.uiState.awaitState { it.state is BrowseState.Loading }
         assertEquals(1, session.unauthorizedCalls)
         assertNull(session.session.value)
 
@@ -327,9 +391,9 @@ class FavoritesViewModelTest {
         val secondSession = FakeSessionGateway()
         val secondViewModel = createViewModel(loadedGateway, secondSession)
         secondViewModel.load()
-        secondViewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+        secondViewModel.uiState.awaitState { it.state is BrowseState.Loaded }
         secondSession.sessionState.value = testSession(userId = "user-2", username = "other")
-        secondViewModel.uiState.awaitState { it.state is FavoritesState.Loading }
+        secondViewModel.uiState.awaitState { it.state is BrowseState.Loading }
         assertEquals(DiscoveryLayout.List, secondViewModel.uiState.value.query.layout)
     }
 
@@ -353,14 +417,14 @@ class FavoritesViewModelTest {
         val session = FakeSessionGateway()
         val viewModel = createViewModel(gateway, session)
         viewModel.load()
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
         viewModel.removeFavorite("a")
         started.await()
         session.sessionState.value = testSession(userId = "user-2", username = "other")
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loading }
+        viewModel.uiState.awaitState { it.state is BrowseState.Loading }
         gate.complete(Unit)
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loading }
-        assertEquals(FavoritesState.Loading, viewModel.uiState.value.state)
+        viewModel.uiState.awaitState { it.state is BrowseState.Loading }
+        assertEquals(BrowseState.Loading, viewModel.uiState.value.state)
     }
 
     @Test
@@ -396,17 +460,17 @@ class FavoritesViewModelTest {
         val viewModel = createViewModel(gateway)
         viewModel.load()
         viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.hasMore == true
+            (it.state as? BrowseState.Loaded)?.hasMore == true
         }
         viewModel.loadMore()
         loadMoreStarted.await()
-        assertTrue((viewModel.uiState.value.state as FavoritesState.Loaded).isLoadingMore)
+        assertTrue((viewModel.uiState.value.state as BrowseState.Loaded).isLoadingMore)
 
         viewModel.refresh()
         val failed = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.refreshError != null
+            (it.state as? BrowseState.Loaded)?.refreshError != null
         }
-        val loaded = failed.state as FavoritesState.Loaded
+        val loaded = failed.state as BrowseState.Loaded
         assertFalse(loaded.isRefreshing)
         assertFalse(loaded.isLoadingMore)
         assertNull(loaded.loadMoreError)
@@ -433,7 +497,7 @@ class FavoritesViewModelTest {
             }
             val viewModel = createViewModel(gateway)
             viewModel.load()
-            viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+            viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
 
             viewModel.openFilters()
             advanceUntilIdle()
@@ -451,7 +515,7 @@ class FavoritesViewModelTest {
             viewModel.applyFilter()
 
             val filtered = viewModel.uiState.awaitState {
-                (it.state as? FavoritesState.Loaded)?.entries?.isEmpty() == true &&
+                (it.state as? BrowseState.Loaded)?.entries?.isEmpty() == true &&
                     it.query.filter.appliedCount == 1
             }
             val request = gateway.browseFavoritesCalls.last()
@@ -470,7 +534,7 @@ class FavoritesViewModelTest {
 
             viewModel.removeFilterChip(filtered.query.filter.chips.single().nodeId)
             val clearedByChip = viewModel.uiState.awaitState {
-                val state = it.state as? FavoritesState.Loaded
+                val state = it.state as? BrowseState.Loaded
                 state != null && state.entries.map { entry -> entry.id } == listOf("a")
             }
             assertNull(gateway.browseFavoritesCalls.last().filter)
@@ -478,7 +542,7 @@ class FavoritesViewModelTest {
 
             viewModel.clearFilters()
             val afterClear = viewModel.uiState.awaitState {
-                (it.state as? FavoritesState.Loaded)?.entries?.size == 1
+                (it.state as? BrowseState.Loaded)?.entries?.size == 1
             }
             assertFalse(afterClear.query.hasActiveFilters)
         }
@@ -510,12 +574,12 @@ class FavoritesViewModelTest {
         val viewModel = createViewModel(gateway)
         viewModel.load()
         viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.entries?.singleOrNull()?.id == "fresh"
+            (it.state as? BrowseState.Loaded)?.entries?.singleOrNull()?.id == "fresh"
         }
         viewModel.setLayout(DiscoveryLayout.Grid)
         viewModel.refresh()
         val refreshed = viewModel.uiState.awaitState {
-            (it.state as? FavoritesState.Loaded)?.isRefreshing == false
+            (it.state as? BrowseState.Loaded)?.isRefreshing == false
         }
         assertEquals(DiscoveryLayout.Grid, refreshed.query.layout)
 
@@ -534,13 +598,13 @@ class FavoritesViewModelTest {
         filterStarted.await()
         viewModel.clearFilters()
         val finalState = viewModel.uiState.awaitState {
-            val state = it.state as? FavoritesState.Loaded
+            val state = it.state as? BrowseState.Loaded
             state != null &&
                 state.entries.singleOrNull()?.id == "fresh" &&
                 !it.query.hasActiveFilters
         }
         filterGate.complete(Unit)
-        assertEquals("fresh", (finalState.state as FavoritesState.Loaded).entries.single().id)
+        assertEquals("fresh", (finalState.state as BrowseState.Loaded).entries.single().id)
     }
 
     @Test
@@ -556,7 +620,7 @@ class FavoritesViewModelTest {
         }
         val viewModel = createViewModel(gateway)
         viewModel.load()
-        viewModel.uiState.awaitState { it.state is FavoritesState.Loaded }
+        viewModel.uiState.awaitState { it.state is BrowseState.Loaded }
         viewModel.setLayout(DiscoveryLayout.Grid)
         viewModel.applySort(DiscoverySortDraft.fromTokens(listOf("rating_desc"), "added_desc"))
         viewModel.uiState.awaitState {
@@ -577,15 +641,15 @@ class FavoritesViewModelTest {
         viewModel.onFilterTextChange(clauseId, "Arrival")
         viewModel.applyFilter()
         viewModel.uiState.awaitState {
-            it.query.filter.appliedCount == 1 && it.state is FavoritesState.Loaded
+            it.query.filter.appliedCount == 1 && it.state is BrowseState.Loaded
         }
 
         viewModel.removeFavorite("a")
         val removed = viewModel.uiState.awaitState {
-            val loaded = it.state as? FavoritesState.Loaded
+            val loaded = it.state as? BrowseState.Loaded
             loaded != null && loaded.entries.isEmpty() && it.busyItemIds.isEmpty()
         }
-        assertEquals(1L, (removed.state as FavoritesState.Loaded).total)
+        assertEquals(1L, (removed.state as BrowseState.Loaded).total)
         assertTrue(removed.query.hasActiveFilters)
         assertEquals(listOf("rating_desc"), removed.query.sort.tokens)
         assertEquals(DiscoveryLayout.Grid, removed.query.layout)
@@ -633,10 +697,10 @@ class FavoritesViewModelTest {
             viewModel.applyFilter()
             advanceUntilIdle()
             val failed = viewModel.uiState.value
-            assertTrue(failed.state is FavoritesState.Error)
+            assertTrue(failed.state is BrowseState.Error)
             assertEquals(
                 context.getString(R.string.errors_invalidQuery),
-                (failed.state as FavoritesState.Error).message
+                (failed.state as BrowseState.Error).message
             )
             assertTrue(failed.query.hasActiveFilters)
             assertTrue(failed.query.needsQueryRecovery)
@@ -645,13 +709,13 @@ class FavoritesViewModelTest {
                 DiscoverySortDraft.fromTokens(listOf("rating_desc"), "added_desc")
             )
             advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.state is FavoritesState.Error)
+            assertTrue(viewModel.uiState.value.state is BrowseState.Error)
             assertTrue(viewModel.uiState.value.query.hasNonDefaultSort)
 
             viewModel.resetQuery()
             advanceUntilIdle()
             val loaded = viewModel.uiState.value
-            assertTrue(loaded.state is FavoritesState.Loaded)
+            assertTrue(loaded.state is BrowseState.Loaded)
             assertFalse(loaded.hasActiveFilters)
             assertEquals(listOf("added_desc"), loaded.query.sort.tokens)
             val lastRequest = gateway.browseFavoritesCalls.last()
@@ -672,6 +736,9 @@ class FavoritesViewModelTest {
     @Test
     fun `stale person name 401 after account switch does not expire the new account`() =
         checkStalePersonName(listing)
+
+    @Test
+    fun `late first page 401 cannot expire a replacement account`() = checkStalePage(listing)
 
     private val listing = FilterListing { discovery, breadth, session ->
         createViewModel(breadth, session, discovery).apply { load() }
@@ -728,7 +795,7 @@ class FavoritesViewModelTest {
             items.removeAll { it.id == id }
         }
         val viewModel = createViewModel(gateway)
-        fun loaded(): FavoritesState.Loaded = viewModel.uiState.value.state as FavoritesState.Loaded
+        fun loaded(): BrowseState.Loaded = viewModel.uiState.value.state as BrowseState.Loaded
         fun requestPage() {
             viewModel.loadMore()
             advanceUntilIdle()

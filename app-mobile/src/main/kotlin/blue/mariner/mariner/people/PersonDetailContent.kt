@@ -24,6 +24,7 @@ import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaCell
 import blue.mariner.mariner.discovery.DiscoveryQueryBar
@@ -97,7 +98,7 @@ internal fun PersonDetailContent(
             )
         }
         when (val credits = state.credits) {
-            PersonCreditsState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) {
+            BrowseState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,7 +117,7 @@ internal fun PersonDetailContent(
                     )
                 }
             }
-            is PersonCreditsState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
+            is BrowseState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -140,7 +141,7 @@ internal fun PersonDetailContent(
                     }
                 }
             }
-            is PersonCreditsState.Loaded -> {
+            is BrowseState.Loaded -> {
                 if (credits.entries.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         if (state.hasCreditFilters) {

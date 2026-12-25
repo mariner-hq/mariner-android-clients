@@ -26,12 +26,53 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class BrowseViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `failed refresh during append leaves the library cursor retryable`() = runTest {
+        val gateway = FakeDiscoveryGateway()
+        var calls = 0
+        gateway.browseHandler = { request ->
+            when (++calls) {
+                1 -> PaginatedLibraryEntries(
+                    items = listOf(sampleMediaEntry(id = "a")),
+                    total = 2,
+                    nextCursor = "next"
+                )
+                2 -> CompletableDeferred<PaginatedLibraryEntries>().await()
+                3 -> throw MarinerError.Server(500)
+                else -> {
+                    assertEquals("next", request.cursor)
+                    PaginatedLibraryEntries(items = listOf(sampleMediaEntry(id = "b")), total = 2)
+                }
+            }
+        }
+        val model = createViewModel(gateway)
+        model.load("lib", "Movies", "movie")
+        advanceUntilIdle()
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(2, calls)
+        model.refresh()
+        advanceUntilIdle()
+        val failed = model.uiState.value.state as BrowseState.Loaded
+        assertFalse(failed.isLoadingMore)
+        assertTrue(failed.refreshError != null)
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("a", "b"),
+            (model.uiState.value.state as BrowseState.Loaded).entries.map {
+                it.id
+            }
+        )
+    }
 
     @Test
     fun `loads the first library page and maps header and entries`() = runTest {
@@ -642,7 +683,7 @@ class BrowseViewModelTest {
                 context.getString(R.string.errors_invalidQuery),
                 (failed.state as BrowseState.Error).message
             )
-            assertFalse((failed.state as BrowseState.Error).message.contains("raw"))
+            assertFalse(failed.state.message.contains("raw"))
 
             val staleDiscovery = FakeDiscoveryGateway()
             val started = CompletableDeferred<Unit>()
@@ -827,6 +868,9 @@ class BrowseViewModelTest {
     fun `stale person name 401 after account switch does not expire the new account`() =
         checkStalePersonName(listing)
 
+    @Test
+    fun `late first page 401 cannot expire a replacement account`() = checkStalePage(listing)
+
     private val listing = FilterListing { discovery, breadth, session ->
         createViewModel(discovery, session, breadth).apply { load("lib-1", "Movies", "movie") }
     }
@@ -916,7 +960,7 @@ class BrowseViewModelTest {
         assertEquals(listOf(0L, 24L, 24L), discovery.browseRequests.map { it.offset })
         assertTrue(discovery.browseRequests.all { it.sorts == listOf("year_desc") })
         assertNull((recovered.state as BrowseState.Loaded).loadMoreError)
-        assertFalse((recovered.state as BrowseState.Loaded).isLoadingMore)
+        assertFalse(recovered.state.isLoadingMore)
         assertEquals(DiscoveryLayout.List, recovered.query.layout)
     }
 

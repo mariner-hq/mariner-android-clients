@@ -16,6 +16,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryFilterSheetActions
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryQueryBar
@@ -83,14 +84,14 @@ fun FavoritesScreen(
             onBack = onBack
         )
         when (val content = state.state) {
-            FavoritesState.Loading -> ListingLoading(
+            BrowseState.Loading -> ListingLoading(
                 label = stringResource(R.string.favorites_loading),
                 description = stringResource(R.string.favorites_loadingAccessibility),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             )
-            is FavoritesState.Error -> ListingError(
+            is BrowseState.Error -> ListingError(
                 title = stringResource(R.string.favorites_couldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
@@ -110,7 +111,7 @@ fun FavoritesScreen(
                     )
                 }
             )
-            is FavoritesState.Loaded -> FavoritesLoadedContent(
+            is BrowseState.Loaded -> FavoritesLoadedContent(
                 state = state,
                 loaded = content,
                 mapper = mapper,

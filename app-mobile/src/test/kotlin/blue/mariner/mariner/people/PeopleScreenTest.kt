@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryEntryKind
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
 import org.junit.Assert.assertEquals
@@ -108,7 +109,7 @@ class PeopleScreenTest {
                         personId = "p1",
                         routeName = "Jane Doe",
                         person = PersonRecordState.Error("Could not load person details."),
-                        credits = PersonCreditsState.Loaded(
+                        credits = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival"),
                                 DiscoveryEntryUi("s1", DiscoveryEntryKind.Show, "Show")
@@ -147,7 +148,7 @@ class PeopleScreenTest {
                         personId = "p1",
                         routeName = "Jane Doe",
                         person = PersonRecordState.Error("Offline"),
-                        credits = PersonCreditsState.Error("Offline")
+                        credits = BrowseState.Error("Offline")
                     ),
                     fallbackName = "Jane Doe",
                     onBack = {},
@@ -187,7 +188,7 @@ class PeopleScreenTest {
                                 )
                             )
                         ),
-                        credits = PersonCreditsState.Loaded(entries = emptyList())
+                        credits = BrowseState.Loaded(entries = emptyList())
                     ),
                     fallbackName = "Jane Doe",
                     onBack = {},
@@ -312,7 +313,7 @@ class PeopleScreenTest {
                                 )
                             )
                         ),
-                        credits = PersonCreditsState.Error("Offline")
+                        credits = BrowseState.Error("Offline")
                     ),
                     fallbackName = "Jane Doe",
                     onBack = {},

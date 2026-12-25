@@ -1110,8 +1110,12 @@ M11 Mobile Discovery Polish adds shared discovery query state and UI over the
 verified server filter/sort contract: Browse, Favorites and Person credits use
 the shared recursive filter sheet, ordered sort draft and grid/list toggle;
 `DiscoveryListingViewModel` owns query edits, account observation and
-expiry handling. Each listing supplies its initial sort and layout and owns
-request cancellation and response generations. Both shells use `core:api`
+expiry handling. Each listing supplies its initial sort, layout and endpoint
+mapping. `BrowsePager` owns a replaceable request and checks cancellation
+and live account identity before publishing `BrowseState` or handling expiry.
+Person records load independently of credits. Favorites removals survive
+refresh, invalidate an overlapping append and restart any pending refresh
+against the updated list. Both shells use `core:api`
 `ListingPage` to advance before filtering or deduplication. Browse, Favorites
 and Person credits honor cursors; collection, genre, playlist and mobile
 season details use row counts only. TV seasons, People and Search prefer

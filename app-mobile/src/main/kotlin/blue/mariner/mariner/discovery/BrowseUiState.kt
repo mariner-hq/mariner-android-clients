@@ -1,14 +1,14 @@
 package blue.mariner.mariner.discovery
 
-/** Loading, paged loaded or error state for one library browse feed. */
+/** Loading, paged loaded or error state for libraries, favorites and person credits. */
 sealed interface BrowseState {
     data object Loading : BrowseState
 
     data class Loaded(
         val entries: List<DiscoveryEntryUi>,
-        val total: Long,
-        val nextOffset: Long,
-        val hasMore: Boolean,
+        val total: Long = entries.size.toLong(),
+        val nextOffset: Long = entries.size.toLong(),
+        val hasMore: Boolean = false,
         val offset: Long = 0,
         val nextCursor: String? = null,
         val isRefreshing: Boolean = false,

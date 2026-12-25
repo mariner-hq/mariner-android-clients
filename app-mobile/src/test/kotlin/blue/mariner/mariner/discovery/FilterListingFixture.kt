@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package blue.mariner.mariner.discovery
 
 import blue.mariner.mariner.core.api.MarinerError
@@ -33,6 +35,32 @@ internal fun runFilterTest(block: suspend TestScope.() -> Unit) {
             Dispatchers.resetMain()
         }
     }
+}
+
+internal fun checkStalePage(listing: FilterListing) = runFilterTest {
+    val session = FakeSessionGateway()
+    val release = CompletableDeferred<Unit>()
+    var requests = 0
+    suspend fun expiredPage(): Nothing {
+        requests++
+        withContext(NonCancellable) { release.await() }
+        throw MarinerError.Unauthorized()
+    }
+    val discovery = FakeDiscoveryGateway().apply { browseHandler = { expiredPage() } }
+    val breadth = FakeDiscoveryBreadthGateway().apply {
+        browseHandler = { expiredPage() }
+        browseFavoritesHandler = { expiredPage() }
+    }
+    listing.load(this, discovery, breadth, session)
+    advanceUntilIdle()
+    assertEquals(1, requests)
+    // Queue the old response ahead of the account observer to exercise the live account fence.
+    release.complete(Unit)
+    val replacement = testSession(userId = "user-2", username = "other")
+    session.sessionState.value = replacement
+    advanceUntilIdle()
+    assertEquals(0, session.unauthorizedCalls)
+    assertEquals(replacement, session.sessionState.value)
 }
 
 internal fun checkStaleFilterLookups(listing: FilterListing) = runFilterTest {

@@ -60,7 +60,6 @@ import blue.mariner.mariner.people.PeopleItemUi
 import blue.mariner.mariner.people.PeopleScreen
 import blue.mariner.mariner.people.PeopleState
 import blue.mariner.mariner.people.PeopleUiState
-import blue.mariner.mariner.people.PersonCreditsState
 import blue.mariner.mariner.people.PersonDetailScreen
 import blue.mariner.mariner.people.PersonDetailUiState
 import blue.mariner.mariner.people.PersonRecordState
@@ -582,7 +581,7 @@ class ArtworkIntegrationTest {
                                 headshotPath = "/person-header.webp"
                             )
                         ),
-                        credits = PersonCreditsState.Loaded(entries = emptyList())
+                        credits = BrowseState.Loaded(entries = emptyList())
                     ),
                     fallbackName = "Jane Doe",
                     onBack = {},

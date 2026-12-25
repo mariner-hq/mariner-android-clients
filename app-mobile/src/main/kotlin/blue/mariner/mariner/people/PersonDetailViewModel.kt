@@ -3,10 +3,12 @@ package blue.mariner.mariner.people
 import android.content.Context
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.browsePage
+import blue.mariner.mariner.discovery.BrowsePage
+import blue.mariner.mariner.discovery.BrowsePager
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
 import blue.mariner.mariner.discovery.DiscoveryGateway
@@ -15,8 +17,6 @@ import blue.mariner.mariner.discovery.DiscoveryListingViewModel
 import blue.mariner.mariner.discovery.DiscoveryQueryUi
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.GenreLabels
-import blue.mariner.mariner.discovery.appendDistinctEntries
-import blue.mariner.mariner.discovery.firstDistinctEntries
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
@@ -53,18 +53,30 @@ class PersonDetailViewModel @Inject constructor(
     mapper = smartPlaylistMapper,
     context = context
 ) {
-    private var personGeneration: Long = 0L
-    private var creditsGeneration: Long = 0L
+    private var personGeneration = 0L
     private var currentId: String? = null
     private var personJob: Job? = null
-    private var creditsJob: Job? = null
-    private var loadMoreJob: Job? = null
+    private val credits = BrowsePager(
+        scope = viewModelScope,
+        state = { mutableState.value.credits },
+        publish = { page -> mutableState.update { it.copy(credits = page) } },
+        account = ::currentAccount,
+        onUnauthorized = ::handleUnauthorizedOnce,
+        errors = errorMessages,
+        appendFailure = context.getString(R.string.people_detailCreditsLoadMoreFailed)
+    ) { cursor, offset ->
+        val person = BrowseScope(kind = "person", id = requireNotNull(currentId))
+        val page = breadthGateway.browse(listingRequest(person, 20L, cursor, offset))
+        BrowsePage(page.items.mapNotNull(mapper::libraryEntry), page.total, page.browsePage(offset))
+    }
 
     init {
         observeListing(::resetForSessionChange)
     }
 
-    override fun reloadQuery() = restartCredits()
+    override fun reloadQuery() {
+        if (currentId != null) credits.load()
+    }
 
     fun load(personId: String, name: String) {
         if (personId.isBlank()) return
@@ -79,11 +91,6 @@ class PersonDetailViewModel @Inject constructor(
         }
         currentId = personId
         personGeneration += 1
-        creditsGeneration += 1
-        personJob?.cancel()
-        creditsJob?.cancel()
-        loadMoreJob?.cancel()
-        loadMoreJob = null
         val query = if (isNewPerson) {
             DiscoveryQueryUi(
                 sort = DiscoverySortDraft.titleAsc(),
@@ -96,11 +103,11 @@ class PersonDetailViewModel @Inject constructor(
             personId = personId,
             routeName = name,
             person = PersonRecordState.Loading,
-            credits = PersonCreditsState.Loading,
+            credits = BrowseState.Loading,
             query = query
         )
         startPerson(personId, personGeneration)
-        startCredits(personId, creditsGeneration)
+        credits.load()
     }
 
     fun retryPerson() {
@@ -109,98 +116,9 @@ class PersonDetailViewModel @Inject constructor(
         startPerson(personId, personGeneration)
     }
 
-    fun retryCredits() {
-        restartCredits()
-    }
+    fun retryCredits() = reloadQuery()
 
-    fun loadMoreCredits() {
-        val personId = currentId ?: return
-        val loaded = mutableState.value.credits as? PersonCreditsState.Loaded ?: return
-        if (!loaded.hasMore || loaded.isLoadingMore) return
-        val operation = creditsGeneration
-        val requestedOffset = loaded.nextOffset
-        val cursor = loaded.nextCursor
-        loadMoreJob?.cancel()
-        mutableState.update { state ->
-            val credits = state.credits as? PersonCreditsState.Loaded ?: return@update state
-            state.copy(
-                credits = credits.copy(isLoadingMore = true, loadMoreError = null)
-            )
-        }
-        loadMoreJob = viewModelScope.launch {
-            try {
-                val page = breadthGateway.browse(
-                    creditsRequest(personId, cursor = cursor, offset = requestedOffset.toLong())
-                )
-                if (operation != creditsGeneration) return@launch
-                val current = mutableState.value.credits as? PersonCreditsState.Loaded
-                    ?: return@launch
-                val pageResult = page.browsePage(requestedOffset.toLong())
-                mutableState.update { state ->
-                    val latest = state.credits as? PersonCreditsState.Loaded
-                        ?: return@update state
-                    state.copy(
-                        credits = latest.copy(
-                            entries = current.entries.appendDistinctEntries(
-                                page.items.mapNotNull(mapper::libraryEntry)
-                            ),
-                            total = page.total,
-                            nextOffset = pageResult.nextOffsetInt,
-                            hasMore = pageResult.hasMore,
-                            offset = pageResult.offset,
-                            nextCursor = pageResult.nextCursor,
-                            isLoadingMore = false,
-                            loadMoreError = null
-                        )
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != creditsGeneration) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                } else {
-                    val latest = mutableState.value.credits as? PersonCreditsState.Loaded
-                        ?: return@launch
-                    val message = if (isInvalidQuery(error)) {
-                        errorMessages.discoveryListingMessage(error)
-                    } else {
-                        context.getString(R.string.people_detailCreditsLoadMoreFailed)
-                    }
-                    mutableState.update { state ->
-                        state.copy(
-                            credits = latest.copy(
-                                isLoadingMore = false,
-                                loadMoreError = message
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun restartCredits() {
-        val personId = currentId ?: return
-        creditsGeneration += 1
-        creditsJob?.cancel()
-        loadMoreJob?.cancel()
-        loadMoreJob = null
-        startCredits(personId, creditsGeneration)
-    }
-
-    private fun creditsRequest(personId: String, cursor: String?, offset: Long): BrowseRequest {
-        val query = mutableState.value.query
-        return BrowseRequest(
-            scope = BrowseScope(kind = SCOPE_KIND, id = personId),
-            sorts = query.sort.tokens,
-            cursor = cursor,
-            offset = if (cursor == null) offset else null,
-            limit = PAGE_SIZE,
-            filter = filterController.appliedFilter.compiledFilter
-        )
-    }
+    fun loadMoreCredits() = credits.append()
 
     private fun startPerson(personId: String, operation: Long) {
         val account = currentAccount()
@@ -235,55 +153,6 @@ class PersonDetailViewModel @Inject constructor(
         }
     }
 
-    private fun startCredits(personId: String, operation: Long) {
-        val account = currentAccount()
-        creditsJob?.cancel()
-        mutableState.update { state ->
-            state.copy(credits = PersonCreditsState.Loading)
-        }
-        creditsJob = viewModelScope.launch {
-            try {
-                val page = breadthGateway.browse(
-                    creditsRequest(personId, cursor = null, offset = 0L)
-                )
-                if (!isCurrentCredits(operation, personId, account)) return@launch
-                val pageResult = page.browsePage(requestedOffset = 0)
-                mutableState.update { state ->
-                    state.copy(
-                        credits = PersonCreditsState.Loaded(
-                            entries = page.items.mapNotNull(mapper::libraryEntry)
-                                .firstDistinctEntries(),
-                            total = page.total,
-                            nextOffset = pageResult.nextOffsetInt,
-                            hasMore = pageResult.hasMore,
-                            offset = pageResult.offset,
-                            nextCursor = pageResult.nextCursor
-                        )
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (!isCurrentCredits(operation, personId, account)) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    mutableState.update { it.copy(credits = PersonCreditsState.Loading) }
-                } else {
-                    mutableState.update { state ->
-                        state.copy(
-                            credits = PersonCreditsState.Error(
-                                errorMessages.discoveryListingMessage(error)
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun isInvalidQuery(error: MarinerError): Boolean =
-        error is MarinerError.Server && error.statusCode == 422
-
     private fun isCurrentPerson(
         operation: Long,
         personId: String,
@@ -292,29 +161,12 @@ class PersonDetailViewModel @Inject constructor(
         currentId == personId &&
         currentAccount() == account
 
-    private fun isCurrentCredits(
-        operation: Long,
-        personId: String,
-        account: AccountIdentity?
-    ): Boolean = operation == creditsGeneration &&
-        currentId == personId &&
-        currentAccount() == account
-
     private fun resetForSessionChange() {
-        personGeneration += 1
-        creditsGeneration += 1
+        personGeneration++
         personJob?.cancel()
-        creditsJob?.cancel()
-        loadMoreJob?.cancel()
         personJob = null
-        creditsJob = null
-        loadMoreJob = null
+        credits.cancel()
         currentId = null
         mutableState.value = PersonDetailUiState()
-    }
-
-    private companion object {
-        const val SCOPE_KIND = "person"
-        const val PAGE_SIZE = 20L
     }
 }

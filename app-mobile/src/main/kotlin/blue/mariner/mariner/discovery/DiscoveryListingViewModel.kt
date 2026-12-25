@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.BrowseRequest
+import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
@@ -68,6 +70,16 @@ abstract class DiscoveryListingViewModel<S> internal constructor(
         ),
         onRetryLookups = ::retryFilterLookups
     )
+
+    protected fun listingRequest(scope: BrowseScope, limit: Long, cursor: String?, offset: Long) =
+        BrowseRequest(
+            scope = scope,
+            sorts = query.sort.tokens,
+            cursor = cursor,
+            offset = offset.takeIf { cursor == null },
+            limit = limit,
+            filter = filterController.appliedFilter.compiledFilter
+        )
 
     protected abstract fun reloadQuery()
 

@@ -27,6 +27,7 @@ import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaCell
 import blue.mariner.mariner.discovery.DiscoveryRowAction
@@ -38,7 +39,7 @@ import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 @Composable
 internal fun FavoritesLoadedContent(
     state: FavoritesUiState,
-    loaded: FavoritesState.Loaded,
+    loaded: BrowseState.Loaded,
     mapper: SmartPlaylistUiMapper,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
@@ -174,7 +175,7 @@ internal fun FavoritesLoadedContent(
 }
 
 @Composable
-private fun FavoritesCountHeader(loaded: FavoritesState.Loaded, onRefresh: () -> Unit) {
+private fun FavoritesCountHeader(loaded: BrowseState.Loaded, onRefresh: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

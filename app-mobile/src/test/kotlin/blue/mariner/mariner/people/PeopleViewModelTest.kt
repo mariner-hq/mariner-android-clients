@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedPeopleResponse
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.DiscoveryLayout
@@ -18,6 +19,7 @@ import blue.mariner.mariner.discovery.FilterListing
 import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.checkStaleFilterLookups
+import blue.mariner.mariner.discovery.checkStalePage
 import blue.mariner.mariner.discovery.checkStalePersonName
 import blue.mariner.mariner.discovery.checkStalePersonSearch
 import blue.mariner.mariner.discovery.runFilterTest
@@ -40,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PeopleViewModelTest {
     @get:Rule
@@ -205,7 +208,7 @@ class PeopleViewModelTest {
         viewModel.retry()
         val invalid = viewModel.uiState.awaitState {
             it.state is PeopleState.Error &&
-                (it.state as PeopleState.Error).message == context.getString(
+                it.state.message == context.getString(
                     R.string.errors_invalidQuery
                 )
         }
@@ -287,14 +290,14 @@ class PeopleViewModelTest {
         viewModel.load("person-1", "Jane Doe")
         val state = viewModel.uiState.awaitState {
             it.presentation == PersonDetailPresentation.Content &&
-                it.credits is PersonCreditsState.Loaded &&
+                it.credits is BrowseState.Loaded &&
                 (it.credits).entries.size == 2
         }
         assertEquals("Jane Doe", state.displayName)
         assertTrue(state.person is PersonRecordState.Error)
         assertTrue(state.hasUsableContent)
         assertTrue(state.standaloneErrorMessage == null)
-        assertTrue(state.credits is PersonCreditsState.Loaded)
+        assertTrue(state.credits is BrowseState.Loaded)
         assertEquals(listOf("title_asc"), gateway.browseCalls.single().sorts)
         assertNull(gateway.browseCalls.single().filter)
     }
@@ -353,7 +356,7 @@ class PeopleViewModelTest {
         viewModel.load("person-1", "Fallback")
         val loaded = viewModel.uiState.awaitState {
             it.person is PersonRecordState.Loaded &&
-                it.credits is PersonCreditsState.Loaded &&
+                it.credits is BrowseState.Loaded &&
                 (it.credits).entries.size == 1
         }
         assertEquals("Jane Doe", loaded.displayName)
@@ -361,23 +364,23 @@ class PeopleViewModelTest {
             context.getString(R.string.people_creditCount, 3L),
             (loaded.person as PersonRecordState.Loaded).person.creditCountLabel
         )
-        assertTrue((loaded.credits as PersonCreditsState.Loaded).hasMore)
+        assertTrue((loaded.credits as BrowseState.Loaded).hasMore)
 
         viewModel.loadMoreCredits()
         val more = viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.hasMore == false
+            (it.credits as? BrowseState.Loaded)?.hasMore == false
         }
         assertEquals(
             listOf("m1", "s1"),
-            (more.credits as PersonCreditsState.Loaded).entries.map { it.id }
+            (more.credits as BrowseState.Loaded).entries.map { it.id }
         )
-        assertEquals(2, (more.credits as PersonCreditsState.Loaded).total)
+        assertEquals(2, more.credits.total)
 
         // Credits retry with an error preserves loaded person and reports credits error.
         gateway.browseHandler = { _ -> throw MarinerError.Server(500, "raw") }
         viewModel.retryCredits()
         val creditsFailed = viewModel.uiState.awaitState {
-            it.credits is PersonCreditsState.Error
+            it.credits is BrowseState.Error
         }
         assertEquals(PersonDetailPresentation.Content, creditsFailed.presentation)
         assertTrue(creditsFailed.person is PersonRecordState.Loaded)
@@ -445,13 +448,13 @@ class PeopleViewModelTest {
         val viewModel = createPersonDetailViewModel(gateway)
         viewModel.load("person-1", "Jane Doe")
         viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.nextCursor == "c1"
+            (it.credits as? BrowseState.Loaded)?.nextCursor == "c1"
         }
         assertEquals(DiscoveryLayout.List, viewModel.uiState.value.query.layout)
 
         viewModel.loadMoreCredits()
         viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.entries?.size == 2
+            (it.credits as? BrowseState.Loaded)?.entries?.size == 2
         }
         val moreRequest = gateway.browseCalls.last()
         assertEquals("c1", moreRequest.cursor)
@@ -474,7 +477,7 @@ class PeopleViewModelTest {
         viewModel.onFilterTextChange(clauseId, "Arrival")
         viewModel.applyFilter()
         val filtered = viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.entries?.isEmpty() == true
+            (it.credits as? BrowseState.Loaded)?.entries?.isEmpty() == true
         }
         assertEquals(
             Json.parseToJsonElement(
@@ -489,7 +492,7 @@ class PeopleViewModelTest {
 
         viewModel.clearFilters()
         viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.entries?.isNotEmpty() == true
+            (it.credits as? BrowseState.Loaded)?.entries?.isNotEmpty() == true
         }
         assertFalse(viewModel.uiState.value.hasCreditFilters)
 
@@ -501,17 +504,17 @@ class PeopleViewModelTest {
         }
         assertEquals(
             listOf("rating_desc", "year_asc"),
-            (sorted.credits as PersonCreditsState.Loaded).let { gateway.browseCalls.last().sorts }
+            (sorted.credits as BrowseState.Loaded).let { gateway.browseCalls.last().sorts }
         )
 
         gateway.browseHandler = { _ -> throw MarinerError.Server(422, "raw") }
         viewModel.applySort(DiscoverySortDraft.fromTokens(listOf("year_desc"), "title_asc"))
-        val invalid = viewModel.uiState.awaitState { it.credits is PersonCreditsState.Error }
+        val invalid = viewModel.uiState.awaitState { it.credits is BrowseState.Error }
         assertEquals(
             context.getString(R.string.errors_invalidQuery),
-            (invalid.credits as PersonCreditsState.Error).message
+            (invalid.credits as BrowseState.Error).message
         )
-        assertFalse((invalid.credits as PersonCreditsState.Error).message.contains("raw"))
+        assertFalse(invalid.credits.message.contains("raw"))
     }
 
     @Test
@@ -572,11 +575,11 @@ class PeopleViewModelTest {
         viewModel.load("person-1", "Jane Doe")
         val failed = viewModel.uiState.awaitState {
             it.presentation == PersonDetailPresentation.Failed &&
-                it.credits is PersonCreditsState.Error
+                it.credits is BrowseState.Error
         }
         assertEquals(
             context.getString(R.string.errors_invalidQuery),
-            (failed.credits as PersonCreditsState.Error).message
+            (failed.credits as BrowseState.Error).message
         )
         assertFalse(failed.query.needsQueryRecovery)
 
@@ -592,7 +595,7 @@ class PeopleViewModelTest {
         }
         viewModel.retryCredits()
         val recovered = viewModel.uiState.awaitState {
-            (it.credits as? PersonCreditsState.Loaded)?.entries?.size == 1
+            (it.credits as? BrowseState.Loaded)?.entries?.size == 1
         }
         assertEquals(PersonDetailPresentation.Content, recovered.presentation)
     }
@@ -626,10 +629,10 @@ class PeopleViewModelTest {
         viewModel.applyFilter()
         advanceUntilIdle()
         val failed = viewModel.uiState.value
-        assertTrue(failed.credits is PersonCreditsState.Error)
+        assertTrue(failed.credits is BrowseState.Error)
         assertEquals(
             context.getString(R.string.errors_invalidQuery),
-            (failed.credits as PersonCreditsState.Error).message
+            (failed.credits as BrowseState.Error).message
         )
         assertTrue(failed.query.hasActiveFilters)
         assertTrue(failed.query.needsQueryRecovery)
@@ -638,7 +641,7 @@ class PeopleViewModelTest {
             DiscoverySortDraft.fromTokens(listOf("rating_desc"), "title_asc")
         )
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.credits is PersonCreditsState.Error)
+        assertTrue(viewModel.uiState.value.credits is BrowseState.Error)
         assertTrue(viewModel.uiState.value.query.hasNonDefaultSort)
 
         viewModel.resetQuery()
@@ -646,7 +649,7 @@ class PeopleViewModelTest {
         val recovered = viewModel.uiState.value
         assertFalse(recovered.hasCreditFilters)
         assertEquals(listOf("title_asc"), recovered.query.sort.tokens)
-        assertTrue(recovered.credits is PersonCreditsState.Loaded)
+        assertTrue(recovered.credits is BrowseState.Loaded)
         val lastRequest = gateway.browseCalls.last()
         assertNull(lastRequest.filter)
         assertEquals(listOf("title_asc"), lastRequest.sorts)
@@ -665,6 +668,9 @@ class PeopleViewModelTest {
     @Test
     fun `stale person name 401 after account switch does not expire the new account`() =
         checkStalePersonName(listing)
+
+    @Test
+    fun `late first page 401 cannot expire a replacement account`() = checkStalePage(listing)
 
     private val listing = FilterListing { discovery, breadth, session ->
         createPersonDetailViewModel(breadth, session, discovery).apply {
