@@ -192,10 +192,7 @@ class TvPlaybackControlsTest {
         advance(controls, 3_000L)
         assertHidden()
 
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionRight)
         assertVisible()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_pauseDescription)
@@ -248,10 +245,7 @@ class TvPlaybackControlsTest {
         repeat(3) {
             advance(controls, 3_000L)
             assertHidden()
-            composeRule.onNode(isFocused()).performKeyInput {
-                pressKey(Key.DirectionRight)
-            }
-            composeRule.waitForIdle()
+            composeRule.pressFocused(Key.DirectionRight)
             assertVisible()
             composeRule.onNodeWithContentDescription(
                 context.getString(R.string.tvPlayback_pauseDescription)
@@ -361,10 +355,7 @@ class TvPlaybackControlsTest {
         assertHidden()
         composeRule.onNodeWithText(notice).assertDoesNotExist()
 
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionRight)
         assertVisible()
         composeRule.onNodeWithText(notice).assertIsDisplayed()
         advance(controls, TvPlaybackControlsHolder.FALLBACK_NOTICE_TIMEOUT_MS - 1)
@@ -419,10 +410,7 @@ class TvPlaybackControlsTest {
         composeRule.waitForIdle()
         assertEquals(1, closes)
 
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionRight)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_pauseDescription)
         )
@@ -452,10 +440,7 @@ class TvPlaybackControlsTest {
         advance(controls, 3_000L)
         assertHidden()
 
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.MediaPlayPause)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.MediaPlayPause)
         assertEquals(1, toggles)
         assertVisible()
         composeRule.onNodeWithContentDescription(
@@ -465,19 +450,13 @@ class TvPlaybackControlsTest {
 
         advance(controls, 3_000L)
         assertHidden()
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.MediaFastForward)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.MediaFastForward)
         assertEquals(listOf(40_000L), seeks)
         assertVisible()
 
         advance(controls, 3_000L)
         assertHidden()
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.MediaRewind)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.MediaRewind)
         assertEquals(listOf(40_000L, 20_000L), seeks)
         assertVisible()
     }
@@ -636,10 +615,7 @@ class TvPlaybackControlsTest {
         composeRule.waitForIdle()
         advance(controls, 3_000L)
         assertHidden()
-        composeRule.onNode(isFocused()).performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionRight)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvPlayback_pauseDescription)
         )

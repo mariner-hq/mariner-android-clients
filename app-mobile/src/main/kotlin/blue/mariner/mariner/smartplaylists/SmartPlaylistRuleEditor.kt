@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -164,15 +163,10 @@ private fun SmartPlaylistGroupEditor(
     modifier: Modifier = Modifier
 ) {
     val canAddNestedGroup = depth < SmartPlaylistDraft.MAXIMUM_GROUP_DEPTH
-    val indent = if (depth > 0) {
-        Modifier.padding(start = MarinerSpacing.sm * depth.coerceAtMost(7))
-    } else {
-        Modifier
-    }
+    // Every parent already insets its children. Keep that cost linear at maximum depth.
+    val inset = if (isRoot) MarinerSpacing.md else MarinerSpacing.xs
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(indent),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow,
         border = BorderStroke(
@@ -181,7 +175,7 @@ private fun SmartPlaylistGroupEditor(
         )
     ) {
         Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
+            modifier = Modifier.padding(horizontal = inset, vertical = MarinerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             FlowRow(
@@ -406,10 +400,7 @@ private fun OpaqueRuleRow(
             color = MarinerPalette.OutlineVariant
         )
     ) {
-        Row(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-        ) {
+        SmartPlaylistActionRow(Modifier.padding(MarinerSpacing.md)) {
             Text(
                 text = stringResource(R.string.smartPlaylists_ruleUnsupported),
                 style = MaterialTheme.typography.bodySmall,

@@ -1,10 +1,33 @@
 package blue.mariner.mariner.tv
 
 import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
+import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
+import blue.mariner.mariner.tv.playback.TvPlaybackUiState
+import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
+
+internal suspend fun TvPlaybackViewModel.loadAndAwaitPrepare(
+    engine: FakeTvPlaybackEngine,
+    title: String,
+    itemId: String = "item-1"
+) {
+    load(itemId, title)
+    awaitTvCondition { engine.prepares.size == 1 }
+}
+
+internal suspend fun TvPlaybackViewModel.emitReadyAndAwaitState(
+    engine: FakeTvPlaybackEngine
+): TvPlaybackUiState {
+    engine.emit(TvPlaybackEngineEvent.Ready)
+    return uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+}
+
+internal fun pendingProbeGateway() = FakeTvGateway().apply {
+    technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+}
 
 internal fun pendingHlsGateway(positionSeconds: Double = 30.0, durationSeconds: Double = 120.0) =
-    FakeTvGateway().apply {
-        technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+    pendingProbeGateway().apply {
         playbackStateHandler = {
             sampleTvPlaybackState(
                 positionSeconds = positionSeconds,

@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,28 +47,43 @@ class TvPlaybackScreenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    @Composable
+    private fun PlaybackScreen(
+        state: TvPlaybackUiState,
+        onClose: () -> Unit = {},
+        onRetry: () -> Unit = {},
+        onReplay: () -> Unit = {},
+        onTogglePlayPause: () -> Unit = {},
+        onSeek: (Long) -> Unit = {}
+    ) {
+        MarinerTheme {
+            TvPlaybackScreen(
+                state = state,
+                onClose = onClose,
+                onRetry = onRetry,
+                onReplay = onReplay,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeek = onSeek
+            )
+        }
+    }
+
     @Test
     fun `loading state shows title loading and close action`() {
         var closes = 0
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        itemId = "item-1",
-                        title = "Arrival",
-                        phase = TvPlaybackUiPhase.Loading,
-                        positionMs = 30_000L,
-                        durationMs = 120_000L,
-                        mode = PlaybackMode.Direct,
-                        reason = PlaybackReason.DirectSupported
-                    ),
-                    onClose = { closes += 1 },
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {}
-                )
-            }
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    itemId = "item-1",
+                    title = "Arrival",
+                    phase = TvPlaybackUiPhase.Loading,
+                    positionMs = 30_000L,
+                    durationMs = 120_000L,
+                    mode = PlaybackMode.Direct,
+                    reason = PlaybackReason.DirectSupported
+                ),
+                onClose = { closes += 1 }
+            )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
@@ -90,25 +106,20 @@ class TvPlaybackScreenTest {
         var toggles = 0
         val seeks = mutableListOf<Long>()
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        itemId = "item-1",
-                        title = "Arrival",
-                        phase = TvPlaybackUiPhase.Ready,
-                        positionMs = 30_000L,
-                        durationMs = 120_000L,
-                        isPlaying = false,
-                        mode = PlaybackMode.Hls,
-                        reason = PlaybackReason.ProbePending
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = { seeks += it }
-                )
-            }
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    itemId = "item-1",
+                    title = "Arrival",
+                    phase = TvPlaybackUiPhase.Ready,
+                    positionMs = 30_000L,
+                    durationMs = 120_000L,
+                    isPlaying = false,
+                    mode = PlaybackMode.Hls,
+                    reason = PlaybackReason.ProbePending
+                ),
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = { seeks += it }
+            )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_modeAdaptive))
@@ -158,24 +169,18 @@ class TvPlaybackScreenTest {
     fun `buffering state keeps controls and shows buffering overlay`() {
         var toggles = 0
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        title = "Arrival",
-                        phase = TvPlaybackUiPhase.Buffering,
-                        positionMs = 10_000L,
-                        durationMs = 100_000L,
-                        isPlaying = true,
-                        mode = PlaybackMode.Direct,
-                        reason = PlaybackReason.DirectSupported
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = { toggles += 1 },
-                    onSeek = {}
-                )
-            }
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    title = "Arrival",
+                    phase = TvPlaybackUiPhase.Buffering,
+                    positionMs = 10_000L,
+                    durationMs = 100_000L,
+                    isPlaying = true,
+                    mode = PlaybackMode.Direct,
+                    reason = PlaybackReason.DirectSupported
+                ),
+                onTogglePlayPause = { toggles += 1 }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_buffering))
             .assertIsDisplayed()
@@ -193,23 +198,17 @@ class TvPlaybackScreenTest {
     fun `ended state shows replay and focuses it`() {
         var replays = 0
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        title = "Arrival",
-                        phase = TvPlaybackUiPhase.Ended,
-                        positionMs = 120_000L,
-                        durationMs = 120_000L,
-                        mode = PlaybackMode.Direct,
-                        reason = PlaybackReason.DirectSupported
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = { replays += 1 },
-                    onTogglePlayPause = {},
-                    onSeek = {}
-                )
-            }
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    title = "Arrival",
+                    phase = TvPlaybackUiPhase.Ended,
+                    positionMs = 120_000L,
+                    durationMs = 120_000L,
+                    mode = PlaybackMode.Direct,
+                    reason = PlaybackReason.DirectSupported
+                ),
+                onReplay = { replays += 1 }
+            )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_ended))
@@ -228,20 +227,15 @@ class TvPlaybackScreenTest {
         var closes = 0
         val message = context.getString(R.string.tvErrors_timeout)
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        title = "Arrival",
-                        phase = TvPlaybackUiPhase.Failed(message),
-                        reason = PlaybackReason.PlaybackError
-                    ),
-                    onClose = { closes += 1 },
-                    onRetry = { retries += 1 },
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {}
-                )
-            }
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    title = "Arrival",
+                    phase = TvPlaybackUiPhase.Failed(message),
+                    reason = PlaybackReason.PlaybackError
+                ),
+                onClose = { closes += 1 },
+                onRetry = { retries += 1 }
+            )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_errorTitle))
@@ -266,23 +260,16 @@ class TvPlaybackScreenTest {
             TvPlaybackUiPhase.Loading
         )
         composeRule.setContent {
-            MarinerTheme {
-                TvPlaybackScreen(
-                    state = TvPlaybackUiState(
-                        itemId = "item-1",
-                        title = "Arrival",
-                        phase = phase,
-                        durationMs = 120_000L,
-                        mode = PlaybackMode.Hls,
-                        reason = PlaybackReason.PlaybackError
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {}
+            PlaybackScreen(
+                state = TvPlaybackUiState(
+                    itemId = "item-1",
+                    title = "Arrival",
+                    phase = phase,
+                    durationMs = 120_000L,
+                    mode = PlaybackMode.Hls,
+                    reason = PlaybackReason.PlaybackError
                 )
-            }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.tvPlayback_fallbackNotice))
             .assertIsDisplayed()
@@ -305,25 +292,19 @@ class TvPlaybackScreenTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = 1f, fontScale = 2f)
             ) {
-                MarinerTheme {
-                    TvPlaybackScreen(
-                        state = TvPlaybackUiState(
-                            itemId = "item-1",
-                            title = longTitle,
-                            phase = TvPlaybackUiPhase.Ready,
-                            positionMs = 30_000L,
-                            durationMs = 120_000L,
-                            isPlaying = true,
-                            mode = PlaybackMode.Hls,
-                            reason = PlaybackReason.ProbePending
-                        ),
-                        onClose = {},
-                        onRetry = {},
-                        onReplay = {},
-                        onTogglePlayPause = { toggles += 1 },
-                        onSeek = {}
-                    )
-                }
+                PlaybackScreen(
+                    state = TvPlaybackUiState(
+                        itemId = "item-1",
+                        title = longTitle,
+                        phase = TvPlaybackUiPhase.Ready,
+                        positionMs = 30_000L,
+                        durationMs = 120_000L,
+                        isPlaying = true,
+                        mode = PlaybackMode.Hls,
+                        reason = PlaybackReason.ProbePending
+                    ),
+                    onTogglePlayPause = { toggles += 1 }
+                )
             }
         }
         composeRule.waitForIdle()

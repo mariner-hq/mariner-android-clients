@@ -965,7 +965,10 @@ that crosses the cap.
 - `TvPlaybackGeometryTest` checks focused transport and Close bounds against
   the overscan frame at normal and double-size RTL text, and writes captures
   under `app-tv/build/outputs/tv-playback-previews`.
-- `TvPlaybackFixture` supports TV playback tests for late playlist cleanup,
+- Smart playlist screen tests cover long names, tablet content widths,
+  large-text editor actions and access to controls in compact layouts.
+- `TvPlaybackFixture` shares playback setup, readiness events and remote
+  key actions between both stores. TV playback tests cover late playlist cleanup,
   account changes and engine release after failed preparation.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,

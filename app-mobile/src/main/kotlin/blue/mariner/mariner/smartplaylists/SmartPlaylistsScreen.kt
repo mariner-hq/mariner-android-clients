@@ -7,13 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -49,7 +46,6 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
-import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingLoading
 
@@ -92,31 +88,18 @@ fun SmartPlaylistsScreen(
     var renameTarget by remember { mutableStateOf<SmartPlaylistUi?>(null) }
     var renameName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<SmartPlaylistUi?>(null) }
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-    ) {
-        MarinerTopBar(
-            title = stringResource(R.string.smartPlaylists_title),
-            backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack
-        )
+    SmartPlaylistLayout(stringResource(R.string.smartPlaylists_title), onBack, modifier) { body ->
         when (val content = state.state) {
             SmartPlaylistsState.Loading -> ListingLoading(
                 label = stringResource(R.string.smartPlaylists_loading),
                 description = stringResource(R.string.smartPlaylists_loadingAccessibility),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
             is SmartPlaylistsState.Error -> ListingError(
                 title = stringResource(R.string.smartPlaylists_couldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
             is SmartPlaylistsState.Loaded -> SmartPlaylistsLoaded(
                 state = state,
@@ -130,9 +113,7 @@ fun SmartPlaylistsScreen(
                     renameName = playlist.name
                 },
                 onDeleteClick = { deleteTarget = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
         }
     }
@@ -253,11 +234,7 @@ private fun SmartPlaylistsLoaded(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-                ) {
+                SmartPlaylistActionRow {
                     MarinerPrimaryButton(
                         text = stringResource(R.string.smartPlaylists_create),
                         onClick = onCreate,

@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,7 +37,6 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
-import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.GenreLabels
 
@@ -116,36 +113,16 @@ fun SmartPlaylistEditorScreen(
     onSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-    ) {
-        MarinerTopBar(
-            title = stringResource(
-                if (isNew) R.string.smartPlaylists_newTitle else R.string.smartPlaylists_editTitle
-            ),
-            backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack
-        )
+    val title = if (isNew) R.string.smartPlaylists_newTitle else R.string.smartPlaylists_editTitle
+    SmartPlaylistLayout(stringResource(title), onBack, modifier) { body ->
         when {
-            state.loading -> EditorLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            state.loading -> EditorLoading(body)
             state.loadError != null -> EditorError(
                 message = state.loadError,
                 onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
-            state.draft == null -> EditorLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            state.draft == null -> EditorLoading(body)
             else -> EditorContent(
                 state = state,
                 draft = state.draft,
@@ -158,9 +135,7 @@ fun SmartPlaylistEditorScreen(
                 onRemoveSort = onRemoveSort,
                 onRetryPreview = onRetryPreview,
                 onSave = onSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
         }
     }

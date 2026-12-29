@@ -50,8 +50,7 @@ class TvPlaybackActivityLifecycleTest {
     @Test
     fun `config recreation keeps ready playback active and controllable`() = runTest {
         val application = context.applicationContext as Application
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         val engine = FakeTvPlaybackEngine()
         val firstActivity = Robolectric.buildActivity(ConfigChangeActivity::class.java).setup()
         val viewModel = createTvPlaybackViewModel(
@@ -59,10 +58,8 @@ class TvPlaybackActivityLifecycleTest {
             gateway = gateway,
             engine = engine
         )
-        viewModel.load("item-1", "Arrival")
-        awaitTvCondition { engine.prepares.size == 1 }
-        engine.emit(TvPlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        viewModel.loadAndAwaitPrepare(engine, "Arrival")
+        viewModel.emitReadyAndAwaitState(engine)
         engine.positionMs = 5_000L
 
         firstActivity.get().changingConfigurations = true
@@ -96,8 +93,7 @@ class TvPlaybackRouteCompositionTest {
 
     @Test
     fun `composition disposal does not close playback and recreated route remains controllable`() {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(
             context = context,
@@ -152,14 +148,19 @@ class TvPlaybackBackgroundStateTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private suspend fun prepareReadyHls(
-        viewModel: TvPlaybackViewModel,
-        engine: FakeTvPlaybackEngine
-    ) {
-        viewModel.load("item-1", "Arrival")
-        awaitTvCondition { engine.prepares.size == 1 }
-        engine.emit(TvPlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+    private data class ReadyHls(
+        val gateway: FakeTvGateway,
+        val engine: FakeTvPlaybackEngine,
+        val viewModel: TvPlaybackViewModel
+    )
+
+    private suspend fun prepareReadyHls(): ReadyHls {
+        val gateway = pendingHlsGateway()
+        val engine = FakeTvPlaybackEngine()
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        viewModel.loadAndAwaitPrepare(engine, "Arrival")
+        viewModel.emitReadyAndAwaitState(engine)
+        return ReadyHls(gateway, engine, viewModel)
     }
 
     @Test
@@ -236,10 +237,7 @@ class TvPlaybackBackgroundStateTest {
 
     @Test
     fun `paused playback background and foreground restores paused without autoplay`() = runTest {
-        val gateway = pendingHlsGateway()
-        val engine = FakeTvPlaybackEngine()
-        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-        prepareReadyHls(viewModel, engine)
+        val (gateway, engine, viewModel) = prepareReadyHls()
         engine.positionMs = 5_000L
         viewModel.togglePlayPause()
         awaitTvCondition { engine.pauseCalls.size == 1 }
@@ -266,10 +264,7 @@ class TvPlaybackBackgroundStateTest {
     @Test
     fun `failed playback stays failed across background and foreground without silent retry`() =
         runTest {
-            val gateway = pendingHlsGateway()
-            val engine = FakeTvPlaybackEngine()
-            val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-            prepareReadyHls(viewModel, engine)
+            val (gateway, engine, viewModel) = prepareReadyHls()
             engine.positionMs = 5_000L
             engine.emit(TvPlaybackEngineEvent.Failed(statusCode = 500))
             val failed = viewModel.uiState.awaitTvState {
@@ -302,10 +297,7 @@ class TvPlaybackBackgroundStateTest {
     @Test
     fun `ended playback stays ended across background and foreground and replay restarts`() =
         runTest {
-            val gateway = pendingHlsGateway()
-            val engine = FakeTvPlaybackEngine()
-            val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-            prepareReadyHls(viewModel, engine)
+            val (gateway, engine, viewModel) = prepareReadyHls()
             engine.emit(TvPlaybackEngineEvent.Ended)
             viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ended }
             awaitTvCondition { gateway.endHlsRequests.size == 1 }
@@ -331,10 +323,7 @@ class TvPlaybackBackgroundStateTest {
     @Test
     fun `active ready hls background saves absolute anchor and foreground resumes there`() =
         runTest {
-            val gateway = pendingHlsGateway()
-            val engine = FakeTvPlaybackEngine()
-            val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-            prepareReadyHls(viewModel, engine)
+            val (gateway, engine, viewModel) = prepareReadyHls()
             engine.positionMs = 5_000L
 
             viewModel.onBackground()
@@ -381,8 +370,7 @@ class TvPlaybackHlsHardeningTest {
         }
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-        viewModel.load("item-1", "Arrival")
-        awaitTvCondition { engine.prepares.size == 1 }
+        viewModel.loadAndAwaitPrepare(engine, "Arrival")
         assertEquals(0L, engine.prepares.single().startPositionMs)
         assertEquals(DirectRequestCall("item-1", null), gateway.directRequests.single())
         viewModel.close()
@@ -393,11 +381,9 @@ class TvPlaybackHlsHardeningTest {
         val gateway = pendingHlsGateway(positionSeconds = 100.0, durationSeconds = 300.0)
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-        viewModel.load("item-1", "Adaptive")
-        awaitTvCondition { engine.prepares.size == 1 }
+        viewModel.loadAndAwaitPrepare(engine, "Adaptive")
         assertEquals(100.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
-        engine.emit(TvPlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        viewModel.emitReadyAndAwaitState(engine)
 
         engine.seekableEnd = 20_000L
         viewModel.seekTo(200_000L)
@@ -408,8 +394,7 @@ class TvPlaybackHlsHardeningTest {
         assertEquals("session-1", gateway.endHlsRequests.single().first)
         assertEquals(200_000L, viewModel.uiState.value.positionMs)
 
-        engine.emit(TvPlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        viewModel.emitReadyAndAwaitState(engine)
         viewModel.togglePlayPause()
         awaitTvCondition { engine.pauseCalls.size == 1 }
         engine.seekableEnd = 10_000L
@@ -423,8 +408,7 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `503 start retry exhaustion maps localized failure without raw server text`() = runTest {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         gateway.startHlsHandler = {
             throw MarinerError.Server(503, "busy raw prose", "busy")
         }
@@ -443,8 +427,7 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `unexpected playlist status fails and ends the started session`() = runTest {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         gateway.hlsPlaylistStatusHandler = { 500 }
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
@@ -462,8 +445,7 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `malformed master playlist url fails safely and deletes started session`() = runTest {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         gateway.startHlsHandler = {
             HlsSessionResponse(
                 sessionId = "bad-url-session",
@@ -489,8 +471,7 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `malformed media request failure ends session without raw error`() = runTest {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        val gateway = pendingProbeGateway()
         gateway.hlsMediaRequestHandler = {
             throw IllegalArgumentException("malformed raw url detail")
         }
@@ -509,47 +490,34 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `invalid hls response fields reject and clean up valid sessions`() = runTest {
+        val session = HlsSessionResponse(
+            sessionId = "session",
+            masterPlaylistUrl = "/api/v1/hls/session/master.m3u8",
+            durationSeconds = 100.0,
+            startSeconds = 0.0
+        )
         val invalidSessions = listOf(
-            HlsSessionResponse(
+            session.copy(
                 sessionId = " ",
-                masterPlaylistUrl = "/api/v1/hls/session-1/master.m3u8",
-                durationSeconds = 100.0,
-                startSeconds = 0.0
+                masterPlaylistUrl = "/api/v1/hls/session-1/master.m3u8"
             ),
-            HlsSessionResponse(
+            session.copy(
                 sessionId = "session-bad-url",
-                masterPlaylistUrl = "javascript:alert(1)",
-                durationSeconds = 100.0,
-                startSeconds = 0.0
+                masterPlaylistUrl = "javascript:alert(1)"
             ),
-            HlsSessionResponse(
+            session.copy(
                 sessionId = "session-bad-path",
-                masterPlaylistUrl = "/api/../hls/master.m3u8",
-                durationSeconds = 100.0,
-                startSeconds = 0.0
+                masterPlaylistUrl = "/api/../hls/master.m3u8"
             ),
-            HlsSessionResponse(
-                sessionId = "session-bad-start",
-                masterPlaylistUrl = "/api/v1/hls/session/master.m3u8",
-                durationSeconds = 100.0,
-                startSeconds = Double.NaN
-            ),
-            HlsSessionResponse(
-                sessionId = "session-bad-duration",
-                masterPlaylistUrl = "/api/v1/hls/session/master.m3u8",
-                durationSeconds = -1.0,
-                startSeconds = 0.0
-            ),
-            HlsSessionResponse(
+            session.copy(sessionId = "session-bad-start", startSeconds = Double.NaN),
+            session.copy(sessionId = "session-bad-duration", durationSeconds = -1.0),
+            session.copy(
                 sessionId = "session-infinite",
-                masterPlaylistUrl = "/api/v1/hls/session/master.m3u8",
-                durationSeconds = Double.POSITIVE_INFINITY,
-                startSeconds = 0.0
+                durationSeconds = Double.POSITIVE_INFINITY
             )
         )
         invalidSessions.forEach { response ->
-            val gateway = FakeTvGateway()
-            gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+            val gateway = pendingProbeGateway()
             gateway.startHlsHandler = { response }
             val engine = FakeTvPlaybackEngine()
             val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
@@ -595,10 +563,8 @@ class TvPlaybackHlsHardeningTest {
                 engine = engine,
                 ticker = ticker
             )
-            viewModel.load("item-1", "Adaptive")
-            awaitTvCondition { engine.prepares.size == 1 }
-            engine.emit(TvPlaybackEngineEvent.Ready)
-            viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+            viewModel.loadAndAwaitPrepare(engine, "Adaptive")
+            viewModel.emitReadyAndAwaitState(engine)
             assertEquals(300_000L, viewModel.uiState.value.durationMs)
 
             viewModel.seekTo(200_000L)
@@ -642,10 +608,8 @@ class TvPlaybackHlsHardeningTest {
         }
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
-        viewModel.load("item-1", "Adaptive")
-        awaitTvCondition { engine.prepares.size == 1 }
-        engine.emit(TvPlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        viewModel.loadAndAwaitPrepare(engine, "Adaptive")
+        viewModel.emitReadyAndAwaitState(engine)
 
         viewModel.seekTo(200_000L)
         val failed = viewModel.uiState.awaitTvState { it.phase is TvPlaybackUiPhase.Failed }

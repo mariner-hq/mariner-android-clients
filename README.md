@@ -44,6 +44,8 @@ sizes. Each welcome tour step opens at the top, and both screens keep
 content centered on tablets.
 On short screens you can scroll to reach watch party controls and retry
 actions. The live header adapts to larger text.
+Smart playlists show long names in the scrolling page so the toolbar
+stays compact. Editor actions stack at larger text sizes.
 
 On TV, delayed errors from Search, Browse, Home, Account or playback cannot
 sign you out of a new session. Restoring sign-in after choosing Change Server returns focus to the

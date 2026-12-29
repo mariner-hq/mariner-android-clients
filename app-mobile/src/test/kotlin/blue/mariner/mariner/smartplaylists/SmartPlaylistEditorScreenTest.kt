@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -412,17 +413,76 @@ class SmartPlaylistEditorScreenTest {
         assertEquals(yearClause.id to SmartPlaylistFilterOperator.Lte, updatedOperator)
     }
 
-    @Test
-    fun `maximum group depth shows limit message and disables add group`() {
+    private fun deepestDraft(): SmartPlaylistDraft {
         var draft = SmartPlaylistDraft()
         var deepest = draft.root.id
         repeat(SmartPlaylistDraft.MAXIMUM_GROUP_DEPTH) {
             draft = draft.addGroup(deepest)
-            deepest = findDeepestGroup(draft.root)!!.id
+            deepest = checkNotNull(findDeepestGroup(draft.root)).id
         }
+        return draft
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w320dp-h640dp", fontScale = 2f)
+    fun `deepest Arabic rule remains editable at double font size on compact phones`() {
+        val draft = deepestDraft()
+        var target: String? = null
+        var saves = 0
+        composeRule.setContent {
+            Editor(
+                state = SmartPlaylistEditorUiState(name = "قائمتي", draft = draft, loading = false),
+                actions = SmartPlaylistRuleEditorActions(onAddClause = { target = it }),
+                onSave = { saves++ }
+            )
+        }
+        val add = composeRule.onAllNodesWithText(
+            context.getString(R.string.smartPlaylists_addClause)
+        )[0]
+        add.performScrollTo().assertPlaylistTarget().performClick()
+        assertEquals(checkNotNull(findDeepestGroup(draft.root)).id, target)
+        composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
+            .performScrollTo().assertPlaylistTarget().performClick()
+        assertEquals(1, saves)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h720dp", fontScale = 2f)
+    fun `unsupported rule remains readable above delete in large German text`() {
+        val draft = SmartPlaylistDraft(
+            Json.parseToJsonElement("""{"kind":"future_rule","x":1}""")
+        )
+        composeRule.setContent {
+            Editor(SmartPlaylistEditorUiState(name = "Drama", draft = draft, loading = false))
+        }
+        val warning = composeRule.onNodeWithText(
+            context.getString(R.string.smartPlaylists_ruleUnsupported)
+        )
+        val remove = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.smartPlaylists_removeRuleDescription, 1)
+        )
+        remove.performScrollTo().assertPlaylistTarget()
+        val message = warning.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(message.bottom <= remove.fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun `tablet editor bounds the name and save controls to the reading column`() {
+        composeRule.setContent {
+            val draft = SmartPlaylistDraft()
+            Editor(SmartPlaylistEditorUiState(name = "Drama", draft = draft, loading = false))
+        }
+        composeRule.assertPlaylistColumn(composeRule.onNode(hasSetTextAction()))
+        val save = composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
+        composeRule.assertPlaylistColumn(save.performScrollTo().assertPlaylistTarget())
+    }
+
+    @Test
+    fun `maximum group depth shows limit message and disables add group`() {
         val state = SmartPlaylistEditorUiState(
             name = "Deep",
-            draft = draft,
+            draft = deepestDraft(),
             loading = false
         )
         composeRule.setContent {
@@ -467,8 +527,7 @@ class SmartPlaylistEditorScreenTest {
         composeRule.onNodeWithText("Save").assertDoesNotExist()
     }
 
-    @Test
-    fun `saving state disables all rule sort and name controls`() {
+    private fun renderTitleRule(name: String, saving: Boolean = false) {
         val rules = Json.parseToJsonElement(
             """{"kind":"group","conjunction":"and","children":[
                 {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}
@@ -476,16 +535,17 @@ class SmartPlaylistEditorScreenTest {
         )
         val draft = SmartPlaylistDraft(rules = rules, sorts = "rating_desc")
         val state = SmartPlaylistEditorUiState(
-            name = "Saving playlist",
+            name = name,
             draft = draft,
             loading = false,
-            saving = true
+            saving = saving
         )
-        composeRule.setContent {
-            Editor(
-                state = state
-            )
-        }
+        composeRule.setContent { Editor(state) }
+    }
+
+    @Test
+    fun `saving state disables all rule sort and name controls`() {
+        renderTitleRule("Saving playlist", saving = true)
         composeRule.onNodeWithText("Saving playlist").assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addClause))
             .assertIsNotEnabled()
@@ -527,22 +587,7 @@ class SmartPlaylistEditorScreenTest {
 
     @Test
     fun `menu controls announce current values and toggles expose selection semantics`() {
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}
-            ]}"""
-        )
-        val draft = SmartPlaylistDraft(rules = rules, sorts = "rating_desc")
-        val state = SmartPlaylistEditorUiState(
-            name = "Accessible playlist",
-            draft = draft,
-            loading = false
-        )
-        composeRule.setContent {
-            Editor(
-                state = state
-            )
-        }
+        renderTitleRule("Accessible playlist")
         composeRule.onNodeWithContentDescription(
             menuDescription(
                 R.string.smartPlaylists_ruleFieldLabel,
