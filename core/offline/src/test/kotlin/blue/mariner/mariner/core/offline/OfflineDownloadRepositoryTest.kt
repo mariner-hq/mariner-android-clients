@@ -1,55 +1,20 @@
 package blue.mariner.mariner.core.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class OfflineDownloadRepositoryTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private var now = 1_000L
-    private lateinit var fileStore: OfflineFileStore
-    private lateinit var repository: OfflineDownloadRepository
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-repo").toFile()
-        now = 1_000L
-        fileStore = OfflineFileStore(root, clock = { now })
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = fileStore,
-            clock = { now },
-            stagingMaxAgeMillis = 0L
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
+internal class OfflineDownloadRepositoryTest : OfflineRepositoryFixture(stagingMaxAgeMillis = 0L) {
     @Test
     fun `server metadata, progress and local states update in place`() = runTest {
         repository.upsertServerDownload(
@@ -450,86 +415,4 @@ class OfflineDownloadRepositoryTest {
         assertEquals(0, repository.retryPendingDeletions().pendingItems)
         assertNull(repository.findItem("server-a", "account-1", "item-1"))
     }
-
-    private suspend fun publishReady(
-        serverKey: String,
-        accountId: String,
-        itemId: String,
-        downloadId: String,
-        bytes: ByteArray,
-        expiresAt: Long? = null
-    ): OfflineDownloadEntity {
-        repository.upsertServerDownload(
-            metadata(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                serverStatus = DownloadServerStatus.READY,
-                expectedSizeBytes = bytes.size.toLong(),
-                finalSizeBytes = bytes.size.toLong(),
-                expiresAt = expiresAt
-            )
-        )
-        val active = requireNotNull(
-            repository.beginDownload(
-                serverKey,
-                accountId,
-                itemId,
-                downloadId,
-                "mp4"
-            )
-        )
-        active.stagedFile.stagingFile.writeBytes(bytes)
-        val committed = requireNotNull(repository.commitStagedDownload(active))
-        return requireNotNull(
-            repository.publishCommittedDownload(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                relativePath = committed.relativePath,
-                finalSizeBytes = committed.sizeBytes
-            )
-        )
-    }
-
-    private fun metadata(
-        serverKey: String = "server-a",
-        accountId: String = "account-1",
-        itemId: String,
-        downloadId: String,
-        serverStatus: DownloadServerStatus,
-        expectedSizeBytes: Long = 0,
-        finalSizeBytes: Long = 0,
-        progress: DownloadProgress = DownloadProgress(),
-        waitingReason: String? = null,
-        error: String? = null,
-        expiresAt: Long? = null,
-        readyAt: Long? = null,
-        hdr: Boolean = false,
-        deliveredMode: String? = null,
-        subtitleTrackId: String? = null
-    ) = OfflineDownloadMetadata(
-        serverKey = serverKey,
-        accountId = accountId,
-        itemId = itemId,
-        downloadId = downloadId,
-        title = "Title $itemId",
-        container = "mp4",
-        videoCodec = "h264",
-        audioCodec = "aac",
-        serverStatus = serverStatus,
-        tierName = "720p",
-        expectedSizeBytes = expectedSizeBytes,
-        finalSizeBytes = finalSizeBytes,
-        progress = progress,
-        waitingReason = waitingReason,
-        error = error,
-        readyAt = readyAt,
-        expiresAt = expiresAt,
-        hdr = hdr,
-        deliveredMode = deliveredMode,
-        subtitleTrackId = subtitleTrackId
-    )
 }

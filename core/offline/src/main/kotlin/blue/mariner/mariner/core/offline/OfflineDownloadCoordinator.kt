@@ -18,13 +18,7 @@ class OfflineDownloadCoordinator(
     suspend fun enqueue(request: DownloadWorkRequest): UUID = queue.enqueue(request)
 
     suspend fun retry(request: DownloadWorkRequest): UUID {
-        repository.updateLocalState(
-            request.serverKey,
-            request.accountId,
-            request.itemId,
-            DownloadLocalState.QUEUED,
-            error = ""
-        )
+        repository.prepareRetry(request)
         return queue.retry(request)
     }
 
@@ -39,7 +33,13 @@ class OfflineDownloadCoordinator(
         downloadId: String
     ): OfflineDeleteOutcome {
         queue.cancel(serverKey, accountId, itemId, downloadId)
-        return repository.deleteDownload(serverKey, accountId, itemId, remoteCleaner)
+        return repository.deleteMatchingDownload(
+            serverKey,
+            accountId,
+            itemId,
+            remoteCleaner,
+            downloadId
+        )
     }
 
     suspend fun signOutPurge(serverKey: String, accountId: String): OfflinePurgeOutcome {

@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.offline
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -7,11 +8,12 @@ import kotlinx.coroutines.withContext
 
 /** Server metadata sync guarded by account purge markers and local-copy retention. */
 internal class OfflineDownloadSync(
-    database: OfflineDatabase,
+    private val database: OfflineDatabase,
     private val fileStore: OfflineFileStore,
     private val mutation: Mutex,
     private val ioDispatcher: CoroutineDispatcher,
-    private val clock: () -> Long
+    private val clock: () -> Long,
+    private val transfers: OfflineDownloadTransfers
 ) {
     private val downloads = database.downloads()
     private val purgeRequests = database.purgeRequests()
@@ -67,6 +69,11 @@ internal class OfflineDownloadSync(
                         OfflineDownloadMapping.newFromServer(metadata, now)
                             .copy(createdAt = existing.createdAt)
                     }
+                }
+                if (existing?.downloadId != entity.downloadId ||
+                    entity.localState == DownloadLocalState.FAILED
+                ) {
+                    transfers.invalidateLocked(entity)
                 }
                 downloads.upsert(entity)
                 entity
@@ -144,15 +151,22 @@ internal class OfflineDownloadSync(
         itemId: String,
         localState: DownloadLocalState,
         error: String?,
-        expiresAt: Long?
+        expiresAt: Long?,
+        retryDownloadId: String? = null
     ): OfflineDownloadEntity? = withContext(ioDispatcher) {
         mutation.withLock {
             if (purgeRequests.find(serverKey, accountId) != null) return@withLock null
             val row = downloads.find(serverKey, accountId, itemId) ?: return@withLock null
-            if (row.localState == DownloadLocalState.DELETING &&
-                localState != DownloadLocalState.DELETING
-            ) {
-                return@withLock row
+            val deleting = row.localState == DownloadLocalState.DELETING ||
+                row.deletionRequestedAt != null
+            if (deleting && localState != DownloadLocalState.DELETING) return@withLock row
+            if (retryDownloadId != null) {
+                if (row.downloadId != retryDownloadId ||
+                    row.localState == DownloadLocalState.READY ||
+                    row.localState == DownloadLocalState.EXPIRED
+                ) {
+                    return@withLock row
+                }
             }
             val now = clock()
             val updated = row.copy(
@@ -167,13 +181,15 @@ internal class OfflineDownloadSync(
                 },
                 updatedAt = now
             )
-            downloads.upsert(updated)
-            if (
-                localState == DownloadLocalState.FAILED ||
-                localState == DownloadLocalState.EXPIRED ||
-                localState == DownloadLocalState.DELETING
-            ) {
-                playbackStates.delete(serverKey, accountId, itemId)
+            database.withTransaction {
+                downloads.upsert(updated)
+                if (
+                    localState == DownloadLocalState.FAILED ||
+                    localState == DownloadLocalState.EXPIRED ||
+                    localState == DownloadLocalState.DELETING
+                ) {
+                    playbackStates.delete(serverKey, accountId, itemId)
+                }
             }
             updated
         }

@@ -83,7 +83,7 @@ On TV sign-in, the focused field, validation warning or error and Connect stay a
 
 On TV, retrying playback keeps the new stream separate from cleanup of the previous attempt. On mobile, a watch party can reconnect without a delayed response stopping the restored stream.
 
-Cancelling a local download stops that transfer and removes its partial file without interrupting other downloads.
+Cancelling a local download stops that transfer and removes its partial file without interrupting other downloads. If you retry, a late update from the previous transfer cannot overwrite the new copy.
 
 To sign out on mobile, open Account > This device > Sign out and confirm. The prompt explains that signing out removes only the signed-out account's offline copies from this device while your library and downloads on the server stay intact. Cancel or Back leaves you signed in. Sign-out also works offline; if local cleanup is still pending, a maintenance notice indicates it. Saved server addresses and encrypted sessions restore across app upgrades.
 

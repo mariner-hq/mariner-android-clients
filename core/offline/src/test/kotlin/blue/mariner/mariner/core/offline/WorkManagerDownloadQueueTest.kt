@@ -8,7 +8,6 @@ import androidx.work.OneTimeWorkRequest
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,13 +18,7 @@ import org.robolectric.RobolectricTestRunner
 class WorkManagerDownloadQueueTest {
     @Test
     fun `work request identity is account item and download scoped`() {
-        val request = DownloadWorkRequest(
-            serverKey = "server-a",
-            accountId = "account-1",
-            itemId = "item-1",
-            downloadId = "download-1",
-            container = "mp4"
-        )
+        val request = workRequest("item-1", "download-1")
         val same = request.copy()
         val otherServer = request.copy(serverKey = "server-b")
         val otherAccount = request.copy(accountId = "account-2")
@@ -83,13 +76,7 @@ class WorkManagerDownloadQueueTest {
     fun `queue builds constrained unique work without tokens and cancels by account`() {
         val scheduler = FakeScheduler()
         val queue = WorkManagerDownloadQueue(scheduler)
-        val request = DownloadWorkRequest(
-            serverKey = "server-a",
-            accountId = "account-1",
-            itemId = "item-1",
-            downloadId = "download-1",
-            container = "mp4"
-        )
+        val request = workRequest("item-1", "download-1")
 
         val firstId = queue.enqueue(request)
         val first = scheduler.enqueued.single()
@@ -124,17 +111,6 @@ class WorkManagerDownloadQueueTest {
         assertTrue(scheduler.pruned)
     }
 
-    @Test
-    fun `runtime registry installs and clears the active runtime`() {
-        assertNull(DownloadWorkRuntimeRegistry.current())
-        val runtime = FakeRuntime()
-        DownloadWorkRuntimeRegistry.install(runtime)
-        assertNotNull(DownloadWorkRuntimeRegistry.current())
-        assertTrue(DownloadWorkRuntimeRegistry.current() === runtime)
-        DownloadWorkRuntimeRegistry.clear()
-        assertNull(DownloadWorkRuntimeRegistry.current())
-    }
-
     private class FakeScheduler : DownloadWorkScheduler {
         data class Enqueued(
             val name: String,
@@ -167,13 +143,5 @@ class WorkManagerDownloadQueueTest {
         override fun prune() {
             pruned = true
         }
-    }
-
-    private class FakeRuntime : DownloadWorkRuntime {
-        override val repository: OfflineDownloadRepository
-            get() = error("not needed")
-        override val transport: DownloadFileTransport = DownloadFileTransport { _, _, _ -> 0L }
-        override val sessionOwnership: DownloadSessionOwnership =
-            DownloadSessionOwnership { _, _ -> true }
     }
 }

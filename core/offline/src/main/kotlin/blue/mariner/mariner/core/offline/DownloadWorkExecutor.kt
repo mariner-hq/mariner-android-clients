@@ -21,236 +21,103 @@ class DownloadWorkExecutor(
             return DownloadWorkOutcome.StaleSession()
         }
         val repository = runtime.repository
-        val row = repository.findItem(
-            request.serverKey,
-            request.accountId,
-            request.itemId
-        ) ?: return DownloadWorkOutcome.Failed(ERROR_DOWNLOAD_NOT_FOUND)
-        if (row.downloadId != request.downloadId) {
-            return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
+        if (repository.findItem(request.serverKey, request.accountId, request.itemId) == null) {
+            return DownloadWorkOutcome.Failed(ERROR_DOWNLOAD_NOT_FOUND)
         }
-        if (
-            row.localState == DownloadLocalState.DELETING ||
-            row.deletionRequestedAt != null
+        // Acquire the staging handle before observing cancellation so finally always owns it.
+        val staged = withContext(NonCancellable) {
+            repository.transfers.begin(
+                request.serverKey,
+                request.accountId,
+                request.itemId,
+                request.downloadId,
+                request.container,
+                worker = true
+            )
+        } ?: return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
+        var error: String? = OfflineDownloadErrorCodes.DOWNLOAD_FAILED
+        val owned: Boolean
+        val outcome = try {
+            checkActive()
+            val result = transfer(request, staged)
+            error = when (result) {
+                is DownloadWorkOutcome.Completed -> null
+                is DownloadWorkOutcome.Failed -> result.errorCode
+                is DownloadWorkOutcome.Retry -> result.errorCode
+                is DownloadWorkOutcome.StaleSession -> result.errorCode
+            }
+            result
+        } catch (cancellation: CancellationException) {
+            error = OfflineDownloadErrorCodes.CANCELLED
+            throw cancellation
+        } catch (_: Exception) {
+            DownloadWorkOutcome.Failed(OfflineDownloadErrorCodes.DOWNLOAD_FAILED)
+        } finally {
+            owned = withContext(NonCancellable) { repository.transfers.finish(staged, error) }
+        }
+        return if (owned) outcome else DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
+    }
+
+    private suspend fun transfer(
+        request: DownloadWorkRequest,
+        staged: OfflineStagedDownload
+    ): DownloadWorkOutcome {
+        val transfers = runtime.repository.transfers
+        val row = staged.row
+        val bytesWritten = try {
+            runtime.transport.download(
+                request = DownloadTransportRequest(
+                    serverKey = request.serverKey,
+                    accountId = request.accountId,
+                    itemId = request.itemId,
+                    downloadId = request.downloadId,
+                    container = staged.container,
+                    expectedSizeBytes = row.finalSizeBytes.takeIf { it > 0 }
+                        ?: row.expectedSizeBytes
+                ),
+                destination = staged.stagedFile.stagingFile,
+                onProgress = { progress ->
+                    checkActive()
+                    transfers.progress(staged, progress)
+                }
+            )
+        } catch (failure: DownloadTransferException) {
+            return if (failure.retryable) {
+                DownloadWorkOutcome.Retry(failure.errorCode)
+            } else {
+                DownloadWorkOutcome.Failed(failure.errorCode)
+            }
+        }
+        checkActive()
+        val actualSize = staged.stagedFile.stagingFile.length()
+        if (bytesWritten != actualSize ||
+            (row.finalSizeBytes > 0 && actualSize != row.finalSizeBytes)
         ) {
-            return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
+            return DownloadWorkOutcome.Failed(OfflineDownloadErrorCodes.SIZE_MISMATCH)
         }
-        val staged = repository.beginDownload(
+        if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
+            return DownloadWorkOutcome.StaleSession()
+        }
+        val committed = transfers.commit(staged)
+            ?: return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
+        checkActive()
+        if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
+            return DownloadWorkOutcome.StaleSession()
+        }
+        val ready = transfers.publish(
             request.serverKey,
             request.accountId,
             request.itemId,
             request.downloadId,
-            request.container.ifBlank { row.container }
+            committed.relativePath,
+            committed.sizeBytes,
+            staged
         ) ?: return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
-        var committed: CommittedDownloadFile? = null
-        var published: OfflineDownloadEntity? = null
-        try {
-            val bytesWritten = try {
-                runtime.transport.download(
-                    request = DownloadTransportRequest(
-                        serverKey = request.serverKey,
-                        accountId = request.accountId,
-                        itemId = request.itemId,
-                        downloadId = request.downloadId,
-                        container = staged.container,
-                        expectedSizeBytes = row.finalSizeBytes.takeIf { it > 0 }
-                            ?: row.expectedSizeBytes
-                    ),
-                    destination = staged.stagedFile.stagingFile,
-                    onProgress = { progress ->
-                        checkActive()
-                        repository.updateProgress(
-                            request.serverKey,
-                            request.accountId,
-                            request.itemId,
-                            DownloadProgress(
-                                done = progress.doneBytes,
-                                total = progress.totalBytes,
-                                percent = progress.percent,
-                                rate = progress.rateBytesPerSecond,
-                                unit = "bytes"
-                            )
-                        )
-                    }
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (failure: DownloadTransferException) {
-                return failTransfer(request, staged, failure.errorCode, failure.retryable)
-            } catch (_: Exception) {
-                return failTransfer(
-                    request,
-                    staged,
-                    OfflineDownloadErrorCodes.DOWNLOAD_FAILED,
-                    retryable = false
-                )
-            }
-            checkActive()
-            val actualSize = staged.stagedFile.stagingFile.length()
-            if (bytesWritten < 0 || bytesWritten != actualSize) {
-                return failTransfer(
-                    request,
-                    staged,
-                    OfflineDownloadErrorCodes.SIZE_MISMATCH,
-                    retryable = false
-                )
-            }
-            if (row.finalSizeBytes > 0 && actualSize != row.finalSizeBytes) {
-                return failTransfer(
-                    request,
-                    staged,
-                    OfflineDownloadErrorCodes.SIZE_MISMATCH,
-                    retryable = false
-                )
-            }
-            if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
-                withContext(NonCancellable) {
-                    repository.abortStagedDownload(staged)
-                    repository.markDownloadFailed(
-                        request.serverKey,
-                        request.accountId,
-                        request.itemId,
-                        request.downloadId,
-                        OfflineDownloadErrorCodes.SESSION_INACTIVE
-                    )
-                }
-                return DownloadWorkOutcome.StaleSession()
-            }
-            val committedFile = repository.commitStagedDownload(staged)
-                ?: return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
-            committed = committedFile
-            checkActive()
-            if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
-                withContext(NonCancellable) {
-                    repository.discardCommittedDownload(
-                        request.serverKey,
-                        request.accountId,
-                        committedFile.relativePath
-                    )
-                    repository.markDownloadFailed(
-                        request.serverKey,
-                        request.accountId,
-                        request.itemId,
-                        request.downloadId,
-                        OfflineDownloadErrorCodes.SESSION_INACTIVE
-                    )
-                }
-                committed = null
-                return DownloadWorkOutcome.StaleSession()
-            }
-            val ready = repository.publishCommittedDownload(
-                request.serverKey,
-                request.accountId,
-                request.itemId,
-                request.downloadId,
-                committedFile.relativePath,
-                committedFile.sizeBytes
-            )
-            if (ready == null) {
-                withContext(NonCancellable) {
-                    repository.discardCommittedDownload(
-                        request.serverKey,
-                        request.accountId,
-                        committedFile.relativePath
-                    )
-                }
-                committed = null
-                return DownloadWorkOutcome.Failed(ERROR_STALE_REQUEST)
-            }
-            checkActive()
-            if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
-                withContext(NonCancellable) {
-                    repository.discardCommittedDownload(
-                        request.serverKey,
-                        request.accountId,
-                        ready.relativePath
-                    )
-                    repository.markDownloadFailed(
-                        request.serverKey,
-                        request.accountId,
-                        request.itemId,
-                        request.downloadId,
-                        OfflineDownloadErrorCodes.SESSION_INACTIVE
-                    )
-                }
-                committed = null
-                return DownloadWorkOutcome.StaleSession()
-            }
-            published = ready
-            committed = null
-            return DownloadWorkOutcome.Completed(ready)
-        } catch (cancellation: CancellationException) {
-            withContext(NonCancellable) {
-                cleanupFailedWork(
-                    request,
-                    staged,
-                    committed,
-                    published,
-                    OfflineDownloadErrorCodes.CANCELLED
-                )
-            }
-            throw cancellation
-        } catch (_: Exception) {
-            withContext(NonCancellable) {
-                cleanupFailedWork(
-                    request,
-                    staged,
-                    committed,
-                    published,
-                    OfflineDownloadErrorCodes.DOWNLOAD_FAILED
-                )
-            }
-            return DownloadWorkOutcome.Failed(OfflineDownloadErrorCodes.DOWNLOAD_FAILED)
+        checkActive()
+        if (!runtime.isSessionActive(request.serverKey, request.accountId)) {
+            return DownloadWorkOutcome.StaleSession()
         }
-    }
-
-    private suspend fun failTransfer(
-        request: DownloadWorkRequest,
-        staged: OfflineStagedDownload,
-        errorCode: String,
-        retryable: Boolean
-    ): DownloadWorkOutcome {
-        withContext(NonCancellable) {
-            runtime.repository.abortStagedDownload(staged)
-            runtime.repository.markDownloadFailed(
-                request.serverKey,
-                request.accountId,
-                request.itemId,
-                request.downloadId,
-                errorCode
-            )
-        }
-        return if (retryable) {
-            DownloadWorkOutcome.Retry(errorCode)
-        } else {
-            DownloadWorkOutcome.Failed(errorCode)
-        }
-    }
-
-    private suspend fun cleanupFailedWork(
-        request: DownloadWorkRequest,
-        staged: OfflineStagedDownload,
-        committed: CommittedDownloadFile?,
-        published: OfflineDownloadEntity?,
-        errorCode: String
-    ) {
-        runtime.repository.abortStagedDownload(staged)
-        if (committed != null && published == null) {
-            runtime.repository.discardCommittedDownload(
-                request.serverKey,
-                request.accountId,
-                committed.relativePath
-            )
-        }
-        if (published == null) {
-            runtime.repository.markDownloadFailed(
-                request.serverKey,
-                request.accountId,
-                request.itemId,
-                request.downloadId,
-                errorCode
-            )
-        }
+        return DownloadWorkOutcome.Completed(ready)
     }
 
     private suspend fun checkActive() {

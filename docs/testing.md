@@ -555,6 +555,10 @@ that crosses the cap.
   accessibility/RTL/large-font screen tests. Transport tests cancel before
   call registration, during open and after partial staging. They check file
   cleanup, source reuse, unrelated calls and genuine timeout handling.
+  `OfflineRepositoryFixture` and `DownloadWorkerFixtures` share Room, file,
+  account and worker setup. Tests interleave retries, late progress, restore
+  and purge with active transfers, including purge after rename but before
+  publication and session expiry during remote deletion.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in

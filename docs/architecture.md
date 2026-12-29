@@ -597,6 +597,14 @@ committed ready local copy. Sign-out/expiry purge is local-only per ADR-010
 durable pending markers prevent resurrection until local cleanup completes;
 explicit download deletion remains the only remote-cleanup path.
 
+`OfflineDownloadTransfers` ties worker progress, publication and rollback to
+the staging attempt, even when a retry uses the same download ID. The index
+records the destination before rename so purge can find unpublished bytes.
+Only `READY` rows expose playable files. Deletion records intent and clears
+playback state in one transaction. Remote cleanup runs outside the mutation
+lock so session expiry can purge locally. Completion rechecks the deletion
+marker before touching the row or file.
+
 The app mobile offline runtime (`OfflineModule`, `SessionOfflineDownloadsGateway`,
 `ScopedDownloadFileTransport`, `OfflineSessionHooks`) streams download artifacts
 through the core:api scoped Media3/download transport, mirrors server metadata,
