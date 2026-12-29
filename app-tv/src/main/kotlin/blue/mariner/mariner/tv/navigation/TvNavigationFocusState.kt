@@ -46,11 +46,10 @@ internal class TvNavigationFocusState {
     }
 
     /**
-     * Marks that the current route is returning to content that owns focus
-     * restoration, so a transient rail fallback while the previous route is
-     * disposed must not claim deliberate rail ownership and block restoration.
+     * A route change can move focus to the rail as the outgoing content is
+     * disposed. Let the incoming content take focus unless the viewer intervenes.
      */
-    fun expectContentFocusOnReturn() {
+    fun expectContentFocus() {
         pendingContentRestore = true
     }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -202,7 +203,9 @@ internal fun TvNavigationShell(
                 Box(
                     modifier = Modifier.fillMaxSize().then(
                         contentModifier
-                    ).focusRequester(contentEntryFocus).discoveryFocusGroup(detailScope)
+                    ).focusRequester(contentEntryFocus).onFocusChanged {
+                        if (it.hasFocus) activeFocusState.clearPendingContentRestore()
+                    }.discoveryFocusGroup(detailScope)
                 ) {
                     CompositionLocalProvider(
                         LocalTvBleedInsets provides contentInsets.takeIf { bleed },
@@ -281,6 +284,7 @@ private fun handleShellDirectionKey(
     if (railFocusedItem != null) {
         when (event.key) {
             Key.DirectionUp, Key.DirectionDown -> {
+                focusState.clearPendingContentRestore()
                 val items = TvPrimaryDestination.entries
                 val current = items.indexOf(railFocusedItem)
                 val delta = if (event.key == Key.DirectionDown) 1 else -1

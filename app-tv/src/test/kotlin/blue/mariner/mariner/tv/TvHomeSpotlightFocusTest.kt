@@ -401,7 +401,7 @@ class TvHomeSpotlightFocusTest {
         composeRule.runOnIdle { showHome = false }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Detail route").assertIsDisplayed()
-        composeRule.runOnIdle { focusState.expectContentFocusOnReturn() }
+        composeRule.runOnIdle { focusState.expectContentFocus() }
         composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()

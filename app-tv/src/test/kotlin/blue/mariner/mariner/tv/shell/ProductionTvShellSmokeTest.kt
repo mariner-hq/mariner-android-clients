@@ -49,6 +49,7 @@ import blue.mariner.mariner.tv.login.TvLoginViewModel
 import blue.mariner.mariner.tv.navigation.TvNavigationViewModel
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -531,10 +532,82 @@ class ProductionTvShellSmokeTest {
         awaitSignedInText(context.getString(R.string.tvDetail_play))
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvDetail_play)).assertIsFocused()
 
         scenario.hardwareBack()
         awaitHomeDetails()
         assertRequestContract()
+    }
+
+    @Test
+    fun `hero details reclaims transient rail focus before Down and one Back returns to Details`() {
+        checkMovieDetailHandoff(Key.DirectionRight)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp", fontScale = 1.5f)
+    fun `rtl hero details reclaims transient rail focus and restores Details on Back`() {
+        checkMovieDetailHandoff(Key.DirectionLeft)
+    }
+
+    private fun checkMovieDetailHandoff(towardDetails: Key) {
+        val detail = JSONObject(ShellWireFixtures.ITEM_DETAIL_JSON)
+        detail.put("overview", "A long overview for remote reading. ".repeat(80))
+        server.publishItemDetailResponse(ShellWireFixtures.ITEM_ID, detail.toString())
+        val scenario = focusMovieDetails(towardDetails)
+        val details = context.getString(R.string.tvHome_details)
+        // Model TV focus falling back to the selected rail as the old content leaves.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            openFocused(details)
+            composeRule.onNodeWithTag("tv-rail-Home")
+                .performSemanticsAction(SemanticsActions.RequestFocus)
+                .assertIsFocused()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        awaitSignedInText(context.getString(R.string.tvDetail_play))
+        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Search").assertIsNotFocused()
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.tvDetail_readingArea))
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tvDetail_play)).assertIsFocused()
+        assertEquals(1, server.requestsTo("/api/v1/items/${ShellWireFixtures.ITEM_ID}").size)
+        scenario.hardwareBack()
+        awaitHomeDetails()
+        assertRequestContract()
+    }
+
+    @Test
+    fun `hero details keeps deliberate rail focus on Back after normal content entry`() {
+        val scenario = focusMovieDetails(Key.DirectionRight)
+        openFocused(context.getString(R.string.tvHome_details))
+        val play = context.getString(R.string.tvDetail_play)
+        awaitTitles(play)
+        composeRule.onNodeWithText(play).assertIsFocused()
+        val rail = composeRule.onNodeWithTag("tv-rail-Home")
+        rail.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        scenario.hardwareBack()
+        awaitTitles(context.getString(R.string.tvHome_details))
+        rail.assertIsFocused()
+    }
+
+    private fun focusMovieDetails(towardDetails: Key): ActivityScenario<MainActivity> {
+        server.featureMovie()
+        val scenario = launchAndAwaitHome()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-home-play").assertIsFocused()
+            .performKeyInput { pressKey(towardDetails) }
+        composeRule.waitForIdle()
+        return scenario
     }
 
     @Test

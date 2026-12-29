@@ -948,7 +948,10 @@ moves (including RTL and clipped large text). Deliberate rail focus is shared
 with active content so late or changed Home shelves never steal focus from the
 rail, while initial feed focus and Back focus identity still restore and
 pending Home focus requests are dropped when the viewer deliberately moves to
-the rail. Returning from a Home-stacked detail, a nested show/season/episode detail or
+the rail. Opening an item, show or season from content reserves focus for
+the incoming screen while the previous screen is disposed. Entering content
+or moving along the rail clears that reservation.
+Returning from a Home-stacked detail, a nested show/season/episode detail or
 playback marks a content focus restore so a transient rail fallback while the
 old route is disposed never claims deliberate rail ownership and blocks the
 saved hero, card, season or episode identity; explicit D-pad rail moves still

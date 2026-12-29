@@ -267,6 +267,9 @@ that crosses the cap.
   Search and restores focus correctly across Activity recreation.
   Reopening a show in the same frame clears stale season focus while
   preserving deliberate rail focus and the inactive Search stack.
+  English and RTL shell tests move focus briefly to the rail during a
+  detail transition. Play must receive focus, Down must enter the reading
+  area and one Back must restore the Home Details action.
 - TV Search and Account use the same horizontal focus handling. Tests
   navigate toward the rail through previous choices and restore Library
   focus after paging errors and duplicate-only final pages.

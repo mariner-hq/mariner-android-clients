@@ -50,7 +50,7 @@ class TvNavigationFocusStateTest {
     @Test
     fun `transient fallback rail focus after detail return never owns deliberate focus`() {
         val state = TvNavigationFocusState()
-        state.expectContentFocusOnReturn()
+        state.expectContentFocus()
         state.onRailFocusChanged(
             destination = TvPrimaryDestination.Home,
             deliberate = true,
@@ -74,7 +74,7 @@ class TvNavigationFocusStateTest {
     @Test
     fun `explicit rail focus clears a pending content restore`() {
         val state = TvNavigationFocusState()
-        state.expectContentFocusOnReturn()
+        state.expectContentFocus()
         state.clearPendingContentRestore()
         state.onRailFocusChanged(
             destination = TvPrimaryDestination.Search,

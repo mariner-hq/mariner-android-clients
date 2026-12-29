@@ -83,7 +83,7 @@ private fun SignedInDestinations(
                 railOwnsDeliberateFocus = railOwnsDeliberateFocus
             )
         ) {
-            focusState.expectContentFocusOnReturn()
+            focusState.expectContentFocus()
         }
         navigationViewModel.back()
     }
@@ -97,8 +97,15 @@ private fun SignedInDestinations(
     ) {
         navigateBack()
     }
-    val openItem: (String) -> Unit = { navigationViewModel.navigate(TvDestination.ItemDetail(it)) }
-    val openShow: (String) -> Unit = { navigationViewModel.navigate(TvDestination.ShowDetail(it)) }
+    fun openDetail(detail: TvDestination) {
+        // Disposing focused content can briefly move focus to the selected rail.
+        if (!focusState.railOwnsDeliberateFocus(navigationState.selected)) {
+            focusState.expectContentFocus()
+        }
+        navigationViewModel.navigate(detail)
+    }
+    val openItem: (String) -> Unit = { openDetail(TvDestination.ItemDetail(it)) }
+    val openShow: (String) -> Unit = { openDetail(TvDestination.ShowDetail(it)) }
     val play: (String, String) -> Unit = { id, title ->
         navigationViewModel.navigate(TvDestination.Playback(id, title))
     }
@@ -139,7 +146,7 @@ private fun SignedInDestinations(
                             showId = current.showId,
                             onBack = navigateBack,
                             onOpenSeason = { seasonId ->
-                                navigationViewModel.navigate(TvDestination.SeasonDetail(seasonId))
+                                openDetail(TvDestination.SeasonDetail(seasonId))
                             }
                         )
                         is TvDestination.SeasonDetail -> TvSeasonDetailRoute(
