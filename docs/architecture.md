@@ -604,7 +604,10 @@ polls active preparations for the Downloads UI, confirms session ownership
 around commits, and verifies response user IDs. `DownloadsRequests` runs
 refresh, item actions and local playback checks for a captured session.
 `DownloadsViewModel` owns polling and publishes results only if the account
-and session generation still match. Downloads UI exposes list
+and session generation still match. Cancelling the download reader interrupts
+only its own HTTP call. The reader closes the stream after the blocking call
+unwinds, so cancellation cannot drain a response concurrently with a read.
+Downloads UI exposes list
 states/progress/expiry/metadata, server-vs-local cancel/retry actions, pending
 purge messaging and options selection (prepared copy tiers/codecs; original
 direct save/share and subtitle/HDR burn-in controls are explicitly deferred for

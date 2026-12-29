@@ -6,13 +6,19 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -252,6 +258,76 @@ class PlaybackOkHttpDataSourceTest {
             assertEquals("world", second.decodeToString())
             source.close()
             assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `cancel before registration prevents the request and close permits reuse`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().body("next").build())
+            server.start()
+            val spec = DataSpec(Uri.parse(server.url("/transfer").toString()))
+            val source = PlaybackOkHttpDataSource(OkHttpClient())
+            source.cancel()
+            try {
+                val error = assertThrows(HttpDataSourceException::class.java) { source.open(spec) }
+                assertTrue(error.cause is InterruptedIOException)
+                assertEquals(0, server.requestCount)
+            } finally {
+                source.close()
+            }
+            try {
+                assertEquals(4L, source.open(spec))
+                val buffer = ByteArray(4)
+                assertEquals(4, readFully(source, buffer))
+                assertEquals("next", buffer.decodeToString())
+                assertEquals(1, server.requestCount)
+            } finally {
+                source.close()
+            }
+        }
+    }
+
+    @Test
+    fun `cancel interrupts only the owned open on a shared client`() {
+        MockWebServer().use { server ->
+            val releaseOther = CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.target == "/other") {
+                        releaseOther.await()
+                        return MockResponse.Builder().body("other").build()
+                    }
+                    return MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()
+                }
+            }
+            server.start()
+            val client = OkHttpClient()
+            val blocked = PlaybackOkHttpDataSource(client)
+            val other = PlaybackOkHttpDataSource(client)
+            val workers = Executors.newFixedThreadPool(2)
+            try {
+                val pending = workers.submit<Long> {
+                    other.open(DataSpec(Uri.parse(server.url("/other").toString())))
+                }
+                assertEquals("/other", server.takeRequest(2, TimeUnit.SECONDS)?.target)
+                val cancelled = workers.submit<HttpDataSourceException> {
+                    assertThrows(HttpDataSourceException::class.java) {
+                        blocked.open(DataSpec(Uri.parse(server.url("/blocked").toString())))
+                    }
+                }
+                assertEquals("/blocked", server.takeRequest(2, TimeUnit.SECONDS)?.target)
+                blocked.cancel()
+                assertTrue(cancelled.get(2, TimeUnit.SECONDS).cause is InterruptedIOException)
+                releaseOther.countDown()
+                assertEquals(5L, pending.get(2, TimeUnit.SECONDS))
+                assertEquals(2, server.requestCount)
+            } finally {
+                releaseOther.countDown()
+                blocked.close()
+                other.close()
+                workers.shutdownNow()
+            }
         }
     }
 

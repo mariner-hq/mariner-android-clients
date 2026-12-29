@@ -56,6 +56,8 @@ class PlaybackOkHttpDataSource(
     @Volatile
     private var cancelled = false
 
+    private var cancelRequested = false
+
     private var currentSpec: DataSpec? = null
     private var currentUri: Uri? = null
     private var currentResponseCode = -1
@@ -66,7 +68,7 @@ class PlaybackOkHttpDataSource(
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
         closeResources(resetTransfer = false)
-        synchronized(stateLock) { cancelled = false }
+        synchronized(stateLock) { cancelled = cancelRequested }
         currentSpec = dataSpec
         currentUri = dataSpec.uri
         currentResponseCode = -1
@@ -175,6 +177,20 @@ class PlaybackOkHttpDataSource(
             closeResources(resetTransfer = false)
             throw failure
         }
+    }
+
+    /**
+     * Interrupts only this transfer, even if its call has not been registered yet.
+     * The IO owner must still [close] after open/read unwinds, before reusing the source.
+     * Closing a response on the cancelling thread may drain it concurrently with read.
+     */
+    fun cancel() {
+        val call = synchronized(stateLock) {
+            cancelRequested = true
+            cancelled = true
+            activeCall
+        }
+        call?.cancel()
     }
 
     override fun close() {
@@ -380,6 +396,7 @@ class PlaybackOkHttpDataSource(
         val response: Response?
         synchronized(stateLock) {
             cancelled = true
+            if (resetTransfer) cancelRequested = false
             call = activeCall
             stream = activeStream
             response = activeResponse

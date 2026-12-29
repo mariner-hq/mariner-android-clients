@@ -8,8 +8,13 @@ import blue.mariner.mariner.core.session.Session
 import java.io.File
 import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -17,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -314,30 +320,69 @@ class ScopedDownloadFileTransportTest {
     }
 
     @Test
+    fun `cancellation during open wins even when socket close reaches IO first`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+            server.start()
+            val gateway = gatewayFor(server)
+            val session = requireNotNull(gateway.session.value)
+            val destination = File(root, "cancel.bin")
+            val io = Executors.newSingleThreadExecutor()
+            io.asCoroutineDispatcher().use { dispatcher ->
+                val cancellingThread = Thread.currentThread()
+                // Run the close continuation inline. Drain the IO worker before cancellation
+                // advances to the next child, forcing the interrupted open to return first.
+                val caller = Executor { task ->
+                    task.run()
+                    if (Thread.currentThread() === cancellingThread) {
+                        io.submit {}.get(2, TimeUnit.SECONDS)
+                    }
+                }.asCoroutineDispatcher()
+                val transport = ScopedDownloadFileTransport(gateway, ioDispatcher = dispatcher)
+                val job = launch(caller, start = CoroutineStart.UNDISPATCHED) {
+                    transport.download(transportRequest(session, expected = 4), destination, {})
+                }
+                val request = withContext(Dispatchers.IO) {
+                    server.takeRequest(2, TimeUnit.SECONDS)
+                }
+                assertNotNull(request)
+                withTimeout(3_000) { job.cancelAndJoin() }
+                assertTrue(job.isCancelled)
+                assertFalse(destination.exists())
+            }
+        }
+    }
+
+    @Test
     fun `cancellation cancels the blocked request and removes staging bytes`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(
                 MockResponse.Builder()
-                    .code(200)
-                    .body("late")
-                    .headersDelay(5, TimeUnit.SECONDS)
+                    .body("part")
+                    .setHeader("Content-Length", 8)
+                    .onResponseEnd(SocketEffect.Stall)
                     .build()
             )
             server.start()
             val gateway = gatewayFor(server)
             val session = requireNotNull(gateway.session.value)
             val destination = File(root, "cancel.bin")
-            val transport = ScopedDownloadFileTransport(gateway)
+            val staged = CompletableDeferred<Unit>()
             val job = launch(Dispatchers.Default) {
-                transport.download(transportRequest(session, expected = 4), destination, {})
+                ScopedDownloadFileTransport(gateway, progressIntervalBytes = 1L).download(
+                    transportRequest(session, expected = 8),
+                    destination
+                ) { progress ->
+                    if (progress.doneBytes == 4L) staged.complete(Unit)
+                }
             }
-            val request = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertNotNull(request)
+            withTimeout(2_000) { staged.await() }
+            assertEquals("part", destination.readText())
+            assertTrue(job.isActive)
             withTimeout(3_000) { job.cancelAndJoin() }
             assertTrue(job.isCancelled)
             assertFalse(destination.exists())
+            assertEquals(1, server.requestCount)
         }
     }
 

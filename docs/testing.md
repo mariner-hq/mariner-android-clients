@@ -552,7 +552,9 @@ that crosses the cap.
   notices, Downloads polling/actions/pending-purge state publication and
   no-clobber races/options honesty/error/expiry metadata, zero-network local
   playback/resume persistence/server backoff and fallback, plus
-  accessibility/RTL/large-font screen tests.
+  accessibility/RTL/large-font screen tests. Transport tests cancel before
+  call registration, during open and after partial staging. They check file
+  cleanup, source reuse, unrelated calls and genuine timeout handling.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in

@@ -22,13 +22,11 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /**
@@ -77,35 +75,28 @@ class ScopedDownloadFileTransport(
             .readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS)
             .build()
         val dataSource = PlaybackOkHttpDataSource(scopedClient)
-        return coroutineScope {
-            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+        return try {
+            withContext(ioDispatcher) {
+                // Attach to the reader's job, not its parent. The reader must already be
+                // cancelling when the interrupted socket reports an IOException.
+                val cancellation = Job(coroutineContext.job)
+                cancellation.invokeOnCompletion { cause ->
+                    if (cause != null) dataSource.cancel()
+                }
                 try {
-                    awaitCancellation()
+                    streamIntoFile(request, mediaRequest, dataSource, destination, onProgress)
                 } finally {
+                    cancellation.complete()
                     closeDataSource(dataSource)
                 }
             }
-            try {
-                withContext(ioDispatcher) {
-                    streamIntoFile(request, mediaRequest, dataSource, destination, onProgress)
-                }
-            } catch (cancellation: CancellationException) {
-                removePartialDestination(destination)
-                throw cancellation
-            } catch (failure: DownloadTransferException) {
-                removePartialDestination(destination)
-                throw failure
-            } catch (failure: IOException) {
-                currentCoroutineContext().ensureActive()
-                removePartialDestination(destination)
-                throw mapIoFailure(failure)
-            } catch (failure: Exception) {
-                currentCoroutineContext().ensureActive()
-                removePartialDestination(destination)
-                throw failure
-            } finally {
-                watcher.cancel()
-                closeDataSource(dataSource)
+        } catch (failure: Exception) {
+            removePartialDestination(destination)
+            currentCoroutineContext().ensureActive()
+            throw when (failure) {
+                is DownloadTransferException -> failure
+                is IOException -> mapIoFailure(failure)
+                else -> failure
             }
         }
     }
