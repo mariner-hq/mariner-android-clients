@@ -601,6 +601,9 @@ that crosses the cap.
   account and worker setup. Tests interleave retries, late progress, restore
   and purge with active transfers, including purge after rename but before
   publication and session expiry during remote deletion.
+- `PlaybackViewModelFixture` shares mobile player setup, HDR metadata and
+  checks for failure, expiry and cleanup. Recovery tests control when a
+  delayed HLS start returns and verify which reader gets released.
 - Mobile HLS tests deliver a late reader after account replacement with the
   same server session ID. An immediate retry from a failure observer checks
   which reader gets deleted and when the replacement engine is released.

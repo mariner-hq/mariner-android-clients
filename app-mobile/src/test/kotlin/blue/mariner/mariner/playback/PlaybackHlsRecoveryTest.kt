@@ -45,14 +45,6 @@ class PlaybackHlsRecoveryTest {
      * `(owner, client_session_id)` reader semantics.
      */
     private class SingleSlotServer {
-        data class StartCall(
-            val itemId: String,
-            val startSeconds: Double?,
-            val clientSessionId: String?,
-            val sessionId: String?,
-            val rejectedBusy: Boolean
-        )
-
         private data class Session(
             val id: String,
             val shareKey: String,
@@ -63,9 +55,10 @@ class PlaybackHlsRecoveryTest {
         private val sessions = LinkedHashMap<String, Session>()
         private var nextSession = 0
         private var activeSlot: String? = null
-        val startCalls = Collections.synchronizedList(mutableListOf<StartCall>())
+        val startCalls = Collections.synchronizedList(mutableListOf<HlsStartRequest>())
 
         fun start(request: HlsStartRequest): HlsSessionResponse = synchronized(lock) {
+            startCalls += request
             val clientId = request.clientSessionId ?: "anonymous"
             val shareKey = listOf(
                 request.itemId,
@@ -86,35 +79,14 @@ class PlaybackHlsRecoveryTest {
             val existing = sessions.values.firstOrNull { it.shareKey == shareKey }
             if (existing != null) {
                 existing.readers += clientId
-                startCalls += StartCall(
-                    request.itemId,
-                    request.startSeconds,
-                    request.clientSessionId,
-                    existing.id,
-                    rejectedBusy = false
-                )
                 return hlsResponse(request, existing.id, durationSeconds = 300.0)
             }
             if (activeSlot != null) {
-                startCalls += StartCall(
-                    request.itemId,
-                    request.startSeconds,
-                    request.clientSessionId,
-                    sessionId = null,
-                    rejectedBusy = true
-                )
                 throw MarinerError.Server(503)
             }
             val id = "session-${++nextSession}"
             sessions[id] = Session(id, shareKey, mutableSetOf(clientId))
             activeSlot = id
-            startCalls += StartCall(
-                request.itemId,
-                request.startSeconds,
-                request.clientSessionId,
-                id,
-                rejectedBusy = false
-            )
             return hlsResponse(request, id, durationSeconds = 300.0)
         }
 
@@ -136,28 +108,109 @@ class PlaybackHlsRecoveryTest {
         fun activeSlotSession(): String? = synchronized(lock) { activeSlot }
     }
 
-    private fun recoveryGateway(server: SingleSlotServer): FakePlaybackGateway =
-        hlsGateway(durationSeconds = 300.0).apply {
-            startHlsHandler = { request -> server.start(request) }
-            endHlsHandler = { sessionId, clientSessionId ->
-                server.end(sessionId, clientSessionId)
+    private val server = SingleSlotServer()
+    private val engine = FakePlaybackEngine()
+    private val gateway = hlsGateway(durationSeconds = 300.0).apply {
+        startHlsHandler = server::start
+        endHlsHandler = server::end
+    }
+
+    private suspend fun readyPlayer(
+        title: String,
+        timing: PlaybackTiming = testPlaybackTiming
+    ): PlaybackViewModel {
+        val player = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+        player.load("item-1", title)
+        player.readyFirstSource(engine)
+        return player
+    }
+
+    private suspend fun PlaybackViewModel.readyItem(itemId: String, prepares: Int) {
+        awaitCondition { engine.prepares.size == prepares }
+        engine.emit(PlaybackEngineEvent.Ready)
+        uiState.awaitState { it.phase == PlaybackUiPhase.Ready && it.itemId == itemId }
+    }
+
+    private suspend fun awaitReplacement() {
+        awaitCondition {
+            server.sessionIds() == setOf("session-2") &&
+                server.readers("session-2") == setOf("client-2")
+        }
+    }
+
+    private suspend fun PlaybackViewModel.closeAndAwaitCleanup() {
+        close()
+        awaitCondition { server.sessionIds().isEmpty() }
+    }
+
+    private fun failFirstDelete(forClient: String? = null) {
+        var failed = false
+        gateway.endHlsHandler = { sessionId, clientId ->
+            if ((forClient == null || clientId == forClient) && !failed) {
+                failed = true
+                throw MarinerError.Server(500)
+            }
+            server.end(sessionId, clientId)
+        }
+    }
+
+    private class StartGate {
+        val created = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        suspend fun hold(response: HlsSessionResponse): HlsSessionResponse {
+            created.complete(Unit)
+            release.await()
+            return response
+        }
+    }
+
+    private fun timeoutPlayer(
+        first: StartGate,
+        fresh: StartGate? = null,
+        lateReturned: CompletableDeferred<Unit>? = null
+    ): PlaybackViewModel {
+        val index = AtomicInteger()
+        gateway.startHlsHandler = { request ->
+            val call = index.incrementAndGet()
+            val response = server.start(request)
+            when {
+                call == 1 -> first.hold(response).also { lateReturned?.complete(Unit) }
+                call == 3 && fresh != null -> fresh.hold(response)
+                else -> response
             }
         }
+        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
+        return mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+    }
 
-    private fun hlsPlan(): PlaybackPlan =
-        PlaybackPlan(mode = PlaybackMode.Hls, reason = PlaybackReason.ProbePending)
+    private suspend fun PlaybackHlsLauncher.start(
+        itemId: String,
+        clientId: String,
+        isCurrent: () -> Boolean = { true }
+    ) = startSession(
+        itemId = itemId,
+        startSeconds = 0.0,
+        clientSessionId = clientId,
+        hlsPlan = PlaybackPlan(mode = PlaybackMode.Hls, reason = PlaybackReason.ProbePending),
+        subtitleTrackId = null,
+        isCurrent = isCurrent
+    )
 
-    private fun hlsHarness(
-        gateway: FakePlaybackGateway,
-        scope: CoroutineScope,
-        timing: PlaybackTiming = testPlaybackTiming
-    ): Pair<PlaybackSessionResources, PlaybackHlsLauncher> {
-        val resources = PlaybackSessionResources(
+    private fun resources(scope: CoroutineScope, timing: PlaybackTiming = testPlaybackTiming) =
+        PlaybackSessionResources(
             engine = FakePlaybackEngine(),
             clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
             cleanupScope = scope,
             timing = timing
         )
+
+    private fun hlsHarness(
+        gateway: FakePlaybackGateway,
+        scope: CoroutineScope,
+        timing: PlaybackTiming
+    ): Pair<PlaybackSessionResources, PlaybackHlsLauncher> {
+        val resources = resources(scope, timing)
         val launcher = PlaybackHlsLauncher(
             gateway = gateway,
             timing = timing,
@@ -167,22 +220,30 @@ class PlaybackHlsRecoveryTest {
         return resources to launcher
     }
 
+    private fun assertReaderReplaced() {
+        assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
+        assertEquals("client-1", gateway.endHlsRequests.last().clientSessionId)
+    }
+
+    private suspend fun withRecoveryScope(block: suspend (CoroutineScope) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            block(scope)
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
+    private fun PlaybackSessionResources.unknownStart(clientId: String): Long {
+        val token = markStartInFlight(clientId)
+        markStartUnknown(clientId, token)
+        return token
+    }
+
     @Test
     fun `single slot failed delete reconciles on immediate reanchor`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
-        var deleteFailures = 0
-        gateway.endHlsHandler = { sessionId, clientSessionId ->
-            if (clientSessionId == "client-1" && deleteFailures == 0) {
-                deleteFailures += 1
-                throw MarinerError.Server(500)
-            }
-            server.end(sessionId, clientSessionId)
-        }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
-        viewModel.load("item-1", "Adaptive")
-        viewModel.readyFirstSource(engine)
+        failFirstDelete(forClient = "client-1")
+        val viewModel = readyPlayer("Adaptive")
         assertEquals("session-1", server.activeSlotSession())
         assertEquals(setOf("client-1"), server.readers("session-1"))
 
@@ -193,137 +254,68 @@ class PlaybackHlsRecoveryTest {
         viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && it.positionMs == 200_000L
         }
-        awaitCondition {
-            server.sessionIds() == setOf("session-2") &&
-                server.readers("session-2") == setOf("client-2")
-        }
+        awaitReplacement()
 
         assertEquals("session-2", server.activeSlotSession())
         val preparedSession = engine.prepares.last().request.source.url
             .substringAfter("/hls/")
             .substringBefore("/")
         assertEquals("session-2", preparedSession)
-        assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
-        assertEquals("client-1", gateway.endHlsRequests.last().clientSessionId)
+        assertReaderReplaced()
         assertEquals(
             listOf("client-1", "client-2"),
             gateway.startHlsRequests.map { it.clientSessionId }
         )
         assertTrue(viewModel.uiState.value.isPlaying)
 
-        viewModel.close()
-        awaitCondition { server.sessionIds().isEmpty() }
+        viewModel.closeAndAwaitCleanup()
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
         assertEquals(null, server.activeSlotSession())
     }
 
     @Test
     fun `single slot failed delete reconciles on new item`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
-        var failures = 0
-        gateway.endHlsHandler = { sessionId, clientSessionId ->
-            if (failures == 0) {
-                failures += 1
-                throw MarinerError.Server(500)
-            }
-            server.end(sessionId, clientSessionId)
-        }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
-        viewModel.load("item-1", "Adaptive A")
-        viewModel.readyFirstSource(engine)
+        failFirstDelete()
+        val viewModel = readyPlayer("Adaptive A")
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState {
-            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-2"
-        }
-        awaitCondition {
-            server.sessionIds() == setOf("session-2") &&
-                server.readers("session-2") == setOf("client-2")
-        }
+        viewModel.readyItem("item-2", prepares = 2)
+        awaitReplacement()
 
         assertTrue(engine.prepares.last().request.source.url.contains("/hls/session-2/"))
-        assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
-        assertEquals("client-1", gateway.endHlsRequests.last().clientSessionId)
-        viewModel.close()
-        awaitCondition { server.sessionIds().isEmpty() }
+        assertReaderReplaced()
+        viewModel.closeAndAwaitCleanup()
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
     }
 
     @Test
     fun `start timeout after creation reconciles unknown start and late response`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
-        val created = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
+        val first = StartGate()
         val lateReturned = CompletableDeferred<Unit>()
-        var first = true
-        gateway.startHlsHandler = { request ->
-            if (first) {
-                first = false
-                val response = server.start(request)
-                created.complete(Unit)
-                releaseFirst.await()
-                lateReturned.complete(Unit)
-                response
-            } else {
-                server.start(request)
-            }
-        }
-        val engine = FakePlaybackEngine()
-        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+        val viewModel = timeoutPlayer(first, lateReturned = lateReturned)
         viewModel.load("item-1", "Adaptive A")
-        awaitCondition { created.isCompleted }
+        awaitCondition { first.created.isCompleted }
         viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
         assertEquals("session-1", server.activeSlotSession())
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState {
-            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-2"
-        }
-        awaitCondition {
-            server.sessionIds() == setOf("session-2") &&
-                server.readers("session-2") == setOf("client-2")
-        }
+        viewModel.readyItem("item-2", prepares = 1)
+        awaitReplacement()
 
-        releaseFirst.complete(Unit)
+        first.release.complete(Unit)
         awaitCondition { lateReturned.isCompleted }
         awaitCondition { gateway.endHlsRequests.any { it.sessionId == "session-1" } }
         assertTrue(server.sessionIds() == setOf("session-2"))
         assertEquals(setOf("client-2"), server.readers("session-2"))
         assertTrue(viewModel.uiState.value.isPlaying)
         assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
-        viewModel.close()
-        awaitCondition { server.sessionIds().isEmpty() }
+        viewModel.closeAndAwaitCleanup()
     }
 
     @Test
     fun `late start response on reused session id does not detach replacement`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
-        val created = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
-        var first = true
-        gateway.startHlsHandler = { request ->
-            if (first) {
-                first = false
-                val response = server.start(request)
-                created.complete(Unit)
-                releaseFirst.await()
-                response
-            } else {
-                server.start(request)
-            }
-        }
-        val engine = FakePlaybackEngine()
-        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+        val first = StartGate()
+        val viewModel = timeoutPlayer(first)
         val observer = Executor(Runnable::run).asCoroutineDispatcher()
         val retry = async(observer, start = CoroutineStart.UNDISPATCHED) {
             viewModel.uiState.first { it.phase is PlaybackUiPhase.Failed }
@@ -334,7 +326,7 @@ class PlaybackHlsRecoveryTest {
             }
         }
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { created.isCompleted }
+        awaitCondition { first.created.isCompleted }
         retry.await()
         viewModel.readyFirstSource(engine)
         assertEquals(listOf("client-1"), gateway.endHlsRequests.map { it.clientSessionId })
@@ -346,7 +338,7 @@ class PlaybackHlsRecoveryTest {
             it.sessionId == "session-1" && it.clientSessionId == "client-1"
         }
 
-        releaseFirst.complete(Unit)
+        first.release.complete(Unit)
         awaitCondition {
             gateway.endHlsRequests.count {
                 it.sessionId == "session-1" && it.clientSessionId == "client-1"
@@ -355,53 +347,27 @@ class PlaybackHlsRecoveryTest {
         assertEquals(setOf("session-1"), server.sessionIds())
         assertEquals(setOf("client-2"), server.readers("session-1"))
         assertTrue(viewModel.uiState.value.isPlaying)
-        viewModel.close()
-        awaitCondition { server.sessionIds().isEmpty() }
+        viewModel.closeAndAwaitCleanup()
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
         assertEquals(1, engine.releaseCount)
     }
 
     @Test
     fun `late original start after reconciliation keeps temporary reader cleanup`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
-        val firstCreated = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
-        val freshGated = CompletableDeferred<Unit>()
-        val releaseFresh = CompletableDeferred<Unit>()
-        val startIndex = AtomicInteger(0)
-        gateway.startHlsHandler = { request ->
-            when (startIndex.incrementAndGet()) {
-                1 -> {
-                    val response = server.start(request)
-                    firstCreated.complete(Unit)
-                    releaseFirst.await()
-                    response
-                }
-                2 -> server.start(request)
-                3 -> {
-                    val response = server.start(request)
-                    freshGated.complete(Unit)
-                    releaseFresh.await()
-                    response
-                }
-                else -> server.start(request)
-            }
-        }
-        val engine = FakePlaybackEngine()
-        val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+        val first = StartGate()
+        val fresh = StartGate()
+        val viewModel = timeoutPlayer(first, fresh)
         viewModel.load("item-1", "Adaptive A")
-        awaitCondition { firstCreated.isCompleted }
+        awaitCondition { first.created.isCompleted }
         viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
         assertEquals("session-1", server.activeSlotSession())
         assertEquals(setOf("client-1"), server.readers("session-1"))
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { freshGated.isCompleted }
+        awaitCondition { fresh.created.isCompleted }
         assertEquals(setOf("client-1", "client-2"), server.readers("session-2"))
 
-        releaseFirst.complete(Unit)
+        first.release.complete(Unit)
         awaitCondition {
             gateway.endHlsRequests.any {
                 it.sessionId == "session-1" && it.clientSessionId == "client-1"
@@ -410,12 +376,8 @@ class PlaybackHlsRecoveryTest {
         assertEquals("session-2", server.activeSlotSession())
         assertEquals(setOf("client-1", "client-2"), server.readers("session-2"))
 
-        releaseFresh.complete(Unit)
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState {
-            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-2"
-        }
+        fresh.release.complete(Unit)
+        viewModel.readyItem("item-2", prepares = 1)
         awaitCondition(timeoutMs = 2_000L) {
             gateway.endHlsRequests.any {
                 it.sessionId == "session-2" && it.clientSessionId == "client-1"
@@ -423,8 +385,7 @@ class PlaybackHlsRecoveryTest {
         }
         assertEquals(setOf("client-2"), server.readers("session-2"))
 
-        viewModel.close()
-        awaitCondition { server.sessionIds().isEmpty() }
+        viewModel.closeAndAwaitCleanup()
         assertTrue(server.readers("session-2").isEmpty())
         assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
     }
@@ -432,8 +393,6 @@ class PlaybackHlsRecoveryTest {
     @Test
     fun `ambiguous delete timeout reconciles without detaching replacement on reused id`() =
         runTest {
-            val server = SingleSlotServer()
-            val gateway = recoveryGateway(server)
             val deleteStarted = CompletableDeferred<Unit>()
             val deleteCancelled = CompletableDeferred<Unit>()
             var deleteCalls = 0
@@ -451,14 +410,11 @@ class PlaybackHlsRecoveryTest {
                 if (deleteCalls == 2) throw MarinerError.Server(500)
                 server.end(sessionId, clientSessionId)
             }
-            val engine = FakePlaybackEngine()
             val timing = testPlaybackTiming.copy(
                 hlsDeleteTimeoutMs = 100L,
                 hlsStartRetryDelaysMs = listOf(150L, 150L)
             )
-            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
-            viewModel.load("item-1", "Adaptive")
-            viewModel.readyFirstSource(engine)
+            val viewModel = readyPlayer("Adaptive", timing = timing)
             engine.positionMs = 0L
 
             viewModel.onBackground()
@@ -481,38 +437,22 @@ class PlaybackHlsRecoveryTest {
             assertEquals(setOf("session-1"), server.sessionIds())
             assertEquals(setOf("client-2"), server.readers("session-1"))
             assertTrue(viewModel.uiState.value.isPlaying)
-            viewModel.close()
-            awaitCondition { server.sessionIds().isEmpty() }
+            viewModel.closeAndAwaitCleanup()
         }
 
     @Test
     fun `stale cleanup 401 is settled without recovery or replacement cleanup`() = runTest {
-        val gateway = recoveryGateway(SingleSlotServer())
         gateway.startHlsHandler = { request ->
             val index = gateway.startHlsRequests.size
-            HlsSessionResponse(
-                sessionId = "session-$index",
-                masterPlaylistUrl = "/api/v1/hls/session-$index/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
+            hlsResponse(request, "session-$index", durationSeconds = 300.0)
         }
         gateway.endHlsHandler = { _, clientSessionId ->
             if (clientSessionId == "client-1") throw MarinerError.Unauthorized()
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
-        viewModel.load("item-1", "Adaptive A")
-        viewModel.readyFirstSource(engine)
+        val viewModel = readyPlayer("Adaptive A")
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState {
-            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-2"
-        }
+        viewModel.readyItem("item-2", prepares = 2)
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
         assertEquals(2, gateway.startHlsRequests.size)
         assertEquals(listOf("client-1"), gateway.endHlsRequests.map { it.clientSessionId })
@@ -523,8 +463,6 @@ class PlaybackHlsRecoveryTest {
 
     @Test
     fun `gated reconciliation abort cleans temporary reader before stale start`() = runTest {
-        val server = SingleSlotServer()
-        val gateway = recoveryGateway(server)
         val reconcileStarted = CompletableDeferred<Unit>()
         val releaseReconcile = CompletableDeferred<Unit>()
         var startCalls = 0
@@ -542,10 +480,7 @@ class PlaybackHlsRecoveryTest {
             if (deleteCalls <= 2) throw MarinerError.Server(500)
             server.end(sessionId, clientSessionId)
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
-        viewModel.load("item-1", "Adaptive")
-        viewModel.readyFirstSource(engine)
+        val viewModel = readyPlayer("Adaptive")
 
         viewModel.onBackground()
         awaitCondition { deleteCalls >= 1 }
@@ -567,12 +502,7 @@ class PlaybackHlsRecoveryTest {
 
     @Test
     fun `unknown starts do not recreate cleared evicted or newer pending tokens`() = runTest {
-        val resources = PlaybackSessionResources(
-            engine = FakePlaybackEngine(),
-            clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
-            cleanupScope = this,
-            timing = testPlaybackTiming
-        )
+        val resources = resources(this)
         val clearedToken = resources.markStartInFlight("client-cleared")
         resources.clearPendingRecovery()
         resources.markStartUnknown("client-cleared", clearedToken)
@@ -622,23 +552,14 @@ class PlaybackHlsRecoveryTest {
                 else -> hlsResponse(request, "unexpected-session", durationSeconds = 300.0)
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
+        withRecoveryScope { scope ->
             val timing = testPlaybackTiming.copy(hlsStartRetryDelaysMs = listOf(25L))
             val (resources, launcher) = hlsHarness(gateway, scope, timing)
-            val oldToken = resources.markStartInFlight("client-1")
-            resources.markStartUnknown("client-1", oldToken)
+            resources.unknownStart("client-1")
             val currentB = AtomicBoolean(true)
             val first = scope.async {
                 try {
-                    launcher.startSession(
-                        itemId = "item-b",
-                        startSeconds = 0.0,
-                        clientSessionId = "client-2",
-                        hlsPlan = hlsPlan(),
-                        subtitleTrackId = null,
-                        isCurrent = { currentB.get() }
-                    )
+                    launcher.start("item-b", "client-2") { currentB.get() }
                 } catch (_: PlaybackAttemptException.Superseded) {
                     null
                 }
@@ -646,14 +567,7 @@ class PlaybackHlsRecoveryTest {
             awaitCondition { reconcileEntered.isCompleted }
 
             val second = scope.async {
-                launcher.startSession(
-                    itemId = "item-c",
-                    startSeconds = 0.0,
-                    clientSessionId = "client-3",
-                    hlsPlan = hlsPlan(),
-                    subtitleTrackId = null,
-                    isCurrent = { true }
-                )
+                launcher.start("item-c", "client-3")
             }
             awaitCondition {
                 gateway.startHlsRequests.count { it.clientSessionId == "client-3" } == 2
@@ -681,8 +595,6 @@ class PlaybackHlsRecoveryTest {
                 resources.pendingForRecovery(includeInFlight = true)
                     .none { it.clientSessionId == "client-1" }
             }
-        } finally {
-            scope.coroutineContext[Job]?.cancelAndJoin()
         }
     }
 
@@ -700,25 +612,15 @@ class PlaybackHlsRecoveryTest {
                 else -> hlsResponse(request, "other-session", durationSeconds = 300.0)
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
+        withRecoveryScope { scope ->
             val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 120L)
             val (resources, launcher) = hlsHarness(gateway, scope, timing)
-            val firstToken = resources.markStartInFlight("client-1")
-            resources.markStartUnknown("client-1", firstToken)
-            val secondToken = resources.markStartInFlight("client-2")
-            resources.markStartUnknown("client-2", secondToken)
+            val firstToken = resources.unknownStart("client-1")
+            val secondToken = resources.unknownStart("client-2")
 
             val started = withContext(Dispatchers.Default) {
                 withTimeout(2_000L) {
-                    launcher.startSession(
-                        itemId = "item-new",
-                        startSeconds = 0.0,
-                        clientSessionId = "fresh",
-                        hlsPlan = hlsPlan(),
-                        subtitleTrackId = null,
-                        isCurrent = { true }
-                    )
+                    launcher.start("item-new", "fresh")
                 }
             }
             assertEquals("fresh-session", started.response.sessionId)
@@ -737,8 +639,6 @@ class PlaybackHlsRecoveryTest {
                 }
             }
             assertTrue(resources.isPendingTokenCurrent("client-2", secondToken))
-        } finally {
-            scope.coroutineContext[Job]?.cancelAndJoin()
         }
     }
 
@@ -750,16 +650,9 @@ class PlaybackHlsRecoveryTest {
             clearedCalls += 1
             throw MarinerError.Server(500)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val resources = PlaybackSessionResources(
-                engine = FakePlaybackEngine(),
-                clientSessionIdProvider = sequentialClientSessionIds(prefix = "client-"),
-                cleanupScope = scope,
-                timing = testPlaybackTiming
-            )
-            val clearedToken = resources.markStartInFlight("client-cleared")
-            resources.markStartUnknown("client-cleared", clearedToken)
+        withRecoveryScope { scope ->
+            val resources = resources(scope)
+            val clearedToken = resources.unknownStart("client-cleared")
             resources.clearPendingRecovery()
             val cleanup = PlaybackHlsCleanup(gateway::endHlsSession)
             resources.markLateStart(
@@ -780,8 +673,7 @@ class PlaybackHlsRecoveryTest {
                 evictedCalls += 1
                 if (evictedCalls == 1) throw MarinerError.Server(500)
             }
-            val evictedToken = resources.markStartInFlight("client-evicted")
-            resources.markStartUnknown("client-evicted", evictedToken)
+            val evictedToken = resources.unknownStart("client-evicted")
             repeat(4) { index -> resources.markStartInFlight("client-fill-$index") }
             resources.markLateStart(
                 HlsReader("client-evicted", "evicted-session", cleanup),
@@ -797,19 +689,11 @@ class PlaybackHlsRecoveryTest {
                 2,
                 gateway.endHlsRequests.count { it.clientSessionId == "client-evicted" }
             )
-        } finally {
-            scope.coroutineContext[Job]?.cancelAndJoin()
         }
     }
 
     @Test
     fun `superseded start 401 after replacement is ready does not expire replacement`() = runTest {
-        val gateway = recoveryGateway(SingleSlotServer())
-        val server = SingleSlotServer()
-        gateway.startHlsHandler = { request -> server.start(request) }
-        gateway.endHlsHandler = { sessionId, clientSessionId ->
-            server.end(sessionId, clientSessionId)
-        }
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
         var first = true
@@ -823,7 +707,6 @@ class PlaybackHlsRecoveryTest {
             server.start(request)
         }
         val session = FakeSessionGateway()
-        val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, session)
         viewModel.load("item-1", "Adaptive A")
         awaitCondition { startEntered.isCompleted }
@@ -832,11 +715,7 @@ class PlaybackHlsRecoveryTest {
 
         releaseStart.complete(Unit)
         viewModel.load("item-3", "Adaptive C")
-        awaitCondition { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState {
-            it.phase == PlaybackUiPhase.Ready && it.itemId == "item-3"
-        }
+        viewModel.readyItem("item-3", prepares = 2)
         assertEquals(0, session.unauthorizedCalls)
         assertEquals("client-3", gateway.startHlsRequests.last().clientSessionId)
         assertEquals(3, gateway.startHlsRequests.size)
