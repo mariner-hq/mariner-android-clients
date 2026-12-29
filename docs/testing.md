@@ -295,6 +295,9 @@ that crosses the cap.
 - `DownloadsScreenFixture` hosts mobile Downloads and options controls.
   `DownloadsShellFixture` shares navigation, font scaling and accessible
   action labels across layout and preview tests.
+- Home tests compare Libraries bounds across a profile edit and delayed
+  party refresh. They check that a cancelled refresh keeps the last known
+  room and a confirmed empty response removes it.
 - Downloads lifecycle tests check that a repeat sign-in hides old rows
   during cleanup, initial display starts one sync and a restart during
   that sync schedules another refresh.

@@ -15,6 +15,7 @@ import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -153,6 +154,53 @@ class PartyDiscoveryStoreTest {
 
         store.refresh()
         assertEquals(1, session.unauthorizedCalls)
+    }
+
+    @Test
+    fun `hiding Home cancels polling but a shared refresh survives a profile update`() = runTest {
+        val gate = RefreshGate()
+        val room = samplePartySummary()
+        val store = createStore(sleeper = ManualPartySleeper())
+        gateway.listHandler = { listOf(room) }
+        store.refresh()
+        gateway.listHandler = {
+            gate.pause()
+            emptyList()
+        }
+        store.onVisible("home")
+        store.onForeground()
+        runCurrent()
+        gate.started.await()
+        store.onHidden("home")
+        store.onBackground()
+        val account = requireNotNull(viewer.session.value)
+        viewer.sessionState.value = account.copy(displayName = "Updated")
+        runCurrent()
+        assertEquals(room, store.state.value.activeRoom)
+        assertTrue(store.state.value.isRefreshing)
+        store.onVisible("home")
+        store.onForeground()
+        runCurrent()
+        assertEquals(2, gateway.listRequests.size)
+        gate.release()
+        runCurrent()
+        assertTrue(store.state.value.isAvailable)
+        assertNull(store.state.value.activeRoom)
+    }
+
+    @Test
+    fun `cancelled list request ends loading and retains the last confirmed room`() = runTest {
+        val store = createStore()
+        val room = samplePartySummary()
+        gateway.listHandler = { listOf(room) }
+        store.refresh()
+        gateway.listHandler = { throw CancellationException() }
+        store.refresh()
+        assertFalse(store.state.value.isRefreshing)
+        assertEquals(room, store.state.value.activeRoom)
+        gateway.listHandler = { emptyList() }
+        store.refresh()
+        assertNull(store.state.value.activeRoom)
     }
 
     @Test

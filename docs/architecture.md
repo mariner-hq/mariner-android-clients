@@ -716,7 +716,9 @@ account switch. A new sign-in by the same user also starts a fresh viewer
 stream. The previous stream cannot publish events or expire that login.
 Party discovery has a session-fenced shared store with visible
 5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
-Start/Join party actions for eligible items only. Discovery, lobby, live
+Start/Join party actions for eligible items only. Profile edits preserve
+the current sign-in's last confirmed room. Cancelling a refresh clears
+its loading indicator without discarding that room. Discovery, lobby, live
 and leave requests retain the originating sign-in through expiry handling.
 The lobby renders seat/presence
 and ready gate rules (two present seats, all ready), confirms Live joins, fences

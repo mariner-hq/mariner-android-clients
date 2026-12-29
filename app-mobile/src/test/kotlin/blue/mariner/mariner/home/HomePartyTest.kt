@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.AuthCredentials
@@ -31,14 +32,23 @@ import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.FakePartyDiscovery
 import blue.mariner.mariner.party.FakePartyGateway
+import blue.mariner.mariner.party.ManualPartySleeper
 import blue.mariner.mariner.party.PartyDiscoveryState
+import blue.mariner.mariner.party.PartyDiscoveryStore
+import blue.mariner.mariner.party.PartyTiming
 import blue.mariner.mariner.party.samplePartySummary
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +67,89 @@ class HomePartyTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun `Home retains party geometry across returns until confirmed empty`() {
+        mockWebServerUse { server, base ->
+            server.enqueue(
+                jsonResponse(
+                    200,
+                    """{"libraries":[{"id":"lib-1","name":"Movies","type":"movie","item_count":1}],
+                    "featured":[],"continue_watching":[],"up_next":[],"favorites":[],"recently_added":[]}"""
+                )
+            )
+            val account = testSession(serverUrl = base)
+            val session = FakeSessionGateway(account)
+            session.client = MarinerApiClient(
+                baseUrl = base,
+                credentials = AuthCredentialsProvider {
+                    AuthCredentials("session-token", "device-token")
+                }
+            )
+            val gateway = FakePartyGateway()
+            gateway.listHandler = { listOf(samplePartySummary(state = PartyState.Live)) }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val errors = MarinerErrorMessages(context)
+            val bus = ViewerInvalidationBus()
+            val discovery = PartyDiscoveryStore(
+                session,
+                gateway,
+                errors,
+                bus,
+                ManualPartySleeper(),
+                PartyTiming(),
+                scope
+            )
+            val model = HomeViewModel(
+                session,
+                context,
+                HomeContentMapper(context),
+                errors,
+                discovery,
+                gateway,
+                bus
+            )
+            var visible by mutableStateOf(true)
+            val party = composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
+            val libraries = composeRule.onNodeWithText(context.getString(R.string.home_libraries))
+            try {
+                composeRule.setContent {
+                    MarinerTheme {
+                        if (visible) HomeRoute(viewModel = model)
+                    }
+                }
+                composeRule.waitUntil(5_000) { model.uiState.value.state is HomeState.Loaded }
+                party.assertIsDisplayed()
+                val before = libraries.fetchSemanticsNode().boundsInRoot
+                visible = false
+                composeRule.waitForIdle()
+                val response = CompletableDeferred<Unit>()
+                gateway.listHandler = {
+                    response.await()
+                    emptyList()
+                }
+                for (profile in listOf(account, account.copy(displayName = "Updated"))) {
+                    session.sessionState.value = profile
+                    visible = true
+                    composeRule.waitForIdle()
+                    assertTrue(discovery.state.value.isRefreshing)
+                    assertEquals(before, libraries.fetchSemanticsNode().boundsInRoot)
+                    party.assertIsDisplayed()
+                    visible = false
+                    composeRule.waitForIdle()
+                }
+                response.complete(Unit)
+                visible = true
+                party.assertDoesNotExist()
+                assertTrue(libraries.fetchSemanticsNode().boundsInRoot.top < before.top)
+                assertEquals(1, server.requestCount)
+            } finally {
+                model.viewModelScope.cancel()
+                scope.cancel()
+            }
+        }
+    }
 
     @Test
     fun `active room spotlight navigates to lobby without Home More sheet`() {

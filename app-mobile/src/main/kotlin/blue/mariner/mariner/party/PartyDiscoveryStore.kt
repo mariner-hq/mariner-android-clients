@@ -109,7 +109,6 @@ class PartyDiscoveryStore(
     override val state: StateFlow<PartyDiscoveryState> = mutableState.asStateFlow()
 
     private var owner = sessionGateway.partyOwner()
-    private var currentSession = sessionGateway.session.value
     private var generation: Long = 0L
     private var unauthorizedRouted = false
     private var activeRefresh: ActiveRefresh? = null
@@ -199,10 +198,9 @@ class PartyDiscoveryStore(
     private fun hasCurrentOwner() = owner != null && owner == sessionGateway.partyOwner()
 
     private fun onSessionChanged(current: PartyOwner?) {
-        val session = sessionGateway.session.value
-        if (owner == current && session == currentSession) return
+        // Profile edits keep the same sign-in and its confirmed discovery snapshot.
+        if (owner == current) return
         owner = current
-        currentSession = session
         unauthorizedRouted = false
         invalidateRefresh()
         stopMonitor()
@@ -288,6 +286,9 @@ class PartyDiscoveryStore(
                 )
             }
         } catch (cancellation: CancellationException) {
+            if (isCurrent(operation, origin)) {
+                mutableState.update { it.copy(isRefreshing = false) }
+            }
             throw cancellation
         } catch (error: MarinerError) {
             if (!isCurrent(operation, origin)) return
