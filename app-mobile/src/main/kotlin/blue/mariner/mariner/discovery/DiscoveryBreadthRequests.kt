@@ -1,8 +1,8 @@
 package blue.mariner.mariner.discovery
 
 import blue.mariner.mariner.core.session.SessionSignOutFence
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.session.SessionExpiryDispatcher
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,13 +17,13 @@ import kotlinx.coroutines.plus
 
 /** Main-thread lifetime for a discovery screen. Route changes cancel only the request children. */
 internal class DiscoveryBreadthRequests(
-    private val owner: CoroutineScope,
+    owner: CoroutineScope,
     private val session: SessionGateway,
     private val onSessionChanged: () -> Unit
 ) {
     private val requests = owner + SupervisorJob(owner.coroutineContext.job)
     private var binding = currentBinding()
-    private var unauthorizedHandled = false
+    private val expiry = SessionExpiryDispatcher(session, owner)
 
     init {
         owner.launch { session.session.collect { syncSession() } }
@@ -51,17 +51,7 @@ internal class DiscoveryBreadthRequests(
     fun unauthorized() {
         val expired = binding
         val fence = expired.fence ?: return
-        if (unauthorizedHandled || expired != currentBinding()) return
-        unauthorizedHandled = true
-        // Expiry can clear the session and cancel the request that reported it.
-        owner.launch {
-            if (expired != binding || expired != currentBinding()) return@launch
-            try {
-                session.handleUnauthorized(fence)
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
+        expiry.expire(fence) { expired == binding && expired == currentBinding() }
     }
 
     private fun syncSession() {
@@ -69,7 +59,7 @@ internal class DiscoveryBreadthRequests(
         if (next == binding) return
         binding = next
         cancelAll()
-        unauthorizedHandled = false
+        expiry.reset()
         onSessionChanged()
     }
 

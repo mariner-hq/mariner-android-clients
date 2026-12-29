@@ -7,15 +7,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
@@ -48,9 +50,10 @@ internal abstract class BrowseGeometryFixture {
         query: DiscoveryQueryUi = DiscoveryQueryUi(),
         hasMore: Boolean = false,
         nextOffset: Long = entries.size.toLong(),
-        total: Long = entries.size.toLong()
+        total: Long = entries.size.toLong(),
+        libraryTitle: String = "Harbor Films"
     ): BrowseUiState = BrowseUiState(
-        libraryTitle = "Harbor Films",
+        libraryTitle = libraryTitle,
         typeLabel = context.getString(R.string.home_libraryTypeMovie),
         libraryType = libraryType,
         state = BrowseState.Loaded(
@@ -61,6 +64,16 @@ internal abstract class BrowseGeometryFixture {
         ),
         query = query
     )
+
+    protected fun rootBounds() = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+
+    protected fun SemanticsNodeInteraction.visibleBounds() =
+        assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+    protected fun scrollToTitle(title: String, layout: DiscoveryLayout = DiscoveryLayout.Grid) {
+        composeRule.onNodeWithTag(layout.viewportTag).performScrollToNode(hasText(title))
+        composeRule.waitForIdle()
+    }
 
     protected fun setBrowseInShell(
         state: () -> BrowseUiState,
@@ -103,6 +116,8 @@ internal abstract class BrowseGeometryFixture {
                 }
             }
         }
+        // Let the window deliver its initial insets before dispatching the test bars.
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         composeRule.applyInsets()
     }
@@ -115,7 +130,7 @@ internal abstract class BrowseGeometryFixture {
     )
 
     protected fun safeContentBounds(compactLandscape: Boolean = false): SafeContentBounds {
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
         return if (compactLandscape) {
             val rail = composeRule.onNodeWithTag("primary-navigation-rail")
                 .fetchSemanticsNode().boundsInRoot
@@ -137,6 +152,11 @@ internal abstract class BrowseGeometryFixture {
         }
     }
 }
+
+internal const val LONG_BROWSE_TITLE =
+    "The Extraordinary Chronicle of the Northern Lighthouse Keepers and Their Families"
+internal const val LONG_ARABIC_BROWSE_TITLE =
+    "أفلام الميناء القديمة والقصص الطويلة جداً لعائلة البحارة"
 
 internal fun populatedEntries(
     count: Int = 12,

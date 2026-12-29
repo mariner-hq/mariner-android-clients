@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 
-internal class GenerationSession(delegate: SessionGateway) : SessionGateway by delegate {
+internal class GenerationSession(private val delegate: AccountFakeSessionGateway) :
+    SessionGateway by delegate {
+    val sessionState = delegate.sessionState
+    val unauthorizedCalls get() = delegate.unauthorizedCalls
+    val expiryAttempts = mutableListOf<SessionSignOutFence?>()
+    var expiryGate: CompletableDeferred<Unit>? = null
     val generation = MutableStateFlow(1L)
     override val signOutFence = combine(session, generation) { active, id ->
         active?.let { SessionSignOutFence.from(it, id) }
@@ -26,6 +32,24 @@ internal class GenerationSession(delegate: SessionGateway) : SessionGateway by d
 
     override fun currentSignOutFence() =
         session.value?.let { SessionSignOutFence.from(it, generation.value) }
+
+    fun relogin() {
+        generation.value++
+    }
+
+    override suspend fun handleUnauthorized() {
+        expiryAttempts += null
+        expiryGate?.await()
+        delegate.handleUnauthorized()
+    }
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        expiryAttempts += fence
+        expiryGate?.await()
+        if (currentSignOutFence() != fence) return false
+        delegate.handleUnauthorized()
+        return true
+    }
 }
 
 internal abstract class AccountViewModelFixture {
@@ -37,7 +61,7 @@ internal abstract class AccountViewModelFixture {
     protected val context: Context = ApplicationProvider.getApplicationContext()
     protected val gateway = FakeAccountGateway()
     protected val session = AccountFakeSessionGateway()
-    private val sessions = GenerationSession(session)
+    protected val sessions = GenerationSession(session)
     protected val generation = sessions.generation
     protected val invalidations = ViewerInvalidationBus()
     protected val viewModel by lazy {

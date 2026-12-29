@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -147,6 +149,38 @@ internal class PreferenceSessionTest : PreferencesRepositoryFixture(StandardTest
         assertEquals(2, gateway.preferencesCalls)
         assertTrue(repo.state.value.savingKeys.isEmpty())
         assertTrue(repo.state.value.optimisticValues.isEmpty())
+    }
+
+    @Test
+    fun `same-account sign-in survives delayed expiry from reset reload`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        session.expiryGate = gate
+        val original = checkNotNull(session.currentSignOutFence())
+        serveVolume()
+        repo.onForeground()
+        runCurrent()
+        gateway.resetPreferenceHandler = { key ->
+            PreferenceAppliedResponse(key, JsonPrimitive(20), "default", true)
+        }
+        gateway.preferencesHandler = { throw MarinerError.Unauthorized() }
+        repo.reset("playback.default_volume")
+        runCurrent()
+        assertEquals(2, gateway.preferencesCalls)
+        assertEquals(1, session.expiryAttempts.size)
+        assertTrue(repo.state.value.authExpired)
+
+        serveVolume()
+        session.relogin()
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(listOf(original), session.expiryAttempts)
+        assertNull(session.notice.value)
+        assertEquals(50, repo.playbackPreferences.value.defaultVolume)
+        assertTrue(repo.state.value.loaded)
+        assertFalse(repo.state.value.authExpired)
+        assertTrue(repo.state.value.savingKeys.isEmpty())
     }
 
     @Test

@@ -508,6 +508,8 @@ that crosses the cap.
   taps, refresh while refreshing and retry while reloading issuing no
   duplicate page requests, and failed load-more retry at the failed offset and
   refresh retry at offset zero with preserved query, layout and single requests.
+  `BrowsePreviewFixture` shares the geometry host, checks the status inset
+  and waits for visible, UI-requested artwork after scrolling.
   Browse preview tests render full-shell 360dp and
   411dp phone, scrolled phone, compact landscape with insets, tablet portrait
   and landscape, list mode, active filters and sort, long titles, missing art,

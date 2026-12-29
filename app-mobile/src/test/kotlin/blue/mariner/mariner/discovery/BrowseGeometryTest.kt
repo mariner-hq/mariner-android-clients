@@ -6,6 +6,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,14 +16,11 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -43,19 +41,41 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
         composeRule.onNodeWithTag("browse-refresh")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_filters))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_gridView))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .assertIsSelected()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        listOf(
+            R.string.browse_filters,
+            R.string.browse_sort,
+            R.string.browse_gridView,
+            R.string.browse_listView
+        ).forEach { label ->
+            val control = composeRule.onNodeWithContentDescription(context.getString(label))
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            if (label == R.string.browse_gridView) control.assertIsSelected()
+        }
+    }
+
+    private fun posterColumns(count: Int): List<Rect> {
+        val cards = composeRule.onAllNodesWithTag("browse-poster-card")
+            .fetchSemanticsNodes()
+            .take(count)
+            .map { it.boundsInRoot }
+        assertEquals(count, cards.size)
+        assertEquals(cards[0].top, cards[1].top, 2f)
+        assertTrue(
+            "expected $count poster columns from left to right: $cards",
+            cards.zipWithNext().all { (left, right) -> left.left < right.left }
+        )
+        return cards
+    }
+
+    private fun firstArtwork() = composeRule.onAllNodesWithTag(
+        "browse-entry-artwork",
+        useUnmergedTree = true
+    )[0].visibleBounds()
+
+    private fun openArrival(openedItems: List<String>) {
+        composeRule.onNodeWithText("Arrival").performClick()
+        assertEquals(listOf("movie-1"), openedItems)
     }
 
     @Test
@@ -68,7 +88,7 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             onBack = { backs += 1 },
             onOpenItem = { openedItems += it }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
         val statusBottom = root.top + 24f * density
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .assertIsDisplayed()
@@ -82,17 +102,8 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             .assertIsDisplayed()
         assertControlsAreTargets()
 
-        val cards = composeRule.onAllNodesWithTag("browse-poster-card")
-            .fetchSemanticsNodes()
-            .take(3)
-            .map { it.boundsInRoot }
-        assertEquals(3, cards.size)
-        assertEquals(cards[0].top, cards[1].top, 2f)
+        val cards = posterColumns(3)
         assertEquals(cards[0].top, cards[2].top, 2f)
-        assertTrue(
-            "phone portrait should form three poster columns: $cards",
-            cards[0].left < cards[1].left && cards[1].left < cards[2].left
-        )
         cards.forEach { bounds ->
             assertTrue(
                 "poster card clipped by safe bounds: $bounds vs root=$root",
@@ -107,28 +118,21 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
                     bounds.height >= MarinerSpacing.minTouchTarget.value * density * 3f
             )
         }
-        composeRule.onNodeWithText("Arrival").performClick()
-        assertEquals(listOf("movie-1"), openedItems)
-        composeRule.onNodeWithTag("browse-grid")
-            .performScrollToNode(hasText("Harbor Film 12"))
+        openArrival(openedItems)
+        scrollToTitle("Harbor Film 12")
         composeRule.onNodeWithText("Harbor Film 12").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "en-w320dp-h800dp")
     fun `compact phone wraps long titles inside narrow poster cards`() {
-        val longTitle = "The Extraordinary Chronicle of the Northern Lighthouse " +
-            "Keepers and Their Families"
+        val longTitle = LONG_BROWSE_TITLE
         setBrowseInShell(
             state = { browseState(entries = populatedEntries(longTitle = longTitle)) }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        composeRule.onNodeWithTag("browse-grid")
-            .performScrollToNode(hasText(longTitle))
-        composeRule.waitForIdle()
-        val card = composeRule.onAllNodesWithTag("browse-poster-card")[0]
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        scrollToTitle(longTitle)
+        val card = composeRule.onAllNodesWithTag("browse-poster-card")[0].visibleBounds()
         val title = composeRule.onNodeWithText(longTitle, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val lineHeight = MarinerTypography.titleMedium.lineHeight.value * density
@@ -158,26 +162,19 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             state = { browseState(query = DiscoveryQueryUi(layout = DiscoveryLayout.List)) },
             onOpenItem = { openedItems += it }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
         composeRule.onNodeWithTag("browse-list").assertIsDisplayed()
         composeRule.onNodeWithTag("browse-grid").assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
             .assertIsSelected()
-        val row = composeRule.onAllNodesWithTag("browse-list-row")[0]
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val row = composeRule.onAllNodesWithTag("browse-list-row")[0].visibleBounds()
         assertTrue(
             "list row clipped by safe bounds: $row vs root=$root",
             row.left >= root.left + 16f * density - 1f &&
                 row.right <= root.right - 16f * density + 1f &&
                 row.height >= MarinerSpacing.minTouchTarget.value * density
         )
-        val artwork = composeRule.onAllNodesWithTag(
-            "browse-entry-artwork",
-            useUnmergedTree = true
-        )[0]
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val artwork = firstArtwork()
         assertTrue(
             "list artwork should be a compact portrait thumbnail: $artwork vs row=$row",
             artwork.left >= row.left - 1f &&
@@ -186,8 +183,7 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
                 artwork.bottom <= row.bottom + 1f &&
                 artwork.height > artwork.width
         )
-        composeRule.onNodeWithText("Arrival").performClick()
-        assertEquals(listOf("movie-1"), openedItems)
+        openArrival(openedItems)
     }
 
     @Test
@@ -198,17 +194,13 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             state = { browseState() },
             onOpenItem = { openedItems += it }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val rail = composeRule.onNodeWithTag("primary-navigation-rail")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val rail = composeRule.onNodeWithTag("primary-navigation-rail").visibleBounds()
         composeRule.onNodeWithTag("nav-tab-Library").assertIsSelected()
         assertControlsAreTargets()
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
-        val header = composeRule.onNodeWithTag("browse-header")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val header = composeRule.onNodeWithTag("browse-header").visibleBounds()
         val singleRowHeaderMaxHeight =
             (MarinerSpacing.minTouchTarget.value + MarinerSpacing.xs.value * 2f) * density
         assertTrue(
@@ -216,12 +208,7 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             header.top >= statusBottom - 1f &&
                 header.height <= singleRowHeaderMaxHeight + 1f
         )
-        val artwork = composeRule.onAllNodesWithTag(
-            "browse-entry-artwork",
-            useUnmergedTree = true
-        )[0]
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val artwork = firstArtwork()
         assertTrue(
             "first compact landscape poster artwork clipped by insets or rail: $artwork",
             artwork.left >= rail.right + 16f * density - 1f &&
@@ -229,9 +216,7 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
                 artwork.top >= statusBottom - 1f &&
                 artwork.bottom <= navigationTop + 1f
         )
-        val firstTitle = composeRule.onNodeWithText("Arrival")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val firstTitle = composeRule.onNodeWithText("Arrival").visibleBounds()
         val titleLineHeight = MarinerTypography.titleMedium.lineHeight.value * density
         assertTrue(
             "compact landscape first result title must be readable above the " +
@@ -240,26 +225,14 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
                 firstTitle.top >= statusBottom - 1f &&
                 firstTitle.bottom <= navigationTop + 1f
         )
-        val cards = composeRule.onAllNodesWithTag("browse-poster-card")
-            .fetchSemanticsNodes()
-            .take(4)
-            .map { it.boundsInRoot }
-        assertEquals(4, cards.size)
-        assertEquals(cards[0].top, cards[1].top, 2f)
-        assertTrue(
-            "compact landscape should keep four dense poster columns: $cards",
-            cards[0].left < cards[1].left &&
-                cards[1].left < cards[2].left &&
-                cards[2].left < cards[3].left
-        )
+        val cards = posterColumns(4)
         assertTrue(
             "compact landscape first selectable card must fit above the navigation inset: " +
                 "${cards[0]} navigationTop=$navigationTop",
             cards[0].top >= statusBottom - 1f &&
                 cards[0].bottom <= navigationTop + 1f
         )
-        composeRule.onNodeWithText("Arrival").performClick()
-        assertEquals(listOf("movie-1"), openedItems)
+        openArrival(openedItems)
         composeRule.onAllNodesWithTag("browse-poster-card")[0].performClick()
         assertEquals(listOf("movie-1", "movie-1"), openedItems)
     }
@@ -268,24 +241,11 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
     @Config(qualifiers = "en-w600dp-h960dp")
     fun `tablet portrait uses rail and adaptive poster columns`() {
         setBrowseInShell(state = { browseState() })
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val rail = composeRule.onNodeWithTag("primary-navigation-rail")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val rail = composeRule.onNodeWithTag("primary-navigation-rail").visibleBounds()
         composeRule.onNodeWithTag("primary-navigation-bottom").assertDoesNotExist()
         assertControlsAreTargets()
-        val cards = composeRule.onAllNodesWithTag("browse-poster-card")
-            .fetchSemanticsNodes()
-            .take(4)
-            .map { it.boundsInRoot }
-        assertEquals(4, cards.size)
-        assertEquals(cards[0].top, cards[1].top, 2f)
-        assertTrue(
-            "tablet portrait should show adaptive poster columns: $cards",
-            cards[0].left < cards[1].left &&
-                cards[1].left < cards[2].left &&
-                cards[2].left < cards[3].left
-        )
+        val cards = posterColumns(4)
         cards.forEach { bounds ->
             assertTrue(
                 "tablet poster card clipped by rail or insets: $bounds vs rail=$rail root=$root",
@@ -305,24 +265,16 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             state = { browseState() },
             onLayoutChange = { layout = it }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val rail = composeRule.onNodeWithTag("primary-navigation-rail")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val rail = composeRule.onNodeWithTag("primary-navigation-rail").visibleBounds()
         assertControlsAreTargets()
         composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
             .performClick()
         assertEquals(DiscoveryLayout.List, layout)
-        val cards = composeRule.onAllNodesWithTag("browse-poster-card")
-            .fetchSemanticsNodes()
-            .take(2)
-            .map { it.boundsInRoot }
-        assertEquals(2, cards.size)
-        assertEquals(cards[0].top, cards[1].top, 2f)
+        val cards = posterColumns(2)
         assertTrue(
             "wide tablet poster cards should be dense: $cards",
-            cards[0].left < cards[1].left &&
-                cards[0].width < root.width * 0.2f
+            cards[0].width < root.width * 0.2f
         )
         cards.forEach { bounds ->
             assertTrue(
@@ -338,7 +290,7 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp", fontScale = 2f)
     fun `Arabic RTL at 200 percent text uses accessible horizontal cards and wrapped titles`() {
-        val longTitle = "أفلام الميناء القديمة والقصص الطويلة جداً لعائلة البحارة"
+        val longTitle = LONG_ARABIC_BROWSE_TITLE
         setBrowseInShell(
             state = {
                 browseState(entries = populatedEntries(arabic = true, longTitle = longTitle))
@@ -346,38 +298,19 @@ internal class BrowseGeometryTest : BrowseGeometryFixture() {
             rtl = true,
             fontScale = 2f
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
         composeRule.onNodeWithTag("browse-poster-card").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_filters))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_gridView))
-            .assertIsDisplayed()
-            .assertIsSelected()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("browse-refresh")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        assertControlsAreTargets()
 
-        val card = composeRule.onAllNodesWithTag("browse-accessible-card")[0]
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val card = composeRule.onAllNodesWithTag("browse-accessible-card")[0].visibleBounds()
         assertTrue(
             "large text browse cards should use one readable column: $card vs root=$root",
             card.width >= root.width * 0.8f &&
                 card.left >= root.left + 16f * density - 1f &&
                 card.right <= root.right - 16f * density + 1f
         )
-        composeRule.onNodeWithTag("browse-grid")
-            .performScrollToNode(hasText(longTitle))
-        composeRule.waitForIdle()
-        val title = composeRule.onNodeWithText(longTitle, useUnmergedTree = true)
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        scrollToTitle(longTitle)
+        val title = composeRule.onNodeWithText(longTitle, useUnmergedTree = true).visibleBounds()
         val lineHeight = MarinerTypography.titleMedium.lineHeight.value * density * 2f
         assertTrue(
             "Arabic long title should wrap at 200 percent text: $title",

@@ -1,8 +1,8 @@
 package blue.mariner.mariner.preferences
 
 import blue.mariner.mariner.core.session.SessionSignOutFence
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.session.SessionExpiryDispatcher
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -15,7 +15,7 @@ internal class PreferenceSession(
     private val scope: CoroutineScope
 ) {
     private var observed = current()
-    private var expiring = false
+    private val expiry = SessionExpiryDispatcher(gateway, scope)
 
     val owner: PreferenceOwner?
         get() = observed?.takeIf(::isCurrent)
@@ -25,7 +25,7 @@ internal class PreferenceSession(
             val next = current()
             if (next == observed) return
             observed = next
-            expiring = false
+            expiry.reset()
             onChange()
         }
         scope.launch { gateway.session.collect { sync() } }
@@ -37,17 +37,7 @@ internal class PreferenceSession(
         observed === expected && expected == current()
 
     fun expire(expected: PreferenceOwner) {
-        if (expiring || !isCurrent(expected)) return
-        expiring = true
-        // Clearing the session cancels the triggering request. Finish expiry in its parent scope.
-        scope.launch {
-            if (!isCurrent(expected)) return@launch
-            try {
-                gateway.handleUnauthorized()
-            } catch (_: SessionStorageException) {
-                // The gateway has already surfaced the expiry notice.
-            }
-        }
+        expiry.expire(expected.fence) { isCurrent(expected) }
     }
 
     private fun current(): PreferenceOwner? {

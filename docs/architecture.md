@@ -760,6 +760,9 @@ dismissible signed-in banner and cleared after successful persistence or
 sign-out. `AccountRequests` cancels work when the account or session generation
 changes, including a new sign-in by the same user. `AccountEditor` owns form
 updates and `AccountSections` replaces superseded inventory reads.
+Account, Preferences and discovery share `SessionExpiryDispatcher` to
+handle expiry once per binding outside the canceled request scope. The
+store checks the original sign-in generation under its mutation lock.
 The Account screen owns independent profile, edit-profile,
 change-password, stats, devices, sessions and Help sections with per-operation
 concurrent mutation fences, current-session revoke protection, password-change

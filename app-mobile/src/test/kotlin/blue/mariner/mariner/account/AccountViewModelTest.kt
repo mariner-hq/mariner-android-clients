@@ -78,6 +78,34 @@ internal class AccountViewModelTest : AccountViewModelFixture() {
     }
 
     @Test
+    fun `same-account sign-in while expiry waits for the store survives`() {
+        val gate = CompletableDeferred<Unit>()
+        sessions.expiryGate = gate
+        val original = checkNotNull(sessions.currentSignOutFence())
+        gateway.statsHandler = { throw MarinerError.Unauthorized() }
+        gateway.devicesHandler = { throw MarinerError.Unauthorized() }
+        settle()
+        assertEquals(1, sessions.expiryAttempts.size)
+
+        gateway.statsHandler = { sampleStats() }
+        gateway.devicesHandler = { emptyList() }
+        sessions.relogin()
+        settle()
+        gate.complete(Unit)
+        val fresh = settle()
+        assertEquals(0, session.unauthorizedCalls)
+        assertNull(session.notice.value)
+        assertEquals(listOf(original), sessions.expiryAttempts)
+        assertEquals(2L, fresh.signOutFence?.generation)
+        assertEquals("Alex", fresh.profile?.displayName)
+
+        gateway.statsHandler = { throw MarinerError.Unauthorized() }
+        viewModel.retryStats()
+        assertExpired()
+        assertEquals(fresh.signOutFence, sessions.expiryAttempts.last())
+    }
+
+    @Test
     fun `account switch resets forms cancels stale reads and ignores stale mutations`() {
         val staleStatsGate = CompletableDeferred<Unit>()
         gateway.statsHandler = {

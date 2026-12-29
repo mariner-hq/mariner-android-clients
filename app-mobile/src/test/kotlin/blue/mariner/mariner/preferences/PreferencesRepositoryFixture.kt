@@ -2,12 +2,14 @@ package blue.mariner.mariner.preferences
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.account.AccountFakeSessionGateway
 import blue.mariner.mariner.account.FakeAccountGateway
+import blue.mariner.mariner.account.GenerationSession
 import blue.mariner.mariner.core.api.PreferenceValueResponse
 import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +32,7 @@ internal abstract class PreferencesRepositoryFixture(
     protected val context: Context = ApplicationProvider.getApplicationContext()
     protected val scope = CoroutineScope(SupervisorJob() + dispatcher)
     protected val gateway = FakeAccountGateway()
-    protected val session = DiscoveryBreadthSessionFixture()
+    protected val session = GenerationSession(AccountFakeSessionGateway(testSession()))
     protected val bus = ViewerInvalidationBus()
     protected val repo by lazy {
         PreferencesRepository(gateway, session, MarinerErrorMessages(context), bus, scope)
