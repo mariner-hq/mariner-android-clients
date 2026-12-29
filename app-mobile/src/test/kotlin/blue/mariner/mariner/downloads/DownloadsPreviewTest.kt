@@ -1,33 +1,23 @@
 package blue.mariner.mariner.downloads
 
-import android.content.Context
 import android.graphics.Bitmap
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.visual.applyInsets
 import blue.mariner.mariner.visual.assertRegionPopulated
 import blue.mariner.mariner.visual.captureContent
 import java.io.File
-import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,17 +26,11 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class DownloadsPreviewTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val density: Float = context.resources.displayMetrics.density
-
-    @After
-    fun reset() {
-        MarinerThemeRuntime.reset()
-    }
+internal class DownloadsPreviewTest : DownloadsShellFixture() {
+    private val harborActions = listOf(
+        playDescription(harborTitle),
+        detailsDescription(harborTitle)
+    )
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
@@ -57,10 +41,7 @@ class DownloadsPreviewTest {
             image = image,
             label = "populated phone",
             minimumCards = 4,
-            actionDescriptions = listOf(
-                playDescription("Harbor Lights"),
-                detailsDescription("Harbor Lights")
-            )
+            actionDescriptions = harborActions
         )
     }
 
@@ -74,7 +55,7 @@ class DownloadsPreviewTest {
             label = "mixed phone",
             minimumCards = 2,
             actionDescriptions = listOf(
-                cancelSaveDescription("Night Ferry Across the Harbor")
+                cancelSaveDescription(ferryTitle)
             )
         )
         assertNodePopulated(image, "downloads-summary", "mixed phone summary")
@@ -92,7 +73,7 @@ class DownloadsPreviewTest {
             image = image,
             label = "details phone",
             minimumCards = 1,
-            actionDescriptions = listOf(playDescription("Harbor Lights"))
+            actionDescriptions = listOf(playDescription(harborTitle))
         )
         assertNodePopulated(image, "download-details-panel", "details panel")
     }
@@ -159,10 +140,7 @@ class DownloadsPreviewTest {
             image = image,
             label = "tablet portrait",
             minimumCards = 4,
-            actionDescriptions = listOf(
-                playDescription("Harbor Lights"),
-                detailsDescription("Harbor Lights")
-            )
+            actionDescriptions = harborActions
         )
     }
 
@@ -175,10 +153,7 @@ class DownloadsPreviewTest {
             image = image,
             label = "wide tablet",
             minimumCards = 4,
-            actionDescriptions = listOf(
-                playDescription("Harbor Lights"),
-                detailsDescription("Harbor Lights")
-            )
+            actionDescriptions = harborActions
         )
         assertNodePopulated(image, "downloads-summary", "wide tablet summary")
     }
@@ -209,31 +184,16 @@ class DownloadsPreviewTest {
         fontScale: Float = 1f,
         initialDetailsItemId: String? = null
     ) {
-        composeRule.setContent {
+        setShell {
             val state = stateFactory()
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
+            WithFontScale(fontScale) {
                 DownloadsPreviewShell(
                     state = state,
                     rtl = rtl,
                     initialDetailsItemId = initialDetailsItemId
                 )
             }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
         }
-        composeRule.waitForIdle()
-        composeRule.applyInsets()
     }
 
     private fun capturePreview(name: String, minDistinctColors: Int): Bitmap =
@@ -260,22 +220,9 @@ class DownloadsPreviewTest {
             assertFullyVisible(bounds, image, rowLabel)
             assertRegionPopulated(image, bounds, rowLabel)
         }
-        val minimumTargetPx = MarinerSpacing.minTouchTarget.value * density
         actionDescriptions.forEach { description ->
             val action = composeRule.onNodeWithContentDescription(description)
-                .assertIsDisplayed()
-                .assertHasClickAction()
-                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-                .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
-            val bounds = action.fetchSemanticsNode().boundsInRoot
-            assertTrue(
-                "$label action $description actual ${bounds.width}x${bounds.height}px " +
-                    "must be at least ${minimumTargetPx}px",
-                bounds.width >= minimumTargetPx - 0.5f &&
-                    bounds.height >= minimumTargetPx - 0.5f
-            )
-            assertFullyVisible(bounds, image, "$label action $description")
-            assertRegionPopulated(image, bounds, "$label action $description")
+            assertAction(image, action, "$label action $description")
         }
     }
 
@@ -296,7 +243,12 @@ class DownloadsPreviewTest {
     }
 
     private fun assertRetryAction(image: Bitmap, label: String) {
-        val bounds = composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+        val retry = composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+        assertAction(image, retry, "$label retry")
+    }
+
+    private fun assertAction(image: Bitmap, action: SemanticsNodeInteraction, label: String) {
+        val bounds = action
             .assertIsDisplayed()
             .assertHasClickAction()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
@@ -304,23 +256,14 @@ class DownloadsPreviewTest {
             .fetchSemanticsNode().boundsInRoot
         val minimumTargetPx = MarinerSpacing.minTouchTarget.value * density
         assertTrue(
-            "$label retry actual ${bounds.width}x${bounds.height}px " +
+            "$label actual ${bounds.width}x${bounds.height}px " +
                 "must be at least ${minimumTargetPx}px",
             bounds.width >= minimumTargetPx - 0.5f &&
                 bounds.height >= minimumTargetPx - 0.5f
         )
-        assertFullyVisible(bounds, image, "$label retry")
-        assertRegionPopulated(image, bounds, "$label retry")
+        assertFullyVisible(bounds, image, label)
+        assertRegionPopulated(image, bounds, label)
     }
-
-    private fun playDescription(title: String): String =
-        context.getString(R.string.downloads_actionPlayDescription, title)
-
-    private fun detailsDescription(title: String): String =
-        context.getString(R.string.downloads_actionDetailsDescription, title)
-
-    private fun cancelSaveDescription(title: String): String =
-        context.getString(R.string.downloads_actionCancelSaveDescription, title)
 
     private fun assertFullyVisible(bounds: Rect, image: Bitmap, label: String) {
         assertTrue(

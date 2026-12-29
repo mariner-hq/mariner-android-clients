@@ -1,25 +1,20 @@
 package blue.mariner.mariner.downloads
 
-import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,12 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp")
-class DownloadsLazyArtworkTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DownloadsContentMapper(context)
+internal class DownloadsLazyArtworkTest : DownloadsScreenFixture() {
     private val sharedLoader = MarinerImageLoader.Shared
 
     @After
@@ -71,25 +61,8 @@ class DownloadsLazyArtworkTest {
     fun `downloads render lazily with Port Light tiles and never request artwork offline`() {
         val requests = configuredRequests()
         val allItems = items(60)
-        composeRule.setContent {
-            MarinerTheme {
-                DownloadsScreen(
-                    state = DownloadsUiState(
-                        content = DownloadsContentState.Loaded(allItems)
-                    ),
-                    onBack = null,
-                    onRefresh = {},
-                    onRetry = {},
-                    onCancel = {},
-                    onRetryItem = {},
-                    onDelete = {},
-                    onConfirmDelete = {},
-                    onDismissDelete = {},
-                    onPlayLocal = {},
-                    onDismissActionError = {}
-                )
-            }
-        }
+        val recorder = DownloadsScreenRecorder()
+        show { recorder.Screen(DownloadsUiState(content = DownloadsContentState.Loaded(allItems))) }
         composeRule.waitForIdle()
         val initialCards = composeRule.onAllNodesWithTag("download-item-card")
             .fetchSemanticsNodes().size

@@ -272,6 +272,9 @@ that crosses the cap.
 - Mobile tests replace a sign-in during download restore, transfer, cleanup,
   options and actions, and during Party discovery, lobby, live and leave
   requests. A late authorization failure must preserve the new session.
+- `DownloadsScreenFixture` hosts mobile Downloads and options controls.
+  `DownloadsShellFixture` shares navigation, font scaling and accessible
+  action labels across layout and preview tests.
 - Mobile Downloads tests cover the compact offline library from actual mapped
   rows while preserving loading, empty, error/retry, loaded summary, concise
   summary rows, progress percent and accessible labels, one status indicator,

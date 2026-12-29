@@ -31,7 +31,6 @@ import blue.mariner.mariner.home.HomeUiState
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
 import blue.mariner.mariner.navigation.PrimaryDestination
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,23 +143,7 @@ class DownloadsNavigationTest {
         val session = FakeSessionGateway()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         val gateway = FakeOfflineDownloadsGateway()
-        val downloadsViewModel = DownloadsViewModel(
-            sessionGateway = session,
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                DownloadsNavigationHarness(
-                    navigation = navigation,
-                    downloadsViewModel = downloadsViewModel
-                )
-            }
-        }
+        showNavigation(navigation, downloadsViewModel(gateway, session))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
@@ -169,9 +152,7 @@ class DownloadsNavigationTest {
         assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
         composeRule.onNodeWithText(context.getString(R.string.downloads_title))
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
-            .performClick()
-        composeRule.waitForIdle()
+        pressBack()
         assertEquals(DiscoveryDestination.Home, navigation.uiState.value.current)
     }
 
@@ -199,25 +180,12 @@ class DownloadsNavigationTest {
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context)
         )
-        val downloadsViewModel = DownloadsViewModel(
-            sessionGateway = session,
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
+        showNavigation(
+            navigation,
+            downloadsViewModel(gateway, session),
+            itemViewModel,
+            optionsViewModel
         )
-        composeRule.setContent {
-            MarinerTheme {
-                DownloadsNavigationHarness(
-                    navigation = navigation,
-                    downloadsViewModel = downloadsViewModel,
-                    itemViewModel = itemViewModel,
-                    optionsViewModel = optionsViewModel
-                )
-            }
-        }
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodes(
                 androidx.compose.ui.test.hasText("Arrival")
@@ -248,25 +216,45 @@ class DownloadsNavigationTest {
         ).performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
-            .performClick()
-        composeRule.waitForIdle()
+        pressBack()
         assertEquals(
             DiscoveryDestination.DownloadOptions("item-1", "Arrival"),
             navigation.uiState.value.current
         )
+        pressBack()
+        assertEquals(DiscoveryDestination.ItemDetail("item-1"), navigation.uiState.value.current)
+    }
+
+    private fun pressBack() {
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .performClick()
         composeRule.waitForIdle()
-        assertEquals(DiscoveryDestination.ItemDetail("item-1"), navigation.uiState.value.current)
+    }
+
+    private fun showNavigation(
+        navigation: DiscoveryNavigationViewModel,
+        downloadsViewModel: DownloadsViewModel,
+        itemViewModel: ItemDetailViewModel? = null,
+        optionsViewModel: DownloadOptionsViewModel? = null
+    ) {
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsNavigationHarness(
+                    navigation,
+                    downloadsViewModel,
+                    itemViewModel,
+                    optionsViewModel
+                )
+            }
+        }
     }
 
     @Composable
     private fun DownloadsNavigationHarness(
         navigation: DiscoveryNavigationViewModel,
         downloadsViewModel: DownloadsViewModel,
-        itemViewModel: ItemDetailViewModel? = null,
-        optionsViewModel: DownloadOptionsViewModel? = null
+        itemViewModel: ItemDetailViewModel?,
+        optionsViewModel: DownloadOptionsViewModel?
     ) {
         val state by navigation.uiState.collectAsStateWithLifecycle()
         when (val destination = state.current) {
