@@ -40,7 +40,7 @@ class SessionSignOutCancellationTest {
                 )
                 val address = server.url("/").toString().trimEnd('/')
                 store.signIn(address, "alex", "secret")
-                assertEquals("/api/v1/auth/login", server.takeRequest().target)
+                assertEquals("/api/v1/auth/login", server.awaitRequest().target)
                 coordinator.onRestoreCompleted()
                 hooks.events.clear()
                 val fence = checkNotNull(gateway.currentSignOutFence())

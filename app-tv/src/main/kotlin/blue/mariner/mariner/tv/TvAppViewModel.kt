@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,7 +32,7 @@ class TvAppViewModel @Inject constructor(
 
     val uiState: StateFlow<TvAppUiState> = combine(
         sessionGateway.session,
-        sessionGateway.notice,
+        sessionGateway.notice.onEach { noticeVisible.value = true },
         restored,
         noticeVisible
     ) { session, notice, restoreFinished, showNotice ->
@@ -49,9 +50,6 @@ class TvAppViewModel @Inject constructor(
 
     init {
         themeStore.start()
-        viewModelScope.launch {
-            sessionGateway.notice.collect { noticeVisible.value = true }
-        }
         viewModelScope.launch {
             try {
                 sessionGateway.restore()

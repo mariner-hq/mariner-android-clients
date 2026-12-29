@@ -40,6 +40,22 @@ class TvAppViewModelTest {
     }
 
     @Test
+    fun `one notice subscription handles dismissal and subsequent notices`() = runTest {
+        val gateway = FakeTvSessionGateway()
+        val viewModel = TvAppViewModel(gateway, context, FakeTvThemeStore())
+        assertEquals(1, gateway.noticeState.subscriptionCount.value)
+        gateway.noticeState.value = SessionNotice.SessionNotSaved
+        viewModel.clearNotice()
+        assertNull((viewModel.uiState.value as TvAppUiState.SignedIn).noticeMessage)
+        gateway.noticeState.value = null
+        gateway.noticeState.value = SessionNotice.SessionNotSaved
+        assertEquals(
+            context.getString(R.string.tvAccount_storageNotSaved),
+            (viewModel.uiState.value as TvAppUiState.SignedIn).noticeMessage
+        )
+    }
+
+    @Test
     fun `signed out notices map to localized login messages`() = runTest {
         val cases = listOf(
             SessionNotice.SessionExpired to R.string.tvLogin_sessionExpired,

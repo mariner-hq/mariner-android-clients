@@ -601,6 +601,11 @@ that crosses the cap.
   account and worker setup. Tests interleave retries, late progress, restore
   and purge with active transfers, including purge after rename but before
   publication and session expiry during remote deletion.
+- Artwork tests replace a login without changing account fields and check
+  that profile edits preserve decoded images. TV tests additionally check
+  pending fetch cancellation, notice subscriptions and theme callback counts.
+  Mobile offline tests share server setup and cleanup across gateway and
+  file transfer cases, retaining blocked reads and bounded cancellation.
 - `PlaybackViewModelFixture` shares mobile player setup, HDR metadata and
   checks for failure, expiry and cleanup. Recovery tests control when a
   delayed HLS start returns and verify which reader gets released.

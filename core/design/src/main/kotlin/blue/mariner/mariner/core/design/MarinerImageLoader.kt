@@ -85,10 +85,17 @@ class MarinerImageLoader(
      * cancelled and cancels running loads. Passing a null fetcher with a null
      * namespace clears the session in one step.
      */
-    fun configure(namespace: String?, fetcher: MarinerImageFetcher?) {
+    fun configure(namespace: String?, fetcher: MarinerImageFetcher?) =
+        configure(namespace, fetcher, replaceSession = false)
+
+    internal fun configure(
+        namespace: String?,
+        fetcher: MarinerImageFetcher?,
+        replaceSession: Boolean
+    ) {
         val stale = synchronized(lock) {
             this.fetcher = fetcher
-            switchSessionLocked(namespace)
+            switchSessionLocked(namespace, replaceSession)
         }
         cancelLoads(stale)
     }
@@ -107,8 +114,11 @@ class MarinerImageLoader(
         cancelLoads(synchronized(lock) { switchSessionLocked(namespace) })
     }
 
-    private fun switchSessionLocked(namespace: String?): List<LoadJob> {
-        if (activeSession.namespace == namespace) return emptyList()
+    private fun switchSessionLocked(
+        namespace: String?,
+        replaceSession: Boolean = false
+    ): List<LoadJob> {
+        if (!replaceSession && activeSession.namespace == namespace) return emptyList()
         activeSession = Session(namespace)
         val stale = clearLocked()
         sessionState.value = activeSession

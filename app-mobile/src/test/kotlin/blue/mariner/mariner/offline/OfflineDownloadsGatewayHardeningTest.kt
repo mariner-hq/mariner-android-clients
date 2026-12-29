@@ -4,7 +4,6 @@ import blue.mariner.mariner.core.api.DownloadRequest
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.DownloadWorkIdentity
-import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -20,29 +19,22 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `sync prefers ready rendition over preparing and maps hdr delivery fields`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-preparing",
-                                mediaItemId = "item-1",
-                                status = "preparing",
-                                createdAt = 300
-                            ),
-                            downloadResponse(
-                                id = "download-ready",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 4,
-                                hdr = true,
-                                deliveredMode = "hdr10",
-                                subtitleTrackId = "subtitle-1",
-                                createdAt = 200
-                            )
-                        )
-                    )
+            server.enqueueDownloads(
+                downloadResponse(
+                    id = "download-preparing",
+                    mediaItemId = "item-1",
+                    status = "preparing",
+                    createdAt = 300
+                ),
+                downloadResponse(
+                    id = "download-ready",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 4,
+                    hdr = true,
+                    deliveredMode = "hdr10",
+                    subtitleTrackId = "subtitle-1",
+                    createdAt = 200
                 )
             )
 
@@ -61,24 +53,12 @@ class OfflineDownloadsGatewayHardeningTest {
             assertEquals("subtitle-1", row.subtitleTrackId)
             val enqueued = scheduler.enqueued.single()
             assertEquals(
-                expectedWorkRequest(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-ready",
-                    "mp4"
-                ).uniqueWorkName,
+                key.expectedWorkRequest("item-1", "download-ready", "mp4").uniqueWorkName,
                 enqueued.name
             )
             assertTrue(
                 scheduler.cancelledNames.contains(
-                    expectedWorkRequest(
-                        key.serverKey,
-                        key.accountId,
-                        "item-1",
-                        "download-preparing",
-                        "mp4"
-                    ).uniqueWorkName
+                    key.expectedWorkRequest("item-1", "download-preparing", "mp4").uniqueWorkName
                 )
             )
         }
@@ -86,52 +66,33 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `sync failed plus ready renditions prefers ready and replaces local failed row`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-old",
-                                mediaItemId = "item-1",
-                                status = "failed",
-                                error = "prepare_failed"
-                            ),
-                            downloadResponse(
-                                id = "download-new",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 4
-                            ),
-                            downloadResponse(
-                                id = "download-failed-fresh",
-                                mediaItemId = "item-2",
-                                status = "failed",
-                                error = "prepare_failed"
-                            ),
-                            downloadResponse(
-                                id = "download-ready-fresh",
-                                mediaItemId = "item-2",
-                                status = "ready",
-                                fileSize = 4
-                            )
-                        )
-                    )
+            server.enqueueDownloads(
+                downloadResponse(
+                    id = "download-old",
+                    mediaItemId = "item-1",
+                    status = "failed",
+                    error = "prepare_failed"
+                ),
+                downloadResponse(
+                    id = "download-new",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 4
+                ),
+                downloadResponse(
+                    id = "download-failed-fresh",
+                    mediaItemId = "item-2",
+                    status = "failed",
+                    error = "prepare_failed"
+                ),
+                downloadResponse(
+                    id = "download-ready-fresh",
+                    mediaItemId = "item-2",
+                    status = "ready",
+                    fileSize = 4
                 )
             )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-1",
-                    downloadId = "download-old",
-                    title = "Title item-1",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.FAILED
-                )
-            )
+            repository.seedRow(key, "item-1", "download-old", DownloadServerStatus.FAILED)
 
             val outcome = gateway.syncServerDownloads(session)
 
@@ -163,33 +124,20 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `sync existing local ready tile plus new server renditions keeps committed file`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-new-preparing",
-                                mediaItemId = "item-1",
-                                status = "preparing"
-                            ),
-                            downloadResponse(
-                                id = "download-new-ready",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 3
-                            )
-                        )
-                    )
+            server.enqueueDownloads(
+                downloadResponse(
+                    id = "download-new-preparing",
+                    mediaItemId = "item-1",
+                    status = "preparing"
+                ),
+                downloadResponse(
+                    id = "download-new-ready",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 3
                 )
             )
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-local",
-                byteArrayOf(7, 8, 9)
-            )
+            seedReadyCopy(key, "item-1", "download-local", byteArrayOf(7, 8, 9))
 
             val outcome = gateway.syncServerDownloads(session)
 
@@ -231,18 +179,8 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `pending purge blocks sync request and local actions without network or resurrection`() =
         connectedGatewayTest { server, session, key ->
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1, 2)
-            )
-            val blockedFile = requireNotNull(
-                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
-            )
-            assertTrue(blockedFile.delete())
-            assertTrue(blockedFile.mkdir())
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2))
+            val blockedFile = blockDeletion(key, "item-1")
             val purge = repository.purgeAccount(key.serverKey, key.accountId)
             assertFalse(purge.complete)
             assertTrue(repository.isPurgePending(key.serverKey, key.accountId))
@@ -288,19 +226,12 @@ class OfflineDownloadsGatewayHardeningTest {
             )
             assertFalse(gateway.pendingPurge(session))
             assertFalse(gateway.observePendingPurge(session).first())
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-new",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 2
-                            )
-                        )
-                    )
+            server.enqueueDownloads(
+                downloadResponse(
+                    id = "download-new",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 2
                 )
             )
             val after = gateway.syncServerDownloads(session) as OfflineSyncOutcome.Success
@@ -346,56 +277,33 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `sync cancel and retry reject mismatched response account without local mutation`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-other",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 4,
-                                userId = "user-2"
-                            )
-                        )
-                    )
+            server.enqueueDownloads(
+                downloadResponse(
+                    id = "download-other",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 4,
+                    userId = "user-2"
                 )
             )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadJson(
-                        downloadResponse(
-                            id = "download-1",
-                            mediaItemId = "item-1",
-                            status = "cancelled",
-                            userId = "user-2"
-                        )
-                    )
+            server.enqueueDownload(
+                downloadResponse(
+                    id = "download-1",
+                    mediaItemId = "item-1",
+                    status = "cancelled",
+                    userId = "user-2"
                 )
             )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadJson(
-                        downloadResponse(
-                            id = "download-1",
-                            mediaItemId = "item-1",
-                            status = "ready",
-                            fileSize = 4,
-                            userId = "user-2"
-                        )
-                    )
+            server.enqueueDownload(
+                downloadResponse(
+                    id = "download-1",
+                    mediaItemId = "item-1",
+                    status = "ready",
+                    fileSize = 4,
+                    userId = "user-2"
                 )
             )
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1, 2)
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2))
             val copy = requireNotNull(
                 repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")
             )
@@ -430,18 +338,8 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `pending purge account local failure marker blocks explicit delete mutation`() =
         connectedGatewayTest { server, session, key ->
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
-            val blockedFile = requireNotNull(
-                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
-            )
-            assertTrue(blockedFile.delete())
-            assertTrue(blockedFile.mkdir())
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
+            val blockedFile = blockDeletion(key, "item-1")
             assertFalse(repository.purgeAccount(key.serverKey, key.accountId).complete)
 
             val deleted = gateway.deleteDownload(session, "item-1")

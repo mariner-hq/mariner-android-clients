@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.offline.OfflineDatabase
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.offline.OfflineFileStore
+import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
 import blue.mariner.mariner.core.session.Session
 import java.io.File
@@ -14,14 +15,17 @@ import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockWebServer
+import org.junit.Assert.assertTrue
 
 internal fun connectedGatewayTest(
     block: suspend OfflineGatewayFixture.(MockWebServer, Session, OfflineAccountKey) -> Unit
-) = gatewayTest {
+) {
     MockWebServer().use { server ->
         server.start()
-        val session = connectTo(server)
-        block(server, session, keyFor(session))
+        gatewayTest {
+            val session = connectTo(server)
+            block(server, session, keyFor(session))
+        }
     }
 }
 
@@ -67,6 +71,34 @@ internal class OfflineGatewayFixture(scope: CoroutineScope, database: OfflineDat
         clock = { now }
     )
     val lifecycle = OfflineSessionLifecycle(sessionGateway, gateway, coordinator, queue, repository)
+
+    suspend fun leaveDeletionPending(key: OfflineAccountKey, itemId: String) {
+        val outcome = repository.deleteDownload(
+            key.serverKey,
+            key.accountId,
+            itemId,
+            OfflineRemoteDownloadCleaner { _, _, _ -> false }
+        )
+        assertTrue(outcome.pending)
+    }
+
+    suspend fun seedReadyCopy(
+        key: OfflineAccountKey,
+        itemId: String,
+        downloadId: String,
+        bytes: ByteArray,
+        expiresAt: Long? = null
+    ) = repository.seedReadyCopy(key.serverKey, key.accountId, itemId, downloadId, bytes, expiresAt)
+
+    /** Replace a committed file with a directory to force a real deletion failure. */
+    suspend fun blockDeletion(key: OfflineAccountKey, itemId: String): File {
+        val file = requireNotNull(
+            repository.lookupLocalCopy(key.serverKey, key.accountId, itemId)?.file
+        )
+        assertTrue(file.delete())
+        assertTrue(file.mkdir())
+        return file
+    }
 
     fun connectTo(server: MockWebServer, userId: String = "user-1"): Session =
         sessionGateway.connectTo(server.url("/").toString().trimEnd('/'), userId)

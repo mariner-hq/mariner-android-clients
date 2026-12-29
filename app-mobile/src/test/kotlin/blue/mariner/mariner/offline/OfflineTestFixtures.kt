@@ -244,8 +244,43 @@ internal fun downloadListJson(downloads: List<DownloadResponse>): String =
 internal fun downloadJson(download: DownloadResponse): String =
     MarinerJson.encodeToString(DownloadResponse.serializer(), download)
 
+internal fun MockWebServer.enqueueDownload(download: DownloadResponse) {
+    enqueue(offlineJsonResponse(200, downloadJson(download)))
+}
+
+internal fun MockWebServer.enqueueDownloads(vararg downloads: DownloadResponse) {
+    enqueue(offlineJsonResponse(200, downloadListJson(downloads.toList())))
+}
+
 internal fun optionsJson(options: DownloadOptionsResponse = DownloadOptionsResponse()): String =
     MarinerJson.encodeToString(DownloadOptionsResponse.serializer(), options)
+
+internal suspend fun OfflineDownloadRepository.seedRow(
+    key: OfflineAccountKey,
+    itemId: String,
+    downloadId: String,
+    status: DownloadServerStatus,
+    size: Long = 0,
+    expiresAt: Long? = null,
+    title: String = "Title $itemId"
+) {
+    upsertServerDownload(
+        OfflineDownloadMetadata(
+            serverKey = key.serverKey,
+            accountId = key.accountId,
+            itemId = itemId,
+            downloadId = downloadId,
+            title = title,
+            container = "mp4",
+            videoCodec = "h264",
+            audioCodec = "aac",
+            serverStatus = status,
+            expectedSizeBytes = size,
+            finalSizeBytes = size,
+            expiresAt = expiresAt
+        )
+    )
+}
 
 internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     serverKey: String,
@@ -256,21 +291,14 @@ internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     expiresAt: Long? = null,
     title: String = "Title $itemId"
 ) {
-    upsertServerDownload(
-        OfflineDownloadMetadata(
-            serverKey = serverKey,
-            accountId = accountId,
-            itemId = itemId,
-            downloadId = downloadId,
-            title = title,
-            container = "mp4",
-            videoCodec = "h264",
-            audioCodec = "aac",
-            serverStatus = DownloadServerStatus.READY,
-            expectedSizeBytes = bytes.size.toLong(),
-            finalSizeBytes = bytes.size.toLong(),
-            expiresAt = expiresAt
-        )
+    seedRow(
+        OfflineAccountKey(serverKey, accountId),
+        itemId,
+        downloadId,
+        DownloadServerStatus.READY,
+        size = bytes.size.toLong(),
+        expiresAt = expiresAt,
+        title = title
     )
     val staged = requireNotNull(
         beginDownload(serverKey, accountId, itemId, downloadId, "mp4")
@@ -289,9 +317,7 @@ internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     )
 }
 
-internal fun expectedWorkRequest(
-    serverKey: String,
-    accountId: String,
+internal fun OfflineAccountKey.expectedWorkRequest(
     itemId: String,
     downloadId: String,
     container: String

@@ -5,7 +5,6 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
-import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -20,21 +19,7 @@ class OfflineLocalDownloadActionsGatewayTest {
     @Test
     fun `retry local download re-enqueues failed ready row without server call`() =
         connectedGatewayTest { server, session, key ->
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-1",
-                    downloadId = "download-1",
-                    title = "Title item-1",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.READY,
-                    expectedSizeBytes = 4,
-                    finalSizeBytes = 4
-                )
-            )
+            repository.seedRow(key, "item-1", "download-1", DownloadServerStatus.READY, size = 4)
             repository.markDownloadFailed(
                 key.serverKey,
                 key.accountId,
@@ -42,19 +27,7 @@ class OfflineLocalDownloadActionsGatewayTest {
                 "download-1",
                 "network"
             )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-2",
-                    downloadId = "download-2",
-                    title = "Title item-2",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.PREPARING
-                )
-            )
+            repository.seedRow(key, "item-2", "download-2", DownloadServerStatus.PREPARING)
 
             val outcome = gateway.retryLocalDownload(session, "item-1", "download-1")
                 as OfflineDownloadActionOutcome.Success
@@ -66,13 +39,7 @@ class OfflineLocalDownloadActionsGatewayTest {
             val queued = scheduler.enqueued.single()
             assertEquals(ExistingWorkPolicy.REPLACE, queued.policy)
             assertEquals(
-                expectedWorkRequest(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    "mp4"
-                ).uniqueWorkName,
+                key.expectedWorkRequest("item-1", "download-1", "mp4").uniqueWorkName,
                 queued.name
             )
             val row = requireNotNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
@@ -105,51 +72,10 @@ class OfflineLocalDownloadActionsGatewayTest {
     @Test
     fun `cancel local downloading suppresses sync re-enqueue until explicit retry`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-1",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 4
-                            )
-                        )
-                    )
-                )
-            )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                id = "download-1",
-                                mediaItemId = "item-1",
-                                status = "ready",
-                                fileSize = 4
-                            )
-                        )
-                    )
-                )
-            )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-1",
-                    downloadId = "download-1",
-                    title = "Title item-1",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.READY,
-                    expectedSizeBytes = 4,
-                    finalSizeBytes = 4
-                )
-            )
+            repeat(2) {
+                server.enqueueDownloads(downloadResponse("download-1", "item-1", fileSize = 4))
+            }
+            repository.seedRow(key, "item-1", "download-1", DownloadServerStatus.READY, size = 4)
             requireNotNull(
                 repository.beginDownload(
                     key.serverKey,
@@ -168,13 +94,7 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertEquals(0, server.requestCount)
             assertTrue(
                 scheduler.cancelledNames.contains(
-                    expectedWorkRequest(
-                        key.serverKey,
-                        key.accountId,
-                        "item-1",
-                        "download-1",
-                        "mp4"
-                    ).uniqueWorkName
+                    key.expectedWorkRequest("item-1", "download-1", "mp4").uniqueWorkName
                 )
             )
 
@@ -205,13 +125,7 @@ class OfflineLocalDownloadActionsGatewayTest {
     @Test
     fun `cancel local download preserves committed ready copy`() =
         connectedGatewayTest { server, session, key ->
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1, 2, 3)
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2, 3))
 
             val cancelled = gateway.cancelLocalDownload(session, "item-1", "download-1")
                 as OfflineDownloadActionOutcome.Success
@@ -231,90 +145,39 @@ class OfflineLocalDownloadActionsGatewayTest {
     @Test
     fun `server retry and cancel target preparation states without local work`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadJson(
-                        downloadResponse(
-                            id = "download-1",
-                            mediaItemId = "item-1",
-                            status = "queued"
-                        )
-                    )
+            server.enqueueDownload(
+                downloadResponse(
+                    id = "download-1",
+                    mediaItemId = "item-1",
+                    status = "queued"
                 )
             )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadJson(
-                        downloadResponse(
-                            id = "download-2",
-                            mediaItemId = "item-2",
-                            status = "failed",
-                            error = "prepare_failed"
-                        )
-                    )
+            server.enqueueDownload(
+                downloadResponse(
+                    id = "download-2",
+                    mediaItemId = "item-2",
+                    status = "failed",
+                    error = "prepare_failed"
                 )
             )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadJson(
-                        downloadResponse(
-                            id = "download-3",
-                            mediaItemId = "item-3",
-                            status = "cancelled",
-                            error = "cancelled"
-                        )
-                    )
+            server.enqueueDownload(
+                downloadResponse(
+                    id = "download-3",
+                    mediaItemId = "item-3",
+                    status = "cancelled",
+                    error = "cancelled"
                 )
             )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-1",
-                    downloadId = "download-1",
-                    title = "Title item-1",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.FAILED
-                )
-            )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-2",
-                    downloadId = "download-2",
-                    title = "Title item-2",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.FAILED
-                )
-            )
-            repository.upsertServerDownload(
-                OfflineDownloadMetadata(
-                    serverKey = key.serverKey,
-                    accountId = key.accountId,
-                    itemId = "item-3",
-                    downloadId = "download-3",
-                    title = "Title item-3",
-                    container = "mp4",
-                    videoCodec = "h264",
-                    audioCodec = "aac",
-                    serverStatus = DownloadServerStatus.PREPARING
-                )
-            )
+            repository.seedRow(key, "item-1", "download-1", DownloadServerStatus.FAILED)
+            repository.seedRow(key, "item-2", "download-2", DownloadServerStatus.FAILED)
+            repository.seedRow(key, "item-3", "download-3", DownloadServerStatus.PREPARING)
 
             val queued = gateway.retryDownload(session, "item-1", "download-1")
                 as OfflineDownloadActionOutcome.Success
             assertNull(queued.workId)
             assertEquals(DownloadLocalState.QUEUED, queued.download.localState)
             assertEquals(DownloadServerStatus.QUEUED, queued.download.serverStatus)
-            val retryQueuedRequest = server.takeRequest()
+            val retryQueuedRequest = server.awaitRequest()
             assertEquals("POST", retryQueuedRequest.method)
             assertEquals("/api/v1/downloads/download-1/retry", retryQueuedRequest.target)
 
@@ -324,7 +187,7 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertEquals(DownloadLocalState.FAILED, failed.download.localState)
             assertEquals(DownloadServerStatus.FAILED, failed.download.serverStatus)
             assertEquals("prepare_failed", failed.download.error)
-            val retryFailedRequest = server.takeRequest()
+            val retryFailedRequest = server.awaitRequest()
             assertEquals("POST", retryFailedRequest.method)
             assertEquals("/api/v1/downloads/download-2/retry", retryFailedRequest.target)
 
@@ -333,19 +196,13 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertEquals(DownloadLocalState.FAILED, cancelled.download.localState)
             assertEquals(DownloadServerStatus.CANCELLED, cancelled.download.serverStatus)
             assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-3"))
-            val cancelRequest = server.takeRequest()
+            val cancelRequest = server.awaitRequest()
             assertEquals("POST", cancelRequest.method)
             assertEquals("/api/v1/downloads/download-3/cancel", cancelRequest.target)
             assertTrue(scheduler.enqueued.isEmpty())
             assertTrue(
                 scheduler.cancelledNames.contains(
-                    expectedWorkRequest(
-                        key.serverKey,
-                        key.accountId,
-                        "item-3",
-                        "download-3",
-                        "mp4"
-                    ).uniqueWorkName
+                    key.expectedWorkRequest("item-3", "download-3", "mp4").uniqueWorkName
                 )
             )
         }

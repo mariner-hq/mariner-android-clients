@@ -17,13 +17,7 @@ class OfflineLocalPlaybackGatewayTest {
         val session = offlineTestSession(userId = "user-1")
         sessionGateway.sessionState.value = session
         val key = keyFor(session)
-        repository.seedReadyCopy(
-            key.serverKey,
-            key.accountId,
-            "item-1",
-            "download-1",
-            byteArrayOf(1, 2)
-        )
+        seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2))
         repository.seedReadyCopy(
             key.serverKey,
             "user-2",
@@ -84,14 +78,7 @@ class OfflineLocalPlaybackGatewayTest {
     fun `local resume is removed on expiry delete and account purge`() =
         connectedGatewayTest { server, session, key ->
             server.enqueue(MockResponse.Builder().code(204).build())
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1),
-                expiresAt = now + 1_000L
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1), expiresAt = now + 1_000L)
             assertTrue(gateway.saveLocalResume(session, "item-1", 20.0, 100.0, false))
             assertNotNull(gateway.localResume(session, "item-1"))
             now += 2_000L
@@ -103,14 +90,7 @@ class OfflineLocalPlaybackGatewayTest {
             )
             assertNull(gateway.localResume(session, "item-1"))
 
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-2",
-                "download-2",
-                byteArrayOf(2),
-                expiresAt = now + 100_000L
-            )
+            seedReadyCopy(key, "item-2", "download-2", byteArrayOf(2), expiresAt = now + 100_000L)
             assertTrue(gateway.saveLocalResume(session, "item-2", 15.0, 100.0, false))
             assertNotNull(gateway.localResume(session, "item-2"))
             val deleted = gateway.deleteDownload(session, "item-2")
@@ -119,18 +99,11 @@ class OfflineLocalPlaybackGatewayTest {
             assertNull(gateway.localResume(session, "item-2"))
             assertNull(gateway.localCopy(session, "item-2"))
             assertFalse(gateway.saveLocalResume(session, "item-2", 5.0, 100.0, false))
-            val deleteRequest = server.takeRequest()
+            val deleteRequest = server.awaitRequest()
             assertEquals("DELETE", deleteRequest.method)
             assertEquals("/api/v1/downloads/download-2", deleteRequest.target)
 
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-3",
-                "download-3",
-                byteArrayOf(3),
-                expiresAt = now + 100_000L
-            )
+            seedReadyCopy(key, "item-3", "download-3", byteArrayOf(3), expiresAt = now + 100_000L)
             assertTrue(gateway.saveLocalResume(session, "item-3", 25.0, 100.0, false))
             assertTrue(gateway.signOutPurge(session).complete)
             assertNull(gateway.localResume(session, "item-3"))

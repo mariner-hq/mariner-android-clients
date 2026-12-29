@@ -2,7 +2,6 @@ package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadWorkIdentity
-import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
@@ -19,22 +18,8 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `on signed in restores local catalogue retries cleanup and syncs server downloads`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(downloadResponse("download-1", "item-1", fileSize = 4))
-                    )
-                )
-            )
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-old",
-                "download-old",
-                byteArrayOf(1),
-                expiresAt = now - 1
-            )
+            server.enqueueDownloads(downloadResponse("download-1", "item-1", fileSize = 4))
+            seedReadyCopy(key, "item-old", "download-old", byteArrayOf(1), expiresAt = now - 1)
 
             val outcome = lifecycle.onSignedIn(session)
 
@@ -59,20 +44,8 @@ class OfflineSessionLifecycleTest {
             val session = offlineTestSession(serverUrl = server.url("/").toString().trimEnd('/'))
             sessionGateway.sessionState.value = session
             val key = keyFor(session)
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
-            val pending = repository.deleteDownload(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                OfflineRemoteDownloadCleaner { _, _, _ -> false }
-            )
-            assertTrue(pending.pending)
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
+            leaveDeletionPending(key, "item-1")
             sessionGateway.sessionState.value = null
 
             val outcome = lifecycle.onRestore(null)
@@ -87,25 +60,13 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `on account switched cancels previous work and syncs the new account`() = gatewayTest {
         MockWebServer().use { server ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(listOf(downloadResponse("download-1", "item-1", fileSize = 4)))
-                )
-            )
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(
-                            downloadResponse(
-                                "download-2",
-                                "item-2",
-                                fileSize = 4,
-                                userId = "user-2"
-                            )
-                        )
-                    )
+            server.enqueueDownloads(downloadResponse("download-1", "item-1", fileSize = 4))
+            server.enqueueDownloads(
+                downloadResponse(
+                    "download-2",
+                    "item-2",
+                    fileSize = 4,
+                    userId = "user-2"
                 )
             )
             server.start()
@@ -134,21 +95,9 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `on sign out purges active account locally cancels work and makes no remote calls`() =
         connectedGatewayTest { server, session, key ->
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
             queue.enqueue(
-                expectedWorkRequest(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    "mp4"
-                )
+                key.expectedWorkRequest("item-1", "download-1", "mp4")
             )
             scheduler.enqueued.clear()
 
@@ -173,26 +122,10 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `pending sign out local marker is retried on next sign in before syncing`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-2",
-                "download-2",
-                byteArrayOf(2)
-            )
-            val blockedFile = requireNotNull(
-                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
-            )
-            assertTrue(blockedFile.delete())
-            assertTrue(blockedFile.mkdir())
+            server.enqueueDownloads()
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
+            seedReadyCopy(key, "item-2", "download-2", byteArrayOf(2))
+            val blockedFile = blockDeletion(key, "item-1")
 
             val first = lifecycle.onSignOut(session)
 
@@ -218,7 +151,7 @@ class OfflineSessionLifecycleTest {
             assertEquals(0, repository.listDownloads(key.serverKey, key.accountId).size)
             assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
             assertEquals(1, server.requestCount)
-            val recorded = server.takeRequest()
+            val recorded = server.awaitRequest()
             assertEquals("GET", recorded.method)
             assertEquals("/api/v1/downloads", recorded.target)
         }
@@ -226,29 +159,11 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `expiry purge removes local copies and remote cleanup markers without remote calls`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(offlineJsonResponse(200, downloadListJson(emptyList())))
+            server.enqueueDownloads()
             assertTrue(lifecycle.onSignedIn(session).sync is OfflineSyncOutcome.Success)
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-2",
-                "download-2",
-                byteArrayOf(2)
-            )
-            val pendingDelete = repository.deleteDownload(
-                key.serverKey,
-                key.accountId,
-                "item-2",
-                OfflineRemoteDownloadCleaner { _, _, _ -> false }
-            )
-            assertTrue(pendingDelete.pending)
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
+            seedReadyCopy(key, "item-2", "download-2", byteArrayOf(2))
+            leaveDeletionPending(key, "item-2")
             assertTrue(
                 repository.findItem(key.serverKey, key.accountId, "item-2")
                     ?.remoteCleanupPending == true
@@ -265,7 +180,7 @@ class OfflineSessionLifecycleTest {
             assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
             assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
             assertEquals(1, server.requestCount)
-            val recorded = server.takeRequest()
+            val recorded = server.awaitRequest()
             assertEquals("GET", recorded.method)
             assertEquals("/api/v1/downloads", recorded.target)
         }
@@ -273,14 +188,7 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `on restore without session after tracked account cancels work and purges local copies`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueue(
-                offlineJsonResponse(
-                    200,
-                    downloadListJson(
-                        listOf(downloadResponse("download-1", "item-1", fileSize = 4))
-                    )
-                )
-            )
+            server.enqueueDownloads(downloadResponse("download-1", "item-1", fileSize = 4))
             assertTrue(lifecycle.onSignedIn(session).sync is OfflineSyncOutcome.Success)
             sessionGateway.sessionState.value = null
 
@@ -304,19 +212,8 @@ class OfflineSessionLifecycleTest {
     fun `retry pending maintenance cleans active pending deletions`() =
         connectedGatewayTest { server, session, key ->
             server.enqueue(MockResponse.Builder().code(204).build())
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1)
-            )
-            repository.deleteDownload(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                OfflineRemoteDownloadCleaner { _, _, _ -> false }
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1))
+            leaveDeletionPending(key, "item-1")
 
             val summary = lifecycle.retryPendingMaintenance(session)
 
@@ -328,14 +225,7 @@ class OfflineSessionLifecycleTest {
     @Test
     fun `foreground maintenance cleans expired local copies and resume without network`() =
         connectedGatewayTest { server, session, key ->
-            repository.seedReadyCopy(
-                key.serverKey,
-                key.accountId,
-                "item-1",
-                "download-1",
-                byteArrayOf(1, 2),
-                expiresAt = now + 100L
-            )
+            seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2), expiresAt = now + 100L)
             assertNotNull(
                 repository.saveLocalPlaybackState(
                     key.serverKey,
