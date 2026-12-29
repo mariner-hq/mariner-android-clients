@@ -1,6 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,7 @@ import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.visual.distinctColors
 import blue.mariner.mariner.visual.waitForArtwork
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,8 +34,18 @@ internal class SeasonDetailPreviewTest :
         val requested = configureArtwork()
         setSeason(populatedSeason(), fontScale = 1f)
         waitForHero(requested, poster = "/preview/poster-forest.png")
-        waitForFirstEpisode(requested)
+        // The third row is clipped by the bottom bar but its thumbnail is still visible.
+        val visible = listOf(
+            "/preview/backdrop-harbor.png",
+            "/preview/backdrop-city.png",
+            "/preview/backdrop-alpine.png"
+        )
+        waitForEpisodes(requested, visible)
         capturePreview("season_detail_phone_portrait_normal.png")
+        assertEquals(
+            visible.toSet() + "/preview/backdrop-aurora.png" + "/preview/poster-forest.png",
+            requested.toSet()
+        )
     }
 
     @Test
@@ -78,7 +90,7 @@ internal class SeasonDetailPreviewTest :
         val requested = configureArtwork()
         setSeason(populatedSeason(), fontScale = 1f)
         waitForHero(requested)
-        waitForFirstEpisode(requested)
+        waitForEpisodes(requested, listOf("/preview/backdrop-harbor.png"))
         capturePreview("season_detail_phone_landscape_normal.png")
     }
 
@@ -88,7 +100,7 @@ internal class SeasonDetailPreviewTest :
         val requested = configureArtwork()
         setSeason(populatedSeason(), fontScale = 1f)
         waitForHero(requested)
-        waitForFirstEpisode(requested)
+        waitForEpisodes(requested, listOf("/preview/backdrop-harbor.png"))
         assertCompactRow(
             "season-detail-episode",
             "The Quiet Signal",
@@ -155,19 +167,20 @@ internal class SeasonDetailPreviewTest :
         capturePreview("season_detail_phone_long_title.png")
     }
 
-    private fun waitForFirstEpisode(requested: List<String>) {
+    private fun waitForEpisodes(requested: List<String>, visible: List<String>) {
         composeRule.waitForArtwork(
             requested,
-            listOf("/preview/backdrop-harbor.png" to MarinerImageRendition.Backdrop)
+            visible.map { it to MarinerImageRendition.Backdrop }
         )
-        val thumbnail = composeRule.onAllNodesWithTag(
+        val thumbnails = composeRule.onAllNodesWithTag(
             "season-detail-episode-artwork",
             useUnmergedTree = true
-        )[0]
-        // Cache completion can precede painting. The 12x18 sample has fewer than 20
-        // colors for the placeholder and over 130 for the harbor, even when clipped.
+        )
+        val displayed = visible.indices.map { thumbnails[it].assertIsDisplayed() }
+        // The cache can be ready a frame before painting. Sample each visible crop
+        // under one deadline; the placeholder has fewer than 20 distinct colors.
         composeRule.waitUntil(8_000) {
-            distinctColors(thumbnail.captureToImage().asAndroidBitmap()) > 64
+            displayed.all { distinctColors(it.captureToImage().asAndroidBitmap()) > 64 }
         }
     }
 
