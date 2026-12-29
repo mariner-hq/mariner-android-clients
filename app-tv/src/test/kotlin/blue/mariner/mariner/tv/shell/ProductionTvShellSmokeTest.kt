@@ -5,6 +5,7 @@ import android.os.LocaleList
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerImageLoader
@@ -95,7 +97,7 @@ class ProductionTvShellSmokeTest {
                 failures += error
             }
         }
-        attempt { scenarios.toList().forEach { it.close() } }
+        scenarios.forEach { scenario -> attempt { scenario.close() } }
         scenarios.clear()
         attempt { clearStoredPreferences() }
         attempt { server.close() }
@@ -117,25 +119,7 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `sign in opens home detail back and survives activity recreation`() {
-        val scenario = launch()
-        awaitLogin()
-
-        val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
-        serverField.performTextInput(server.baseUrl())
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
-            .assertIsEnabled()
-            .performClick()
-        composeRule.waitForIdle()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields[0].performTextInput(ShellWireFixtures.USERNAME)
-        fields[1].performTextInput(ShellWireFixtures.PASSWORD)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsEnabled()
-            .performClick()
-
-        awaitSignedInText(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
+        val scenario = launchAndAwaitHome()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
         composeRule.onNodeWithTag(TV_HOME_SIGNED_IN_TEST_TAG)
             .assertIsDisplayed()
@@ -203,55 +187,28 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `rail remote journey retains destinations restores focus and survives recreation`() {
-        val scenario = launchAndSignIn()
+        val scenario = launchAndAwaitHome()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
         composeRule.onNodeWithText(context.getString(R.string.tvShell_libraries))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvShell_search))
             .assertDoesNotExist()
 
-        val details = context.getString(R.string.tvHome_details)
-        val firstAction = composeRule.onNodeWithText(details).assertIsFocused()
-        firstAction.performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsFocused()
-
-        composeRule.onNodeWithTag("tv-rail-Home")
-            .performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
-        composeRule.onNodeWithText(context.getString(R.string.tvShell_search))
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Search")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
-        val query = composeRule.onAllNodes(hasSetTextAction())[0]
-        query.assertIsFocused()
+        focusSearchFromHero()
+        composeRule.onNodeWithText(context.getString(R.string.tvShell_search)).assertIsDisplayed()
+        val query = activateFocusedSearch()
         query.performTextInput("Arr")
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("tv-rail-Library")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Library")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
+        activateRail("Library")
         awaitSignedInText("Movies")
         composeRule.onNodeWithTag("tv-rail-Library").assertIsSelected()
         composeRule.onNodeWithText("Movies").assertIsFocused()
 
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
-        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(details).assertIsFocused()
+        awaitHomeDetails()
 
-        composeRule.onNodeWithTag("tv-rail-Search")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        activateRail("Search")
         composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
         composeRule.onAllNodes(hasSetTextAction())[0].assertTextContains("Arr")
 
@@ -261,24 +218,13 @@ class ProductionTvShellSmokeTest {
         composeRule.onAllNodes(hasSetTextAction())[0].assertTextContains("Arr")
         composeRule.onNodeWithContentDescription(context.getString(R.string.tvCommon_back))
             .performClick()
-        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(details).assertIsFocused()
+        awaitHomeDetails()
 
-        composeRule.onNodeWithTag("tv-rail-Account")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Account")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        activateRail("Account")
         composeRule.onNodeWithTag("tv-rail-Account").assertIsSelected()
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_back)).performClick()
-        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(details).assertIsFocused()
+        awaitHomeDetails()
 
         val item = composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE)
         item.performSemanticsAction(SemanticsActions.RequestFocus)
@@ -312,40 +258,17 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `rail activation paths select destinations and ignore unpaired key up`() {
-        launchAndSignIn()
+        launchAndAwaitHome()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
-        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        focusSearchFromHero()
+        activateFocusedSearch()
 
-        composeRule.onNodeWithTag("tv-rail-Library")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Library")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.Enter) }
+        activateRail("Library", Key.Enter)
         awaitSignedInText("Movies")
         composeRule.onNodeWithTag("tv-rail-Library").assertIsSelected()
         composeRule.onNodeWithText("Movies").assertIsFocused()
 
-        composeRule.onNodeWithTag("tv-rail-Account")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Account")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.NumPadEnter) }
-        composeRule.waitForIdle()
+        activateRail("Account", Key.NumPadEnter)
         composeRule.onNodeWithTag("tv-rail-Account").assertIsSelected()
         composeRule.onNodeWithText("Alex").assertIsDisplayed()
 
@@ -376,18 +299,9 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `rail focus survives background home shelf updates while home stays selected`() {
-        launchAndSignIn()
+        launchAndAwaitHome()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details)).assertIsFocused()
-
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsFocused()
-        composeRule.onNodeWithTag("tv-rail-Home")
-            .performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
+        focusSearchFromHero()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
 
         server.publishHomeResponse(ShellWireFixtures.UPDATED_HOME_RESPONSE_JSON)
@@ -398,18 +312,14 @@ class ProductionTvShellSmokeTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             server.requestsTo("/api/v1/home").size > homeRequests
         }
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Updated Show") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText("Updated Show").assertIsDisplayed()
+        assertUpdatedHomeKeepsRailFocus()
         assertRequestContract()
     }
 
     @Test
     fun `rail reentry restores lower shelf identity across search back`() {
         server.publishHomeResponse(ShellWireFixtures.SHELVED_HOME_RESPONSE_JSON)
-        val scenario = launchAndSignIn()
+        val scenario = launchAndAwaitHome()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_resume)).assertIsFocused()
         composeRule.onNodeWithText(ShellWireFixtures.SILENT_ORBIT_TITLE).assertIsDisplayed()
@@ -442,15 +352,9 @@ class ProductionTvShellSmokeTest {
         composeRule.onNodeWithTag("tv-rail-Home")
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
-        composeRule.onNodeWithTag("tv-rail-Search")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
-        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        activateFocusedSearch()
 
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        scenario.hardwareBack()
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
@@ -469,50 +373,10 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `show season episode detail journey restores focus through hardware back`() {
-        server.publishHomeResponse(
-            """
-            {
-              "libraries": [],
-              "featured": [{"kind": "tv", "show": ${ShellWireFixtures.SHOW_SUMMARY_JSON}, "episode_count": 1}],
-              "continue_watching": [],
-              "up_next": [],
-              "favorites": [],
-              "recently_added": []
-            }
-            """.trimIndent()
-        )
-        val scenario = launch()
-        signIn()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SHOW_TITLE)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsDisplayed()
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SHOW_TITLE) &&
-                hasText(ShellSeriesFixtures.SEASON_TITLE)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(ShellSeriesFixtures.SEASON_TITLE)
-            .assertIsDisplayed()
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.EPISODE_TITLE)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(ShellSeriesFixtures.EPISODE_TITLE)
-            .assertIsDisplayed()
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_play)) &&
-                hasText(ShellSeriesFixtures.EPISODE_TITLE)
-        }
-        composeRule.waitForIdle()
+        val scenario = openShow()
+        openFocused(ShellSeriesFixtures.SEASON_TITLE)
+        awaitTitles(ShellSeriesFixtures.EPISODE_TITLE)
+        openEpisode(ShellSeriesFixtures.EPISODE_TITLE)
         assertEquals(
             1,
             server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size
@@ -532,33 +396,10 @@ class ProductionTvShellSmokeTest {
             server.requestsTo("/api/v1/items/${ShellSeriesFixtures.EPISODE_ID}").size
         )
 
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.EPISODE_TITLE)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(ShellSeriesFixtures.EPISODE_TITLE)
-            .assertIsFocused()
-            .assertIsDisplayed()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SEASON_TITLE)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(ShellSeriesFixtures.SEASON_TITLE)
-            .assertIsFocused()
-            .assertIsDisplayed()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SHOW_TITLE) &&
-                hasText(context.getString(R.string.tvHome_details))
-        }
-        composeRule.waitForIdle()
+        scenario.backToRow(ShellSeriesFixtures.EPISODE_TITLE)
+        scenario.backToRow(ShellSeriesFixtures.SEASON_TITLE)
+        scenario.hardwareBack()
+        awaitTitles(ShellSeriesFixtures.SHOW_TITLE, context.getString(R.string.tvHome_details))
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_details)).assertIsFocused()
         assertRequestContract()
@@ -566,173 +407,44 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `episode detail back restores offscreen season episode identity and exact bounds`() {
-        val showTitle = ShellSeriesFixtures.SHOW_TITLE
-        val seasonTitle = "Season 1"
-        val episodes = (1..8).map { index ->
-            NestedEpisodeFixture("episode-$index", index, "Episode $index")
-        }
-        publishSeries(
-            showTitle = showTitle,
-            seasons = listOf(
-                NestedSeasonFixture(
-                    id = ShellSeriesFixtures.SEASON_ID,
-                    number = 1,
-                    title = seasonTitle,
-                    year = 2020,
-                    episodes = episodes
-                )
-            )
-        )
-        server.publishHomeResponse(featuredShowHomeResponse())
-        val scenario = launch()
-        signIn()
-        awaitFeaturedShow()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitShowSeason(seasonTitle)
-        composeRule.onNodeWithText(seasonTitle)
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Episode 1") }
-        composeRule.waitForIdle()
-        repeat(4) { step ->
-            composeRule.onNodeWithText("Episode ${step + 1}")
-                .assertIsFocused()
-                .performKeyInput { pressKey(Key.DirectionDown) }
-            composeRule.waitForIdle()
-        }
-        val episodeBounds = composeRule.onNodeWithText("Episode 5")
-            .assertIsFocused()
-            .getUnclippedBoundsInRoot()
-        composeRule.onNodeWithText("Episode 5")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_play)) && hasText("Episode 5")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-detail-play").assertIsFocused()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Episode 5") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Episode 5").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-        assertEquals(
-            episodeBounds,
-            composeRule.onNodeWithText("Episode 5").getUnclippedBoundsInRoot()
-        )
+        val episodes = (1..8).map { ShellEpisode("episode-$it", it, "Episode $it") }
+        val scenario = openShow(listOf(ShellSeason(1, episodes)))
+        openFocused("Season 1")
+        awaitTitles("Episode 1")
+        val bounds = moveDownTo(episodes.take(5).map { it.title })
+        openEpisode("Episode 5")
+        scenario.backToRow("Episode 5", bounds)
         assertRequestContract()
     }
 
     @Test
     fun `season detail back restores offscreen show season identity and exact bounds`() {
-        val showTitle = ShellSeriesFixtures.SHOW_TITLE
-        val seasons = (1..8).map { index ->
-            NestedSeasonFixture(
-                id = "season-$index",
-                number = index,
-                title = "Season $index",
-                year = 2020,
-                episodes = listOf(NestedEpisodeFixture("episode-$index-1", 1, "Episode $index-1"))
-            )
-        }
-        publishSeries(showTitle = showTitle, seasons = seasons)
-        server.publishHomeResponse(featuredShowHomeResponse())
-        val scenario = launch()
-        signIn()
-        awaitFeaturedShow()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitShowSeason("Season 1")
-        repeat(5) { step ->
-            composeRule.onNodeWithText("Season ${step + 1}")
-                .assertIsFocused()
-                .performKeyInput { pressKey(Key.DirectionDown) }
-            composeRule.waitForIdle()
-        }
-        val seasonBounds = composeRule.onNodeWithText("Season 6")
-            .assertIsFocused()
-            .getUnclippedBoundsInRoot()
-        composeRule.onNodeWithText("Season 6")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Episode 6-1") }
-        composeRule.waitForIdle()
+        val seasons = shellSeasons(count = 8, episodesPerSeason = 1)
+        val scenario = openShow(seasons)
+        val bounds = moveDownTo(seasons.take(6).map { it.title })
+        openFocused("Season 6")
+        awaitTitles("Episode 6-1")
         composeRule.onNodeWithText("Episode 6-1").assertIsFocused()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText("Season 6") && !hasText("Episode 6-1")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Season 6").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-        assertEquals(
-            seasonBounds,
-            composeRule.onNodeWithText("Season 6").getUnclippedBoundsInRoot()
-        )
+        scenario.backToRow("Season 6", bounds, absent = "Episode 6-1")
         assertRequestContract()
     }
 
     @Test
     fun `missing art show and season back restore nested focus before further keys`() {
-        val showTitle = "No Artwork Series"
-        val season = NestedSeasonFixture(
+        val season = ShellSeason(
             id = "season-specials",
             number = 0,
             title = "Specials",
-            year = 2020,
-            episodes = listOf(NestedEpisodeFixture("episode-special-1", 1, "Special One"))
+            episodes = listOf(ShellEpisode("episode-special-1", 1, "Special One"))
         )
-        publishSeries(showTitle = showTitle, seasons = listOf(season))
-        val summary = ShellWireFixtures.SHOW_SUMMARY_JSON.replace(
-            "\"title\": \"Sample Show\"",
-            "\"title\": \"$showTitle\""
-        )
-        server.publishHomeResponse(featuredShowHomeResponse(summary))
-        val scenario = launch()
-        signIn()
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText(showTitle) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_seasons)) && hasText("Specials")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Specials")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Special One") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Special One")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_play)) && hasText("Special One")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-detail-play").assertIsFocused()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Special One") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Special One").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_seasons)) && hasText("Specials")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Specials").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        val scenario = openShow(listOf(season), title = "No Artwork Series")
+        val heading = context.getString(R.string.tvDetail_seasons)
+        awaitTitles(heading, "Specials")
+        openFocused("Specials")
+        awaitTitles("Special One")
+        openEpisode("Special One")
+        scenario.backToRow("Special One")
+        scenario.backToRow("Specials", heading = heading)
         assertTrue(
             "Missing-art detail journey must not request artwork: ${server.requestTargets()}",
             server.requestTargets().none { it.contains("/images/") }
@@ -743,100 +455,26 @@ class ProductionTvShellSmokeTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp", fontScale = 1.5f)
     fun `rtl 150 percent nested detail back restores season and episode focus before keys`() {
-        val showTitle = ShellSeriesFixtures.SHOW_TITLE
-        val seasons = (1..4).map { index ->
-            NestedSeasonFixture(
-                id = "season-$index",
-                number = index,
-                title = "Season $index",
-                year = 2020,
-                episodes = (1..3).map { episode ->
-                    NestedEpisodeFixture(
-                        "episode-$index-$episode",
-                        episode,
-                        "Episode $index-$episode"
-                    )
-                }
-            )
-        }
-        publishSeries(showTitle = showTitle, seasons = seasons)
-        server.publishHomeResponse(featuredShowHomeResponse())
-        val scenario = launch()
-        signIn()
-        awaitFeaturedShow()
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitShowSeason("Season 1")
-        repeat(2) { step ->
-            composeRule.onNodeWithText("Season ${step + 1}")
-                .assertIsFocused()
-                .performKeyInput { pressKey(Key.DirectionDown) }
-            composeRule.waitForIdle()
-        }
-        val seasonBounds = composeRule.onNodeWithText("Season 3")
-            .assertIsFocused()
-            .getUnclippedBoundsInRoot()
-        composeRule.onNodeWithText("Season 3")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Episode 3-1") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Episode 3-1")
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
-        val episodeBounds = composeRule.onNodeWithText("Episode 3-2")
-            .assertIsFocused()
-            .getUnclippedBoundsInRoot()
-        composeRule.onNodeWithText("Episode 3-2")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_play)) && hasText("Episode 3-2")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-detail-play").assertIsFocused()
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Episode 3-2") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Episode 3-2").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-        assertEquals(
-            episodeBounds,
-            composeRule.onNodeWithText("Episode 3-2").getUnclippedBoundsInRoot()
-        )
-
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_seasons)) && hasText("Season 3")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Season 3").assertIsFocused().assertIsDisplayed()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-        assertEquals(
+        val seasons = shellSeasons(count = 4, episodesPerSeason = 3)
+        val scenario = openShow(seasons)
+        val seasonBounds = moveDownTo(seasons.take(3).map { it.title })
+        openFocused("Season 3")
+        awaitTitles("Episode 3-1")
+        val episodeBounds = moveDownTo(listOf("Episode 3-1", "Episode 3-2"))
+        openEpisode("Episode 3-2")
+        scenario.backToRow("Episode 3-2", episodeBounds)
+        scenario.backToRow(
+            "Season 3",
             seasonBounds,
-            composeRule.onNodeWithText("Season 3").getUnclippedBoundsInRoot()
+            heading = context.getString(R.string.tvDetail_seasons)
         )
         assertRequestContract()
     }
 
     @Test
     fun `hero details opens item detail and back restores hero focus`() {
-        server.publishHomeResponse(
-            """
-            {
-              "libraries": [],
-              "featured": [{"kind": "movie", "item": ${ShellWireFixtures.ITEM_SUMMARY_JSON}}],
-              "continue_watching": [],
-              "up_next": [],
-              "favorites": [],
-              "recently_added": []
-            }
-            """.trimIndent()
-        )
-        val scenario = launchAndSignIn()
+        server.featureMovie()
+        val scenario = launchAndAwaitHome()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsDisplayed()
         val details = context.getString(R.string.tvHome_details)
@@ -844,19 +482,13 @@ class ProductionTvShellSmokeTest {
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(details)
-            .assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
+        openFocused(details)
         awaitSignedInText(context.getString(R.string.tvDetail_play))
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.waitForIdle()
 
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText(details).assertIsFocused()
+        scenario.hardwareBack()
+        awaitHomeDetails()
         assertRequestContract()
     }
 
@@ -877,11 +509,7 @@ class ProductionTvShellSmokeTest {
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
 
         server.publishHomeResponse(ShellWireFixtures.UPDATED_HOME_RESPONSE_JSON)
-        composeRule.waitUntil(timeoutMillis = 10_000) { hasText("Updated Show") }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithText("Updated Show").assertIsDisplayed()
+        assertUpdatedHomeKeepsRailFocus()
         assertRequestContract()
     }
 
@@ -893,21 +521,13 @@ class ProductionTvShellSmokeTest {
                 "\"${ShellWireFixtures.ITEM_ID}\""
             )
         )
-        val scenario = launch()
-        signIn()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvHome_resume))
-        }
-        composeRule.waitForIdle()
+        val scenario = launchAndAwaitSpotlight()
         composeRule.onNodeWithTag("tv-home-play").assertIsFocused()
         composeRule.onNodeWithTag("tv-home-play")
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvHome_resume))
-        }
+        scenario.hardwareBack()
+        awaitTitles(context.getString(R.string.tvHome_resume))
         composeRule.onNodeWithTag("tv-home-play").assertIsFocused()
         composeRule.onNodeWithTag("tv-home-play")
             .performKeyInput { pressKey(Key.DirectionRight) }
@@ -916,16 +536,9 @@ class ProductionTvShellSmokeTest {
         composeRule.onNodeWithTag("tv-home-details")
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvDetail_play))
-        }
-        composeRule.waitForIdle()
-        scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvHome_resume))
-        }
-        composeRule.waitForIdle()
+        awaitTitles(context.getString(R.string.tvDetail_play))
+        scenario.hardwareBack()
+        awaitTitles(context.getString(R.string.tvHome_resume))
         composeRule.onNodeWithTag("tv-home-details").assertIsFocused()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
     }
@@ -944,285 +557,165 @@ class ProductionTvShellSmokeTest {
         val steadyBounds = refresh.getUnclippedBoundsInRoot()
         val initialHomeRequests = server.requestsTo("/api/v1/home").size
 
-        server.holdNextHomeResponse()
-        refresh.performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        assertTrue("Expected refresh request to be held", server.awaitHeldHomeRequest(10_000))
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
-        assertEquals(
-            steadyBounds,
-            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
-        )
-        assertEquals(
-            loadingText,
-            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).fetchSemanticsNode()
-                .config[SemanticsProperties.StateDescription]
-        )
-        assertTrue(hasText(loadingText))
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        assertEquals(initialHomeRequests + 1, server.requestsTo("/api/v1/home").size)
+        fun assertRefreshStable() {
+            refresh.assertIsFocused()
+            assertEquals(steadyBounds, refresh.getUnclippedBoundsInRoot())
+            composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        }
 
+        fun holdRefreshAndRepeat(expectedRequests: Int) {
+            server.holdNextHomeResponse()
+            refresh.performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.waitForIdle()
+            assertTrue("Expected refresh request to be held", server.awaitHeldHomeRequest(10_000))
+            composeRule.waitForIdle()
+            assertRefreshStable()
+            assertEquals(
+                loadingText,
+                refresh.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+            )
+            assertTrue(hasText(loadingText))
+            refresh.performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.waitForIdle()
+            assertEquals(expectedRequests, server.requestsTo("/api/v1/home").size)
+        }
+
+        holdRefreshAndRepeat(initialHomeRequests + 1)
         server.publishHomeResponse(ShellWireFixtures.SHELVED_HOME_RESPONSE_JSON)
         composeRule.waitUntil(timeoutMillis = 10_000) { !hasText(loadingText) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
-        assertEquals(
-            steadyBounds,
-            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
-        )
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        assertRefreshStable()
 
-        server.holdNextHomeResponse()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        assertTrue(
-            "Expected failure refresh request to be held",
-            server.awaitHeldHomeRequest(10_000)
-        )
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
-        assertTrue(hasText(loadingText))
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        assertEquals(initialHomeRequests + 2, server.requestsTo("/api/v1/home").size)
-
+        holdRefreshAndRepeat(initialHomeRequests + 2)
         server.publishHomeResponse("not-json")
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvHome_refreshFailed))
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
-        assertEquals(
-            steadyBounds,
-            composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).getUnclippedBoundsInRoot()
-        )
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        awaitTitles(context.getString(R.string.tvHome_refreshFailed))
+        assertRefreshStable()
         assertEquals(initialHomeRequests + 2, server.requestsTo("/api/v1/home").size)
     }
 
-    private data class NestedSeasonFixture(
-        val id: String,
-        val number: Int,
-        val title: String,
-        val year: Int?,
-        val episodes: List<NestedEpisodeFixture> = emptyList()
-    )
-
-    private data class NestedEpisodeFixture(
-        val id: String,
-        val number: Int,
-        val title: String,
-        val missing: Boolean = false
-    )
-
-    private fun featuredShowHomeResponse(
-        showSummaryJson: String = ShellWireFixtures.SHOW_SUMMARY_JSON
-    ): String = """
-        {
-          "libraries": [],
-          "featured": [{"kind": "tv", "show": $showSummaryJson, "episode_count": 1}],
-          "continue_watching": [],
-          "up_next": [],
-          "favorites": [],
-          "recently_added": []
-        }
-    """.trimIndent()
-
-    private fun publishSeries(showTitle: String, seasons: List<NestedSeasonFixture>) {
-        server.publishShowDetailResponse(
-            ShellSeriesFixtures.SHOW_ID,
-            nestedShowDetailJson(showTitle, seasons)
-        )
-        seasons.forEach { season ->
-            server.publishSeasonDetailResponse(
-                season.id,
-                nestedSeasonDetailJson(showTitle, season)
-            )
-            server.publishSeasonItemsResponse(
-                season.id,
-                nestedSeasonItemsJson(showTitle, season)
-            )
-            season.episodes.forEach { episode ->
-                server.publishItemDetailResponse(
-                    episode.id,
-                    nestedEpisodeDetailJson(episode, season.id)
-                )
-            }
-        }
+    private fun focusSearchFromHero() {
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_details))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Home")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
     }
 
-    private fun nestedShowDetailJson(
-        showTitle: String,
-        seasons: List<NestedSeasonFixture>
-    ): String {
-        val seasonsJson = seasons.joinToString(",") { season ->
-            val year = season.year?.toString() ?: "null"
-            """
-            {
-              "id": "${season.id}",
-              "show_id": "${ShellSeriesFixtures.SHOW_ID}",
-              "season_number": ${season.number},
-              "name": "${season.title}",
-              "overview": "${season.title} overview.",
-              "year": $year,
-              "air_date": 1704067200,
-              "poster_url": null,
-              "backdrop_url": null,
-              "needs_review": false
-            }
-            """.trimIndent()
-        }
-        return """
-            {
-              "show": {
-                "id": "${ShellSeriesFixtures.SHOW_ID}",
-                "library_id": "library-1",
-                "title": "$showTitle",
-                "overview": "A sample show.",
-                "year": 2020,
-                "poster_url": null,
-                "backdrop_url": null,
-                "needs_review": false,
-                "content_rating": "TV-14",
-                "status": "Returning Series",
-                "original_language": "en",
-                "original_country": "US",
-                "original_network": "Mariner Network",
-                "score": 8.4,
-                "mariner_score": 80.0,
-                "mariner_popularity": 88.5,
-                "first_aired": 1704067200,
-                "last_aired": 1735689600,
-                "next_aired": 1767225600,
-                "average_runtime": 45
-              },
-              "seasons": [$seasonsJson],
-              "cast": [],
-              "crew": [],
-              "trailers": [],
-              "companies": [],
-              "genres": [{"id": "genre-1", "key": "science_fiction", "name": "Science fiction"}]
-            }
-        """.trimIndent()
+    private fun activateFocusedSearch(): SemanticsNodeInteraction {
+        composeRule.onNodeWithTag("tv-rail-Search")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Search").assertIsSelected()
+        return composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
     }
 
-    private fun nestedSeasonDetailJson(showTitle: String, season: NestedSeasonFixture): String {
-        val year = season.year?.toString() ?: "null"
-        return """
-            {
-              "season": {
-                "id": "${season.id}",
-                "show_id": "${ShellSeriesFixtures.SHOW_ID}",
-                "season_number": ${season.number},
-                "name": "${season.title}",
-                "overview": "${season.title} overview.",
-                "year": $year,
-                "air_date": 1704067200,
-                "poster_url": null,
-                "backdrop_url": null,
-                "needs_review": false
-              },
-              "show": {
-                "id": "${ShellSeriesFixtures.SHOW_ID}",
-                "title": "$showTitle"
-              },
-              "cast": [],
-              "crew": [],
-              "trailers": [],
-              "genres": [{"id": "genre-1", "key": "science_fiction", "name": "Science fiction"}]
-            }
-        """.trimIndent()
-    }
-
-    private fun nestedSeasonItemsJson(showTitle: String, season: NestedSeasonFixture): String {
-        val items = season.episodes.joinToString(",") { episode ->
-            val missingSince = if (episode.missing) "1704067200" else "null"
-            """
-            {
-              "id": "${episode.id}",
-              "title": "${episode.title}",
-              "year": 2020,
-              "overview": "An episode from the harbor.",
-              "poster_url": null,
-              "backdrop_url": null,
-              "position_seconds": null,
-              "duration_seconds": 2700.0,
-              "episode_number": ${episode.number},
-              "season_number": ${season.number},
-              "show_title": "$showTitle",
-              "favorited": false,
-              "album_id": null,
-              "missing_since": $missingSince
-            }
-            """.trimIndent()
-        }
-        return """
-            {
-              "items": [$items],
-              "total": ${season.episodes.size},
-              "offset": 0,
-              "limit": 24,
-              "next_cursor": null
-            }
-        """.trimIndent()
-    }
-
-    private fun nestedEpisodeDetailJson(episode: NestedEpisodeFixture, seasonId: String): String =
-        ShellSeriesFixtures.EPISODE_DETAIL_JSON
-            .replace(
-                "\"id\": \"${ShellSeriesFixtures.EPISODE_ID}\"",
-                "\"id\": \"${episode.id}\""
-            )
-            .replace(
-                "\"title\": \"${ShellSeriesFixtures.EPISODE_TITLE}\"",
-                "\"title\": \"${episode.title}\""
-            )
-            .replace(
-                "\"season_id\": \"${ShellSeriesFixtures.SEASON_ID}\"",
-                "\"season_id\": \"$seasonId\""
-            )
-            .replace("\"episode_number\": 1", "\"episode_number\": ${episode.number}")
-
-    private fun awaitFeaturedShow() {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SHOW_TITLE)
-        }
+    private fun activateRail(destination: String, key: Key = Key.DirectionCenter) {
+        val item = composeRule.onNodeWithTag("tv-rail-$destination")
+        item.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        item.assertIsFocused().performKeyInput { pressKey(key) }
         composeRule.waitForIdle()
     }
 
-    private fun awaitShowSeason(seasonTitle: String) {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(ShellSeriesFixtures.SHOW_TITLE) && hasText(seasonTitle)
-        }
+    private fun awaitHomeDetails() {
+        awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_details)).assertIsFocused()
+    }
+
+    private fun assertUpdatedHomeKeepsRailFocus() {
+        awaitTitles("Updated Show")
+        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
+        composeRule.onNodeWithText("Updated Show").assertIsDisplayed()
+    }
+
+    private fun awaitTitles(vararg titles: String) {
+        composeRule.waitUntil(timeoutMillis = 10_000) { titles.all(::hasText) }
         composeRule.waitForIdle()
     }
 
-    private fun launchAndAwaitSpotlight(): ActivityScenario<MainActivity> {
-        val scenario = launch()
-        signIn()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            hasText(context.getString(R.string.tvHome_resume))
-        }
+    private fun ActivityScenario<MainActivity>.hardwareBack() {
+        onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
+    }
+
+    private fun openShow(
+        seasons: List<ShellSeason> = emptyList(),
+        title: String = ShellSeriesFixtures.SHOW_TITLE
+    ): ActivityScenario<MainActivity> {
+        server.featureShow(title, seasons)
+        val scenario = launchAndSignIn()
+        awaitTitles(title)
+        openFocused(context.getString(R.string.tvHome_details))
+        val firstSeason = seasons.firstOrNull()?.title ?: ShellSeriesFixtures.SEASON_TITLE
+        awaitTitles(title, firstSeason)
         return scenario
     }
 
-    private fun launchAndSignIn(): ActivityScenario<MainActivity> {
-        val scenario = launch()
-        signIn()
+    private fun openFocused(title: String) {
+        composeRule.onNodeWithText(title)
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+    }
+
+    private fun moveDownTo(titles: List<String>): DpRect {
+        titles.dropLast(1).forEach { title ->
+            composeRule.onNodeWithText(title)
+                .assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+        }
+        return composeRule.onNodeWithText(titles.last())
+            .assertIsFocused()
+            .getUnclippedBoundsInRoot()
+    }
+
+    private fun openEpisode(title: String) {
+        openFocused(title)
+        awaitTitles(context.getString(R.string.tvDetail_play), title)
+        composeRule.onNodeWithTag("tv-detail-play").assertIsFocused()
+    }
+
+    private fun ActivityScenario<MainActivity>.backToRow(
+        title: String,
+        bounds: DpRect? = null,
+        heading: String? = null,
+        absent: String? = null
+    ) {
+        hardwareBack()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            hasText(title) &&
+                (heading == null || hasText(heading)) &&
+                (absent == null || !hasText(absent))
+        }
+        composeRule.waitForIdle()
+        val row = composeRule.onNodeWithText(title).assertIsFocused().assertIsDisplayed()
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsNotFocused()
+        if (bounds != null) assertEquals(bounds, row.getUnclippedBoundsInRoot())
+    }
+
+    private fun launchAndAwaitSpotlight(): ActivityScenario<MainActivity> {
+        val scenario = launchAndSignIn()
+        awaitTitles(context.getString(R.string.tvHome_resume))
+        return scenario
+    }
+
+    private fun launchAndAwaitHome(): ActivityScenario<MainActivity> {
+        val scenario = launchAndSignIn()
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE, allowTransientLogin = true)
         return scenario
     }
 
     private fun launchAndAwaitShell(): ActivityScenario<MainActivity> {
-        val scenario = launch()
-        signIn()
+        val scenario = launchAndSignIn()
         val identity = context.getString(R.string.tvShell_signedInAs, "Alex")
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithContentDescription(identity)
@@ -1232,7 +725,8 @@ class ProductionTvShellSmokeTest {
         return scenario
     }
 
-    private fun signIn() {
+    private fun launchAndSignIn(): ActivityScenario<MainActivity> {
+        val scenario = launch()
         awaitLogin()
         val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
         serverField.performTextInput(server.baseUrl())
@@ -1248,6 +742,7 @@ class ProductionTvShellSmokeTest {
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
             .assertIsEnabled()
             .performClick()
+        return scenario
     }
 
     private fun clearStoredPreferences() {

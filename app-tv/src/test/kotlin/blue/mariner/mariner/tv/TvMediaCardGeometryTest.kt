@@ -777,7 +777,11 @@ class TvMediaCardGeometryTest {
         val unfocusedSecond = second.getUnclippedBoundsInRoot()
         val unfocusedThird = third.getUnclippedBoundsInRoot()
 
-        first.performSemanticsAction(SemanticsActions.RequestFocus)
+        // Enter the shelf through Home's remote navigation. A direct semantics
+        // request can report focus without drawing the first card's ring.
+        composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
         first.assertIsFocused()
         assertTrue("focused card must draw the Port Light ring", portLightPixelCount(first) > 100)

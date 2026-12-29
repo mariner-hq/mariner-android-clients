@@ -864,8 +864,10 @@ that crosses the cap.
   Center/Enter/NumPadEnter/semantics activation and unpaired key-up focus
   transfer, Home Refresh, retained search query and stacks, detail/back focus
   identity and saveable-state recreation without duplicate top navigation.
-  Deterministic
-  fixture gates hold and publish Home responses so production shell tests prove
+  `TvShellSeriesFixture` builds multi-season journeys from the shared server
+  responses. The shelf geometry test enters with D-pad Down from Refresh
+  before checking the painted focus ring and card bounds.
+  Fixture gates hold and publish Home responses so production shell tests prove
   rail Search focus survives both a late Home load and background changed
   shelves while Home stays selected, without losing initial feed focus or Back
   identity. Delayed Refresh shell tests hold the real Home request and cover
