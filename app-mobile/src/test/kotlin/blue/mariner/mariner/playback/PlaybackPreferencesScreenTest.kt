@@ -1,18 +1,12 @@
 package blue.mariner.mariner.playback
 
-import android.content.Context
 import androidx.compose.foundation.layout.Column
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -33,93 +27,57 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h1600dp")
-class PlaybackPreferencesScreenTest {
+internal class PlaybackPreferencesScreenTest : PlaybackScreenFixture() {
     @get:Rule
     val mainDispatcherRule = PlaybackTestRule()
 
-    @get:Rule
-    val composeRule = createComposeRule()
+    private fun nextUpState(seconds: Int?) = PlaybackUiState(
+        title = "Arrival",
+        phase = PlaybackUiPhase.Ended,
+        extras = PlaybackExtrasUi(
+            available = true,
+            nextUp = nextEpisode,
+            nextUpRemainingSeconds = seconds
+        )
+    )
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private fun autoplayGateway() = FakePlaybackGateway().apply {
+        nextUpHandler = {
+            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
+        }
+    }
+
+    private fun finishPlayback(engine: FakePlaybackEngine, viewModel: PlaybackViewModel) {
+        composeRule.waitUntil(timeoutMillis = 5_000L) { engine.prepares.size == 1 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.phase == PlaybackUiPhase.Ready
+        }
+        engine.emit(PlaybackEngineEvent.Ended)
+    }
 
     @Test
     fun `next up card shows localized countdown stay action and accessible live text`() {
-        var plays = 0
-        var replays = 0
-        var closes = 0
-        var dismisses = 0
-        composeRule.setContent {
-            MarinerTheme {
-                PlaybackScreen(
-                    state = PlaybackUiState(
-                        title = "Arrival",
-                        phase = PlaybackUiPhase.Ended,
-                        durationMs = 100_000L,
-                        positionMs = 100_000L,
-                        extras = PlaybackExtrasUi(
-                            available = true,
-                            nextUp = PlaybackNextUpUi("item-2", "Next Episode"),
-                            nextUpRemainingSeconds = 7
-                        )
-                    ),
-                    onClose = { closes += 1 },
-                    onRetry = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    onReplay = { replays += 1 },
-                    onPlayNext = { _, _ -> plays += 1 },
-                    onDismissNextUp = { dismisses += 1 }
-                )
-            }
-        }
-        composeRule.onNodeWithText(
-            context.getString(R.string.playback_nextUpCountdown, 7)
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpStay))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, dismisses)
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpPlay))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, plays)
-        composeRule.onNodeWithText(context.getString(R.string.playback_replay))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, replays)
-        composeRule.onNodeWithText(context.getString(R.string.playback_close))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, closes)
+        showScreen(nextUpState(7).copy(durationMs = 100_000L, positionMs = 100_000L))
+        text(R.string.playback_nextUpCountdown, 7).assertIsDisplayed()
+        text(R.string.playback_nextUpStay).clickTouchTarget()
+        assertEquals(1, calls(Action.DismissNextUp))
+        text(R.string.playback_nextUpPlay).clickTouchTarget()
+        assertEquals(1, plays.size)
+        text(R.string.playback_replay).clickTouchTarget()
+        assertEquals(1, calls(Action.Replay))
+        text(R.string.playback_close).clickTouchTarget()
+        assertEquals(1, calls(Action.Close))
     }
 
     @Test
     fun `next up countdown is not a changing live region while the offer stays polite`() {
-        composeRule.setContent {
-            MarinerTheme {
-                PlaybackScreen(
-                    state = PlaybackUiState(
-                        title = "Arrival",
-                        phase = PlaybackUiPhase.Ended,
-                        extras = PlaybackExtrasUi(
-                            available = true,
-                            nextUp = PlaybackNextUpUi("item-2", "Next Episode"),
-                            nextUpRemainingSeconds = 7
-                        )
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    onReplay = {}
-                )
-            }
-        }
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpTitle))
+        showScreen(nextUpState(7))
+        text(R.string.playback_nextUpTitle)
             .assert(
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
             )
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpCountdown, 7))
+        text(R.string.playback_nextUpCountdown, 7)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
             .assert(
                 SemanticsMatcher.expectValue(
@@ -131,72 +89,28 @@ class PlaybackPreferencesScreenTest {
 
     @Test
     fun `next up card omits countdown when autoplay is off`() {
-        composeRule.setContent {
-            MarinerTheme {
-                PlaybackScreen(
-                    state = PlaybackUiState(
-                        title = "Arrival",
-                        phase = PlaybackUiPhase.Ended,
-                        extras = PlaybackExtrasUi(
-                            available = true,
-                            nextUp = PlaybackNextUpUi("item-2", "Next Episode"),
-                            nextUpRemainingSeconds = null
-                        )
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    onReplay = {}
-                )
-            }
-        }
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpCountdown, 10))
-            .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpTitle))
-            .assertIsDisplayed()
+        showScreen(nextUpState(null))
+        text(R.string.playback_nextUpCountdown, 10).assertDoesNotExist()
+        text(R.string.playback_nextUpTitle).assertIsDisplayed()
     }
 
     @Test
     fun `resume prompt shows position choices touch targets and clears via callbacks`() {
-        var resumes = 0
-        var restarts = 0
-        var closes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                PlaybackScreen(
-                    state = PlaybackUiState(
-                        title = "Arrival",
-                        phase = PlaybackUiPhase.Loading,
-                        resumePrompt = PlaybackResumePromptUi(45_000L, 100_000L)
-                    ),
-                    onClose = { closes += 1 },
-                    onRetry = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    onReplay = {},
-                    onResumeFromPrompt = { resumes += 1 },
-                    onRestartFromPrompt = { restarts += 1 }
-                )
-            }
-        }
-        composeRule.onNodeWithText(context.getString(R.string.playback_resumePromptTitle))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(
-            context.getString(R.string.playback_resumePromptMessage, "0:45")
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_resumePromptResume))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, resumes)
-        composeRule.onNodeWithText(context.getString(R.string.playback_resumePromptRestart))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, restarts)
-        composeRule.onNodeWithText(context.getString(R.string.common_cancel))
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
-        assertEquals(1, closes)
+        showScreen(
+            PlaybackUiState(
+                title = "Arrival",
+                phase = PlaybackUiPhase.Loading,
+                resumePrompt = PlaybackResumePromptUi(45_000L, 100_000L)
+            )
+        )
+        text(R.string.playback_resumePromptTitle).assertIsDisplayed()
+        text(R.string.playback_resumePromptMessage, "0:45").assertIsDisplayed()
+        text(R.string.playback_resumePromptResume).clickTouchTarget()
+        assertEquals(1, calls(Action.Resume))
+        text(R.string.playback_resumePromptRestart).clickTouchTarget()
+        assertEquals(1, calls(Action.Restart))
+        text(R.string.common_cancel).clickTouchTarget()
+        assertEquals(1, calls(Action.Close))
     }
 
     @Test
@@ -205,40 +119,19 @@ class PlaybackPreferencesScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 Column {
-                    PlaybackScreen(
-                        state = PlaybackUiState(
-                            title = "Arrival",
-                            phase = PlaybackUiPhase.Ended,
-                            extras = PlaybackExtrasUi(
-                                available = true,
-                                nextUp = PlaybackNextUpUi("item-2", "Next Episode"),
-                                nextUpRemainingSeconds = 4
-                            )
-                        ),
-                        onClose = {},
-                        onRetry = {},
-                        onTogglePlayPause = {},
-                        onSeek = {},
-                        onReplay = {}
-                    )
+                    Screen(nextUpState(4))
                 }
             }
         }
-        composeRule.onNodeWithText(
-            context.getString(R.string.playback_nextUpCountdown, 4)
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpStay))
+        text(R.string.playback_nextUpCountdown, 4).assertIsDisplayed()
+        text(R.string.playback_nextUpStay)
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithText(context.getString(R.string.playback_nextUpTitle))
-            .assertIsDisplayed()
+        text(R.string.playback_nextUpTitle).assertIsDisplayed()
     }
 
     @Test
     fun `playback route emits finish navigation and autoplay callbacks through route wiring`() {
-        val gateway = FakePlaybackGateway()
-        gateway.nextUpHandler = {
-            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
-        }
+        val gateway = autoplayGateway()
         val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
@@ -265,12 +158,7 @@ class PlaybackPreferencesScreenTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000L) { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            viewModel.uiState.value.phase == PlaybackUiPhase.Ready
-        }
-        engine.emit(PlaybackEngineEvent.Ended)
+        finishPlayback(engine, viewModel)
         composeRule.waitUntil(timeoutMillis = 5_000L) { events.isNotEmpty() }
         assertEquals(
             listOf<PlaybackEvent>(PlaybackEvent.PlayNext("item-2", "Next Episode")),
@@ -307,12 +195,7 @@ class PlaybackPreferencesScreenTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000L) { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            viewModel.uiState.value.phase == PlaybackUiPhase.Ready
-        }
-        engine.emit(PlaybackEngineEvent.Ended)
+        finishPlayback(engine, viewModel)
         composeRule.waitUntil(timeoutMillis = 5_000L) { opened == "item-1" }
         assertEquals("item-1", opened)
         viewModel.close()
@@ -320,10 +203,7 @@ class PlaybackPreferencesScreenTest {
 
     @Test
     fun `playback route events are ignored while lifecycle is stopped`() {
-        val gateway = FakePlaybackGateway()
-        gateway.nextUpHandler = {
-            PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
-        }
+        val gateway = autoplayGateway()
         val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
@@ -360,12 +240,7 @@ class PlaybackPreferencesScreenTest {
                 }
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000L) { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            viewModel.uiState.value.phase == PlaybackUiPhase.Ready
-        }
-        engine.emit(PlaybackEngineEvent.Ended)
+        finishPlayback(engine, viewModel)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             viewModel.uiState.value.phase == PlaybackUiPhase.Ended &&
                 viewModel.uiState.value.extras.nextUp != null
