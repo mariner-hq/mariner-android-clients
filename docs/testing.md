@@ -253,6 +253,9 @@ that crosses the cap.
   credentials summaries that never echo invalid input, redacted state
   diagnostics, local-host warning exemption, non-repeating first-step heading,
   and muted prompt contrast in dark and light themes.
+- Mobile preferences and tour checks cover German and Arabic at 200 percent,
+  tablet content bounds, disabled slider semantics and scrolling to retry.
+  Playback and subtitle tests replace a login during progress and expiry.
 - Mobile tests replace a sign-in during download restore, transfer, cleanup,
   options and actions, and during Party discovery, lobby, live and leave
   requests. A late authorization failure must preserve the new session.

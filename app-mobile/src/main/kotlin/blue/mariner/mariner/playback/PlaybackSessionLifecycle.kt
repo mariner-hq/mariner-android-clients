@@ -3,8 +3,8 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
-import blue.mariner.mariner.core.session.SessionStorageException
-import kotlinx.coroutines.CancellationException
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -20,10 +20,10 @@ internal fun PlaybackSessionController.currentPositionMs(): Long = lifecycle.pos
 internal fun PlaybackSessionController.currentDurationMs(): Long =
     lifecycle.durationMs(timeline.durationMs())
 
-internal fun PlaybackSessionController.handleUnauthorizedFailure() {
-    if (machine.authExpired) return
-    val account = observedAccount
-    if (account != null && !isCurrentAccount(account)) return
+internal fun PlaybackSessionController.handleUnauthorizedFailure(
+    account: SessionSignOutFence? = observedAccount
+) {
+    if (machine.authExpired || account == null || !isCurrentAccount(account)) return
     invalidateAttempt()
     lifecycle.clearSource()
     resetExtras()
@@ -32,15 +32,7 @@ internal fun PlaybackSessionController.handleUnauthorizedFailure() {
     publishState()
     resources.releaseAttempt()
     resources.clearPendingRecovery()
-    cleanupScope.launch {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
+    cleanupScope.launch { sessionGateway.expireIfCurrent(account) }
 }
 
 internal fun PlaybackSessionController.requestCurrentProgressSave(
@@ -62,7 +54,7 @@ internal fun PlaybackSessionController.requestCurrentProgressSave(
         durationMs = durationMs,
         trigger = trigger,
         isOperationCurrent = { operation == generation },
-        account = observedAccount,
+        account = observedAccount ?: return,
         local = localPlayback
     )
 }

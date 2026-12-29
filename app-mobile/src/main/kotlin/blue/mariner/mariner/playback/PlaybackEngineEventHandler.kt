@@ -75,12 +75,7 @@ internal class PlaybackEngineEventHandler(
 
     private fun handleFailure(event: PlaybackEngineEvent.Failed) {
         if (event.unauthorized || event.statusCode == HTTP_UNAUTHORIZED) {
-            val account = host.observedAccount
-            if (account == null || host.isCurrentAccount(account)) {
-                host.handleUnauthorizedFailure()
-            } else {
-                host.failPlayback(host.context.getString(R.string.playback_errorMessage))
-            }
+            host.handleUnauthorizedFailure()
             return
         }
         if (host.tryDirectFallback()) return

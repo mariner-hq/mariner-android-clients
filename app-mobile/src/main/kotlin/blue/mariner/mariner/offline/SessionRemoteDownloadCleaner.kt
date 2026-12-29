@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 
@@ -37,7 +38,7 @@ class SessionRemoteDownloadCleaner(private val sessionGateway: SessionGateway) :
                 throw cancellation
             } catch (error: MarinerError) {
                 if (error is MarinerError.Unauthorized) {
-                    sessionGateway.expireDownloadSession(fence)
+                    sessionGateway.expireIfCurrent(fence)
                     return false
                 }
                 if (!isAlreadyGone(error)) {

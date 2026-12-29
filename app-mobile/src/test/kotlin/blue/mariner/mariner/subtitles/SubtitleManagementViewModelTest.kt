@@ -12,6 +12,7 @@ import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.FakePlaybackGateway
+import blue.mariner.mariner.playback.PlaybackExpiryFixture
 import blue.mariner.mariner.playback.PlaybackSubtitleCandidate
 import blue.mariner.mariner.playback.awaitCondition
 import blue.mariner.mariner.playback.sampleCandidate
@@ -55,6 +56,32 @@ class SubtitleManagementViewModelTest {
         model.load("item-1", "Arrival")
         val loaded = model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
         return (loaded.tracks as SubtitleTracksState.Loaded).tracks
+    }
+
+    @Test
+    fun `subtitle expiry waiting at the store cannot clear a same-account replacement`() = runTest {
+        val sessions = PlaybackExpiryFixture()
+        val original = sessions.currentSignOutFence()
+        val subtitles = SubtitleManagementViewModel(
+            gateway,
+            sessions,
+            MarinerErrorMessages(context)
+        )
+        gateway.subtitlesHandler = { throw MarinerError.Unauthorized() }
+        try {
+            subtitles.load("item-1", "Arrival")
+            assertEquals(original, sessions.dispatched.await())
+            sessions.owner.relogin()
+            subtitles.uiState.awaitState { it.itemId.isEmpty() }
+            sessions.release.complete(Unit)
+
+            assertFalse(sessions.expired.await())
+            assertEquals(0, sessions.owner.unauthorizedCalls)
+            assertEquals("user-1", sessions.session.value?.userId)
+        } finally {
+            sessions.release.complete(Unit)
+            subtitles.viewModelScope.cancel()
+        }
     }
 
     @Test

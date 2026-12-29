@@ -640,6 +640,59 @@ class PlaybackViewModelTest {
     }
 
     @Test
+    fun `playback expiry waiting at the store cannot clear a same-account replacement`() = runTest {
+        val session = PlaybackExpiryFixture()
+        val original = session.currentSignOutFence()
+        val gateway = FakePlaybackGateway()
+        gateway.technicalInfoHandler = { throw MarinerError.Unauthorized() }
+        val model = mainDispatcherRule.createPlaybackViewModel(context, gateway, session)
+
+        model.load("item-1", "Arrival")
+        assertEquals(original, session.dispatched.await())
+        session.owner.relogin()
+        model.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
+        session.release.complete(Unit)
+
+        assertFalse(session.expired.await())
+        assertEquals(0, session.owner.unauthorizedCalls)
+        assertEquals("user-1", session.session.value?.userId)
+    }
+
+    @Test
+    fun `late progress 401 after same-account sign-in leaves new playback alone`() = runTest {
+        val session = PlaybackExpiryFixture()
+        val gateway = FakePlaybackGateway()
+        val reply = CompletableDeferred<Unit>()
+        gateway.updateHandler = { _, _ ->
+            reply.await()
+            throw MarinerError.Unauthorized()
+        }
+        val engine = FakePlaybackEngine()
+        val ticker = FakePlaybackTicker()
+        val model = mainDispatcherRule.createPlaybackViewModel(
+            context = context,
+            gateway = gateway,
+            session = session,
+            engine = engine,
+            ticker = ticker
+        )
+        model.load("item-1", "Arrival")
+        model.readyFirstSource(engine)
+        engine.positionMs = 15_000L
+        ticker.tick()
+        awaitCondition { gateway.updateRequests.size == 1 }
+        session.owner.relogin()
+        awaitCondition { engine.releaseCount == 1 }
+        model.load("item-2", "Replacement")
+        awaitCondition { engine.prepares.size == 2 }
+        reply.complete(Unit)
+
+        assertFalse(session.dispatched.isCompleted)
+        assertEquals("item-2", model.uiState.value.itemId)
+        assertEquals(1, engine.releaseCount)
+    }
+
+    @Test
     fun `stale progress save after account switch does not alter new session state`() = runTest {
         val gateway = FakePlaybackGateway()
         val updateGate = CompletableDeferred<Unit>()

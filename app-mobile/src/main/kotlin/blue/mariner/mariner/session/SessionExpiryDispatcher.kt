@@ -21,12 +21,17 @@ internal class SessionExpiryDispatcher(
         expiring = true
         parent.launch {
             if (!isCurrent()) return@launch
-            try {
-                // The owner can change again while the store waits for its mutation lock.
-                sessions.handleUnauthorized(fence)
-            } catch (_: SessionStorageException) {
-                // The store has already surfaced the expiry notice.
-            }
+            sessions.expireIfCurrent(fence)
         }
+    }
+}
+
+/** The owner can change again while the store waits for its mutation lock. */
+internal suspend fun SessionGateway.expireIfCurrent(fence: SessionSignOutFence) {
+    if (currentSignOutFence() != fence) return
+    try {
+        handleUnauthorized(fence)
+    } catch (_: SessionStorageException) {
+        // The store has already surfaced the expiry notice.
     }
 }

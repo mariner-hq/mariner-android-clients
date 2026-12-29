@@ -33,6 +33,7 @@ import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
+import blue.mariner.mariner.session.SessionGateway
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -705,7 +706,7 @@ class PlaybackTestRule : TestRule {
     internal fun createPlaybackViewModel(
         context: Context,
         gateway: FakePlaybackGateway = FakePlaybackGateway(),
-        session: FakeSessionGateway = FakeSessionGateway(),
+        session: SessionGateway = FakeSessionGateway(),
         engine: FakePlaybackEngine = FakePlaybackEngine(),
         ticker: FakePlaybackTicker = FakePlaybackTicker(),
         capabilities: PlaybackCapabilities = PlaybackCapabilities(),

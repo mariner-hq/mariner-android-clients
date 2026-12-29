@@ -14,6 +14,7 @@ import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
 import blue.mariner.mariner.core.playback.PlaybackOkHttpDataSource
 import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -200,7 +201,7 @@ class ScopedDownloadFileTransport(
         fence: SessionSignOutFence
     ): DownloadTransferException {
         if (statusCode == HTTP_UNAUTHORIZED) {
-            sessionGateway.expireDownloadSession(fence)
+            sessionGateway.expireIfCurrent(fence)
             return inactiveSession()
         }
         return DownloadTransferException(

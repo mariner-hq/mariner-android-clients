@@ -1,8 +1,8 @@
 package blue.mariner.mariner.discovery
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -81,11 +81,7 @@ internal class DetailRequests<S>(
             } catch (error: MarinerError) {
                 if (!current()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    try {
-                        session.handleUnauthorized(fence)
-                    } catch (_: SessionStorageException) {
-                        // The session gateway has already exposed the expiry notice.
-                    }
+                    session.expireIfCurrent(fence)
                     if (current()) state.value = initial
                 } else {
                     failure(error)

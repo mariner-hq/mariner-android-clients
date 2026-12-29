@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -73,13 +74,18 @@ fun PreferencesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.preferences_title),
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )
+        val body = Modifier
+            .widthIn(max = MarinerSpacing.maxContentWidth)
+            .fillMaxWidth()
+            .weight(1f)
         when {
             state.hasPreferences -> PopulatedPreferences(
                 state = state,
@@ -88,15 +94,9 @@ fun PreferencesScreen(
                 onNumberChange = onNumberChange,
                 onStringChange = onStringChange,
                 onReset = onReset,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
-            state.error != null -> PreferencesStateMessage(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
+            state.error != null -> PreferencesStateMessage(body) {
                 MarinerMessage(
                     title = stringResource(R.string.preferences_couldNotLoad),
                     message = state.error,
@@ -104,11 +104,7 @@ fun PreferencesScreen(
                     onAction = onRetry
                 )
             }
-            state.loading -> PreferencesStateMessage(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
+            state.loading -> PreferencesStateMessage(body) {
                 val loading = stringResource(R.string.common_loading)
                 MarinerLoading(contentDescription = loading)
                 Text(
@@ -117,11 +113,7 @@ fun PreferencesScreen(
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            else -> PreferencesStateMessage(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
+            else -> PreferencesStateMessage(body) {
                 MarinerMessage(
                     title = stringResource(R.string.preferences_emptyTitle),
                     message = stringResource(R.string.preferences_emptyMessage)
@@ -137,7 +129,7 @@ private fun PreferencesStateMessage(
     content: @Composable () -> Unit
 ) {
     Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

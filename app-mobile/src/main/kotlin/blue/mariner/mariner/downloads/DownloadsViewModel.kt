@@ -10,11 +10,11 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
-import blue.mariner.mariner.offline.expireDownloadSession
 import blue.mariner.mariner.offline.isUnauthorized
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -231,7 +231,7 @@ class DownloadsViewModel @Inject constructor(
             initialSyncDone = true
             pendingPurge = pending
             if (failure.isUnauthorized) {
-                sessionGateway.expireDownloadSession(fence)
+                sessionGateway.expireIfCurrent(fence)
                 return@launch
             }
             val message = failure?.let(errorMessages::downloadFailureMessage)
@@ -337,7 +337,7 @@ class DownloadsViewModel @Inject constructor(
             }
             if (failure == null) return@launch
             if (failure.isUnauthorized) {
-                sessionGateway.expireDownloadSession(fence)
+                sessionGateway.expireIfCurrent(fence)
             } else {
                 mutableState.update {
                     it.copy(actionError = errorMessages.downloadFailureMessage(failure))

@@ -10,10 +10,10 @@ import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.playback.PlaybackStateMachine
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.preferences.PlaybackPreferencesSource
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,8 +67,8 @@ internal class PlaybackSessionController(
     )
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
-        isCurrentAccount = { account -> isCurrentAccount(account) },
-        onUnauthorized = { handleUnauthorizedFailure() },
+        isCurrentAccount = ::isCurrentAccount,
+        onUnauthorized = ::handleUnauthorizedFailure,
         timing = timing,
         clock = clock
     )
@@ -87,8 +87,7 @@ internal class PlaybackSessionController(
         onEvent = { event -> eventHandler.handle(event) },
         onTick = { eventHandler.handleTick() }
     )
-    internal var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    internal var observedAccount = sessionGateway.currentSignOutFence()
         private set
     internal val generation: Long get() = attemptLauncher.generation
     internal var currentItemId: String? = null
@@ -138,8 +137,7 @@ internal class PlaybackSessionController(
 
     init {
         scope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
+            sessionGateway.signOutFence.collect { account ->
                 if (account != observedAccount) {
                     observedAccount = account
                     resetItem(accountChanged = true)
@@ -445,8 +443,8 @@ internal class PlaybackSessionController(
         }
     }
 
-    internal fun isCurrentAccount(account: AccountIdentity?): Boolean =
-        account != null && sessionGateway.session.value?.let(AccountIdentity::from) == account
+    internal fun isCurrentAccount(account: SessionSignOutFence): Boolean =
+        sessionGateway.currentSignOutFence() == account
 
     internal fun publishState() = publishState(currentPositionMs(), currentDurationMs())
 

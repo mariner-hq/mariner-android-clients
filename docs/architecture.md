@@ -768,6 +768,10 @@ updates and `AccountSections` replaces superseded inventory reads.
 Account, Preferences and discovery share `SessionExpiryDispatcher` to
 handle expiry once per binding outside the canceled request scope. The
 store checks the original sign-in generation under its mutation lock.
+Mobile `expireIfCurrent` shares that check and storage error handling with
+detail, offline, Party, playback and subtitle requests. Queued playback
+progress retains the login that started it, while local progress stays
+keyed by server and account.
 The Account screen owns independent profile, edit-profile,
 change-password, stats, devices, sessions and Help sections with per-operation
 concurrent mutation fences, current-session revoke protection, password-change

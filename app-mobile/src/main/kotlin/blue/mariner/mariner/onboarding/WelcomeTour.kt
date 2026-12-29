@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +45,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -199,6 +203,11 @@ fun WelcomeTour(
         )
     ) {
         BackHandler { handleBackOrFinish() }
+        val scroll = key(progress.stepIndex) { rememberScrollState() }
+        val markSize = (LocalWindowInfo.current.containerDpSize.height / 6).coerceIn(
+            MarinerSpacing.authMarkMinSize,
+            MarinerSpacing.minTouchTarget * 2
+        )
         Surface(
             modifier = modifier
                 .fillMaxSize()
@@ -209,6 +218,9 @@ fun WelcomeTour(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
+                    .wrapContentWidth()
+                    .widthIn(max = MarinerSpacing.authFormMaxWidth)
+                    .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -228,13 +240,16 @@ fun WelcomeTour(
                         )
                         true
                     }
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(MarinerSpacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+                verticalArrangement = Arrangement.spacedBy(
+                    MarinerSpacing.lg,
+                    Alignment.CenterVertically
+                )
             ) {
                 PortLightMark(
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2),
+                    modifier = Modifier.size(markSize),
                     contentDescription = stringResource(R.string.app_name)
                 )
                 Text(

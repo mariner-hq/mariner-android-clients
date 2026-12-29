@@ -12,9 +12,9 @@ import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import blue.mariner.mariner.offline.OfflineDownloadOptionsOutcome
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineRequestDownloadOutcome
-import blue.mariner.mariner.offline.expireDownloadSession
 import blue.mariner.mariner.offline.isUnauthorized
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -177,7 +177,7 @@ class DownloadOptionsViewModel @Inject constructor(
                     val failure = outcome.failure
                     if (failure.isUnauthorized) {
                         mutableState.update { it.copy(isSubmitting = false) }
-                        sessionGateway.expireDownloadSession(fence)
+                        sessionGateway.expireIfCurrent(fence)
                     } else {
                         mutableState.update {
                             it.copy(
@@ -251,7 +251,7 @@ class DownloadOptionsViewModel @Inject constructor(
                 is OfflineDownloadOptionsOutcome.Failure -> {
                     val failure = outcome.failure
                     if (failure.isUnauthorized) {
-                        sessionGateway.expireDownloadSession(fence)
+                        sessionGateway.expireIfCurrent(fence)
                     } else {
                         mutableState.update {
                             it.copy(

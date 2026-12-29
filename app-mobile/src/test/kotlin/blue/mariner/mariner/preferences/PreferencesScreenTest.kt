@@ -14,12 +14,15 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -174,6 +177,7 @@ class PreferencesScreenTest {
         val waitLabel = preferenceLabel(context, "playback.next_up_wait")
         composeRule.onNodeWithContentDescription(waitLabel)
             .assertIsDisplayed()
+            .assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(waitLabel)
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
                 setProgress(0.9f)
@@ -329,6 +333,66 @@ class PreferencesScreenTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(1, resets)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h720dp", fontScale = 2f)
+    fun `long reset label leaves room for preference text at double font size`() {
+        assertStackedReset(rtl = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h800dp", fontScale = 2f)
+    fun `Arabic reset and label align to the right at double font size`() {
+        assertStackedReset(rtl = true)
+    }
+
+    private fun assertStackedReset(rtl: Boolean) {
+        setScreen()
+        val label = preferenceLabel(context, "interface.language")
+        val text = composeRule.onNodeWithText(label).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val reset = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.preferences_resetNamedFormat, label)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(text.bottom <= reset.top)
+        if (rtl) {
+            assertEquals(text.right, reset.right, 1f)
+        } else {
+            assertEquals(text.left, reset.left, 1f)
+        }
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w640dp-h320dp-land", fontScale = 2f)
+    fun `landscape error retry remains reachable in Arabic at double font size`() {
+        var retries = 0
+        val error = PreferencesUiState(error = context.getString(R.string.preferences_loadError))
+        setScreen(state = { error }, onRetry = { retries++ })
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun `tablet preference controls stay within the centered reading column`() {
+        setScreen()
+        val picker = composeRule.onNodeWithContentDescription(
+            preferenceLabel(context, "interface.language")
+        ).fetchSemanticsNode().boundsInRoot
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(root.center.x, picker.center.x, 1f)
+        val maxWidth = with(composeRule.density) { MarinerSpacing.maxContentWidth.toPx() }
+        assertTrue(picker.width <= maxWidth)
     }
 
     @Test

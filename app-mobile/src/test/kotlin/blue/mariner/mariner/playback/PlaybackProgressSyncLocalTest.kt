@@ -2,7 +2,7 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
-import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -25,7 +25,7 @@ class PlaybackProgressSyncLocalTest {
             timing = timing,
             clock = { now }
         )
-        val account = AccountIdentity("https://media.example.com", "user-1", "alex")
+        val account = SessionSignOutFence("https://media.example.com", "user-1", 1L)
 
         sync.save(
             scope = this,
@@ -108,7 +108,7 @@ class PlaybackProgressSyncLocalTest {
             timing = testPlaybackTiming,
             clock = { 0L }
         )
-        val account = AccountIdentity("https://media.example.com", "user-1", "alex")
+        val account = SessionSignOutFence("https://media.example.com", "user-1", 1L)
 
         sync.save(
             scope = this,

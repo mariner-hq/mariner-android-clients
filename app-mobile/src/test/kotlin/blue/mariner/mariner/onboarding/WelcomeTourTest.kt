@@ -15,17 +15,20 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -234,6 +237,40 @@ class WelcomeTourTest {
         composeRule.onNode(focused).assertExists()
         composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog))
             .assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w640dp-h320dp-land", fontScale = 2f)
+    fun `advancing a scrolled Arabic tour reveals the next heading at double font size`() {
+        showTour()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_next))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_back))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step1Title))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun `tablet tour actions are centered within the first run form width`() {
+        showTour()
+        val dialog = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog))
+        val next = composeRule.onNodeWithText(context.getString(R.string.onboarding_next))
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(dialog.fetchSemanticsNode().boundsInRoot.center.x, next.center.x, 1f)
+        val maxWidth = with(composeRule.density) { MarinerSpacing.authFormMaxWidth.toPx() }
+        assertTrue(next.width <= maxWidth)
     }
 
     @Test

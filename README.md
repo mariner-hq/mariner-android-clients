@@ -39,6 +39,10 @@ collection edits from affecting the new session. Pending preferences and
 welcome tour updates also stay with the original session. Restoring a saved session
 also preserves profile edits made while validation is in progress.
 
+On mobile, Preferences places reset buttons below controls at larger text
+sizes. Each welcome tour step opens at the top, and both screens keep
+content centered on tablets.
+
 On TV, delayed errors from Search, Browse, Home, Account or playback cannot
 sign you out of a new session. Restoring sign-in after choosing Change Server returns focus to the
 server address without reopening the keyboard.

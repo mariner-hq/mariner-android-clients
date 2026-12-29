@@ -3,14 +3,13 @@ package blue.mariner.mariner.subtitles
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.playback.PlaybackSubtitleCandidate
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -190,7 +189,7 @@ class SubtitleManagementViewModel @Inject constructor(
                             else -> it
                         }
                     }
-                    if (current()) handleUnauthorized()
+                    if (current()) sessionGateway.expireIfCurrent(account)
                 } else {
                     val message = errorMessages.subtitleMessage(error)
                     mutableState.update { it.failure(message) }
@@ -205,15 +204,5 @@ class SubtitleManagementViewModel @Inject constructor(
         jobs.put(kind, job)?.cancel()
         mutableState.update(start)
         job.start()
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway already exposes the expiry notice.
-        }
     }
 }

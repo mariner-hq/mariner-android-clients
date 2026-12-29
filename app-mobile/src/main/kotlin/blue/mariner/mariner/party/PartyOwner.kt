@@ -1,9 +1,9 @@
 package blue.mariner.mariner.party
 
 import blue.mariner.mariner.core.session.SessionSignOutFence
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -30,9 +30,5 @@ internal fun SessionGateway.observePartyOwner(
 
 internal suspend fun SessionGateway.expirePartyOwner(owner: PartyOwner) {
     if (owner != partyOwner()) return
-    try {
-        handleUnauthorized(owner.fence)
-    } catch (_: SessionStorageException) {
-        // The session gateway has already exposed the expiry notice.
-    }
+    expireIfCurrent(owner.fence)
 }

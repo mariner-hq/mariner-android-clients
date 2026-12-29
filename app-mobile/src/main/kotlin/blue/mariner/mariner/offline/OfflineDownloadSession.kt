@@ -3,8 +3,8 @@ package blue.mariner.mariner.offline
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.SessionSignOutFence
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -32,15 +32,6 @@ internal suspend fun SessionGateway.downloadFailure(
     fence: SessionSignOutFence,
     error: MarinerError
 ): OfflineDownloadFailure.Api {
-    if (error is MarinerError.Unauthorized) expireDownloadSession(fence)
+    if (error is MarinerError.Unauthorized) expireIfCurrent(fence)
     return OfflineDownloadFailure.Api(error)
-}
-
-internal suspend fun SessionGateway.expireDownloadSession(fence: SessionSignOutFence) {
-    if (currentSignOutFence() != fence) return
-    try {
-        handleUnauthorized(fence)
-    } catch (_: SessionStorageException) {
-        // The store has already cleared the active session and published its notice.
-    }
 }
