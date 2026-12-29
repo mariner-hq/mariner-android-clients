@@ -907,6 +907,11 @@ titles at normal, 150% and 200% text, plus RTL Arabic bounds and metadata
 allocation at 150% and 200%.
 `TvHomeFocusState` saves only the target identity. Lazy row states, focus
 handles and pending requests belong to the current composition.
+TV navigation clears the ViewModel and saved state of a popped destination
+before publishing the shorter stack. This prevents an immediate reopen
+from reusing the old owner before Compose renders the pop. Rail switches
+reuse encoded stacks whose routes have not changed.
+
 Focus is restored by shelf/card identity across content reorder, Back and
 Activity recreation, falling back to the first card of the same shelf, then
 the same card in another shelf, then the first card. Focus ownership preserves

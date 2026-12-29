@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerImageLoader
@@ -44,6 +45,8 @@ import blue.mariner.mariner.tv.MainActivity
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
+import blue.mariner.mariner.tv.login.TvLoginViewModel
+import blue.mariner.mariner.tv.navigation.TvNavigationViewModel
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -591,6 +594,48 @@ class ProductionTvShellSmokeTest {
         awaitTitles(context.getString(R.string.tvHome_refreshFailed))
         assertRefreshStable()
         assertEquals(initialHomeRequests + 2, server.requestsTo("/api/v1/home").size)
+    }
+
+    @Test
+    fun `same user sign in drops retained Search and deliberate rail focus across recreation`() {
+        val scenario = launchAndAwaitHome()
+        focusSearchFromHero()
+        val originalQuery = activateFocusedSearch()
+        originalQuery.performTextInput("Old query")
+        composeRule.waitForIdle()
+        originalQuery.assertTextContains("Old query")
+        activateRail("Home")
+        awaitHomeDetails()
+        focusSearchFromHero()
+
+        // Replace the login without going through a signed-out composition.
+        val fresh = "Replacement feed"
+        server.publishHomeResponse(
+            ShellWireFixtures.HOME_RESPONSE_JSON.replace(ShellWireFixtures.ITEM_TITLE, fresh)
+        )
+        scenario.onActivity { activity ->
+            val login = ViewModelProvider(activity)[TvLoginViewModel::class.java]
+            login.onServerAddressChange(server.baseUrl())
+            login.onUsernameChange(ShellWireFixtures.USERNAME)
+            login.onPasswordChange(ShellWireFixtures.PASSWORD)
+            login.submit()
+        }
+        awaitSignedInText(fresh)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertDoesNotExist()
+        composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_details)).assertIsFocused()
+        scenario.onActivity { activity ->
+            val model = ViewModelProvider(activity)[TvNavigationViewModel::class.java]
+            assertEquals(1L, model.uiState.value.sessionEpoch)
+        }
+        scenario.recreate()
+        composeRule.waitForIdle()
+        awaitSignedInText(fresh)
+        focusSearchFromHero()
+        val query = activateFocusedSearch().fetchSemanticsNode()
+        assertEquals("", query.config[SemanticsProperties.EditableText].text)
+        assertEquals(2, server.requestsTo("/api/v1/auth/login").size)
     }
 
     private fun focusSearchFromHero() {

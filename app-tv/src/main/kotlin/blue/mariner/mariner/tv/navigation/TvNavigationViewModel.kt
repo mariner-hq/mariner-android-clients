@@ -31,6 +31,10 @@ class TvNavigationViewModel @Inject constructor(
 
     private val session = TvDestinationSession(viewModelScope, sessionGateway, ::reset)
 
+    init {
+        destinationScopes.retain(mutableState.value.allDestinationKeys)
+    }
+
     /** Selects a rail destination, retaining its stack; reselecting pops it to root. */
     fun selectTab(tab: TvPrimaryDestination) {
         if (!session.checkCurrent()) return
@@ -113,16 +117,31 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     private fun update(next: TvNavigationState) {
+        val previous = mutableState.value
+        val tab = next.selected
+        // A pop and a new push can both happen before Compose sees the shorter stack.
+        if (next.sessionEpoch == previous.sessionEpoch &&
+            next.stackFor(tab).size < previous.stackFor(tab).size
+        ) {
+            destinationScopes.retain(next.allDestinationKeys)
+        }
+        persistState(next, previous.takeIf { it.sessionEpoch == next.sessionEpoch })
         mutableState.value = next
-        persistState(next)
     }
 
-    private fun persistState(state: TvNavigationState) {
-        savedStateHandle[SESSION_EPOCH_KEY] = state.sessionEpoch
-        savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
+    private fun persistState(state: TvNavigationState, previous: TvNavigationState? = null) {
+        if (previous == null || !savedStateHandle.contains(SESSION_EPOCH_KEY)) {
+            savedStateHandle[SESSION_EPOCH_KEY] = state.sessionEpoch
+        }
+        if (previous?.selected != state.selected || !savedStateHandle.contains(SELECTED_TAB_KEY)) {
+            savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
+        }
         TvPrimaryDestination.entries.forEach { tab ->
-            savedStateHandle[TAB_STACK_PREFIX + tab.key] =
-                ArrayList(state.stackFor(tab).map(::encode))
+            val key = TAB_STACK_PREFIX + tab.key
+            val stack = state.stackFor(tab)
+            if (previous?.stackFor(tab) != stack || !savedStateHandle.contains(key)) {
+                savedStateHandle[key] = ArrayList(stack.map(::encode))
+            }
         }
     }
 

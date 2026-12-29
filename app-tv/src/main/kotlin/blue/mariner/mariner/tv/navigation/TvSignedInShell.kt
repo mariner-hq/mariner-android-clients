@@ -66,7 +66,7 @@ private fun SignedInDestinations(
     val saveableStateHolder = rememberSaveableStateHolder()
     val focusState = remember { TvNavigationFocusState() }
     val trackedKeys = remember { mutableSetOf<String>() }
-    val destinationKeys = navigationState.allDestinationKeys
+    val destinationKeys = remember(navigationState.tabStacks) { navigationState.allDestinationKeys }
     val navigateBack: () -> Unit = {
         val currentState = navigationViewModel.uiState.value
         val previousDestination = currentState.backStack.getOrNull(
@@ -87,7 +87,6 @@ private fun SignedInDestinations(
     }
     SideEffect {
         (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)
-        navigationViewModel.retainDestinations(destinationKeys)
         trackedKeys.clear()
         trackedKeys.addAll(destinationKeys)
     }

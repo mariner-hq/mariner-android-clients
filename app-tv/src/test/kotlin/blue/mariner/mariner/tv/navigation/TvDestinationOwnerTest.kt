@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +27,66 @@ import org.robolectric.RobolectricTestRunner
 class TvDestinationOwnerTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `only changed rail stacks are encoded and all four restore after login reset`() {
+        val handle = SavedStateHandle()
+        val session = FakeTvSessionGateway()
+        val navigation = TvNavigationViewModel(session, handle)
+        navigation.reset()
+        val tabs = TvPrimaryDestination.entries
+        tabs.forEach { tab ->
+            navigation.selectTab(tab)
+            navigation.navigate(TvDestination.ItemDetail("${tab.key}/1 | á"))
+        }
+        fun encoded(tab: TvPrimaryDestination) =
+            checkNotNull(handle.get<ArrayList<String>>("tv_tab_stack_${tab.key}"))
+
+        val saved = tabs.associateWith(::encoded)
+        navigation.selectTab(TvPrimaryDestination.Search)
+        tabs.forEach { tab -> assertSame(tab.key, saved[tab], encoded(tab)) }
+        navigation.navigate(TvDestination.Playback("search/1", "Film | 2"))
+        tabs.forEach { tab ->
+            if (tab == TvPrimaryDestination.Search) {
+                assertNotSame(saved[tab], encoded(tab))
+            } else {
+                assertSame(tab.key, saved[tab], encoded(tab))
+            }
+        }
+        val restored = TvNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        // Reselect signals are transient and must not replay after restoration.
+        assertEquals(
+            navigation.uiState.value.copy(reselectTokens = emptyMap()),
+            restored.uiState.value
+        )
+        assertTrue(restored.back())
+        assertEquals(
+            TvDestination.ItemDetail("tv-tab-search/1 | á"),
+            restored.uiState.value.current
+        )
+    }
+
+    @Test
+    fun `popped restored detail cannot recover stale state before the next composition`() {
+        val handle = SavedStateHandle()
+        val session = FakeTvSessionGateway()
+        val original = TvNavigationViewModel(session, handle)
+        val item = TvDestination.ItemDetail("same")
+        original.selectTab(TvPrimaryDestination.Search)
+        original.seedSearchDetail(item)
+        val restored = TvNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertTrue(restored.back())
+        restored.navigate(item)
+        assertNull(createViewModel(restored.ownerFor(TvPrimaryDestination.Search, item)).value)
+        val search = restored.ownerFor(TvPrimaryDestination.Search, TvDestination.Search)
+        assertEquals("search-state", createViewModel(search).value)
+    }
 
     @Test
     fun `popping a destination clears its scope and saved state`() = runTest {
