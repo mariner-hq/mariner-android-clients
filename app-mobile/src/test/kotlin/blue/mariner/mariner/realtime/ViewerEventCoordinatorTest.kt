@@ -13,7 +13,6 @@ import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.party.FakePartyGateway
-import blue.mariner.mariner.party.viewerFrame
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -30,18 +29,9 @@ import org.junit.Test
 class ViewerFrameDecoderTest {
     @Test
     fun `routes verified names and enrichment completion`() {
-        assertEquals(
-            setOf(ViewerInvalidationTarget.Downloads),
-            route("download.updated", """{"event":"download.updated"}""").invalidations
-        )
-        assertEquals(
-            setOf(ViewerInvalidationTarget.Parties),
-            route("party.created", """{"event":"party.created"}""").invalidations
-        )
-        assertEquals(
-            setOf(ViewerInvalidationTarget.Parties),
-            route("party.ended", """{"event":"party.ended"}""").invalidations
-        )
+        assertTargets("download.updated", ViewerInvalidationTarget.Downloads)
+        assertTargets("party.created", ViewerInvalidationTarget.Parties)
+        assertTargets("party.ended", ViewerInvalidationTarget.Parties)
         assertTrue(
             route(
                 "enrichment.progress",
@@ -54,13 +44,15 @@ class ViewerFrameDecoderTest {
                 """{"event":"enrichment.progress","run_complete":false}"""
             ).invalidations.isEmpty()
         )
-        assertEquals(
-            setOf(ViewerInvalidationTarget.Home, ViewerInvalidationTarget.Activity),
-            route("scan.completed", """{"event":"scan.completed"}""").invalidations
+        assertTargets(
+            "scan.completed",
+            ViewerInvalidationTarget.Home,
+            ViewerInvalidationTarget.Activity
         )
-        assertEquals(
-            setOf(ViewerInvalidationTarget.Activity, ViewerInvalidationTarget.Devices),
-            route("session.revoked", """{"event":"session.revoked"}""").invalidations
+        assertTargets(
+            "session.revoked",
+            ViewerInvalidationTarget.Activity,
+            ViewerInvalidationTarget.Devices
         )
         assertTrue(
             ViewerEventPolicy.route("unknown.event").invalidations.isEmpty()
@@ -95,8 +87,13 @@ class ViewerFrameDecoderTest {
         assertTrue(ViewerEventName.entries.isNotEmpty())
     }
 
+    private fun assertTargets(event: String, vararg targets: ViewerInvalidationTarget) {
+        val result = route(event, """{"event":"$event"}""")
+        assertEquals(event, targets.toSet(), result.invalidations)
+    }
+
     private fun route(event: String, data: String) =
-        ViewerFrameDecoder.routing(SseFrame(event = event, data = data))!!
+        requireNotNull(ViewerFrameDecoder.routing(SseFrame(event = event, data = data)))
 }
 
 class ViewerInvalidationBusTest {
@@ -117,9 +114,7 @@ class ViewerInvalidationBusTest {
         bus.signal(setOf(ViewerInvalidationTarget.Parties))
         runCurrent()
         firstStarted.await()
-        bus.signal(setOf(ViewerInvalidationTarget.Parties))
-        bus.signal(setOf(ViewerInvalidationTarget.Parties))
-        bus.signal(setOf(ViewerInvalidationTarget.Parties))
+        repeat(3) { bus.signal(setOf(ViewerInvalidationTarget.Parties)) }
         runCurrent()
         assertEquals(1, calls)
         releaseFirst.complete(Unit)
@@ -128,7 +123,7 @@ class ViewerInvalidationBusTest {
         bus.signal(setOf(ViewerInvalidationTarget.Home))
         runCurrent()
         assertEquals(2, calls)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Home).value > 0L)
+        bus.assertInvalidated(ViewerInvalidationTarget.Home)
         job.cancel()
     }
 
@@ -154,48 +149,22 @@ class ViewerInvalidationBusTest {
 class ViewerEventCoordinatorResumeTest {
     @Test
     fun `viewer coordinator propagates frame ids on app reconnect`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            if (calls == 1) {
+        val fixture = ViewerCoordinatorFixture(backgroundScope, maxAttempts = 2) { attempt ->
+            if (attempt == 1) {
                 flow {
                     emit(SseStreamEvent.Connected(reconnected = false))
-                    emit(
-                        SseStreamEvent.Frame(
-                            SseFrame(
-                                data = """{"event":"download.updated"}""",
-                                event = "download.updated",
-                                id = "41"
-                            )
-                        )
-                    )
+                    emit(downloadFrame(id = "41"))
                     throw MarinerError.Network(java.io.IOException("drop"))
                 }
             } else {
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    awaitCancellation()
-                }
+                openViewerStream()
             }
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = ViewerReconnectPolicy(maxAttempts = 2).copy(),
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertEquals(2, calls)
-        assertEquals(listOf(null, "41"), gateway.viewerEventLastIds)
-        coordinator.onBackground()
+        assertEquals(2, fixture.calls)
+        assertEquals(listOf(null, "41"), fixture.lastEventIds)
+        fixture.coordinator.onBackground()
     }
 
     @Test
@@ -284,205 +253,108 @@ class ViewerEventCoordinatorResumeTest {
 }
 
 class ViewerEventCoordinatorTest {
-    private val policy = ViewerReconnectPolicy(
-        initialDelay = 1.0,
-        maxDelay = 30.0,
-        maxAttempts = 6,
-        maxJitter = 0.25
-    )
-
     @Test
     fun `does not start before foreground sign-in and stops on background and sign-out`() =
         runTest {
-            val session = FakeSessionGateway(testSession())
-            val gateway = FakePartyGateway()
-            val bus = ViewerInvalidationBus()
-            var starts = 0
-            gateway.viewerEventsHandler = {
-                starts += 1
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    awaitCancellation()
-                }
-            }
-            val coordinator = ViewerEventCoordinator(
-                sessionGateway = session,
-                partyGateway = gateway,
-                invalidations = bus,
-                scope = backgroundScope,
-                policy = policy,
-                sleep = {},
-                jitter = { 0.0 }
-            )
-            coordinator.onSessionChanged(session.sessionState.value)
+            val fixture = ViewerCoordinatorFixture(backgroundScope)
+            val coordinator = fixture.coordinator
+            coordinator.onSessionChanged(fixture.session.sessionState.value)
             runCurrent()
-            assertEquals(0, starts)
+            assertEquals(0, fixture.calls)
             coordinator.onForeground()
             runCurrent()
-            assertEquals(1, starts)
+            assertEquals(1, fixture.calls)
             coordinator.onBackground()
             runCurrent()
-            assertEquals(1, starts)
+            assertEquals(1, fixture.calls)
             coordinator.onForeground()
             runCurrent()
-            assertEquals(2, starts)
-            session.sessionState.value = null
+            assertEquals(2, fixture.calls)
+            fixture.session.sessionState.value = null
             coordinator.onSessionChanged(null)
             runCurrent()
             coordinator.onForeground()
             runCurrent()
-            assertEquals(2, starts)
+            assertEquals(2, fixture.calls)
         }
 
     @Test
     fun `coalesces hints and refreshes all targets on reconnect`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
         val delayGate = CompletableDeferred<Unit>()
         val delays = mutableListOf<Long>()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            if (calls == 1) {
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    emit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
-                    emit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
-                }
-            } else {
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    awaitCancellation()
-                }
-            }
-        }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
+        val fixture = ViewerCoordinatorFixture(
+            backgroundScope,
             sleep = {
                 delays += it
                 if (delays.size == 1) delayGate.await()
-            },
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+            }
+        ) { attempt ->
+            if (attempt == 1) {
+                flow {
+                    emit(SseStreamEvent.Connected(reconnected = false))
+                    repeat(2) { emit(downloadFrame()) }
+                }
+            } else {
+                openViewerStream()
+            }
+        }
+        fixture.start()
         runCurrent()
-        assertEquals(1, calls)
+        assertEquals(1, fixture.calls)
         assertEquals(listOf(1000L), delays)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Downloads).value > 0L)
-        assertEquals(0L, bus.revision(ViewerInvalidationTarget.Home).value)
+        fixture.bus.assertInvalidated(ViewerInvalidationTarget.Downloads)
+        assertEquals(0L, fixture.bus.revision(ViewerInvalidationTarget.Home).value)
         delayGate.complete(Unit)
         runCurrent()
-        assertEquals(2, calls)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Home).value > 0L)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Parties).value > 0L)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Activity).value > 0L)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Devices).value > 0L)
-        coordinator.onBackground()
+        assertEquals(2, fixture.calls)
+        fixture.bus.assertInvalidated(
+            ViewerInvalidationTarget.Home,
+            ViewerInvalidationTarget.Parties,
+            ViewerInvalidationTarget.Activity,
+            ViewerInvalidationTarget.Devices
+        )
+        fixture.coordinator.onBackground()
     }
 
     @Test
     fun `honors connected reconnected flag for refreshes`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
-        gateway.viewerEventsHandler = {
-            flow {
-                emit(SseStreamEvent.Connected(reconnected = true))
-                awaitCancellation()
-            }
+        val fixture = ViewerCoordinatorFixture(backgroundScope) {
+            openViewerStream(reconnected = true)
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertTrue(bus.revision(ViewerInvalidationTarget.Home).value > 0L)
-        coordinator.onBackground()
+        fixture.bus.assertInvalidated(ViewerInvalidationTarget.Home)
+        fixture.coordinator.onBackground()
     }
 
     @Test
     fun `error frame closes the receiver and reconnects with bounded policy`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
         val delayGate = CompletableDeferred<Unit>()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            if (calls == 1) {
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    emit(SseStreamEvent.Frame(SseFrame(event = "error", data = "lagged")))
-                    awaitCancellation()
-                }
-            } else {
-                flow {
-                    emit(SseStreamEvent.Connected(reconnected = false))
-                    awaitCancellation()
-                }
-            }
+        val fixture = ViewerCoordinatorFixture(
+            backgroundScope,
+            sleep = { delayGate.await() }
+        ) { attempt ->
+            if (attempt == 1) laggedViewerStream() else openViewerStream()
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
-            sleep = { delayGate.await() },
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertEquals(1, calls)
-        assertEquals(0L, bus.revision(ViewerInvalidationTarget.Downloads).value)
+        assertEquals(1, fixture.calls)
+        assertEquals(0L, fixture.bus.revision(ViewerInvalidationTarget.Downloads).value)
         delayGate.complete(Unit)
         runCurrent()
-        assertEquals(2, calls)
-        assertTrue(bus.revision(ViewerInvalidationTarget.Home).value > 0L)
-        coordinator.onBackground()
+        assertEquals(2, fixture.calls)
+        fixture.bus.assertInvalidated(ViewerInvalidationTarget.Home)
+        fixture.coordinator.onBackground()
     }
 
     @Test
     fun `repeated error frames stay bounded`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            flow {
-                emit(SseStreamEvent.Connected(reconnected = false))
-                emit(SseStreamEvent.Frame(SseFrame(event = "error", data = "lagged")))
-                awaitCancellation()
-            }
+        val fixture = ViewerCoordinatorFixture(backgroundScope, maxAttempts = 2) {
+            laggedViewerStream()
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy.copy(maxAttempts = 2),
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertEquals(3, calls)
+        assertEquals(3, fixture.calls)
     }
 
     @Test
@@ -518,142 +390,83 @@ class ViewerEventCoordinatorTest {
 
     @Test
     fun `401 is reported exactly once and stops retrying`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
+        val fixture = ViewerCoordinatorFixture(backgroundScope) {
             flow {
                 emit(SseStreamEvent.Connected(reconnected = false))
                 throw MarinerError.Unauthorized()
             }
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertEquals(1, calls)
-        assertEquals(1, session.unauthorizedCalls)
-        assertNull(session.sessionState.value)
+        assertEquals(1, fixture.calls)
+        assertEquals(1, fixture.session.unauthorizedCalls)
+        assertNull(fixture.session.sessionState.value)
     }
 
     @Test
     fun `exhausts bounded reconnect attempts then stops`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
         val delays = mutableListOf<Long>()
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
+        val fixture = ViewerCoordinatorFixture(
+            backgroundScope,
+            maxAttempts = 2,
+            sleep = { delays += it }
+        ) {
             flow { throw MarinerError.Network(java.io.IOException("drop")) }
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy.copy(maxAttempts = 2),
-            sleep = { delays += it },
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        assertEquals(3, calls)
+        assertEquals(3, fixture.calls)
         assertEquals(listOf(1000L, 2000L), delays)
     }
 
     @Test
     fun `account switch cancels old stream and fences late frames`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
         val first = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
         val second = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            if (calls == 1) first else second
+        val fixture = ViewerCoordinatorFixture(backgroundScope) { attempt ->
+            if (attempt == 1) first else second
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        first.tryEmit(SseStreamEvent.Connected(reconnected = false))
-        first.tryEmit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
+        first.connectAndUpdateDownloads()
         runCurrent()
-        val revision = bus.revision(ViewerInvalidationTarget.Downloads).value
+        val revision = fixture.bus.revision(ViewerInvalidationTarget.Downloads).value
         assertTrue(revision > 0L)
 
         val nextSession = testSession(userId = "user-2", username = "other")
-        session.sessionState.value = nextSession
-        coordinator.onSessionChanged(nextSession)
+        fixture.session.sessionState.value = nextSession
+        fixture.coordinator.onSessionChanged(nextSession)
         runCurrent()
-        assertEquals(2, calls)
-        first.tryEmit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
+        assertEquals(2, fixture.calls)
+        first.tryEmit(downloadFrame())
         runCurrent()
-        assertEquals(revision, bus.revision(ViewerInvalidationTarget.Downloads).value)
-        coordinator.onBackground()
+        assertEquals(revision, fixture.bus.revision(ViewerInvalidationTarget.Downloads).value)
+        fixture.coordinator.onBackground()
     }
 
     @Test
     fun `background stops collection and foreground restarts it`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val bus = ViewerInvalidationBus()
         val first = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
         val second = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
-        var calls = 0
-        gateway.viewerEventsHandler = {
-            calls += 1
-            if (calls == 1) first else second
+        val fixture = ViewerCoordinatorFixture(backgroundScope) { attempt ->
+            if (attempt == 1) first else second
         }
-        val coordinator = ViewerEventCoordinator(
-            sessionGateway = session,
-            partyGateway = gateway,
-            invalidations = bus,
-            scope = backgroundScope,
-            policy = policy,
-            sleep = {},
-            jitter = { 0.0 }
-        )
-        coordinator.onSessionChanged(session.sessionState.value)
-        coordinator.onForeground()
+        fixture.start()
         runCurrent()
-        first.tryEmit(SseStreamEvent.Connected(reconnected = false))
-        first.tryEmit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
+        first.connectAndUpdateDownloads()
         runCurrent()
-        val revision = bus.revision(ViewerInvalidationTarget.Downloads).value
-        coordinator.onBackground()
-        first.tryEmit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
+        val revision = fixture.bus.revision(ViewerInvalidationTarget.Downloads).value
+        fixture.coordinator.onBackground()
+        first.tryEmit(downloadFrame())
         runCurrent()
-        assertEquals(revision, bus.revision(ViewerInvalidationTarget.Downloads).value)
-        coordinator.onForeground()
+        assertEquals(revision, fixture.bus.revision(ViewerInvalidationTarget.Downloads).value)
+        fixture.coordinator.onForeground()
         runCurrent()
-        assertEquals(2, calls)
-        second.tryEmit(SseStreamEvent.Connected(reconnected = false))
-        second.tryEmit(viewerFrame("download.updated", """{"event":"download.updated"}"""))
+        assertEquals(2, fixture.calls)
+        second.connectAndUpdateDownloads()
         runCurrent()
-        assertTrue(bus.revision(ViewerInvalidationTarget.Downloads).value > revision)
-        coordinator.onBackground()
+        assertTrue(fixture.bus.revision(ViewerInvalidationTarget.Downloads).value > revision)
+        fixture.coordinator.onBackground()
     }
 }
 
