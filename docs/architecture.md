@@ -47,7 +47,9 @@ Decisions behind this layout are recorded in `.agents/decisions/` (read the
   path-safe and isolated in `core:offline`.
 - **ADR-011** -- accessibility, honest states and native phone/TV idioms.
 - **ADR-012** -- shared semantic typography, spacing and 48dp touch tokens.
-- **ADR-013** -- release privacy, unsigned release build gate and pinned CI.
+- **ADR-013** -- release privacy, unsigned builds and explicit publication.
+  The application convention plugin reads both Android version fields from
+  `gradle.properties` for the phone, tablet and TV packages.
 - **ADR-014** -- OpenAPI contract manifest and DTO fixtures.
 - **ADR-015** -- generated localization resources from one JSON catalog.
 - Milestone 1 adds the verified auth/Home contract manifest, `SessionStore`

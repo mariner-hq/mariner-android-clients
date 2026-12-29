@@ -25,6 +25,9 @@ class MarinerAndroidApplicationConventionPlugin : Plugin<Project> {
                 buildToolsVersion = "37.0.0"
 
                 defaultConfig {
+                    versionName = target.providers.gradleProperty("mariner.versionName").get()
+                    versionCode = target.providers.gradleProperty("mariner.versionCode")
+                        .get().toInt()
                     minSdk = 24
                     targetSdk = 37
                     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

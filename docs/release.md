@@ -1,20 +1,76 @@
 # Release and distribution
 
-## Current state
+## Release from main
 
-The repository is a pre-1.0 Android workspace with an unsigned release build
-gate. There are no signed builds or store listings yet. Release signing and
-store submission are deliberate local actions; CI validates unsigned artifacts
-only.
+Ordinary pushes to `main` run **Verify**. They never tag or publish a build.
+The [Release Android workflow](https://github.com/mariner-hq/mariner-android-clients/actions/workflows/release.yml)
+publishes three installable APKs and `SHA256SUMS` to GitHub Releases. Store
+uploads are separate.
+
+1. In `gradle.properties`, set `mariner.versionName` (without `v`) and
+   increase `mariner.versionCode` above every previous upload for both app
+   IDs. Update `CHANGELOG.md` and merge the reviewed source into `main`.
+2. Select **Actions > Release Android > Run workflow** on `main`. Enter
+   the matching tag, for example `v1.0.0-rc.1`. Leave **publish** unchecked
+   to run all verification gates and rehearse signing with a disposable
+   key. This creates no tag or GitHub Release.
+3. Complete the [release checklist](#release-checklist) and device review.
+   Run again with **publish** checked to sign and publish that version.
+   A new `vX.Y.Z` or `vX.Y.Z-rc.N` tag pushed at the current `main` tip
+   also requests publication. Use one trigger per version.
+
+The equivalent manual commands are:
+
+```sh
+gh workflow run release.yml --ref main -f tag=v1.0.0-rc.1 -f publish=false
+# Only after sign-off:
+gh workflow run release.yml --ref main -f tag=v1.0.0-rc.1 -f publish=true
+```
+
+The workflow checks the `main` SHA before verification and before publishing.
+It stages the verified unsigned APKs for one day. A separate job signs them,
+checks the certificate and retains signed artifacts for seven days. Only
+the final job can write repository contents. It checks hashes, creates
+the tag on manual publication, verifies the tag target, uploads all assets
+to a draft and then publishes it. RCs are prereleases and never become
+Latest. If `main` moves, start a new run for the reviewed tip. If a tag or
+draft already exists, inspect its exact commit and assets before recovery.
+Never move a published tag or overwrite its downloads.
 
 ## Store targets
 
 - Google Play: `app-mobile` and `app-tv` `playstore` flavor.
 - Amazon Appstore: `app-tv` `amazon` flavor for Fire TV.
-- Package IDs use the placeholder domain `https://mariner.blue`:
+- Package IDs:
   `blue.mariner.mariner` (mobile) and `blue.mariner.mariner.tv` (TV).
 
 ## Signing and secrets
+
+Before the first publication, create a protected GitHub environment named
+`android-release`. Restrict it to `main` and approved version tags and
+require reviewer approval. Configure these values there, never in source:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `ANDROID_KEYSTORE_BASE64` | Single-line Base64 of the release keystore |
+| Secret | `ANDROID_STORE_PASSWORD` | Keystore password |
+| Secret | `ANDROID_KEY_ALIAS` | Release key alias |
+| Secret | `ANDROID_KEY_PASSWORD` | Private key password |
+| Variable | `ANDROID_CERT_SHA256` | SHA-256 fingerprint from the trusted signing certificate, with or without colons |
+
+Use the established distribution key for upgrades. For a first release,
+record ownership and keep an encrypted offline backup before provisioning
+the environment. The workflow never generates a production identity.
+Missing credentials or an unexpected signer stop publication. To verify a
+download, fetch all three APKs and the checksum file into one directory:
+
+```sh
+sha256sum --strict -c SHA256SUMS
+"$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs mariner-mobile-v1.0.0-rc.1.apk
+```
+
+Compare the reported certificate SHA-256 with the independently recorded
+fingerprint. The Play upload key and Play-managed app signing key may differ.
 
 - Never commit keystores, `local.properties`, signing passwords, service
   credentials or upload keys.

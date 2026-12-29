@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - Candidate
+
+The first Android 1.0 candidate covers phones, tablets, Android TV,
+Google TV and Fire TV. The apps share playback and session handling.
+The [release guide](docs/release.md) covers APK verification and distribution.
+
 ### Added
 
 - Mobile persistent navigation finish: compact phones use a floating inset

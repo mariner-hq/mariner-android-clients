@@ -10,8 +10,6 @@ android {
 
     defaultConfig {
         applicationId = "blue.mariner.mariner"
-        versionCode = 1
-        versionName = "0.1.0"
     }
 
     buildFeatures {

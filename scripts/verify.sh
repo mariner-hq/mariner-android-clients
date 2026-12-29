@@ -100,6 +100,7 @@ case "$SCOPE" in
             has_change "core/" && HAS_CORE=1
             has_change "build-logic/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "gradle/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "gradle.properties" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "build.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "settings.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "localization/" && { HAS_MOBILE=1; HAS_TV=1; }

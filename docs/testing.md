@@ -1,5 +1,13 @@
 # Testing and verification
 
+The ADR-013 guard runs `python3 -B scripts/release/test_android.py` to
+check release triggers, tag formats, package identity and missing artifacts.
+After `bash scripts/verify.sh --all`, `python3 -B scripts/release/rehearse.py`
+checks all three APKs with a temporary key. It tests rejection of a mismatched
+certificate, verifies the successful signatures and checksums, and removes
+the key and test outputs. The manual release workflow runs the same rehearsal.
+See the [release guide](release.md) for publication and signing requirements.
+
 ## Test strategy
 
 ADR-004 reserves `*Fixture.kt` and `*Fixtures.kt` for shared test setup

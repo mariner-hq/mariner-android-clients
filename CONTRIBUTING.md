@@ -23,6 +23,10 @@ locally and publish the tested tree directly to `feature/android-v1-rc`.
 Use a signed fast-forward update and verify the parent and tree afterward.
 Reserve `main` for final review.
 
+Change both `mariner.versionName` and `mariner.versionCode` in
+`gradle.properties` for a new release. Follow the [release guide](docs/release.md)
+to rehearse signing or publish a specific `main` commit.
+
 ## Before opening a pull request
 
 1. Search existing issues and pull requests before starting work.
