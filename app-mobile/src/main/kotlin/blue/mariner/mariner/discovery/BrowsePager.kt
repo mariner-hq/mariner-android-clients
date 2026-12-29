@@ -3,10 +3,7 @@ package blue.mariner.mariner.discovery
 import blue.mariner.mariner.core.api.ListingPage
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.AccountIdentity
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal data class BrowsePage(
@@ -17,11 +14,10 @@ internal data class BrowsePage(
 
 /** One replaceable request. A refresh supersedes an append but retains its retry cursor. */
 internal class BrowsePager(
-    private val scope: CoroutineScope,
+    private val requests: DiscoveryBreadthRequests,
     private val state: () -> BrowseState,
     private val publish: (BrowseState) -> Unit,
-    private val account: () -> AccountIdentity?,
-    private val onUnauthorized: () -> Unit,
+    private val onUnauthorized: () -> Unit = {},
     private val errors: MarinerErrorMessages,
     private val appendFailure: String,
     private val refreshFailure: String? = null,
@@ -49,7 +45,6 @@ internal class BrowsePager(
 
     private fun start(current: BrowseState.Loaded?, append: Boolean) {
         cancel()
-        val owner = account()
         val previous = current?.takeIf { append }
         val pending = current?.copy(
             isRefreshing = !append,
@@ -58,10 +53,10 @@ internal class BrowsePager(
             loadMoreError = null
         )
         publish(pending ?: BrowseState.Loading)
-        request = scope.launch {
+        request = requests.launch { isCurrent ->
             try {
                 val page = fetch(previous?.nextCursor, previous?.nextOffset ?: 0L)
-                if (!isActive || owner != account()) return@launch
+                if (!isCurrent()) return@launch
                 publish(
                     BrowseState.Loaded(
                         entries = previous?.entries?.appendDistinctEntries(page.entries)
@@ -75,8 +70,9 @@ internal class BrowsePager(
                     )
                 )
             } catch (error: MarinerError) {
-                if (!isActive || owner != account()) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
+                    requests.unauthorized()
                     onUnauthorized()
                     return@launch
                 }

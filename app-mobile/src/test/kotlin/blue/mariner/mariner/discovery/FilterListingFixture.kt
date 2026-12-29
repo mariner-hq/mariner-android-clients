@@ -22,7 +22,7 @@ internal class FilterListing(
     val load: suspend TestScope.(
         FakeDiscoveryGateway,
         FakeDiscoveryBreadthGateway,
-        FakeSessionGateway
+        DiscoveryBreadthSessionFixture
     ) -> DiscoveryListingViewModel<*>
 )
 
@@ -37,8 +37,8 @@ internal fun runFilterTest(block: suspend TestScope.() -> Unit) {
     }
 }
 
-internal fun checkStalePage(listing: FilterListing) = runFilterTest {
-    val session = FakeSessionGateway()
+internal fun checkStalePage(listing: FilterListing, sameUser: Boolean = false) = runFilterTest {
+    val session = DiscoveryBreadthSessionFixture()
     val release = CompletableDeferred<Unit>()
     var requests = 0
     suspend fun expiredPage(): Nothing {
@@ -56,8 +56,12 @@ internal fun checkStalePage(listing: FilterListing) = runFilterTest {
     assertEquals(1, requests)
     // Queue the old response ahead of the account observer to exercise the live account fence.
     release.complete(Unit)
-    val replacement = testSession(userId = "user-2", username = "other")
-    session.sessionState.value = replacement
+    val replacement = if (sameUser) {
+        session.relogin()
+        session.sessionState.value
+    } else {
+        testSession(userId = "user-2", username = "other").also { session.sessionState.value = it }
+    }
     advanceUntilIdle()
     assertEquals(0, session.unauthorizedCalls)
     assertEquals(replacement, session.sessionState.value)
@@ -79,7 +83,7 @@ internal fun checkStalePersonName(listing: FilterListing) = runFilterTest {
 private enum class Lookup { Genres, Libraries, Search, Name }
 
 private suspend fun TestScope.checkAccountSwitch(listing: FilterListing, lookup: Lookup) {
-    val session = FakeSessionGateway()
+    val session = DiscoveryBreadthSessionFixture()
     val discovery = FakeDiscoveryGateway()
     val breadth = FakeDiscoveryBreadthGateway()
     val model = listing.load(this, discovery, breadth, session)

@@ -602,7 +602,9 @@ that crosses the cap.
   leave lifecycle, six-locale parity and accessibility/RTL/large-font screen
   tests.
 - Discovery request tests sign the same user back in while preview expiry,
-  rename and create-then-add operations are pending. Collection tests also
+  rename, create-then-add, listing requests and favorite removals are pending.
+  `ListingViewModelFixture` shares paging setup across listing tests.
+  Collection tests also
   interrupt pagination and refresh during writes.
 - M7 discovery-breadth tests cover the 0.4.3 manifest (70 endpoints / 73
   DTOs), DTO fixtures and positional/destructuring source compatibility for

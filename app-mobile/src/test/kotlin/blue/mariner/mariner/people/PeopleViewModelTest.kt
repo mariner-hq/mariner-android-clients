@@ -9,6 +9,7 @@ import blue.mariner.mariner.core.api.PaginatedPeopleResponse
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoverySortDraft
@@ -28,10 +29,13 @@ import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleShowEntry
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -672,6 +676,35 @@ class PeopleViewModelTest {
     @Test
     fun `late first page 401 cannot expire a replacement account`() = checkStalePage(listing)
 
+    @Test
+    fun `late credits 401 cannot expire a same-user login`() =
+        checkStalePage(listing, sameUser = true)
+
+    @Test
+    fun `same-user login drops the old person record and reloads the same route`() = runFilterTest {
+        val gateway = FakeDiscoveryBreadthGateway()
+        val session = DiscoveryBreadthSessionFixture()
+        val gate = CompletableDeferred<Unit>()
+        gateway.personHandler = {
+            withContext(NonCancellable) { gate.await() }
+            throw MarinerError.Unauthorized()
+        }
+        val model = createPersonDetailViewModel(gateway, session)
+        model.load("p1", "Jane")
+        advanceUntilIdle()
+        assertTrue(model.uiState.value.credits is BrowseState.Loaded)
+        session.relogin()
+        advanceUntilIdle()
+        assertEquals("", model.uiState.value.personId)
+        gateway.personHandler = { samplePerson(id = it) }
+        model.load("p1", "Jane")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("p1", "p1"), gateway.personCalls)
+        assertTrue(model.uiState.value.person is PersonRecordState.Loaded)
+        assertEquals(0, session.unauthorizedCalls)
+    }
+
     private val listing = FilterListing { discovery, breadth, session ->
         createPersonDetailViewModel(breadth, session, discovery).apply {
             load("person-1", "Jane Doe")
@@ -693,7 +726,7 @@ class PeopleViewModelTest {
 
     private fun createPersonDetailViewModel(
         gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway(),
+        session: SessionGateway = FakeSessionGateway(),
         discovery: FakeDiscoveryGateway = FakeDiscoveryGateway()
     ): PersonDetailViewModel = PersonDetailViewModel(
         breadthGateway = gateway,

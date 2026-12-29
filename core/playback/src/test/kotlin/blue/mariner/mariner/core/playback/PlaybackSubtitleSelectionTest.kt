@@ -9,36 +9,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSubtitleSelectionTest {
-    private fun track(
-        id: String,
-        language: String? = "en",
-        format: String = "vtt",
-        servable: Boolean = true,
-        forced: Boolean = false,
-        isDefault: Boolean = false,
-        hearingImpaired: Boolean = false,
-        burnable: Boolean = false,
-        title: String? = null,
-        mediaItemId: String = "m1",
-        source: String = "embedded"
-    ) = PlaybackSubtitleTrack(
-        id = id,
-        mediaItemId = mediaItemId,
-        format = format,
-        servable = servable,
-        source = source,
-        burnable = burnable,
-        forced = forced,
-        isDefault = isDefault,
-        hearingImpaired = hearingImpaired,
-        language = language,
-        title = title
+    private val textTrack = PlaybackSubtitleTrack(
+        id = "text",
+        mediaItemId = "m1",
+        format = "vtt",
+        servable = true,
+        language = "en"
     )
+    private val imageTrack = textTrack.copy(
+        id = "pgs",
+        format = "hdmv_pgs_subtitle",
+        servable = false,
+        burnable = true
+    )
+    private val en = textTrack.copy(id = "en")
+    private val frDefault = textTrack.copy(id = "fr", language = "fr", isDefault = true)
+
+    private fun selectedId(
+        tracks: List<PlaybackSubtitleTrack>,
+        preferred: String,
+        preferForced: Boolean = false
+    ) = PlaybackSubtitleSelection.selectTrack(
+        tracks,
+        PlaybackSubtitleSelectionPreference(
+            preferredLanguage = preferred,
+            preferForced = preferForced
+        )
+    )?.id
+
+    private fun foreignAudioId(
+        tracks: List<PlaybackSubtitleTrack>,
+        preferred: String,
+        audio: String?
+    ) = PlaybackSubtitleSelection.selectTrack(
+        tracks,
+        PlaybackSubtitleSelectionPreference(
+            mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
+            preferredLanguage = preferred,
+            audioLanguage = audio
+        )
+    )?.id
 
     @Test
     fun `off returns no automatic track while a forced track still shows when off`() {
-        val forced = track(id = "forced", language = "fr", forced = true)
-        val plain = track(id = "plain", language = "en", isDefault = true)
+        val forced = textTrack.copy(id = "forced", language = "fr", forced = true)
+        val plain = textTrack.copy(id = "plain", isDefault = true)
         val preference = PlaybackSubtitleSelectionPreference(
             mode = PlaybackSubtitlePreferenceMode.Off,
             preferredLanguage = "en"
@@ -57,14 +72,7 @@ class PlaybackSubtitleSelectionTest {
             PlaybackSubtitleSelection.effectiveTrack("missing", listOf(forced, plain))
         )
 
-        val image = track(
-            id = "image",
-            language = "en",
-            format = "hdmv_pgs_subtitle",
-            servable = false,
-            forced = true,
-            burnable = true
-        )
+        val image = imageTrack.copy(id = "image", forced = true)
         assertNull(PlaybackSubtitleSelection.effectiveTrack("image", listOf(image, plain)))
         assertNull(PlaybackSubtitleSelection.effectiveTrack(null, listOf(image)))
         assertEquals(
@@ -75,87 +83,38 @@ class PlaybackSubtitleSelectionTest {
 
     @Test
     fun `preferred language wins with exact code and optional forced priority`() {
-        val en = track(id = "en", language = "en")
-        val frDefault = track(id = "fr", language = "fr", isDefault = true)
-        assertEquals(
-            "en",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(en, frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "en")
-            )?.id
-        )
-        assertEquals(
-            "fr",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(en, frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "de")
-            )?.id
-        )
+        assertEquals("en", selectedId(listOf(en, frDefault), "en"))
+        assertEquals("fr", selectedId(listOf(en, frDefault), "de"))
         assertEquals(
             "eng",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "eng", language = "eng"), frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "en")
-            )?.id
+            selectedId(listOf(textTrack.copy(id = "eng", language = "eng"), frDefault), "en")
         )
         assertEquals(
             "fra",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "fra", language = "fra"), frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
-            )?.id
+            selectedId(listOf(textTrack.copy(id = "fra", language = "fra"), frDefault), "fr")
         )
         assertEquals(
             "fre",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "fre", language = "fre"), frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
-            )?.id
+            selectedId(listOf(textTrack.copy(id = "fre", language = "fre"), frDefault), "fr")
         )
         assertEquals(
             "fr",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "fr", language = "fr"), frDefault),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr")
-            )?.id
+            selectedId(listOf(textTrack.copy(id = "fr", language = "fr"), frDefault), "fr")
         )
 
-        val enPlain = track(id = "en-plain", language = "en")
-        val enForced = track(id = "en-forced", language = "en", forced = true)
-        assertEquals(
-            "en-forced",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(enPlain, enForced),
-                PlaybackSubtitleSelectionPreference(
-                    preferredLanguage = "en",
-                    preferForced = true
-                )
-            )?.id
-        )
-        val frForced = track(id = "fr-forced", language = "fr", forced = true)
+        val enPlain = textTrack.copy(id = "en-plain")
+        val enForced = textTrack.copy(id = "en-forced", forced = true)
+        assertEquals("en-forced", selectedId(listOf(enPlain, enForced), "en", preferForced = true))
+        val frForced = textTrack.copy(id = "fr-forced", language = "fr", forced = true)
         assertEquals(
             "fr-forced",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(frDefault, frForced),
-                PlaybackSubtitleSelectionPreference(
-                    preferredLanguage = "de",
-                    preferForced = true
-                )
-            )?.id
+            selectedId(listOf(frDefault, frForced), "de", preferForced = true)
         )
-        assertEquals(
-            "fr",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(frDefault, frForced),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "de")
-            )?.id
-        )
+        assertEquals("fr", selectedId(listOf(frDefault, frForced), "de"))
     }
 
     @Test
     fun `optional device locale compatibility field supplies a secondary preference`() {
-        val en = track(id = "en", language = "en")
-        val frDefault = track(id = "fr", language = "fr", isDefault = true)
         val fromLocale = PlaybackSubtitleSelectionPreference(
             deviceLanguages = PlaybackSubtitleSelectionPreference.deviceLanguages(Locale.US)
         )
@@ -185,63 +144,36 @@ class PlaybackSubtitleSelectionTest {
 
     @Test
     fun `canonical language matching handles iso 639 prefixes and bibliographic aliases`() {
-        val defaultFr = track(id = "fr", language = "fr", isDefault = true)
-        val en = track(id = "en", language = "en")
-        val eng = track(id = "eng", language = "eng")
+        val eng = textTrack.copy(id = "eng", language = "eng")
+        assertEquals("eng", selectedId(listOf(frDefault, eng), "en"))
+        assertEquals("en", selectedId(listOf(frDefault, en), "ENG"))
         assertEquals(
-            "eng",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(defaultFr, eng),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "en")
-            )?.id
-        )
-        assertEquals(
-            "en",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(defaultFr, en),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "ENG")
-            )?.id
+            "fr",
+            selectedId(listOf(textTrack.copy(id = "zz", language = "zz"), frDefault), "fr-CA")
         )
         assertEquals(
             "fr",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "zz", language = "zz"), defaultFr),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "fr-CA")
-            )?.id
-        )
-        assertEquals(
-            "fr",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "zz", language = "zz"), defaultFr),
-                PlaybackSubtitleSelectionPreference(preferredLanguage = "zz")
-            )?.id
+            selectedId(listOf(textTrack.copy(id = "zz", language = "zz"), frDefault), "zz")
         )
     }
 
     @Test
     fun `empty preferences fall back to the container default and ignore non-servable tracks`() {
-        val defaultTrack = track(id = "default", language = "fr", isDefault = true)
+        val defaultTrack = textTrack.copy(id = "default", language = "fr", isDefault = true)
         assertEquals(
             "default",
             PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "plain", language = "en"), defaultTrack),
+                listOf(textTrack.copy(id = "plain"), defaultTrack),
                 PlaybackSubtitleSelectionPreference()
             )?.id
         )
         assertNull(
             PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "plain", language = "en")),
+                listOf(textTrack.copy(id = "plain")),
                 PlaybackSubtitleSelectionPreference()
             )
         )
-        val pgs = track(
-            id = "pgs",
-            language = "en",
-            format = "hdmv_pgs_subtitle",
-            servable = false,
-            isDefault = true,
-            burnable = true
-        )
+        val pgs = imageTrack.copy(isDefault = true)
         assertNull(
             PlaybackSubtitleSelection.selectTrack(
                 listOf(pgs),
@@ -259,111 +191,43 @@ class PlaybackSubtitleSelectionTest {
 
     @Test
     fun `foreign audio requires subtitles only when preferred language differs from audio`() {
-        val en = track(id = "en", language = "en")
-        val defaultTrack = track(id = "default", language = "fr", isDefault = true)
+        val defaultTrack = textTrack.copy(id = "default", language = "fr", isDefault = true)
         val tracks = listOf(en, defaultTrack)
-        val enDefault = track(id = "en-default", language = "en", isDefault = true)
+        val enDefault = textTrack.copy(id = "en-default", isDefault = true)
 
         assertEquals(
             "default",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(defaultTrack, en),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "fr",
-                    audioLanguage = "fra"
-                )
-            )?.id
+            foreignAudioId(listOf(defaultTrack, en), preferred = "fr", audio = "fra")
         )
         assertEquals(
             "fr-bib",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "fr-bib", language = "fr", isDefault = true), en),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "fr",
-                    audioLanguage = "fre"
-                )
-            )?.id
+            foreignAudioId(
+                listOf(textTrack.copy(id = "fr-bib", language = "fr", isDefault = true), en),
+                preferred = "fr",
+                audio = "fre"
+            )
         )
         assertEquals(
             "en",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(defaultTrack, en),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = "fra"
-                )
-            )?.id
+            foreignAudioId(listOf(defaultTrack, en), preferred = "en", audio = "fra")
         )
         assertEquals(
             "default",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(defaultTrack, en),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = "eng"
-                )
-            )?.id
+            foreignAudioId(listOf(defaultTrack, en), preferred = "en", audio = "eng")
         )
         assertEquals(
             "en-default",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(track(id = "br", language = "br", isDefault = true), enDefault),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = "und"
-                )
-            )?.id
+            foreignAudioId(
+                listOf(textTrack.copy(id = "br", language = "br", isDefault = true), enDefault),
+                preferred = "en",
+                audio = "und"
+            )
         )
 
-        assertEquals(
-            "default",
-            PlaybackSubtitleSelection.selectTrack(
-                tracks,
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = "en"
-                )
-            )?.id
-        )
-        assertEquals(
-            "en",
-            PlaybackSubtitleSelection.selectTrack(
-                tracks,
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = "ja"
-                )
-            )?.id
-        )
-        assertEquals(
-            "default",
-            PlaybackSubtitleSelection.selectTrack(
-                tracks,
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "",
-                    audioLanguage = "ja"
-                )
-            )?.id
-        )
-        assertEquals(
-            "en",
-            PlaybackSubtitleSelection.selectTrack(
-                listOf(en),
-                PlaybackSubtitleSelectionPreference(
-                    mode = PlaybackSubtitlePreferenceMode.ForeignAudio,
-                    preferredLanguage = "en",
-                    audioLanguage = null
-                )
-            )?.id
-        )
+        assertEquals("default", foreignAudioId(tracks, preferred = "en", audio = "en"))
+        assertEquals("en", foreignAudioId(tracks, preferred = "en", audio = "ja"))
+        assertEquals("default", foreignAudioId(tracks, preferred = "", audio = "ja"))
+        assertEquals("en", foreignAudioId(listOf(en), preferred = "en", audio = null))
         assertEquals(
             "en",
             PlaybackSubtitleSelection.selectTrack(
@@ -401,75 +265,46 @@ class PlaybackSubtitleSelectionTest {
     fun `subtitle labels and kinds separate text image and unsupported formats`() {
         assertEquals(
             "English SDH",
-            track(id = "s1", language = "en", title = " English SDH ").label
+            textTrack.copy(id = "s1", title = " English SDH ").label
         )
-        assertEquals("FR", track(id = "s2", language = "fr", title = "   ").label)
-        assertEquals("VTT", track(id = "s3", language = null, format = "vtt").label)
+        assertEquals("FR", textTrack.copy(id = "s2", language = "fr", title = "   ").label)
+        assertEquals("VTT", textTrack.copy(id = "s3", language = null).label)
 
-        assertEquals(PlaybackSubtitleKind.Text, track(id = "text").kind)
+        assertEquals(PlaybackSubtitleKind.Text, textTrack.kind)
         assertEquals(
             PlaybackSubtitleKind.Image,
-            track(
-                id = "pgs",
-                format = "hdmv_pgs_subtitle",
-                servable = false,
-                burnable = true
-            ).kind
+            imageTrack.kind
         )
         assertEquals(
             PlaybackSubtitleKind.Image,
-            track(
-                id = "pgs-external",
-                format = "HDMV_PGS_SUBTITLE",
-                servable = false,
-                burnable = false
-            ).kind
+            textTrack.copy(id = "pgs-external", format = "HDMV_PGS_SUBTITLE", servable = false).kind
         )
         assertEquals(
             PlaybackSubtitleKind.Image,
-            track(id = "dvd", format = "dvd_subtitle", servable = false).kind
+            textTrack.copy(id = "dvd", format = "dvd_subtitle", servable = false).kind
         )
         assertEquals(
             PlaybackSubtitleKind.Unsupported,
-            track(id = "dvb", format = "dvb_subtitle", servable = false).kind
+            textTrack.copy(id = "dvb", format = "dvb_subtitle", servable = false).kind
         )
         assertEquals(
             PlaybackSubtitleKind.Unsupported,
-            track(id = "unknown", format = "unknown", servable = false).kind
+            textTrack.copy(id = "unknown", format = "unknown", servable = false).kind
         )
         assertThrows(IllegalArgumentException::class.java) {
-            track(id = " ")
+            textTrack.copy(id = " ")
         }
         assertThrows(IllegalArgumentException::class.java) {
-            track(id = "bad-format", format = " ")
+            textTrack.copy(id = "bad-format", format = " ")
         }
     }
 
     @Test
     fun `burn in verification requires a matching item and burnable image track`() {
-        val image = track(
-            id = "pgs",
-            format = "hdmv_pgs_subtitle",
-            servable = false,
-            burnable = true,
-            isDefault = true,
-            mediaItemId = "m1"
-        )
-        val textBurnable = track(id = "text", burnable = true, mediaItemId = "m1")
-        val nonBurnableImage = track(
-            id = "dvd",
-            format = "dvd_subtitle",
-            servable = false,
-            burnable = false,
-            mediaItemId = "m1"
-        )
-        val otherItem = track(
-            id = "other",
-            format = "hdmv_pgs_subtitle",
-            servable = false,
-            burnable = true,
-            mediaItemId = "m2"
-        )
+        val image = imageTrack.copy(isDefault = true)
+        val textBurnable = textTrack.copy(burnable = true)
+        val nonBurnableImage = textTrack.copy(id = "dvd", format = "dvd_subtitle", servable = false)
+        val otherItem = imageTrack.copy(id = "other", mediaItemId = "m2")
 
         assertTrue(PlaybackSubtitleSelection.isVerifiedBurnableImageTrack(image, "m1"))
         assertTrue(image.requiresBurnIn("m1"))
@@ -497,32 +332,20 @@ class PlaybackSubtitleSelectionTest {
         assertTrue(PlaybackSubtitleSelection.canSelectTrack(image, "m1", allowImageBurnIn = true))
         assertFalse(PlaybackSubtitleSelection.canSelectTrack(image, "m1", allowImageBurnIn = false))
         assertFalse(PlaybackSubtitleSelection.canSelectTrack(nonBurnableImage, "m1", true))
-        assertTrue(PlaybackSubtitleSelection.canSelectTrack(track(id = "text"), "m1", false))
+        assertTrue(PlaybackSubtitleSelection.canSelectTrack(textTrack, "m1", false))
     }
 
     @Test
     fun `side load plan distinguishes servable burn in only and unsupported tracks`() {
-        val text = track(
+        val text = textTrack.copy(
             id = "en",
-            language = "en",
             forced = true,
             isDefault = true,
             hearingImpaired = true
         )
-        val image = track(
-            id = "pgs",
-            format = "hdmv_pgs_subtitle",
-            servable = false,
-            burnable = true,
-            mediaItemId = "m1"
-        )
+        val image = imageTrack
         val otherImage = image.copy(id = "other", mediaItemId = "m2")
-        val unsupported = track(
-            id = "dvb",
-            format = "dvb_subtitle",
-            servable = false,
-            burnable = false
-        )
+        val unsupported = textTrack.copy(id = "dvb", format = "dvb_subtitle", servable = false)
 
         val sideLoad = PlaybackSubtitleSelection.planSideLoad(
             text,

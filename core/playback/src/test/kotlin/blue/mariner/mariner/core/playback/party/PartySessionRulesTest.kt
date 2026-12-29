@@ -7,21 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PartySessionRulesTest {
-    private fun seat(
-        userId: String,
-        ready: Boolean = false,
-        connected: Boolean = true,
-        displayName: String = userId
-    ) = PartySeat(
-        userId = userId,
-        displayName = displayName,
-        ready = ready,
-        connected = connected
-    )
-
-    private fun member(userId: String, displayName: String = userId) =
-        PartyMember(userId = userId, displayName = displayName)
-
     private fun chat(id: Long, body: String = "m$id", kind: PartyChatKind = PartyChatKind.Text) =
         PartyChatMessage(
             id = id,
@@ -30,24 +15,6 @@ class PartySessionRulesTest {
             displayName = "Host",
             body = body
         )
-
-    private fun detail(
-        state: PartyState = PartyState.Lobby,
-        seats: List<PartySeat> = listOf(seat("host", ready = true)),
-        transport: PartyTransport? = null,
-        recentChat: List<PartyChatMessage> = emptyList()
-    ) = PartyDetail(
-        id = "p1",
-        itemId = "i1",
-        itemTitle = "Movie",
-        posterUrl = "/poster",
-        state = state,
-        createdBy = member("host", "Host"),
-        seats = seats,
-        durationSeconds = 100.0,
-        recentChat = recentChat,
-        transport = transport
-    )
 
     private fun session(id: String = "s1", start: Double = 20.0, subtitleTrackId: String? = null) =
         PartySessionInfo(
@@ -68,18 +35,18 @@ class PartySessionRulesTest {
 
     @Test
     fun `roles distinguish seated host seated member and guest`() {
-        val room = detail(seats = listOf(seat("host"), seat("alice")))
+        val room = partyDetail(seats = listOf(seat("host"), seat("alice")))
         assertEquals(PartyRole.Host, PartySessionRules.role(room, "host"))
         assertEquals(PartyRole.Member, PartySessionRules.role(room, "alice"))
         assertEquals(PartyRole.Guest, PartySessionRules.role(room, "bob"))
         assertEquals(PartyRole.Guest, PartySessionRules.role(room, " "))
-        val hostLeft = detail(seats = listOf(seat("alice")))
+        val hostLeft = partyDetail(seats = listOf(seat("alice")))
         assertEquals(PartyRole.Guest, PartySessionRules.role(hostLeft, "host"))
     }
 
     @Test
     fun `presence counts own seat and connected seats in ready gate`() {
-        val room = detail(
+        val room = partyDetail(
             seats = listOf(
                 seat("host", ready = false, connected = true),
                 seat("alice", ready = true, connected = true),
@@ -118,7 +85,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `join eligibility covers lobby live full duplicate and missing viewer`() {
-        val lobby = detail(seats = listOf(seat("host")))
+        val lobby = partyDetail(seats = listOf(seat("host")))
         assertTrue(PartySessionRules.canJoin(lobby, "alice").allowed)
         assertFalse(PartySessionRules.joinRequiresLiveConfirmation(lobby))
         val live = lobby.copy(state = PartyState.Live)
@@ -133,9 +100,9 @@ class PartySessionRulesTest {
             PartySessionRules.canJoin(lobby, " ").reason
         )
 
-        val seven = detail(seats = (0 until 7).map { seat("u$it") })
+        val seven = partyDetail(seats = (0 until 7).map { seat("u$it") })
         assertTrue(PartySessionRules.canJoin(seven, "new").allowed)
-        val full = detail(seats = (0 until 8).map { seat("u$it") })
+        val full = partyDetail(seats = (0 until 8).map { seat("u$it") })
         assertEquals(
             PartyActionBlockReason.PartyFull,
             PartySessionRules.canJoin(full, "new").reason
@@ -149,7 +116,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `ready eligibility allows members in either state but UI shows lobby controls only`() {
-        val lobby = detail(seats = listOf(seat("host"), seat("alice")))
+        val lobby = partyDetail(seats = listOf(seat("host"), seat("alice")))
         assertTrue(PartySessionRules.canSetReady(lobby, "alice").allowed)
         assertTrue(PartySessionRules.shouldShowReadyControls(lobby, "alice"))
         assertEquals(
@@ -167,7 +134,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `start requires lobby membership and everyone present ready`() {
-        val readyLobby = detail(
+        val readyLobby = partyDetail(
             state = PartyState.Lobby,
             seats = listOf(
                 seat("host", ready = true, connected = false),
@@ -176,7 +143,7 @@ class PartySessionRulesTest {
         )
         assertTrue(PartySessionRules.canStart(readyLobby, "host").allowed)
 
-        val alone = detail(seats = listOf(seat("host", ready = true, connected = true)))
+        val alone = partyDetail(seats = listOf(seat("host", ready = true, connected = true)))
         assertEquals(
             PartyActionBlockReason.ReadyGateNotMet,
             PartySessionRules.canStart(alone, "host").reason
@@ -215,7 +182,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `leave and controls require membership and controls are not host only`() {
-        val live = detail(
+        val live = partyDetail(
             state = PartyState.Live,
             seats = listOf(seat("host"), seat("alice"))
         )
@@ -266,7 +233,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `room stream opens for seated watchers unless a live lobby hub is parked`() {
-        val lobby = detail(seats = listOf(seat("host")))
+        val lobby = partyDetail(seats = listOf(seat("host")))
         assertTrue(PartySessionRules.shouldOpenRoomStream(lobby, "host"))
         assertTrue(PartySessionRules.shouldOpenRoomStream(lobby, "host", watching = false))
         assertFalse(PartySessionRules.shouldOpenRoomStream(lobby, "bob"))
@@ -277,7 +244,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `detail computed properties reflect live transport and seats`() {
-        val live = detail(
+        val live = partyDetail(
             state = PartyState.Live,
             seats = listOf(seat("host"), seat("alice", connected = false)),
             transport = PartyTransport(
@@ -303,7 +270,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `room state merges snapshots and treats updated transport null as clearing`() {
-        val initial = detail(
+        val initial = partyDetail(
             state = PartyState.Lobby,
             seats = listOf(seat("host"), seat("alice")),
             transport = transport()
@@ -341,11 +308,12 @@ class PartySessionRulesTest {
 
     @Test
     fun `room state fences stale REST snapshots and rejects live to lobby regression`() {
-        val lobby = detail(state = PartyState.Lobby, seats = listOf(seat("host"), seat("alice")))
+        val lobby =
+            partyDetail(state = PartyState.Lobby, seats = listOf(seat("host"), seat("alice")))
         val state = PartyRoomState(lobby)
         val generation = state.beginStream()
         val baseline = state.revision
-        val live = detail(
+        val live = partyDetail(
             state = PartyState.Live,
             seats = listOf(seat("host"), seat("alice")),
             transport = transport("live-session")
@@ -397,7 +365,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `room state dedupes bounds orders and backfills chat`() {
-        val initial = detail(recentChat = listOf(chat(1, "one"), chat(3, "three")))
+        val initial = partyDetail(recentChat = listOf(chat(1, "one"), chat(3, "three")))
         val state = PartyRoomState(initial)
         val generation = state.beginStream()
         val first = state.apply(
@@ -450,7 +418,7 @@ class PartySessionRulesTest {
 
     @Test
     fun `room state fences stale generations ended rooms and access loss`() {
-        val initial = detail(seats = listOf(seat("host"), seat("alice")))
+        val initial = partyDetail(seats = listOf(seat("host"), seat("alice")))
         val state = PartyRoomState(initial)
         val staleGeneration = state.beginStream()
         val currentGeneration = state.beginStream()

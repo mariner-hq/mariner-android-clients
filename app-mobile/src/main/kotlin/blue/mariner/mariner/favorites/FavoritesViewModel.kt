@@ -1,7 +1,6 @@
 package blue.mariner.mariner.favorites
 
 import android.content.Context
-import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
@@ -46,16 +45,12 @@ class FavoritesViewModel @Inject constructor(
     mapper = mapper,
     context = context
 ) {
-    private var generation = 0L
+    private var queryRevision = 0L
     private val pager = BrowsePager(
-        scope = viewModelScope,
+        requests = requests,
         state = { mutableState.value.state },
         publish = { page -> mutableState.update { it.copy(state = page) } },
-        account = ::currentAccount,
-        onUnauthorized = {
-            handleUnauthorizedOnce()
-            resetListing()
-        },
+        onUnauthorized = ::resetListing,
         errors = errorMessages,
         refreshFailure = context.getString(R.string.favorites_refreshFailed),
         appendFailure = context.getString(R.string.favorites_loadMoreFailed)
@@ -69,16 +64,8 @@ class FavoritesViewModel @Inject constructor(
         )
     }
 
-    init {
-        observeListing {
-            generation++
-            pager.cancel()
-            mutableState.value = FavoritesUiState()
-        }
-    }
-
     private fun resetListing() {
-        generation++
+        queryRevision++
         pager.cancel()
         mutableState.value = FavoritesUiState(query = query)
     }
@@ -107,16 +94,14 @@ class FavoritesViewModel @Inject constructor(
         ) {
             return
         }
-        val operation = generation
-        val account = currentAccount()
-        fun isCurrent() = operation == generation && currentAccount() == account
+        val operation = queryRevision
         mutableState.update {
             it.copy(busyItemIds = it.busyItemIds + itemId, itemErrors = it.itemErrors - itemId)
         }
-        viewModelScope.launch {
+        requests.launch { isCurrent ->
             try {
                 breadthGateway.removeFavorite(itemId)
-                if (!isCurrent()) return@launch
+                if (!isCurrent() || operation != queryRevision) return@launch
                 val loaded = mutableState.value.state as? BrowseState.Loaded
                 val removed = loaded?.withoutFavorite(itemId)
                 if (removed !== loaded) pager.cancel()
@@ -125,9 +110,9 @@ class FavoritesViewModel @Inject constructor(
                 }
                 if (removed !== loaded && loaded?.isRefreshing == true) pager.refresh()
             } catch (error: MarinerError) {
-                if (!isCurrent()) return@launch
+                if (!isCurrent() || operation != queryRevision) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
+                    requests.unauthorized()
                     return@launch
                 }
                 val message = context.getString(R.string.favorites_removeFailed)

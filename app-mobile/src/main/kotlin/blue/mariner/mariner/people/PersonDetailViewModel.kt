@@ -1,7 +1,6 @@
 package blue.mariner.mariner.people
 
 import android.content.Context
-import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.MarinerError
@@ -18,13 +17,11 @@ import blue.mariner.mariner.discovery.DiscoveryQueryUi
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,25 +50,19 @@ class PersonDetailViewModel @Inject constructor(
     mapper = smartPlaylistMapper,
     context = context
 ) {
-    private var personGeneration = 0L
-    private var currentId: String? = null
+    private val currentId: String?
+        get() = mutableState.value.personId.takeIf { it.isNotBlank() }
     private var personJob: Job? = null
     private val credits = BrowsePager(
-        scope = viewModelScope,
+        requests = requests,
         state = { mutableState.value.credits },
         publish = { page -> mutableState.update { it.copy(credits = page) } },
-        account = ::currentAccount,
-        onUnauthorized = ::handleUnauthorizedOnce,
         errors = errorMessages,
         appendFailure = context.getString(R.string.people_detailCreditsLoadMoreFailed)
     ) { cursor, offset ->
         val person = BrowseScope(kind = "person", id = requireNotNull(currentId))
         val page = breadthGateway.browse(listingRequest(person, 20L, cursor, offset))
         BrowsePage(page.items.mapNotNull(mapper::libraryEntry), page.total, page.browsePage(offset))
-    }
-
-    init {
-        observeListing(::resetForSessionChange)
     }
 
     override fun reloadQuery() {
@@ -89,8 +80,6 @@ class PersonDetailViewModel @Inject constructor(
         if (isNewPerson) {
             filterController.reset()
         }
-        currentId = personId
-        personGeneration += 1
         val query = if (isNewPerson) {
             DiscoveryQueryUi(
                 sort = DiscoverySortDraft.titleAsc(),
@@ -106,40 +95,35 @@ class PersonDetailViewModel @Inject constructor(
             credits = BrowseState.Loading,
             query = query
         )
-        startPerson(personId, personGeneration)
+        startPerson(personId)
         credits.load()
     }
 
     fun retryPerson() {
         val personId = currentId ?: return
-        personGeneration += 1
-        startPerson(personId, personGeneration)
+        startPerson(personId)
     }
 
     fun retryCredits() = reloadQuery()
 
     fun loadMoreCredits() = credits.append()
 
-    private fun startPerson(personId: String, operation: Long) {
-        val account = currentAccount()
+    private fun startPerson(personId: String) {
         personJob?.cancel()
         mutableState.update { state ->
             state.copy(person = PersonRecordState.Loading)
         }
-        personJob = viewModelScope.launch {
+        personJob = requests.launch { isCurrent ->
             try {
                 val person = breadthGateway.person(personId)
-                if (!isCurrentPerson(operation, personId, account)) return@launch
+                if (!isCurrent()) return@launch
                 mutableState.update { state ->
                     state.copy(person = PersonRecordState.Loaded(mapper.person(person)))
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrentPerson(operation, personId, account)) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    mutableState.update { it.copy(person = PersonRecordState.Loading) }
+                    requests.unauthorized()
                 } else {
                     mutableState.update { state ->
                         state.copy(
@@ -151,22 +135,5 @@ class PersonDetailViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun isCurrentPerson(
-        operation: Long,
-        personId: String,
-        account: AccountIdentity?
-    ): Boolean = operation == personGeneration &&
-        currentId == personId &&
-        currentAccount() == account
-
-    private fun resetForSessionChange() {
-        personGeneration++
-        personJob?.cancel()
-        personJob = null
-        credits.cancel()
-        currentId = null
-        mutableState.value = PersonDetailUiState()
     }
 }

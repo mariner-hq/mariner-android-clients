@@ -1,7 +1,6 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
-import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.browsePage
@@ -39,14 +38,10 @@ class BrowseViewModel @Inject constructor(
 ) {
     private var currentRequest: LibraryRequest? = null
     private val pager = BrowsePager(
-        scope = viewModelScope,
+        requests = requests,
         state = { mutableState.value.state },
         publish = { page -> mutableState.update { it.copy(state = page) } },
-        account = ::currentAccount,
-        onUnauthorized = {
-            handleUnauthorizedOnce()
-            resetForSessionChange()
-        },
+        onUnauthorized = ::resetForSessionChange,
         errors = errorMessages,
         refreshFailure = context.getString(R.string.browse_refreshFailed),
         appendFailure = context.getString(R.string.browse_loadMoreFailed)
@@ -58,10 +53,6 @@ class BrowseViewModel @Inject constructor(
             page.total,
             page.browsePage(offset)
         )
-    }
-
-    init {
-        observeListing(::resetForSessionChange)
     }
 
     override fun reloadQuery() {
@@ -90,6 +81,10 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun loadMore() = pager.append()
+
+    override fun onSessionChanged() {
+        currentRequest = null
+    }
 
     private fun resetForSessionChange() {
         pager.cancel()

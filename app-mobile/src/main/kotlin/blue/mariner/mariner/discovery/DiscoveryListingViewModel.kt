@@ -6,8 +6,6 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseRequest
 import blue.mariner.mariner.core.api.BrowseScope
-import blue.mariner.mariner.core.session.SessionStorageException
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
 import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
@@ -20,12 +18,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Shared listing policy. Each route owns its requests, jobs and response generations. */
+/** One session lifetime for pages, filters and route-specific work. */
 abstract class DiscoveryListingViewModel<S> internal constructor(
-    initial: S,
+    private val initial: S,
     private val queryOf: (S) -> DiscoveryQueryUi,
     private val withQuery: (S, DiscoveryQueryUi) -> S,
-    private val sessionGateway: SessionGateway,
+    sessionGateway: SessionGateway,
     breadthGateway: DiscoveryBreadthGateway,
     discoveryGateway: DiscoveryGateway,
     mapper: SmartPlaylistUiMapper,
@@ -35,7 +33,7 @@ abstract class DiscoveryListingViewModel<S> internal constructor(
     val uiState: StateFlow<S> = mutableState.asStateFlow()
     internal val query: DiscoveryQueryUi get() = queryOf(mutableState.value)
     private val defaultToken = queryOf(initial).sort.defaultToken
-    private var unauthorizedHandled = false
+    internal val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway, ::resetListing)
 
     internal val filterController = DiscoveryFilterController(
         scope = viewModelScope,
@@ -44,8 +42,8 @@ abstract class DiscoveryListingViewModel<S> internal constructor(
         discoveryGateway = discoveryGateway,
         failureMessage = context.getString(R.string.smartPlaylists_rulePersonSearchFailed),
         lookupFailureMessage = context.getString(R.string.browse_lookupFailed),
-        currentAccount = ::currentAccount,
-        onUnauthorized = ::handleUnauthorizedOnce
+        requests = requests,
+        signedIn = { sessionGateway.session.value != null }
     )
 
     internal val filterActions = DiscoveryFilterSheetActions(
@@ -83,20 +81,7 @@ abstract class DiscoveryListingViewModel<S> internal constructor(
 
     protected abstract fun reloadQuery()
 
-    /** Start after route-specific jobs and generation counters have been initialized. */
-    protected fun observeListing(onAccountChanged: () -> Unit) {
-        var observedAccount = currentAccount()
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    unauthorizedHandled = false
-                    filterController.reset()
-                    onAccountChanged()
-                }
-            }
-        }
+    init {
         viewModelScope.launch {
             filterController.ui.collect { filter -> updateQuery { it.copy(filter = filter) } }
         }
@@ -106,20 +91,13 @@ abstract class DiscoveryListingViewModel<S> internal constructor(
         mutableState.update { state -> withQuery(state, change(queryOf(state))) }
     }
 
-    internal fun currentAccount(): AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-
-    protected fun handleUnauthorizedOnce() {
-        if (unauthorizedHandled) return
-        unauthorizedHandled = true
-        viewModelScope.launch {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
+    private fun resetListing() {
+        filterController.reset()
+        mutableState.value = initial
+        onSessionChanged()
     }
+
+    protected open fun onSessionChanged() = Unit
 
     fun openFilters() = filterController.openSheet()
 
