@@ -547,6 +547,8 @@ server may reuse a session ID. `PlaybackSessionResources` keeps the session
 ID, client ID and cleanup operation together in an immutable `HlsReader`.
 Only the attached reader can release its preparation, so a late callback
 cannot detach a replacement with the same server ID.
+The controller captures the timeline and releases the failed attempt before
+publishing failure, because an observer can retry immediately.
 Reader cleanup is bound to the exact start-generation client and only runs
 while that client is still the active authenticated client, so a switch,
 expiry, sign-out or same-user re-login skips cleanup instead of sending an

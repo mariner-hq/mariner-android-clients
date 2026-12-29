@@ -256,15 +256,18 @@ internal class PlaybackSessionController(
     }
 
     internal fun failPlayback(message: String) {
+        val positionMs = currentPositionMs()
+        val durationMs = currentDurationMs()
         if (machine.phase == PlaybackPhase.Ready && timeline.mode != null) {
-            chosenStartPositionMs = currentPositionMs()
+            chosenStartPositionMs = positionMs
         }
         invalidateAttempt()
         machine.apply(PlaybackPhaseEvent.Fail(message))
         lifecycle.clearSource()
-        publishState()
+        // A failure observer can retry immediately and acquire a new reader.
         requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
         resources.releaseAttempt()
+        publishState(positionMs, durationMs)
     }
 
     // Fence callbacks before cancelling anything: cancellation can run inline.
@@ -445,9 +448,9 @@ internal class PlaybackSessionController(
     internal fun isCurrentAccount(account: AccountIdentity?): Boolean =
         account != null && sessionGateway.session.value?.let(AccountIdentity::from) == account
 
-    internal fun publishState() {
-        val positionMs = currentPositionMs()
-        val durationMs = currentDurationMs()
+    internal fun publishState() = publishState(currentPositionMs(), currentDurationMs())
+
+    private fun publishState(positionMs: Long, durationMs: Long) {
         val itemId = currentItemId.orEmpty()
         val mode = timeline.mode
         val ended = machine.phase == PlaybackPhase.Ended
@@ -467,6 +470,7 @@ internal class PlaybackSessionController(
                 pendingSubtitleSelection = subtitleRenderer.pendingChange
             )
         }
+        val operation = generation
         mutableState.value = playbackUiState(
             itemId = currentItemId,
             title = currentTitle,
@@ -483,6 +487,7 @@ internal class PlaybackSessionController(
             extras = extrasSnapshot,
             resumePrompt = pendingPrompt
         )
+        if (operation != generation) return
         if (itemId.isNotBlank() && !localPlayback) {
             val extrasOperation = extrasEpoch
             extras.evaluateNextUp(itemId, positionMs, durationMs, ended) {

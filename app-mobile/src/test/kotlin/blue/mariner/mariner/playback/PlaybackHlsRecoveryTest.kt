@@ -8,16 +8,21 @@ import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.util.Collections
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -319,13 +324,22 @@ class PlaybackHlsRecoveryTest {
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 150L)
         val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
+        val observer = Executor(Runnable::run).asCoroutineDispatcher()
+        val retry = async(observer, start = CoroutineStart.UNDISPATCHED) {
+            viewModel.uiState.first { it.phase is PlaybackUiPhase.Failed }
+            // Hold the failure publisher until retry has prepared the replacement.
+            runBlocking(Dispatchers.IO) {
+                viewModel.retry()
+                awaitCondition { engine.prepares.isNotEmpty() }
+            }
+        }
         viewModel.load("item-1", "Adaptive")
         awaitCondition { created.isCompleted }
-        viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-
-        viewModel.retry()
+        retry.await()
         viewModel.readyFirstSource(engine)
-        awaitCondition { server.readers("session-1") == setOf("client-2") }
+        assertEquals(listOf("client-1"), gateway.endHlsRequests.map { it.clientSessionId })
+        assertEquals(0, engine.releaseCount)
+        assertEquals(setOf("client-2"), server.readers("session-1"))
         assertEquals(setOf("session-1"), server.sessionIds())
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
         val oldDeletesBeforeLate = gateway.endHlsRequests.count {
@@ -343,6 +357,8 @@ class PlaybackHlsRecoveryTest {
         assertTrue(viewModel.uiState.value.isPlaying)
         viewModel.close()
         awaitCondition { server.sessionIds().isEmpty() }
+        assertEquals("client-2", gateway.endHlsRequests.last().clientSessionId)
+        assertEquals(1, engine.releaseCount)
     }
 
     @Test

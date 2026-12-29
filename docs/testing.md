@@ -566,7 +566,9 @@ that crosses the cap.
   and purge with active transfers, including purge after rename but before
   publication and session expiry during remote deletion.
 - Mobile HLS tests deliver a late reader after account replacement with the
-  same server session ID. Native trickplay bitmap tests use the framework
+  same server session ID. An immediate retry from a failure observer checks
+  which reader gets deleted and when the replacement engine is released.
+  Native trickplay bitmap tests use the framework
   `Application` so they cannot initialize the production graph before a
   system-bar test launches `MainActivity` in the same Robolectric sandbox.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
