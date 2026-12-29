@@ -72,10 +72,7 @@ internal class PartyLiveLeaveTest : PartyLiveViewModelFixture() {
     @Test
     fun `closing a room ended by the server does not leave`() = runTest {
         loadReady()
-        stream.tryEmit(
-            roomFrame("party.ended", """{"event":"party.ended","reason":"stream_failed"}""")
-        )
-        viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        emitStreamFailure()
         viewModel.closeAfterEnd()
         viewModel.uiState.awaitState { it.isClosed }
         assertTrue(gateway.leaveRequests.isEmpty())

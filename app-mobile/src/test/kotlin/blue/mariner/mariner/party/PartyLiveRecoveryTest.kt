@@ -2,6 +2,7 @@ package blue.mariner.mariner.party
 
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.discovery.awaitState
@@ -22,10 +23,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
     @Test
     fun `room ended event shows stream failure`() = runTest {
         loadReady()
-        stream.tryEmit(
-            roomFrame("party.ended", """{"event":"party.ended","reason":"stream_failed"}""")
-        )
-        val endedState = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        val endedState = emitStreamFailure()
         assertEquals(
             PartyEndReason.StreamFailed,
             (endedState.phase as PartyLivePhase.Ended).reason
@@ -52,15 +50,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
 
     @Test
     fun `room removed during stream reconnect ends playback`() = runTest {
-        var partyCalls = 0
-        gateway.partyHandler = {
-            partyCalls += 1
-            if (partyCalls == 1) {
-                samplePartyDetail(state = PartyState.Live)
-            } else {
-                throw MarinerError.Server(404)
-            }
-        }
+        onRefetch { throw MarinerError.Server(404) }
         gateway.partyEventsHandler = { flow { throw MarinerError.Server(404) } }
         viewModel.load("party-1")
         val removedState = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
@@ -101,23 +91,18 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
     @Test
     fun `engine 404 while live resyncs re-mints and reattaches the fresh transport session`() =
         runTest {
-            var partyCalls = 0
-            gateway.partyHandler = {
-                partyCalls += 1
-                if (partyCalls == 1) {
-                    samplePartyDetail(
-                        state = PartyState.Live,
-                        transport = samplePartyTransport(session = samplePartySession("s-1"))
+            val initial = samplePartyDetail(
+                state = PartyState.Live,
+                transport = samplePartyTransport(session = samplePartySession("s-1"))
+            )
+            onRefetch(initial) {
+                samplePartyDetail(
+                    state = PartyState.Live,
+                    transport = samplePartyTransport(
+                        positionSeconds = 30.0,
+                        session = samplePartySession("s-2", startSeconds = 20.0)
                     )
-                } else {
-                    samplePartyDetail(
-                        state = PartyState.Live,
-                        transport = samplePartyTransport(
-                            positionSeconds = 30.0,
-                            session = samplePartySession("s-2", startSeconds = 20.0)
-                        )
-                    )
-                }
+                )
             }
             loadReady()
             val streamStarts = gateway.partyEventLastIds.size
@@ -128,8 +113,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
             assertTrue(
                 engine.prepares.last().request.source.url.contains("s-2/master.m3u8")
             )
-            engine.emit(PlaybackEngineEvent.Ready)
-            val ready = viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+            val ready = emitReadyAndAwaitPlayback()
             assertEquals("s-2", ready.detail?.transport?.session?.sessionId)
             assertTrue(gateway.leaveRequests.isEmpty())
             viewModel.onBackground()
@@ -137,15 +121,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
 
     @Test
     fun `engine 404 with gone detail resync ends the party`() = runTest {
-        var partyCalls = 0
-        gateway.partyHandler = {
-            partyCalls += 1
-            if (partyCalls == 1) {
-                samplePartyDetail(state = PartyState.Live)
-            } else {
-                throw MarinerError.Server(404, code = "not_found")
-            }
-        }
+        onRefetch { throw MarinerError.Server(404, code = "not_found") }
         loadReady()
 
         engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
@@ -169,8 +145,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
 
         viewModel.retry()
         viewModel.uiState.awaitState { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        emitReadyAndAwaitPlayback()
         assertEquals(2, engine.prepares.size)
         viewModel.onBackground()
     }
@@ -188,13 +163,20 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
         awaitCondition { gateway.partyRequests.size == 2 }
         emitTransport(position = 45.0, playing = true, sessionId = "new")
         awaitCondition { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        emitReadyAndAwaitPlayback()
         recovery.complete(Unit)
         runCurrent()
 
         assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
         assertEquals("new", viewModel.uiState.value.detail?.transport?.session?.sessionId)
         assertTrue(engine.playing)
+    }
+
+    private fun onRefetch(
+        initial: PartyDetail = samplePartyDetail(state = PartyState.Live),
+        response: () -> PartyDetail
+    ) {
+        var calls = 0
+        gateway.partyHandler = { if (++calls == 1) initial else response() }
     }
 }

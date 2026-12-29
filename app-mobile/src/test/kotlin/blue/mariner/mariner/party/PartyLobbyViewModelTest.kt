@@ -39,19 +39,20 @@ class PartyLobbyViewModelTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private val viewer = FakeSessionGateway(testSession())
+    private val gateway = FakePartyGateway()
+    private val sleeper = ManualPartySleeper()
+    private val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
+
     @Test
     fun `failure without snapshot stays retryable and retry loads detail`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         var calls = 0
         gateway.partyHandler = { id ->
             calls += 1
             if (calls == 1) throw MarinerError.Server(500)
             guestDetail(id = id, state = PartyState.Lobby)
         }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         val failed = viewModel.uiState.awaitState {
             it.presentation == PartyLobbyPresentation.Failed
         }
@@ -70,10 +71,8 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `initial 404 is confirmed ended while 401 routes expiry once`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
         gateway.partyHandler = { throw MarinerError.Server(404) }
-        val gone = createViewModel(session, gateway)
+        val gone = createViewModel(viewer, gateway)
         gone.load("party-1")
         val ended = gone.uiState.awaitState { it.presentation == PartyLobbyPresentation.Ended }
         assertTrue(ended.ended)
@@ -91,24 +90,12 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `guest lobby joins directly and stays in lobby when result is still lobby`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Lobby) }
         gateway.partyEventsHandler = { suspendedStream() }
         gateway.joinHandler = { id ->
-            samplePartyDetail(
-                id = id,
-                state = PartyState.Lobby,
-                createdBy = samplePartyMember(userId = "user-2", name = "Bob"),
-                seats = listOf(
-                    samplePartySeat(userId = "user-2", name = "Bob"),
-                    samplePartySeat(userId = "user-1", name = "Alex")
-                )
-            )
+            joinedDetail(id, PartyState.Lobby)
         }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.presentation == PartyLobbyPresentation.Lobby }
         assertFalse(viewModel.uiState.value.isMember)
 
@@ -122,27 +109,13 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `live join error stays open and busy blocks dismissal then opens live`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Live) }
         val gate = CompletableDeferred<Unit>()
         gateway.joinHandler = { id ->
             gate.await()
-            samplePartyDetail(
-                id = id,
-                state = PartyState.Live,
-                createdBy = samplePartyMember(userId = "user-2", name = "Bob"),
-                seats = listOf(
-                    samplePartySeat(userId = "user-2", name = "Bob"),
-                    samplePartySeat(userId = "user-1", name = "Alex")
-                )
-            )
+            joinedDetail(id, PartyState.Live)
         }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.detail != null }
-        viewModel.requestJoin()
+        val viewModel = requestJoin()
         assertTrue(viewModel.uiState.value.showJoinLiveConfirm)
 
         viewModel.confirmJoinLive()
@@ -159,15 +132,9 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `live join failure keeps confirmation open with typed error`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Live) }
         gateway.joinHandler = { throw MarinerError.Server(409, code = "conflict") }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.detail != null }
-        viewModel.requestJoin()
+        val viewModel = requestJoin()
         viewModel.confirmJoinLive()
         val failed = viewModel.uiState.awaitState { it.actionError != null && !it.isBusy }
         assertTrue(failed.showJoinLiveConfirm)
@@ -179,30 +146,17 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `ready gate controls start and transitions to live for members`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
-        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
         gateway.partyEventsHandler = { stream }
-        gateway.partyHandler = {
-            samplePartyDetail(
-                state = PartyState.Lobby,
-                seats = listOf(
-                    samplePartySeat(userId = "user-1", ready = false),
-                    samplePartySeat(userId = "user-2", name = "Bob", ready = false)
-                )
+        fun waitingLobby(id: String, ready: Boolean) = samplePartyDetail(
+            id = id,
+            state = PartyState.Lobby,
+            seats = listOf(
+                samplePartySeat(userId = "user-1", ready = ready),
+                samplePartySeat(userId = "user-2", name = "Bob", ready = false)
             )
-        }
-        gateway.readyHandler = { id, ready ->
-            samplePartyDetail(
-                id = id,
-                state = PartyState.Lobby,
-                seats = listOf(
-                    samplePartySeat(userId = "user-1", ready = ready),
-                    samplePartySeat(userId = "user-2", name = "Bob", ready = false)
-                )
-            )
-        }
+        )
+        gateway.partyHandler = { waitingLobby("party-1", ready = false) }
+        gateway.readyHandler = { id, ready -> waitingLobby(id, ready) }
         gateway.startHandler = {
             samplePartyDetail(
                 state = PartyState.Live,
@@ -213,8 +167,7 @@ class PartyLobbyViewModelTest {
                 transport = samplePartyTransport()
             )
         }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.detail != null }
 
         viewModel.start()
@@ -250,20 +203,14 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `member lobby streams without polling while live hub polls without arming sse`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val lobbyGateway = FakePartyGateway()
-        val lobbySleeper = ManualPartySleeper()
-        val lobbyStream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
-        lobbyGateway.partyEventsHandler = { lobbyStream }
-        lobbyGateway.partyHandler =
-            { id -> samplePartyDetail(id = id, state = PartyState.Lobby) }
-        val lobbyViewModel = createViewModel(session, lobbyGateway, sleeper = lobbySleeper)
-        lobbyViewModel.load("party-1")
+        gateway.partyEventsHandler = { stream }
+        gateway.partyHandler = { id -> samplePartyDetail(id = id, state = PartyState.Lobby) }
+        val lobbyViewModel = loadLobby()
         lobbyViewModel.uiState.awaitState { it.isStreaming }
-        assertTrue(lobbySleeper.requests.tryReceive().isFailure)
+        assertTrue(sleeper.requests.tryReceive().isFailure)
 
-        lobbyStream.tryEmit(SseStreamEvent.Connected(reconnected = false))
-        lobbyStream.tryEmit(
+        stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
+        stream.tryEmit(
             roomFrame(
                 "party.ended",
                 """{"event":"party.ended","reason":"stream_failed"}"""
@@ -281,7 +228,7 @@ class PartyLobbyViewModelTest {
             suspendedStream()
         }
         liveGateway.partyHandler = { id -> samplePartyDetail(id = id, state = PartyState.Live) }
-        val liveViewModel = createViewModel(session, liveGateway, sleeper = liveSleeper)
+        val liveViewModel = createViewModel(viewer, liveGateway, sleeper = liveSleeper)
         liveViewModel.load("party-1")
         liveViewModel.uiState.awaitState { it.detail?.isLive == true }
         assertEquals(0, streamCalls)
@@ -294,17 +241,8 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `full lobby blocks join with typed full error without calling gateway`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
-        val seats = (2..9).map { index ->
-            samplePartySeat(userId = "user-$index", name = "User $index")
-        }
-        gateway.partyHandler = { guestDetailWithSeats(it, seats) }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.detail != null }
-        viewModel.requestJoin()
+        gateway.partyHandler = { fullRoom(it, PartyState.Lobby) }
+        val viewModel = requestJoin()
         val failed = viewModel.uiState.awaitState { it.actionError != null }
         assertEquals(context.getString(R.string.party_full), failed.actionError)
         assertTrue(gateway.joinRequests.isEmpty())
@@ -313,18 +251,9 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `party invalidation hint refreshes a visible non-streaming lobby`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         val invalidations = ViewerInvalidationBus()
         gateway.partyHandler = { id -> samplePartyDetail(id = id, state = PartyState.Live) }
-        val viewModel = createViewModel(
-            session,
-            gateway,
-            sleeper = sleeper,
-            invalidations = invalidations
-        )
-        viewModel.load("party-1")
+        val viewModel = loadLobby(invalidations)
         viewModel.uiState.awaitState { it.detail?.isLive == true }
         val before = gateway.partyRequests.size
         invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
@@ -334,12 +263,8 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `non-member lobby polls every two seconds`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Lobby) }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.presentation == PartyLobbyPresentation.Lobby }
         assertEquals(2_000L, sleeper.requests.tryReceive().getOrNull())
         sleeper.release()
@@ -349,10 +274,6 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `membership loss from stream shows notice stops stream and resumes polling`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
-        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
         gateway.partyEventsHandler = { stream }
         gateway.partyHandler = { id ->
             samplePartyDetail(
@@ -361,8 +282,7 @@ class PartyLobbyViewModelTest {
                 seats = listOf(samplePartySeat(userId = "user-1", ready = false))
             )
         }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.isStreaming }
         stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
         stream.tryEmit(
@@ -382,13 +302,9 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `leave stops stream clears state and requests exit while 401 routes expiry`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyEventsHandler = { suspendedStream() }
         gateway.partyHandler = { id -> samplePartyDetail(id = id, state = PartyState.Lobby) }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.isStreaming }
 
         viewModel.leave()
@@ -413,17 +329,13 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `background stops stream and foreground refetches without leaving membership`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         var streamCalls = 0
         gateway.partyEventsHandler = {
             streamCalls += 1
             suspendedStream()
         }
         gateway.partyHandler = { id -> samplePartyDetail(id = id, state = PartyState.Lobby) }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
+        val viewModel = loadLobby()
         viewModel.uiState.awaitState { it.isStreaming }
         assertEquals(1, streamCalls)
 
@@ -443,20 +355,11 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `confirm live join shows localized error when room fills before confirm`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val sleeper = ManualPartySleeper()
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Live) }
-        val viewModel = createViewModel(session, gateway, sleeper = sleeper)
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.detail != null }
-        viewModel.requestJoin()
+        val viewModel = requestJoin()
         assertTrue(viewModel.uiState.value.showJoinLiveConfirm)
 
-        val fullSeats = (2..9).map { index ->
-            samplePartySeat(userId = "user-$index", name = "User $index")
-        }
-        gateway.partyHandler = { guestDetailWithSeats(it, fullSeats, state = PartyState.Live) }
+        gateway.partyHandler = { fullRoom(it, PartyState.Live) }
         viewModel.onForeground()
         viewModel.uiState.awaitState { it.detail?.seats?.size == 8 }
         assertEquals(0, gateway.joinRequests.size)
@@ -471,15 +374,7 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `stale foreground detail cannot regress a live room after party live event`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
-        gateway.partyEventsHandler = { stream }
-        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
-        val viewModel = createViewModel(session, gateway, sleeper = ManualPartySleeper())
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.isStreaming }
-        stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
+        val viewModel = connectMemberLobby()
 
         val staleGate = CompletableDeferred<Unit>()
         val requestCountBefore = gateway.partyRequests.size
@@ -511,15 +406,7 @@ class PartyLobbyViewModelTest {
 
     @Test
     fun `stale action detail after newer seat and transport event is ignored`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 8)
-        gateway.partyEventsHandler = { stream }
-        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
-        val viewModel = createViewModel(session, gateway, sleeper = ManualPartySleeper())
-        viewModel.load("party-1")
-        viewModel.uiState.awaitState { it.isStreaming }
-        stream.tryEmit(SseStreamEvent.Connected(reconnected = false))
+        val viewModel = connectMemberLobby()
 
         val readyGate = CompletableDeferred<Unit>()
         gateway.readyHandler = { _, _ ->
@@ -553,16 +440,43 @@ class PartyLobbyViewModelTest {
         viewModel.onBackground()
     }
 
-    private fun guestDetailWithSeats(
-        id: String,
-        seats: List<blue.mariner.mariner.core.playback.party.PartySeat>,
-        state: PartyState = PartyState.Lobby
-    ) = samplePartyDetail(
+    private fun loadLobby(invalidations: ViewerInvalidationBus = ViewerInvalidationBus()) =
+        createViewModel(viewer, gateway, sleeper, invalidations).apply { load("party-1") }
+
+    private suspend fun requestJoin(): PartyLobbyViewModel {
+        val model = loadLobby()
+        model.uiState.awaitState { it.detail != null }
+        model.requestJoin()
+        return model
+    }
+
+    private suspend fun connectMemberLobby(): PartyLobbyViewModel {
+        gateway.partyEventsHandler = { stream }
+        gateway.partyHandler = { samplePartyDetail(state = PartyState.Lobby) }
+        val model = loadLobby()
+        model.uiState.awaitState { it.isStreaming }
+        check(stream.tryEmit(SseStreamEvent.Connected(reconnected = false)))
+        return model
+    }
+
+    private fun fullRoom(id: String, state: PartyState) = samplePartyDetail(
         id = id,
         state = state,
         createdBy = samplePartyMember(userId = "user-9", name = "Host"),
-        seats = seats,
+        seats = (2..9).map { index ->
+            samplePartySeat(userId = "user-$index", name = "User $index")
+        },
         transport = if (state == PartyState.Live) samplePartyTransport() else null
+    )
+
+    private fun joinedDetail(id: String, state: PartyState) = samplePartyDetail(
+        id = id,
+        state = state,
+        createdBy = samplePartyMember(userId = "user-2", name = "Bob"),
+        seats = listOf(
+            samplePartySeat(userId = "user-2", name = "Bob"),
+            samplePartySeat(userId = "user-1", name = "Alex")
+        )
     )
 
     private fun guestDetail(id: String, state: PartyState) = samplePartyDetail(
@@ -581,7 +495,6 @@ class PartyLobbyViewModelTest {
     @Test
     fun `same-user login drops the old lobby action without expiring the new login`() = runTest {
         val session = PartySessionFixture()
-        val gateway = FakePartyGateway()
         val late = LatePartyExpiry()
         gateway.leaveHandler = { late.fail() }
         val model = createViewModel(session, gateway, ManualPartySleeper())
@@ -602,7 +515,6 @@ class PartyLobbyViewModelTest {
         val session = PartySessionFixture()
         val owner = session.currentSignOutFence()
         session.beforeMutation = { session.relogin() }
-        val gateway = FakePartyGateway()
         gateway.partyHandler = { throw MarinerError.Unauthorized() }
         val model = createViewModel(session, gateway)
         model.load("old")

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.SseStreamEvent
 import blue.mariner.mariner.core.playback.party.PartyMember
+import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -76,8 +77,35 @@ internal abstract class PartyLiveViewModelFixture : ViewModelStoreOwner {
 
     protected suspend fun loadReady() {
         loadPrepared()
+        emitReadyAndAwaitPlayback()
+    }
+
+    protected suspend fun emitReadyAndAwaitPlayback(): PartyLiveUiState {
         engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        return viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+    }
+
+    protected fun liveRoomWithoutViewer() = samplePartyDetail(
+        state = PartyState.Live,
+        seats = listOf(samplePartySeat(userId = "user-2", name = "Bob"))
+    )
+
+    protected suspend fun emitStreamFailure(): PartyLiveUiState {
+        check(
+            stream.tryEmit(
+                roomFrame("party.ended", """{"event":"party.ended","reason":"stream_failed"}""")
+            )
+        )
+        return viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+    }
+
+    protected fun emitReplacementTransport() {
+        emitTransport(
+            sessionId = "party-session-2",
+            startSeconds = 20.0,
+            position = 35.0,
+            playing = true
+        )
     }
 
     protected fun emitTransport(

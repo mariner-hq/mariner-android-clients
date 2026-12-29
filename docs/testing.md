@@ -637,8 +637,10 @@ that crosses the cap.
   search/preview/download/delete states, scoped VTT/sprite fetch bounds and
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
-- `PartyLiveViewModelFixture` drives late resync, cancelled playlist and
-  old engine callbacks across replacement attempts. `PartyLiveScreenFixture`
+- Party tests share lobby setup and pause discovery refreshes to exercise
+  concurrent requests and account switches. `PartyLiveViewModelFixture`
+  drives playback readiness, stream failure, late resync, cancelled playlist
+  and old engine callbacks across replacement attempts. `PartyLiveScreenFixture`
   shares the live screen host across interaction suites.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
   pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M12 total is

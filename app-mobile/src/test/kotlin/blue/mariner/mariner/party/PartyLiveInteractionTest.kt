@@ -18,24 +18,8 @@ import org.robolectric.RobolectricTestRunner
 internal class PartyLiveInteractionTest : PartyLiveViewModelFixture() {
     @Test
     fun `shared subtitle selection sends normalized control and observes session echo`() = runTest {
-        gateway.subtitlesHandler = {
-            listOf(
-                PlaybackSubtitleTrack(
-                    id = "pgs-1",
-                    mediaItemId = "item-1",
-                    format = "hdmv_pgs_subtitle",
-                    servable = false,
-                    burnable = true,
-                    language = "en",
-                    title = "English"
-                )
-            )
-        }
         sleeper = ManualPartySleeper()
-        loadPrepared()
-        viewModel.uiState.awaitState {
-            it.subtitles.phase == PartySubtitleDiscoveryPhase.Loaded
-        }
+        loadWithBurnableSubtitle(language = "en", title = "English")
         assertEquals(
             listOf("pgs-1"),
             viewModel.uiState.value.subtitles.burnableTracks.map {
@@ -52,8 +36,6 @@ internal class PartyLiveInteractionTest : PartyLiveViewModelFixture() {
         assertEquals("pgs-1", viewModel.uiState.value.subtitles.effectiveTrackId)
 
         emitTransport(
-            sessionId = "party-session-1",
-            startSeconds = 10.0,
             position = 30.0,
             playing = true,
             subtitleTrackId = "pgs-1"
@@ -66,13 +48,7 @@ internal class PartyLiveInteractionTest : PartyLiveViewModelFixture() {
         viewModel.clearSharedSubtitle()
         viewModel.uiState.awaitState { it.subtitles.isUpdating }
         assertEquals(PartyControlAction.SetSubtitle(null), gateway.controlRequests.last().second)
-        emitTransport(
-            sessionId = "party-session-1",
-            startSeconds = 10.0,
-            position = 30.0,
-            playing = true,
-            subtitleTrackId = null
-        )
+        emitTransport(position = 30.0, playing = true, subtitleTrackId = null)
         viewModel.uiState.awaitState { it.subtitles.sharedTrackId == null }
     }
 
@@ -114,23 +90,8 @@ internal class PartyLiveInteractionTest : PartyLiveViewModelFixture() {
 
     @Test
     fun `terminal party state guards chat reactions controls and shared subtitles`() = runTest {
-        gateway.subtitlesHandler = {
-            listOf(
-                PlaybackSubtitleTrack(
-                    id = "pgs-1",
-                    mediaItemId = "item-1",
-                    format = "hdmv_pgs_subtitle",
-                    servable = false,
-                    burnable = true
-                )
-            )
-        }
-        loadPrepared()
-        viewModel.uiState.awaitState {
-            it.subtitles.phase == PartySubtitleDiscoveryPhase.Loaded
-        }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        loadWithBurnableSubtitle()
+        emitReadyAndAwaitPlayback()
 
         engine.emit(PlaybackEngineEvent.Ended)
         viewModel.uiState.awaitState { it.phase == PartyLivePhase.PlaybackEnded }
@@ -165,5 +126,25 @@ internal class PartyLiveInteractionTest : PartyLiveViewModelFixture() {
         assertEquals(0, restored.chat.pendingCount)
         assertEquals(1, gateway.chatRequests.size)
         chatGate.complete(Unit)
+    }
+
+    private suspend fun loadWithBurnableSubtitle(language: String? = null, title: String? = null) {
+        gateway.subtitlesHandler = {
+            listOf(
+                PlaybackSubtitleTrack(
+                    id = "pgs-1",
+                    mediaItemId = "item-1",
+                    format = "hdmv_pgs_subtitle",
+                    servable = false,
+                    burnable = true,
+                    language = language,
+                    title = title
+                )
+            )
+        }
+        loadPrepared()
+        viewModel.uiState.awaitState {
+            it.subtitles.phase == PartySubtitleDiscoveryPhase.Loaded
+        }
     }
 }

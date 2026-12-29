@@ -44,8 +44,7 @@ internal class PartyLiveLifecycleTest : PartyLiveViewModelFixture() {
         }
         viewModel.load("party-1")
         awaitCondition { engine.prepares.size == 2 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        emitReadyAndAwaitPlayback()
         recovery.complete(Unit)
         runCurrent()
 
@@ -83,12 +82,7 @@ internal class PartyLiveLifecycleTest : PartyLiveViewModelFixture() {
         loadReady()
 
         viewModel.onBackground()
-        gateway.partyHandler = {
-            samplePartyDetail(
-                state = PartyState.Live,
-                seats = listOf(samplePartySeat(userId = "user-2", name = "Bob"))
-            )
-        }
+        gateway.partyHandler = { liveRoomWithoutViewer() }
         viewModel.onForeground()
         val failed = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
         assertEquals(
@@ -152,12 +146,7 @@ internal class PartyLiveLifecycleTest : PartyLiveViewModelFixture() {
         loadReady()
         assertTrue(engine.playing)
 
-        emitTransport(
-            sessionId = "party-session-2",
-            startSeconds = 20.0,
-            position = 35.0,
-            playing = true
-        )
+        emitReplacementTransport()
         newStatusStarted.await()
         assertTrue(engine.pauseCalls >= 1)
         assertFalse(engine.playing)

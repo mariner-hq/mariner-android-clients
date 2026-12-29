@@ -7,7 +7,6 @@ import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.playback.FakePlaybackPreferencesSource
-import blue.mariner.mariner.playback.PlaybackEngineEvent
 import blue.mariner.mariner.playback.awaitCondition
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -25,12 +24,7 @@ import org.robolectric.RobolectricTestRunner
 internal class PartyLiveViewModelTest : PartyLiveViewModelFixture() {
     @Test
     fun `viewer without a seat cannot play`() = runTest {
-        gateway.partyHandler = {
-            samplePartyDetail(
-                state = PartyState.Live,
-                seats = listOf(samplePartySeat(userId = "user-2", name = "Bob"))
-            )
-        }
+        gateway.partyHandler = { liveRoomWithoutViewer() }
         viewModel.load("party-1")
         val notMember = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
         assertEquals(
@@ -97,8 +91,7 @@ internal class PartyLiveViewModelTest : PartyLiveViewModelFixture() {
             )
             assertEquals(PartyLivePhase.Loading, viewModel.uiState.value.phase)
 
-            engine.emit(PlaybackEngineEvent.Ready)
-            val ready = viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+            val ready = emitReadyAndAwaitPlayback()
             assertTrue(ready.isSynced)
             assertEquals(30.0, ready.positionSeconds, 0.01)
             assertEquals(1, engine.prepares.size)
@@ -164,12 +157,7 @@ internal class PartyLiveViewModelTest : PartyLiveViewModelFixture() {
         viewModel.uiState.awaitState { statusCalls == 1 }
         assertTrue(engine.prepares.isEmpty())
 
-        emitTransport(
-            sessionId = "party-session-2",
-            startSeconds = 20.0,
-            position = 35.0,
-            playing = true
-        )
+        emitReplacementTransport()
         viewModel.uiState.awaitState { engine.prepares.size == 1 }
         firstStatus.complete(Unit)
         assertEquals(1, engine.prepares.size)
@@ -194,8 +182,7 @@ internal class PartyLiveViewModelTest : PartyLiveViewModelFixture() {
         awaitCondition { gateway.hlsStatusRequests.size == 1 }
         emitTransport(position = 45.0, playing = true, sessionId = "new")
         awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PartyLivePhase.Ready }
+        emitReadyAndAwaitPlayback()
         firstStatus.complete(Unit)
         runCurrent()
 

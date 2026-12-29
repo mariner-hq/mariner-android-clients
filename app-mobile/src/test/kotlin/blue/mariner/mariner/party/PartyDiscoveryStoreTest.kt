@@ -35,6 +35,10 @@ class PartyDiscoveryStoreTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val errorMessages = MarinerErrorMessages(context)
 
+    private val viewer = FakeSessionGateway(testSession())
+    private val gateway = FakePartyGateway()
+    private val invalidations = ViewerInvalidationBus()
+
     @Test
     fun `selects live room over lobby and rejects unknown or blank rows`() {
         val live = samplePartySummary(id = "live-1", state = PartyState.Live)
@@ -78,25 +82,21 @@ class PartyDiscoveryStoreTest {
 
     @Test
     fun `joins concurrent refreshes into one request and fences account switches`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val refresh = RefreshGate()
         gateway.listHandler = {
-            started.complete(Unit)
-            release.await()
+            refresh.pause()
             listOf(samplePartySummary())
         }
-        val store = createStore(session, gateway)
+        val store = createStore()
         runCurrent()
 
         val first = launch { store.refresh() }
         runCurrent()
-        assertTrue(started.isCompleted)
+        assertTrue(refresh.started.isCompleted)
         val second = launch { store.refresh() }
         runCurrent()
         assertEquals(1, gateway.listRequests.size)
-        release.complete(Unit)
+        refresh.release()
         runCurrent()
         first.join()
         second.join()
@@ -107,24 +107,20 @@ class PartyDiscoveryStoreTest {
 
     @Test
     fun `sign-out and account switch cancel work and ignore late responses`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val refresh = RefreshGate()
         gateway.listHandler = {
-            started.complete(Unit)
-            release.await()
+            refresh.pause()
             listOf(samplePartySummary(id = "old-room", title = "Old"))
         }
-        val store = createStore(session, gateway)
+        val store = createStore()
         runCurrent()
         val job = launch { store.refresh() }
         runCurrent()
-        started.await()
+        refresh.started.await()
 
-        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewer.sessionState.value = testSession(userId = "user-2", username = "other")
         runCurrent()
-        release.complete(Unit)
+        refresh.release()
         runCurrent()
         job.join()
 
@@ -136,7 +132,7 @@ class PartyDiscoveryStoreTest {
         assertTrue(store.state.value.hasLoaded)
         assertEquals(listOf("new-room"), store.state.value.summaries.map { it.id })
 
-        session.sessionState.value = null
+        viewer.sessionState.value = null
         runCurrent()
         assertFalse(store.state.value.hasLoaded)
         assertTrue(store.state.value.summaries.isEmpty())
@@ -145,9 +141,8 @@ class PartyDiscoveryStoreTest {
     @Test
     fun `party auth expiry is separate and routed once`() = runTest {
         val session = NonClearingSessionGateway(testSession())
-        val gateway = FakePartyGateway()
         gateway.listHandler = { throw MarinerError.Unauthorized() }
-        val store = createStore(session, gateway)
+        val store = createStore(session)
         runCurrent()
 
         store.refresh()
@@ -162,11 +157,9 @@ class PartyDiscoveryStoreTest {
 
     @Test
     fun `polls only while visible and foreground with active and idle intervals`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
         gateway.listHandler = { listOf(samplePartySummary()) }
         val sleeper = ManualPartySleeper()
-        val store = createStore(session, gateway, sleeper = sleeper)
+        val store = createStore(sleeper = sleeper)
         runCurrent()
 
         store.onVisible("home")
@@ -201,17 +194,9 @@ class PartyDiscoveryStoreTest {
     @Test
     fun `viewer hints refresh only a loaded snapshot and foreground refreshes when active`() =
         runTest {
-            val session = FakeSessionGateway(testSession())
-            val gateway = FakePartyGateway()
             gateway.listHandler = { listOf(samplePartySummary()) }
-            val invalidations = ViewerInvalidationBus()
             val sleeper = ManualPartySleeper()
-            val store = createStore(
-                session = session,
-                gateway = gateway,
-                invalidations = invalidations,
-                sleeper = sleeper
-            )
+            val store = createStore(sleeper = sleeper)
             runCurrent()
 
             invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
@@ -237,21 +222,13 @@ class PartyDiscoveryStoreTest {
 
     @Test
     fun `hints during an active refresh collapse into one trailing refresh`() = runTest {
-        val session = FakeSessionGateway(testSession())
-        val gateway = FakePartyGateway()
-        val invalidations = ViewerInvalidationBus()
-        val firstStarted = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
+        val firstRefresh = RefreshGate()
         var calls = 0
         gateway.listHandler = {
             calls += 1
             listOf(samplePartySummary())
         }
-        val store = createStore(
-            session = session,
-            gateway = gateway,
-            invalidations = invalidations
-        )
+        val store = createStore()
         runCurrent()
         store.refresh()
         assertEquals(1, calls)
@@ -259,23 +236,18 @@ class PartyDiscoveryStoreTest {
 
         gateway.listHandler = {
             calls += 1
-            if (calls == 2) {
-                firstStarted.complete(Unit)
-                releaseFirst.await()
-            }
+            if (calls == 2) firstRefresh.pause()
             listOf(samplePartySummary())
         }
         val refreshJob = launch { store.refresh() }
         runCurrent()
-        firstStarted.await()
+        firstRefresh.started.await()
 
-        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
-        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
-        invalidations.signal(setOf(ViewerInvalidationTarget.Parties))
+        repeat(3) { invalidations.signal(setOf(ViewerInvalidationTarget.Parties)) }
         runCurrent()
         assertEquals(2, calls)
 
-        releaseFirst.complete(Unit)
+        firstRefresh.release()
         runCurrent()
         refreshJob.join()
         assertEquals(3, calls)
@@ -286,10 +258,9 @@ class PartyDiscoveryStoreTest {
     @Test
     fun `same-user login releases refresh waiters and rejects a late discovery 401`() = runTest {
         val session = PartySessionFixture()
-        val gateway = FakePartyGateway()
         val late = LatePartyExpiry()
         gateway.listHandler = { late.fail() }
-        val store = createStore(session, gateway)
+        val store = createStore(session)
         val first = launch { store.refresh() }
         val second = launch { store.refresh() }
         runCurrent()
@@ -312,9 +283,8 @@ class PartyDiscoveryStoreTest {
         val session = PartySessionFixture()
         val owner = session.currentSignOutFence()
         session.beforeMutation = { session.relogin() }
-        val gateway = FakePartyGateway()
         gateway.listHandler = { throw MarinerError.Unauthorized() }
-        val store = createStore(session, gateway)
+        val store = createStore(session)
         store.refresh()
         runCurrent()
         assertEquals(listOf(owner), session.expiries)
@@ -322,10 +292,20 @@ class PartyDiscoveryStoreTest {
         assertEquals(PartyDiscoveryState(), store.state.value)
     }
 
+    private class RefreshGate {
+        val started = CompletableDeferred<Unit>()
+        private val resume = CompletableDeferred<Unit>()
+
+        suspend fun pause() {
+            started.complete(Unit)
+            resume.await()
+        }
+
+        fun release() = resume.complete(Unit)
+    }
+
     private fun TestScope.createStore(
-        session: SessionGateway,
-        gateway: FakePartyGateway,
-        invalidations: ViewerInvalidationBus = ViewerInvalidationBus(),
+        session: SessionGateway = viewer,
         sleeper: PartySleeper = FakePartySleeper()
     ): PartyDiscoveryStore = PartyDiscoveryStore(
         sessionGateway = session,
