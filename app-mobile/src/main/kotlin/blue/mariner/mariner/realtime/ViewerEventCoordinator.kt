@@ -6,9 +6,10 @@ import blue.mariner.mariner.core.playback.events.ViewerEventStreamSupervisor
 import blue.mariner.mariner.core.playback.events.ViewerReconnectPolicy
 import blue.mariner.mariner.core.playback.events.ViewerStreamDecision
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.party.PartyGateway
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,16 +36,18 @@ class ViewerEventCoordinator(
     private val policy: ViewerReconnectPolicy = ViewerReconnectPolicy.STANDARD,
     private val sleep: suspend (Long) -> Unit = { delayMillis(it) },
     private val jitter: () -> Double = { Random.nextDouble(0.0, 0.25) },
-    private val onUnauthorized: suspend () -> Unit = { sessionGateway.handleUnauthorized() }
+    private val onUnauthorized: (suspend () -> Unit)? = null
 ) {
     private var foreground = false
-    private var activeAccount: AccountIdentity? = null
+    private var activeAccount: SessionSignOutFence? = null
     private var generation: Long = 0L
     private var job: Job? = null
     private var reportedUnauthorized = false
 
     fun onSessionChanged(session: Session?) {
-        val account = session?.let(AccountIdentity::from)
+        val account = sessionGateway.currentSignOutFence()?.takeIf {
+            session?.userId == it.userId && session.serverUrl == it.serverUrl
+        }
         if (account == activeAccount) return
         activeAccount = account
         stopRun()
@@ -83,7 +86,7 @@ class ViewerEventCoordinator(
         job = scope.launch { runLoop(runGeneration, account) }
     }
 
-    private suspend fun runLoop(runGeneration: Long, account: AccountIdentity) {
+    private suspend fun runLoop(runGeneration: Long, account: SessionSignOutFence) {
         val supervisor = ViewerEventStreamSupervisor(policy)
         supervisor.start()
         var errorFrameRestarts = 0
@@ -133,7 +136,7 @@ class ViewerEventCoordinator(
 
     private suspend fun collectOnce(
         runGeneration: Long,
-        account: AccountIdentity,
+        account: SessionSignOutFence,
         supervisor: ViewerEventStreamSupervisor,
         lastEventId: String?
     ): StreamOutcome {
@@ -188,22 +191,16 @@ class ViewerEventCoordinator(
             ?.retryAfterSeconds
 
     private suspend fun handleUnauthorized(runGeneration: Long) {
-        if (runGeneration != generation || reportedUnauthorized) return
+        val account = activeAccount ?: return
+        if (!isActive(runGeneration, account) || reportedUnauthorized) return
         reportedUnauthorized = true
         job = null
-        try {
-            onUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            // The session gateway has already exposed the expiry notice.
-        }
+        onUnauthorized?.invoke() ?: sessionGateway.expireIfCurrent(account)
     }
 
-    private fun isActive(runGeneration: Long, account: AccountIdentity): Boolean {
+    private fun isActive(runGeneration: Long, account: SessionSignOutFence): Boolean {
         if (runGeneration != generation || !foreground) return false
-        val current = sessionGateway.session.value?.let(AccountIdentity::from)
-        return current == account
+        return sessionGateway.currentSignOutFence() == account
     }
 
     private sealed interface StreamOutcome {

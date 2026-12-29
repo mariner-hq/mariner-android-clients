@@ -678,7 +678,9 @@ Production uses one attempt per flow with app-owned reconnect loops (viewer
 supervisor and party room policy) so no double loop runs; viewer events route
 through a coalesced trailing invalidation bus to Home, Downloads and party
 discovery while visible, refresh on reconnect, and stop on background/sign-out/
-account switch. Party discovery has a session-fenced shared store with visible
+account switch. A new sign-in by the same user also starts a fresh viewer
+stream. The previous stream cannot publish events or expire that login.
+Party discovery has a session-fenced shared store with visible
 5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
 Start/Join party actions for eligible items only. Discovery, lobby, live
 and leave requests retain the originating sign-in through expiry handling.

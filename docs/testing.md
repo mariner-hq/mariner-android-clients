@@ -256,6 +256,8 @@ that crosses the cap.
 - Mobile preferences and tour checks cover German and Arabic at 200 percent,
   tablet content bounds, disabled slider semantics and scrolling to retry.
   Playback and subtitle tests replace a login during progress and expiry.
+  Viewer event tests reject a delayed 401 and reopen the stream after a
+  same-account sign-in.
 - Mobile tests replace a sign-in during download restore, transfer, cleanup,
   options and actions, and during Party discovery, lobby, live and leave
   requests. A late authorization failure must preserve the new session.

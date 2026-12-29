@@ -9,6 +9,7 @@ import blue.mariner.mariner.core.playback.events.ViewerEventStreamSupervisor
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.playback.events.ViewerReconnectPolicy
 import blue.mariner.mariner.core.playback.events.ViewerStreamDecision
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.party.FakePartyGateway
@@ -482,6 +483,37 @@ class ViewerEventCoordinatorTest {
         coordinator.onForeground()
         runCurrent()
         assertEquals(3, calls)
+    }
+
+    @Test
+    fun `same account replacement rejects old stream expiry and opens a fresh stream`() = runTest {
+        val sessions = DiscoveryBreadthSessionFixture()
+        val gateway = FakePartyGateway()
+        var calls = 0
+        gateway.viewerEventsHandler = {
+            calls++
+            flow {
+                if (calls == 1) {
+                    sessions.relogin()
+                    throw MarinerError.Unauthorized()
+                }
+                awaitCancellation()
+            }
+        }
+        val coordinator = ViewerEventCoordinator(
+            sessions,
+            gateway,
+            ViewerInvalidationBus(),
+            backgroundScope
+        )
+        coordinator.onSessionChanged(sessions.session.value)
+        coordinator.onForeground()
+        runCurrent()
+        assertEquals(0, sessions.unauthorizedCalls)
+        coordinator.onSessionChanged(sessions.session.value)
+        runCurrent()
+        assertEquals(2, calls)
+        coordinator.close()
     }
 
     @Test

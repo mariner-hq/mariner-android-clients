@@ -32,8 +32,8 @@ class ViewerEventsShellViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                coordinator.onSessionChanged(session)
+            sessionGateway.signOutFence.collect {
+                coordinator.onSessionChanged(sessionGateway.session.value)
             }
         }
     }
