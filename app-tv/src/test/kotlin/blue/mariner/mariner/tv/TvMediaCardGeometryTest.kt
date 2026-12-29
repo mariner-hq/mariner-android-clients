@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -26,9 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
-import blue.mariner.mariner.tv.browse.TvEntriesState
 import blue.mariner.mariner.tv.browse.TvLibrariesState
 import blue.mariner.mariner.tv.browse.TvLibraryUi
 import blue.mariner.mariner.tv.components.allocateMetadataWidths
@@ -36,11 +35,6 @@ import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
 import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
-import blue.mariner.mariner.tv.home.TvHomeContentUi
-import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
-import blue.mariner.mariner.tv.home.TvHomeState
-import blue.mariner.mariner.tv.home.TvHomeUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,19 +55,14 @@ class TvMediaCardGeometryTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val shared = MarinerImageLoader.Shared
+    private val shortTitle = "وصول"
+    private val longArabicTitle = "وصول إلى ميناء الفنار ".repeat(4).trim()
+    private val longSubtitle = "ميناء ٢٠١٦"
 
     @After
     fun reset() {
-        shared.setFetcher(null)
-        shared.setNamespace(null)
-        shared.clear()
-        MarinerThemeRuntime.reset()
+        resetTvArtwork()
     }
-
-    private val longTitle = (
-        "Arrival at the Harbor Lantern Arrival at the Harbor Lantern " +
-            "Arrival at the Harbor Lantern Arrival at the Harbor Lantern"
-        )
 
     private fun homeCard(
         id: String,
@@ -107,106 +96,43 @@ class TvMediaCardGeometryTest {
         metadata = metadata
     )
 
-    private fun setHome(cards: List<TvHomeCardUi>, opened: MutableList<String>? = null) {
-        val state = TvHomeUiState(
-            displayName = "Alex",
-            state = TvHomeState.Loaded(
-                TvHomeContentUi(
-                    rows = listOf(
-                        TvHomeRowUi(key = "featured", title = "Featured", cards = cards)
-                    ),
-                    hasLibraries = true
-                )
-            )
-        )
+    private fun setCards(fontScale: Float? = null, content: @Composable () -> Unit) {
         composeRule.setContent {
-            MarinerTheme {
-                TvHomeScreen(
-                    state = state,
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenItem = { opened?.add(it) },
-                    onOpenShow = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-    }
-
-    private fun setHomeAtFontScale(
-        cards: List<TvHomeCardUi>,
-        fontScale: Float,
-        displayName: String = "Alex",
-        rowTitle: String = "Featured"
-    ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale)
-            ) {
-                MarinerTheme {
-                    TvHomeScreen(
-                        state = TvHomeUiState(
-                            displayName = displayName,
-                            state = TvHomeState.Loaded(
-                                TvHomeContentUi(
-                                    rows = listOf(
-                                        TvHomeRowUi(
-                                            key = "featured",
-                                            title = rowTitle,
-                                            cards = cards
-                                        )
-                                    ),
-                                    hasLibraries = true
-                                )
-                            )
-                        ),
-                        onRetry = {},
-                        onRefresh = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
+            if (fontScale == null) {
+                MarinerTheme { content() }
+            } else {
+                CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                    MarinerTheme { content() }
                 }
             }
         }
         composeRule.waitForIdle()
     }
 
-    private fun setBrowseEntries(entries: List<TvEntryUi>, opened: MutableList<String>? = null) {
-        val state = TvBrowseUiState(
-            libraries = TvLibrariesState.Loaded(emptyList()),
-            selectedLibrary = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 13"),
-            entries = TvEntriesState.Loaded(
-                entries = entries,
-                total = entries.size.toLong(),
-                nextOffset = entries.size.toLong(),
-                hasMore = false
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                BrowseScreenFixture(
-                    state = state,
-                    onOpenItem = { opened?.add(it) }
-                )
-            }
-        }
-        composeRule.waitForIdle()
+    private fun setHome(
+        cards: List<TvHomeCardUi>,
+        opened: MutableList<String>? = null,
+        fontScale: Float? = null,
+        rtl: Boolean = false
+    ) {
+        val state = cardShelf(cards, rtl)
+        setCards(fontScale) { HomeTestScreen(state) { opened?.add(it) } }
     }
 
-    private fun setBrowseLibraries(
-        libraries: List<TvLibraryUi>,
-        opened: MutableList<String>? = null
+    private fun setBrowseEntries(
+        entries: List<TvEntryUi>,
+        opened: MutableList<String>? = null,
+        fontScale: Float? = null,
+        libraryName: String = "Movies",
+        countLabel: String = "Items: 13"
     ) {
+        val state = cardGrid(entries, libraryName, countLabel)
+        setCards(fontScale) { BrowseScreenFixture(state, onOpenItem = { opened?.add(it) }) }
+    }
+
+    private fun setBrowseLibraries(libraries: List<TvLibraryUi>, opened: MutableList<String>) {
         val state = TvBrowseUiState(libraries = TvLibrariesState.Loaded(libraries))
-        composeRule.setContent {
-            MarinerTheme {
-                BrowseScreenFixture(
-                    state = state,
-                    onOpenLibrary = { opened?.add(it.id) }
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        setCards { BrowseScreenFixture(state, onOpenLibrary = { opened.add(it.id) }) }
     }
 
     private fun focusRefresh() {
@@ -267,6 +193,28 @@ class TvMediaCardGeometryTest {
         }
     }
 
+    private fun assertTwoLineTitle(title: String) {
+        val layout = composeRule.textLayoutOf(title)
+        assertEquals(2, layout.lineCount)
+        assertTrue("long title must ellipsize its second line", layout.isLineEllipsized(1))
+    }
+
+    private fun assertFullTitle(title: String) {
+        val merged = composeRule.onNodeWithText(title).fetchSemanticsNode()
+        assertTrue(merged.config[SemanticsProperties.Text].any { it.text == title })
+    }
+
+    private fun textBounds(text: String) =
+        composeRule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    private fun assertCardInViewport(card: DpRect) {
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(card.left.value >= root.left.value - 1f)
+        assertTrue(card.right.value <= root.right.value + 1f)
+        assertTrue(card.top.value >= root.top.value - 1f)
+        assertTrue(card.bottom.value <= root.bottom.value + 1f)
+    }
+
     private fun assertInside(inner: DpRect, outer: DpRect, label: String) {
         assertTrue(
             "$label left must stay inside card",
@@ -294,7 +242,7 @@ class TvMediaCardGeometryTest {
                 homeCard("short", "Arrival"),
                 homeCard(
                     "long",
-                    longTitle,
+                    LONG_CARD_TITLE,
                     subtitle = "Harbor 2016",
                     metadata = "1h 56m",
                     hasArtwork = false
@@ -312,33 +260,25 @@ class TvMediaCardGeometryTest {
         )
         focusHomeRefresh()
 
-        assertSameCardGeometry(listOf("Arrival", longTitle, "Continue Movie", "Missing Film"))
-        val longLayout = composeRule.textLayoutOf(longTitle)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue("long title must ellipsize its second line", longLayout.isLineEllipsized(1))
+        assertSameCardGeometry(listOf("Arrival", LONG_CARD_TITLE, "Continue Movie", "Missing Film"))
+        assertTwoLineTitle(LONG_CARD_TITLE)
         val shortLayout = composeRule.textLayoutOf("Arrival")
         assertTrue(shortLayout.lineCount <= 2)
 
-        val card = composeRule.onNodeWithText(longTitle).getUnclippedBoundsInRoot()
-        val title = composeRule.onNodeWithText(longTitle, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val subtitle = composeRule.onNodeWithText("Harbor 2016", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val metadata = composeRule.onNodeWithText("1h 56m", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val card = composeRule.onNodeWithText(LONG_CARD_TITLE).getUnclippedBoundsInRoot()
+        val title = textBounds(LONG_CARD_TITLE)
+        val subtitle = textBounds("Harbor 2016")
+        val metadata = textBounds("1h 56m")
         assertInside(title, card, "title")
         assertInside(subtitle, card, "subtitle")
         assertInside(metadata, card, "metadata")
         assertTrue(card.bottom.value <= 540f)
 
         composeRule.onNodeWithContentDescription(
-            context.getString(R.string.tvHome_openCard, longTitle)
+            context.getString(R.string.tvHome_openCard, LONG_CARD_TITLE)
         ).assertIsDisplayed().performClick()
         assertEquals(listOf("long"), opened)
-        val merged = composeRule.onNodeWithText(longTitle).fetchSemanticsNode()
-        assertTrue(
-            merged.config[SemanticsProperties.Text].any { it.text == longTitle }
-        )
+        assertFullTitle(LONG_CARD_TITLE)
         composeRule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             useUnmergedTree = true
@@ -353,16 +293,13 @@ class TvMediaCardGeometryTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `large text rtl home keeps bounded titles metadata and aligned cards inside viewport`() {
-        val shortTitle = "وصول"
-        val longArabicTitle = "وصول إلى ميناء الفنار ".repeat(4).trim()
-        val longSubtitle = "ميناء ٢٠١٦"
         val longMetadata = "٣٠٪ مشاهدة، الموسم الأول " + "الحلقة الثانية"
         val durationTitle = "الرحلة الطويلة"
         val durationSubtitle = "٢٠١٧"
         val durationMetadata = "١ ساعة ٥٦ دقيقة"
         val watchedTitle = "المنارة الأخيرة"
         val watchedMetadata = "٣٠٪ مشاهدة"
-        setHomeAtFontScale(
+        setHome(
             cards = listOf(
                 homeCard("short", shortTitle, subtitle = "٢٠١٦"),
                 homeCard(
@@ -386,17 +323,14 @@ class TvMediaCardGeometryTest {
                 homeCard("missing", "الفيلم المفقود", subtitle = null, metadata = null)
             ),
             fontScale = 1.5f,
-            displayName = "أليكس",
-            rowTitle = "مميز"
+            rtl = true
         )
         focusHomeRefresh()
 
         assertSameCardGeometry(
             listOf(shortTitle, longArabicTitle, durationTitle, watchedTitle, "الفيلم المفقود")
         )
-        val longLayout = composeRule.textLayoutOf(longArabicTitle)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue(longLayout.isLineEllipsized(1))
+        assertTwoLineTitle(longArabicTitle)
         val metadataLayout = composeRule.textLayoutOf(longMetadata)
         assertEquals(1, metadataLayout.lineCount)
         assertTrue(metadataLayout.isLineEllipsized(0))
@@ -414,53 +348,23 @@ class TvMediaCardGeometryTest {
         )
         val yearLayout = composeRule.textLayoutOf(durationSubtitle)
         assertFalse("short year must stay readable", yearLayout.isLineEllipsized(0))
-        val subtitleBounds = composeRule.onNodeWithText(durationSubtitle, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val metadataBounds = composeRule.onNodeWithText(durationMetadata, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val subtitleBounds = textBounds(durationSubtitle)
+        val metadataBounds = textBounds(durationMetadata)
         assertTrue(
             "metadata must take more width than the narrow year",
             width(metadataBounds) > width(subtitleBounds)
         )
 
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val card = composeRule.onNodeWithText(longArabicTitle).getUnclippedBoundsInRoot()
-        val title = composeRule.onNodeWithText(longArabicTitle, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val title = textBounds(longArabicTitle)
         assertInside(title, card, "RTL title")
-        assertInside(
-            composeRule.onNodeWithText(longSubtitle, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "RTL subtitle"
-        )
-        assertInside(
-            composeRule.onNodeWithText(longMetadata, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "RTL metadata"
-        )
+        assertInside(textBounds(longSubtitle), card, "RTL subtitle")
+        assertInside(textBounds(longMetadata), card, "RTL metadata")
         val durationCard = composeRule.onNodeWithText(durationTitle).getUnclippedBoundsInRoot()
-        assertInside(
-            composeRule.onNodeWithText(durationTitle, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            durationCard,
-            "RTL duration title"
-        )
-        assertInside(
-            composeRule.onNodeWithText(durationMetadata, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            durationCard,
-            "RTL duration metadata"
-        )
-        assertTrue(card.left.value >= root.left.value - 1f)
-        assertTrue(card.right.value <= root.right.value + 1f)
-        assertTrue(card.top.value >= root.top.value - 1f)
-        assertTrue(card.bottom.value <= root.bottom.value + 1f)
-        val merged = composeRule.onNodeWithText(longArabicTitle).fetchSemanticsNode()
-        assertTrue(
-            merged.config[SemanticsProperties.Text].any { it.text == longArabicTitle }
-        )
+        assertInside(textBounds(durationTitle), durationCard, "RTL duration title")
+        assertInside(textBounds(durationMetadata), durationCard, "RTL duration metadata")
+        assertCardInViewport(card)
+        assertFullTitle(longArabicTitle)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvHome_openCard, longArabicTitle)
         ).assertIsDisplayed()
@@ -469,13 +373,10 @@ class TvMediaCardGeometryTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `200 percent rtl home keeps aligned cards bounded content and full title semantics`() {
-        val shortTitle = "وصول"
-        val longArabicTitle = "وصول إلى ميناء الفنار ".repeat(4).trim()
-        val longSubtitle = "ميناء ٢٠١٦"
         val durationMetadata = "١ ساعة ٥٦ دقيقة"
         val watchedTitle = "المنارة الأخيرة"
         val watchedMetadata = "٣٠٪ مشاهدة"
-        setHomeAtFontScale(
+        setHome(
             cards = listOf(
                 homeCard("short", shortTitle, subtitle = "٢٠١٦"),
                 homeCard(
@@ -493,54 +394,24 @@ class TvMediaCardGeometryTest {
                 homeCard("missing", "الفيلم المفقود", subtitle = null, metadata = null)
             ),
             fontScale = 2f,
-            displayName = "أليكس",
-            rowTitle = "مميز"
+            rtl = true
         )
         focusHomeRefresh()
 
         assertSameCardGeometry(
             listOf(shortTitle, longArabicTitle, watchedTitle, "الفيلم المفقود")
         )
-        val longLayout = composeRule.textLayoutOf(longArabicTitle)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue(longLayout.isLineEllipsized(1))
+        assertTwoLineTitle(longArabicTitle)
         val watchedLayout = composeRule.textLayoutOf(watchedMetadata)
         assertEquals(1, watchedLayout.lineCount)
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val card = composeRule.onNodeWithText(longArabicTitle).getUnclippedBoundsInRoot()
-        assertInside(
-            composeRule.onNodeWithText(longArabicTitle, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "200 percent RTL title"
-        )
-        assertInside(
-            composeRule.onNodeWithText(longSubtitle, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "200 percent RTL subtitle"
-        )
-        assertInside(
-            composeRule.onNodeWithText(durationMetadata, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "200 percent RTL duration metadata"
-        )
+        assertInside(textBounds(longArabicTitle), card, "200 percent RTL title")
+        assertInside(textBounds(longSubtitle), card, "200 percent RTL subtitle")
+        assertInside(textBounds(durationMetadata), card, "200 percent RTL duration metadata")
         val watchedCard = composeRule.onNodeWithText(watchedTitle).getUnclippedBoundsInRoot()
-        assertInside(
-            composeRule.onNodeWithText(watchedMetadata, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            watchedCard,
-            "200 percent RTL watched metadata"
-        )
-        assertTrue(card.left.value >= root.left.value - 1f)
-        assertTrue(card.right.value <= root.right.value + 1f)
-        assertTrue(card.top.value >= root.top.value - 1f)
-        assertTrue(card.bottom.value <= root.bottom.value + 1f)
-        val merged = composeRule.onNodeWithText(longArabicTitle).fetchSemanticsNode()
-        assertTrue(
-            merged.config[SemanticsProperties.Text].any { it.text == longArabicTitle }
-        )
+        assertInside(textBounds(watchedMetadata), watchedCard, "200 percent RTL watched metadata")
+        assertCardInViewport(card)
+        assertFullTitle(longArabicTitle)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvHome_openCard, longArabicTitle)
         ).assertIsDisplayed()
@@ -568,27 +439,14 @@ class TvMediaCardGeometryTest {
         focusRefresh()
 
         assertSameCardGeometry(listOf("Arrival", longShowTitle, "The Silent Orbit", "Missing Film"))
-        val longLayout = composeRule.textLayoutOf(longShowTitle)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue(longLayout.isLineEllipsized(1))
+        assertTwoLineTitle(longShowTitle)
         val metadataLayout = composeRule.textLayoutOf("8 episodes")
         assertEquals(1, metadataLayout.lineCount)
         val card = composeRule.onNodeWithText(longShowTitle).getUnclippedBoundsInRoot()
-        val title = composeRule.onNodeWithText(longShowTitle, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val title = textBounds(longShowTitle)
         assertInside(title, card, "grid title")
-        assertInside(
-            composeRule.onNodeWithText("2020", useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "grid subtitle"
-        )
-        assertInside(
-            composeRule.onNodeWithText("8 episodes", useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "grid metadata"
-        )
+        assertInside(textBounds("2020"), card, "grid subtitle")
+        assertInside(textBounds("8 episodes"), card, "grid metadata")
         assertTrue(card.bottom.value <= 540f)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvBrowse_openEntry, longShowTitle)
@@ -599,71 +457,27 @@ class TvMediaCardGeometryTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `large text rtl browse entries grid keeps bounded cards and accessible labels`() {
-        val shortTitle = "وصول"
-        val longArabicTitle = "وصول إلى ميناء الفنار ".repeat(4).trim()
-        val longSubtitle = "ميناء ٢٠١٦"
         val longMetadata = "٣٠٪ مشاهدة، الحلقة الثانية"
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = 1.5f)
-            ) {
-                MarinerTheme {
-                    BrowseScreenFixture(
-                        state = TvBrowseUiState(
-                            libraries = TvLibrariesState.Loaded(emptyList()),
-                            selectedLibrary = TvLibraryUi(
-                                "lib-1",
-                                "أفلام",
-                                "movie",
-                                "أفلام",
-                                "العناصر: ٣"
-                            ),
-                            entries = TvEntriesState.Loaded(
-                                entries = listOf(
-                                    entryCard("short", shortTitle, subtitle = "٢٠١٦"),
-                                    entryCard(
-                                        "long",
-                                        longArabicTitle,
-                                        subtitle = longSubtitle,
-                                        metadata = longMetadata
-                                    )
-                                ),
-                                total = 2,
-                                nextOffset = 2,
-                                hasMore = false
-                            )
-                        )
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        setBrowseEntries(
+            listOf(
+                entryCard("short", shortTitle, subtitle = "٢٠١٦"),
+                entryCard("long", longArabicTitle, subtitle = longSubtitle, metadata = longMetadata)
+            ),
+            fontScale = 1.5f,
+            libraryName = "أفلام",
+            countLabel = "العناصر: ٣"
+        )
         focusRefresh()
 
         assertSameCardGeometry(listOf(shortTitle, longArabicTitle))
-        val longLayout = composeRule.textLayoutOf(longArabicTitle)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue(longLayout.isLineEllipsized(1))
+        assertTwoLineTitle(longArabicTitle)
         val metadataLayout = composeRule.textLayoutOf(longMetadata)
         assertEquals(1, metadataLayout.lineCount)
         assertTrue(metadataLayout.isLineEllipsized(0))
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val card = composeRule.onNodeWithText(longArabicTitle).getUnclippedBoundsInRoot()
-        assertInside(
-            composeRule.onNodeWithText(longArabicTitle, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "RTL grid title"
-        )
-        assertInside(
-            composeRule.onNodeWithText(longMetadata, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "RTL grid metadata"
-        )
-        assertTrue(card.left.value >= root.left.value - 1f)
-        assertTrue(card.right.value <= root.right.value + 1f)
-        assertTrue(card.bottom.value <= root.bottom.value + 1f)
+        assertInside(textBounds(longArabicTitle), card, "RTL grid title")
+        assertInside(textBounds(longMetadata), card, "RTL grid metadata")
+        assertCardInViewport(card)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvBrowse_openEntry, longArabicTitle)
         ).assertIsDisplayed()
@@ -686,18 +500,11 @@ class TvMediaCardGeometryTest {
         focusRefresh()
 
         assertSameCardGeometry(listOf("Movies", longName, "Series"), tolerance = 1f)
-        val longLayout = composeRule.textLayoutOf(longName)
-        assertEquals(2, longLayout.lineCount)
-        assertTrue(longLayout.isLineEllipsized(1))
+        assertTwoLineTitle(longName)
         val metadataLayout = composeRule.textLayoutOf("Items: 4")
         assertEquals(1, metadataLayout.lineCount)
         val card = composeRule.onNodeWithText(longName).getUnclippedBoundsInRoot()
-        assertInside(
-            composeRule.onNodeWithText(longName, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot(),
-            card,
-            "library title"
-        )
+        assertInside(textBounds(longName), card, "library title")
         assertTrue(card.bottom.value <= 540f)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvHome_openLibrary, longName)

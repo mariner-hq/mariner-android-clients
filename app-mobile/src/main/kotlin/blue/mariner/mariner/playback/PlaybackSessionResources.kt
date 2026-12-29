@@ -15,42 +15,36 @@ internal enum class HlsCleanupOutcome {
     Failed
 }
 
-/**
- * Independently owned cleanup handle for a temporary reader attached by a
- * reconciliation start. The cleanup can still run after its pending recovery
- * record is replaced or evicted.
- */
-internal data class ReconciledReader(
+/** Immutable DELETE target. Never pair a session with a different start's client. */
+internal data class HlsReader(
     val clientSessionId: String,
-    val token: Long,
     val sessionId: String,
     val cleanup: PlaybackHlsCleanup
 )
 
+/** A temporary reader remains independently owned even if its claim is evicted. */
+internal data class ReconciledReader(val token: Long, val reader: HlsReader)
+
 /** Runs one bounded scoped reader cleanup without suppressing unexpected errors. */
-internal suspend fun attemptHlsCleanup(
-    cleanup: PlaybackHlsCleanup,
-    sessionId: String,
-    clientSessionId: String?,
-    timeoutMs: Long
-): HlsCleanupOutcome = withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) {
-    try {
-        cleanup.endHlsSession(sessionId, clientSessionId)
-        HlsCleanupOutcome.Settled
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: MarinerError.Unauthorized) {
-        HlsCleanupOutcome.Revoked
-    } catch (error: MarinerError.Server) {
-        if (error.statusCode == HTTP_NOT_FOUND) {
+internal suspend fun HlsReader.delete(timeoutMs: Long): HlsCleanupOutcome =
+    withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) {
+        try {
+            cleanup.endHlsSession(sessionId, clientSessionId)
             HlsCleanupOutcome.Settled
-        } else {
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: MarinerError.Unauthorized) {
+            HlsCleanupOutcome.Revoked
+        } catch (error: MarinerError.Server) {
+            if (error.statusCode == HTTP_NOT_FOUND) {
+                HlsCleanupOutcome.Settled
+            } else {
+                HlsCleanupOutcome.Failed
+            }
+        } catch (_: MarinerError) {
             HlsCleanupOutcome.Failed
         }
-    } catch (_: MarinerError) {
-        HlsCleanupOutcome.Failed
-    }
-} ?: HlsCleanupOutcome.Failed
+    } ?: HlsCleanupOutcome.Failed
 
 /**
  * Owns the active player and attempt-scoped HLS reader leases so every
@@ -70,281 +64,121 @@ internal class PlaybackSessionResources(
     private val cleanupScope: CoroutineScope,
     private val timing: PlaybackTiming
 ) {
-    private data class CleanupRequest(
-        val token: Long?,
-        val sessionId: String,
-        val clientSessionId: String,
-        val cleanup: PlaybackHlsCleanup
-    )
-
-    private data class PendingReader(
-        val token: Long,
-        val clientSessionId: String,
-        val sessionId: String?,
-        val cleanup: PlaybackHlsCleanup?,
-        val inFlight: Boolean,
-        val claimed: Boolean = false
-    )
+    private enum class ReaderState { Starting, Recoverable, Claimed }
 
     data class PendingReaderSnapshot(
         val token: Long,
         val clientSessionId: String,
-        val sessionId: String?,
-        val cleanup: PlaybackHlsCleanup?
+        val reader: HlsReader? = null
     )
+
+    private data class PendingReader(val snapshot: PendingReaderSnapshot, val state: ReaderState)
 
     private val lock = Any()
     private var nextToken = 0L
     private val pendingReaders = LinkedHashMap<String, PendingReader>()
-    private var activeHlsLease: HlsSessionLease? = null
+    private var activeReader: HlsReader? = null
     private var playerActive = false
 
-    /** One HLS attempt's reader handle; cleanup is scoped to this lease only. */
-    inner class HlsSessionLease internal constructor(val clientSessionId: String) {
-        private var sessionId: String? = null
-        private var owner: PlaybackHlsCleanup? = null
-        private var closed = false
-        private var cleanupRequested = false
+    fun newClientSessionId(): String = clientSessionIdProvider.newId()
 
-        val isActive: Boolean
-            get() = synchronized(lock) {
-                !closed && !cleanupRequested && activeHlsLease === this
-            }
-
-        fun registerStarted(boundSessionId: String, cleanup: PlaybackHlsCleanup): Boolean =
-            synchronized(lock) {
-                if (closed || cleanupRequested) return false
-                if (activeHlsLease != null && activeHlsLease !== this) return false
-                sessionId = boundSessionId
-                owner = cleanup
-                activeHlsLease = this
-                pendingReaders.remove(clientSessionId)
-                true
-            }
-
-        fun discardLate(boundSessionId: String, cleanup: PlaybackHlsCleanup) {
-            val request = synchronized(lock) {
-                if (cleanupRequested) return
-                sessionId = boundSessionId
-                owner = cleanup
-                cleanupRequested = true
-                closed = true
-                if (activeHlsLease === this) activeHlsLease = null
-                beginCleanupLocked(
-                    clientSessionId = clientSessionId,
-                    sessionId = boundSessionId,
-                    cleanup = cleanup,
-                    tracked = true
-                )
-            }
-            launchCleanup(request)
-        }
-
-        fun end() {
-            val request = synchronized(lock) {
-                if (cleanupRequested) return
-                val bound = sessionId
-                val boundOwner = owner
-                if (bound == null || boundOwner == null) {
-                    // Never synthesize an unbound DELETE when no owner was bound.
-                    closed = true
-                    return
-                }
-                cleanupRequested = true
-                closed = true
-                if (activeHlsLease === this) activeHlsLease = null
-                beginCleanupLocked(
-                    clientSessionId = clientSessionId,
-                    sessionId = bound,
-                    cleanup = boundOwner,
-                    tracked = true
-                )
-            }
-            launchCleanup(request)
-        }
+    /** Only the attached handle may release a superseded preparation. */
+    fun attach(reader: HlsReader): Boolean = synchronized(lock) {
+        if (activeReader != null) return false
+        activeReader = reader
+        true
     }
 
-    fun beginHlsAttempt(): HlsSessionLease =
-        HlsSessionLease(clientSessionId = clientSessionIdProvider.newId())
+    fun endActiveHlsBestEffort(expected: HlsReader? = null) {
+        val (reader, token) = synchronized(lock) {
+            val active = activeReader ?: return
+            if (expected != null && active !== expected) return
+            activeReader = null
+            active to trackCleanupLocked(active)
+        }
+        launchCleanup(reader, token)
+    }
+
+    fun releaseAttempt() {
+        endActiveHlsBestEffort()
+        if (!playerActive) return
+        playerActive = false
+        engine.release()
+    }
 
     fun markStartInFlight(clientSessionId: String): Long = synchronized(lock) {
-        val token = ++nextToken
-        putPendingLocked(
-            PendingReader(
-                token = token,
-                clientSessionId = clientSessionId,
-                sessionId = null,
-                cleanup = null,
-                inFlight = true
-            )
-        )
-        token
+        putPendingLocked(clientSessionId, null, ReaderState.Starting)
     }
 
-    fun markStartSettled(clientSessionId: String, token: Long) {
+    fun dropPending(clientSessionId: String, token: Long) {
         synchronized(lock) {
-            val current = pendingReaders[clientSessionId]
-            if (current?.token == token) pendingReaders.remove(clientSessionId)
+            if (pendingReaders[clientSessionId]?.snapshot?.token == token) {
+                pendingReaders.remove(clientSessionId)
+            }
         }
     }
 
     fun markStartUnknown(clientSessionId: String, token: Long) {
         synchronized(lock) {
             val current = pendingReaders[clientSessionId] ?: return
-            if (current.token != token) return
-            pendingReaders[clientSessionId] = current.copy(inFlight = false)
+            if (current.snapshot.token != token) return
+            pendingReaders[clientSessionId] = current.copy(state = ReaderState.Recoverable)
         }
     }
 
-    fun markLateStart(
-        clientSessionId: String,
-        token: Long,
-        sessionId: String,
-        cleanup: PlaybackHlsCleanup
-    ) {
-        val request = synchronized(lock) {
-            val current = pendingReaders[clientSessionId]
-            // A late response may only update its own unclaimed pending
-            // generation. If the entry was cleared, evicted, replaced by a
-            // newer token or claimed by reconciliation, still clean the late
-            // reader independently without replacing current ownership.
-            val tracked = current != null && current.token == token && !current.claimed
-            if (tracked) {
-                beginCleanupLocked(
-                    clientSessionId = clientSessionId,
-                    sessionId = sessionId,
-                    cleanup = cleanup,
-                    tracked = true
-                )
-            } else {
-                CleanupRequest(
-                    token = null,
-                    sessionId = sessionId,
-                    clientSessionId = clientSessionId,
-                    cleanup = cleanup
-                )
-            }
-        }
-        launchCleanup(request)
+    fun markLateStart(reader: HlsReader, token: Long) {
+        scheduleCleanup(reader, token, claimed = false)
     }
 
     fun claimPending(clientSessionId: String, expectedToken: Long): Long? = synchronized(lock) {
         val current = pendingReaders[clientSessionId] ?: return null
-        if (current.token != expectedToken || current.claimed) return null
-        val claimToken = ++nextToken
-        pendingReaders[clientSessionId] = current.copy(
-            token = claimToken,
-            claimed = true
-        )
-        claimToken
-    }
-
-    fun releasePendingClaim(clientSessionId: String, token: Long) {
-        synchronized(lock) {
-            val current = pendingReaders[clientSessionId] ?: return
-            if (current.token != token) return
-            pendingReaders[clientSessionId] = current.copy(
-                inFlight = false,
-                claimed = false
-            )
+        if (current.snapshot.token != expectedToken || current.state == ReaderState.Claimed) {
+            return null
         }
+        val token = ++nextToken
+        pendingReaders[clientSessionId] = PendingReader(
+            current.snapshot.copy(token = token),
+            ReaderState.Claimed
+        )
+        token
     }
 
     fun pendingForRecovery(
         includeInFlight: Boolean,
         excludeClientSessionId: String? = null
     ): List<PendingReaderSnapshot> = synchronized(lock) {
-        pendingReaders.values
-            .filter { reader ->
-                reader.clientSessionId != excludeClientSessionId &&
-                    !reader.claimed &&
-                    (includeInFlight || !reader.inFlight)
-            }
-            .map { reader ->
-                PendingReaderSnapshot(
-                    token = reader.token,
-                    clientSessionId = reader.clientSessionId,
-                    sessionId = reader.sessionId,
-                    cleanup = reader.cleanup
-                )
-            }
+        pendingReaders.values.filter { pending ->
+            pending.snapshot.clientSessionId != excludeClientSessionId &&
+                pending.state != ReaderState.Claimed &&
+                (includeInFlight || pending.state == ReaderState.Recoverable)
+        }.map { it.snapshot }
     }
 
     fun isPendingTokenCurrent(clientSessionId: String, token: Long): Boolean =
-        synchronized(lock) { pendingReaders[clientSessionId]?.token == token }
+        synchronized(lock) { pendingReaders[clientSessionId]?.snapshot?.token == token }
 
-    fun dropPending(clientSessionId: String, token: Long) {
-        synchronized(lock) {
-            val current = pendingReaders[clientSessionId]
-            if (current?.token == token) pendingReaders.remove(clientSessionId)
-        }
-    }
-
-    fun registerReconciledReader(
-        clientSessionId: String,
-        token: Long,
-        started: PlaybackHlsSessionStart
-    ): ReconciledReader {
-        val sessionId = started.response.sessionId
-        synchronized(lock) {
-            val current = pendingReaders[clientSessionId]
-            if (current?.token == token) {
-                pendingReaders[clientSessionId] = current.copy(
-                    sessionId = sessionId,
-                    cleanup = started.cleanup,
-                    inFlight = true,
-                    claimed = true
-                )
-            }
-        }
-        return ReconciledReader(
-            clientSessionId = clientSessionId,
-            token = token,
-            sessionId = sessionId,
-            cleanup = started.cleanup
-        )
-    }
-
-    /**
-     * Schedules the DELETE for a temporary reader attached by a reconciliation
-     * start. This keeps the old client id separate from the active playback
-     * reader, so a slow cleanup can only ever detach that old temporary reader.
-     * The reader handle is owned independently, so cleanup still runs when its
-     * pending recovery record was replaced or evicted.
-     */
     fun schedulePendingCleanup(reader: ReconciledReader) {
-        val request = synchronized(lock) {
-            val current = pendingReaders[reader.clientSessionId]
-            if (current?.token == reader.token && current.claimed) {
-                beginCleanupLocked(
-                    clientSessionId = reader.clientSessionId,
-                    sessionId = reader.sessionId,
-                    cleanup = reader.cleanup,
-                    tracked = true
-                )
+        scheduleCleanup(reader.reader, reader.token, claimed = true)
+    }
+
+    // Never resurrect cleared, evicted or replaced entries. Detached readers
+    // still get their own bounded DELETE without disturbing the current claim.
+    private fun scheduleCleanup(reader: HlsReader, token: Long, claimed: Boolean) {
+        val cleanupToken = synchronized(lock) {
+            val pending = pendingReaders[reader.clientSessionId]
+            if (pending?.snapshot?.token == token &&
+                (pending.state == ReaderState.Claimed) == claimed
+            ) {
+                trackCleanupLocked(reader)
             } else {
-                CleanupRequest(
-                    token = null,
-                    sessionId = reader.sessionId,
-                    clientSessionId = reader.clientSessionId,
-                    cleanup = reader.cleanup
-                )
+                null
             }
         }
-        launchCleanup(request)
+        launchCleanup(reader, cleanupToken)
     }
 
     fun clearPendingRecovery() {
         synchronized(lock) { pendingReaders.clear() }
-    }
-
-    fun endActiveHlsBestEffort() {
-        val lease = synchronized(lock) {
-            val current = activeHlsLease
-            activeHlsLease = null
-            current
-        }
-        lease?.end()
     }
 
     fun isPlayerActive(): Boolean = playerActive
@@ -365,92 +199,37 @@ internal class PlaybackSessionResources(
         }
     }
 
-    fun releasePlayer() {
-        if (!playerActive) return
-        playerActive = false
-        engine.release()
-    }
+    private fun trackCleanupLocked(reader: HlsReader): Long =
+        putPendingLocked(reader.clientSessionId, reader, ReaderState.Claimed)
 
-    private fun beginCleanupLocked(
+    private fun putPendingLocked(
         clientSessionId: String,
-        sessionId: String,
-        cleanup: PlaybackHlsCleanup,
-        tracked: Boolean
-    ): CleanupRequest {
-        if (!tracked) {
-            return CleanupRequest(
-                token = null,
-                sessionId = sessionId,
-                clientSessionId = clientSessionId,
-                cleanup = cleanup
-            )
-        }
+        reader: HlsReader?,
+        state: ReaderState
+    ): Long {
         val token = ++nextToken
-        putPendingLocked(
-            PendingReader(
-                token = token,
-                clientSessionId = clientSessionId,
-                sessionId = sessionId,
-                cleanup = cleanup,
-                inFlight = true,
-                claimed = true
-            )
+        pendingReaders.remove(clientSessionId)
+        pendingReaders[clientSessionId] = PendingReader(
+            PendingReaderSnapshot(token, clientSessionId, reader),
+            state
         )
-        return CleanupRequest(
-            token = token,
-            sessionId = sessionId,
-            clientSessionId = clientSessionId,
-            cleanup = cleanup
-        )
-    }
-
-    private fun launchCleanup(request: CleanupRequest) {
-        val maxAttempts = if (request.token == null) DETACHED_CLEANUP_ATTEMPTS else 1
-        cleanupScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-            var outcome = HlsCleanupOutcome.Failed
-            var attempt = 0
-            while (attempt < maxAttempts) {
-                attempt += 1
-                outcome = attemptHlsCleanup(
-                    cleanup = request.cleanup,
-                    sessionId = request.sessionId,
-                    clientSessionId = request.clientSessionId,
-                    timeoutMs = timing.hlsDeleteTimeoutMs
-                )
-                if (outcome != HlsCleanupOutcome.Failed) break
-            }
-            completeCleanup(request, outcome)
-        }
-    }
-
-    private fun putPendingLocked(reader: PendingReader) {
-        pendingReaders.remove(reader.clientSessionId)
-        pendingReaders[reader.clientSessionId] = reader
         while (pendingReaders.size > MAX_PENDING_READERS) {
-            val oldest = pendingReaders.keys.firstOrNull() ?: break
-            pendingReaders.remove(oldest)
+            pendingReaders.remove(pendingReaders.keys.first())
         }
+        return token
     }
 
-    private fun completeCleanup(request: CleanupRequest, outcome: HlsCleanupOutcome) {
-        val token = request.token ?: return
-        synchronized(lock) {
-            val current = pendingReaders[request.clientSessionId] ?: return
-            if (current.token != token) return
-            when (outcome) {
-                HlsCleanupOutcome.Settled, HlsCleanupOutcome.Revoked -> {
-                    pendingReaders.remove(request.clientSessionId)
-                }
-                // A failed or ambiguous cleanup may leave the reader attached.
-                // Keep it fenced under its id for a later scoped retry instead
-                // of immediately retrying in the background.
-                HlsCleanupOutcome.Failed -> {
-                    pendingReaders[request.clientSessionId] = current.copy(
-                        inFlight = false,
-                        claimed = false
-                    )
+    private fun launchCleanup(reader: HlsReader, token: Long?) {
+        val maxAttempts = if (token == null) DETACHED_CLEANUP_ATTEMPTS else 1
+        cleanupScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            repeat(maxAttempts) {
+                val outcome = reader.delete(timing.hlsDeleteTimeoutMs)
+                if (outcome != HlsCleanupOutcome.Failed) {
+                    if (token != null) dropPending(reader.clientSessionId, token)
+                    return@launch
                 }
             }
+            if (token != null) markStartUnknown(reader.clientSessionId, token)
         }
     }
 

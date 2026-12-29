@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,7 +37,6 @@ import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_RING_WIDTH
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_SEPARATOR_WIDTH
 import blue.mariner.mariner.tv.components.TV_ACTION_FOCUS_TOTAL_WIDTH
@@ -47,21 +45,16 @@ import blue.mariner.mariner.tv.discovery.TvDetailActionButton
 import blue.mariner.mariner.tv.discovery.TvDetailLayoutMetrics
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEntryKind
-import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
 import blue.mariner.mariner.tv.home.TV_HOME_DETAILS_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -99,14 +92,6 @@ class TvActionControlContrastTest {
     private val recorded = LinkedHashMap<String, Map<String, Any>>()
 
     @Before
-    fun setUp() {
-        recorded.clear()
-        MarinerThemeRuntime.reset()
-        shared.setFetcher(null)
-        shared.setNamespace(null)
-        shared.clear()
-    }
-
     @After
     fun reset() {
         resetTvArtwork()
@@ -116,138 +101,31 @@ class TvActionControlContrastTest {
     fun `tv home full shell actions keep label icon and focus ring contrast across themes`() {
         val requested = configureArtwork()
         var state by mutableStateOf(homeState(withArtwork = false))
-        var focusManager: FocusManager? = null
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    focusManager = LocalFocusManager.current
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        TvHomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        val focusManager = composeRule.setContrastShell { ContrastHome(state) }
         val playLabel = context.getString(R.string.tvHome_resume)
         val detailsLabel = context.getString(R.string.tvHome_details)
         for (scenario in tvContrastCases(includeActionArt = true)) {
-            composeRule.applyTheme(scenario.snapshot)
-            state = homeState(scenario.brightPhoto)
-            composeRule.waitForIdle()
-            if (scenario.brightPhoto) {
-                composeRule.waitForArtwork(requested)
-            }
-            clearFocus(focusManager)
-
-            val playUnfocusedBounds = composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
-                .assertIsNotFocused()
-                .getUnclippedBoundsInRoot()
-            val playUnfocusedNode = captureNode(TV_HOME_PLAY_TEST_TAG)
-            val playUnfocusedRoot = captureRoot()
-            val playUnfocusedSemantics = boundsInRoot(TV_HOME_PLAY_TEST_TAG)
-
-            requestFocus(TV_HOME_PLAY_TEST_TAG)
-            composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
-            assertEquals(
-                "${scenario.name} home primary focus must not move action geometry",
-                playUnfocusedBounds,
-                composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).getUnclippedBoundsInRoot()
-            )
-            val playFocusedNode = captureNode(TV_HOME_PLAY_TEST_TAG)
-            val playFocusedRoot = captureRoot()
-            val playMeasurement = assertActionFocusRing(
-                name = "${scenario.name} home primary",
-                focusedNode = playFocusedNode,
-                unfocusedNode = playUnfocusedNode,
-                focusedRoot = playFocusedRoot,
-                bounds = boundsInRoot(TV_HOME_PLAY_TEST_TAG),
-                requireSeparatorFillContrast = true
-            )
-            measureText(
-                name = "${scenario.name} home primary",
+            renderScenario(scenario, requested) { state = homeState(it) }
+            val prefix = "full-shell/home_${scenario.name}"
+            measureAction(
+                focusManager,
+                scenario.name,
+                action = "home primary",
                 tag = TV_HOME_PLAY_TEST_TAG,
                 label = playLabel,
-                expectedBackground = MarinerPalette.PortLightActionContainer
+                proof = "${prefix}_primary",
+                primary = true
             )
-            measureIcon(
-                name = "${scenario.name} home primary",
-                tag = TV_HOME_PLAY_TEST_TAG,
-                label = playLabel
-            )
-            recordFocus(scenario.name, "home_primary", playMeasurement)
-            captureRootProof(
-                "full-shell/home_${scenario.name}_primary_focused.png",
-                playFocusedRoot
-            )
-            captureRootProof(
-                "full-shell/home_${scenario.name}_primary_unfocused.png",
-                playUnfocusedRoot
-            )
-
-            clearFocus(focusManager)
-            val detailsUnfocusedBounds = composeRule.onNodeWithTag(TV_HOME_DETAILS_TEST_TAG)
-                .assertIsNotFocused()
-                .getUnclippedBoundsInRoot()
-            val detailsUnfocusedNode = captureNode(TV_HOME_DETAILS_TEST_TAG)
-            val detailsUnfocusedRoot = captureRoot()
-
-            requestFocus(TV_HOME_DETAILS_TEST_TAG)
-            composeRule.onNodeWithTag(TV_HOME_DETAILS_TEST_TAG).assertIsFocused()
-            assertEquals(
-                "${scenario.name} home secondary focus must not move action geometry",
-                detailsUnfocusedBounds,
-                composeRule.onNodeWithTag(TV_HOME_DETAILS_TEST_TAG).getUnclippedBoundsInRoot()
-            )
-            val detailsFocusedNode = captureNode(TV_HOME_DETAILS_TEST_TAG)
-            val detailsFocusedRoot = captureRoot()
-            val detailsMeasurement = assertActionFocusRing(
-                name = "${scenario.name} home secondary",
-                focusedNode = detailsFocusedNode,
-                unfocusedNode = detailsUnfocusedNode,
-                focusedRoot = detailsFocusedRoot,
-                bounds = boundsInRoot(TV_HOME_DETAILS_TEST_TAG),
-                requireSeparatorFillContrast = false
-            )
-            measureText(
-                name = "${scenario.name} home secondary",
+            measureAction(
+                focusManager,
+                scenario.name,
+                action = "home secondary",
                 tag = TV_HOME_DETAILS_TEST_TAG,
                 label = detailsLabel,
-                expectedBackground = null
-            )
-            measureIcon(
-                name = "${scenario.name} home secondary",
-                tag = TV_HOME_DETAILS_TEST_TAG,
-                label = detailsLabel
-            )
-            recordFocus(scenario.name, "home_secondary", detailsMeasurement)
-            captureRootProof(
-                "full-shell/home_${scenario.name}_secondary_focused.png",
-                detailsFocusedRoot
-            )
-            captureRootProof(
-                "full-shell/home_${scenario.name}_secondary_unfocused.png",
-                detailsUnfocusedRoot
+                proof = "${prefix}_secondary",
+                primary = false
             )
             clearFocus(focusManager)
-            assertTrue(
-                "${scenario.name} home primary bounds read",
-                playUnfocusedSemantics.width > 0f && playUnfocusedSemantics.height > 0f
-            )
         }
         writeContrastMetrics(
             "action-contrast-previews",
@@ -311,51 +189,16 @@ class TvActionControlContrastTest {
         composeRule.waitForIdle()
         for (scenario in tvContrastCases(includeActionArt = true)) {
             composeRule.applyTheme(scenario.snapshot)
-            clearFocus(focusManager)
-
-            val primaryUnfocusedBounds = composeRule.onNodeWithTag(DETAIL_PRIMARY_TAG)
-                .assertIsNotFocused()
-                .getUnclippedBoundsInRoot()
-            val primaryUnfocusedNode = captureNode(DETAIL_PRIMARY_TAG)
-            val primaryUnfocusedRoot = captureRoot()
-            requestFocus(DETAIL_PRIMARY_TAG)
-            composeRule.onNodeWithTag(DETAIL_PRIMARY_TAG).assertIsFocused()
-            assertEquals(
-                "${scenario.name} detail primary focus must not move action geometry",
-                primaryUnfocusedBounds,
-                composeRule.onNodeWithTag(DETAIL_PRIMARY_TAG).getUnclippedBoundsInRoot()
-            )
-            val primaryFocusedNode = captureNode(DETAIL_PRIMARY_TAG)
-            val primaryFocusedRoot = captureRoot()
-            val primaryMeasurement = assertActionFocusRing(
-                name = "${scenario.name} detail primary",
-                focusedNode = primaryFocusedNode,
-                unfocusedNode = primaryUnfocusedNode,
-                focusedRoot = primaryFocusedRoot,
-                bounds = boundsInRoot(DETAIL_PRIMARY_TAG),
-                requireSeparatorFillContrast = true
-            )
-            measureText(
-                name = "${scenario.name} detail primary",
+            val prefix = "detail-actions/${scenario.name}"
+            measureAction(
+                focusManager,
+                scenario.name,
+                action = "detail primary",
                 tag = DETAIL_PRIMARY_TAG,
                 label = playLabel,
-                expectedBackground = MarinerPalette.PortLightActionContainer
+                proof = "${prefix}_primary",
+                primary = true
             )
-            measureIcon(
-                name = "${scenario.name} detail primary",
-                tag = DETAIL_PRIMARY_TAG,
-                label = playLabel
-            )
-            recordFocus(scenario.name, "detail_primary", primaryMeasurement)
-            captureRootProof(
-                "detail-actions/${scenario.name}_primary_focused.png",
-                primaryFocusedRoot
-            )
-            captureRootProof(
-                "detail-actions/${scenario.name}_primary_unfocused.png",
-                primaryUnfocusedRoot
-            )
-
             measureText(
                 name = "${scenario.name} detail disabled",
                 tag = DETAIL_DISABLED_TAG,
@@ -374,43 +217,15 @@ class TvActionControlContrastTest {
                 expectedBackground = MarinerPalette.SurfaceContainerHigh
             )
 
-            clearFocus(focusManager)
-            val secondaryUnfocusedBounds = composeRule.onNodeWithTag(DETAIL_SECONDARY_TAG)
-                .assertIsNotFocused()
-                .getUnclippedBoundsInRoot()
-            val secondaryUnfocusedNode = captureNode(DETAIL_SECONDARY_TAG)
-            val secondaryUnfocusedRoot = captureRoot()
-            requestFocus(DETAIL_SECONDARY_TAG)
-            composeRule.onNodeWithTag(DETAIL_SECONDARY_TAG).assertIsFocused()
-            assertEquals(
-                "${scenario.name} detail secondary focus must not move action geometry",
-                secondaryUnfocusedBounds,
-                composeRule.onNodeWithTag(DETAIL_SECONDARY_TAG).getUnclippedBoundsInRoot()
-            )
-            val secondaryFocusedNode = captureNode(DETAIL_SECONDARY_TAG)
-            val secondaryFocusedRoot = captureRoot()
-            val secondaryMeasurement = assertActionFocusRing(
-                name = "${scenario.name} detail secondary",
-                focusedNode = secondaryFocusedNode,
-                unfocusedNode = secondaryUnfocusedNode,
-                focusedRoot = secondaryFocusedRoot,
-                bounds = boundsInRoot(DETAIL_SECONDARY_TAG),
-                requireSeparatorFillContrast = false
-            )
-            measureText(
-                name = "${scenario.name} detail secondary",
+            measureAction(
+                focusManager,
+                scenario.name,
+                action = "detail secondary",
                 tag = DETAIL_SECONDARY_TAG,
                 label = loadMoreLabel,
-                expectedBackground = null
-            )
-            recordFocus(scenario.name, "detail_secondary", secondaryMeasurement)
-            captureRootProof(
-                "detail-actions/${scenario.name}_secondary_focused.png",
-                secondaryFocusedRoot
-            )
-            captureRootProof(
-                "detail-actions/${scenario.name}_secondary_unfocused.png",
-                secondaryUnfocusedRoot
+                proof = "${prefix}_secondary",
+                primary = false,
+                hasIcon = false
             )
             clearFocus(focusManager)
         }
@@ -425,81 +240,19 @@ class TvActionControlContrastTest {
     fun `full shell detail paired evidence covers themes and art`() {
         val requested = configureArtwork()
         var state by mutableStateOf(itemDetailState(withArtwork = false))
-        var focusManager: FocusManager? = null
+        val focusManager = composeRule.setContrastShell { ContrastDetail(state) }
         val playLabel = context.getString(R.string.tvDetail_play)
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    focusManager = LocalFocusManager.current
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        TvItemDetailScreen(
-                            state = state,
-                            onBack = {},
-                            onRetry = {},
-                            onPlay = { _, _ -> }
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
         for (scenario in tvContrastCases(includeActionArt = true)) {
-            composeRule.applyTheme(scenario.snapshot)
-            state = itemDetailState(scenario.brightPhoto)
-            composeRule.waitForIdle()
-            if (scenario.brightPhoto) {
-                composeRule.waitForArtwork(requested)
-            }
-            clearFocus(focusManager)
-            val unfocusedBounds = composeRule.onNodeWithTag(TV_DETAIL_PLAY_TEST_TAG)
-                .assertIsNotFocused()
-                .getUnclippedBoundsInRoot()
-            val unfocusedNode = captureNode(TV_DETAIL_PLAY_TEST_TAG)
-            val unfocusedRoot = captureRoot()
-            requestFocus(TV_DETAIL_PLAY_TEST_TAG)
-            composeRule.onNodeWithTag(TV_DETAIL_PLAY_TEST_TAG).assertIsFocused()
-            assertEquals(
-                "${scenario.name} detail full shell focus must not move action geometry",
-                unfocusedBounds,
-                composeRule.onNodeWithTag(TV_DETAIL_PLAY_TEST_TAG).getUnclippedBoundsInRoot()
-            )
-            val focusedNode = captureNode(TV_DETAIL_PLAY_TEST_TAG)
-            val focusedRoot = captureRoot()
-            val measurement = assertActionFocusRing(
-                name = "${scenario.name} detail full shell primary",
-                focusedNode = focusedNode,
-                unfocusedNode = unfocusedNode,
-                focusedRoot = focusedRoot,
-                bounds = boundsInRoot(TV_DETAIL_PLAY_TEST_TAG),
-                requireSeparatorFillContrast = true
-            )
-            measureText(
-                name = "${scenario.name} detail full shell primary",
+            renderScenario(scenario, requested) { state = itemDetailState(it) }
+            measureAction(
+                focusManager,
+                scenario.name,
+                action = "detail full shell primary",
                 tag = TV_DETAIL_PLAY_TEST_TAG,
                 label = playLabel,
-                expectedBackground = MarinerPalette.PortLightActionContainer
-            )
-            measureIcon(
-                name = "${scenario.name} detail full shell primary",
-                tag = TV_DETAIL_PLAY_TEST_TAG,
-                label = playLabel
-            )
-            recordFocus(scenario.name, "detail_full_shell", measurement)
-            captureRootProof(
-                "full-shell/detail_${scenario.name}_focused.png",
-                focusedRoot
-            )
-            captureRootProof(
-                "full-shell/detail_${scenario.name}_unfocused.png",
-                unfocusedRoot
+                proof = "full-shell/detail_${scenario.name}",
+                primary = true,
+                reportKey = "detail_full_shell"
             )
             clearFocus(focusManager)
         }
@@ -568,9 +321,65 @@ class TvActionControlContrastTest {
         return requested
     }
 
-    private fun requestFocus(tag: String) {
-        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+    private fun renderScenario(
+        scenario: TvContrastCase,
+        requested: List<String>,
+        showArtwork: (Boolean) -> Unit
+    ) {
+        composeRule.applyTheme(scenario.snapshot)
+        showArtwork(scenario.brightPhoto)
         composeRule.waitForIdle()
+        if (scenario.brightPhoto) composeRule.waitForArtwork(requested)
+    }
+
+    private fun measureAction(
+        focusManager: FocusManager?,
+        scenario: String,
+        action: String,
+        tag: String,
+        label: String,
+        proof: String,
+        primary: Boolean,
+        hasIcon: Boolean = true,
+        reportKey: String = action.replace(' ', '_')
+    ) {
+        val name = "$scenario $action"
+        clearFocus(focusManager)
+        val node = composeRule.onNodeWithTag(tag)
+        val before = node.assertIsNotFocused().getUnclippedBoundsInRoot()
+        val unfocusedNode = node.captureToImage().asAndroidBitmap()
+        val unfocusedRoot = captureRoot()
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        assertTrue("$name bounds read", bounds.width > 0f && bounds.height > 0f)
+
+        node.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        node.assertIsFocused()
+        assertEquals(
+            "$name focus must not move action geometry",
+            before,
+            node.getUnclippedBoundsInRoot()
+        )
+        val focusedNode = node.captureToImage().asAndroidBitmap()
+        val focusedRoot = captureRoot()
+        val ring = assertActionFocusRing(
+            name,
+            focusedNode,
+            unfocusedNode,
+            focusedRoot,
+            node.fetchSemanticsNode().boundsInRoot,
+            requireSeparatorFillContrast = primary
+        )
+        measureText(
+            name,
+            tag,
+            label,
+            if (primary) MarinerPalette.PortLightActionContainer else null
+        )
+        if (hasIcon) measureIcon(name, tag, label)
+        recorded["$scenario $reportKey ring"] = ring.toMap()
+        captureRootProof("${proof}_focused.png", focusedRoot)
+        captureRootProof("${proof}_unfocused.png", unfocusedRoot)
     }
 
     private fun clearFocus(focusManager: FocusManager?) {
@@ -578,13 +387,7 @@ class TvActionControlContrastTest {
         composeRule.waitForIdle()
     }
 
-    private fun captureNode(tag: String): Bitmap =
-        composeRule.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
-
     private fun captureRoot(): Bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
-
-    private fun boundsInRoot(tag: String): Rect =
-        composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     private fun measureText(name: String, tag: String, label: String, expectedBackground: Color?) {
         val bitmap = composeRule.onNode(
@@ -595,14 +398,7 @@ class TvActionControlContrastTest {
         if (expectedBackground != null) {
             assertColorClose("$name background", expectedBackground, background)
         }
-        val contrast = regionContrast(
-            bitmap = bitmap,
-            background = background,
-            left = 0,
-            top = 0,
-            right = bitmap.width,
-            bottom = bitmap.height
-        )
+        val contrast = regionContrast(bitmap, background, MIN_TEXT_CONTRAST)
         assertTrue(
             "$name text contrast max=${contrast.maxContrast} pixels=${contrast.legiblePixels}",
             contrast.maxContrast >= MIN_TEXT_CONTRAST
@@ -635,20 +431,17 @@ class TvActionControlContrastTest {
         val background = dominantOpaqueColor(bitmap, "$name icon")
         val ringBand = ceil(TV_ACTION_FOCUS_TOTAL_WIDTH.value * density).toInt() + 2
         val bandTop = (bitmap.height * 0.2f).roundToInt().coerceIn(0, bitmap.height - 1)
-        val bandBottom = (bitmap.height * 0.8f).roundToInt()
-            .coerceIn(bandTop + 1, bitmap.height)
-        val icon = regionContrastExcluding(
-            bitmap = bitmap,
-            background = background,
+        val icon = regionContrast(
+            bitmap,
+            background,
+            MIN_ICON_CONTRAST,
             left = ringBand,
             top = max(bandTop, ringBand),
             right = bitmap.width - ringBand,
-            bottom = bitmap.height - ringBand,
-            excludedLeft = textLeft - 1,
-            excludedTop = textTop - 1,
-            excludedRight = textRight + 1,
-            excludedBottom = textBottom + 1
-        )
+            bottom = bitmap.height - ringBand
+        ) { x, y ->
+            x in (textLeft - 1)..(textRight + 1) && y in (textTop - 1)..(textBottom + 1)
+        }
         assertTrue(
             "$name icon contrast max=${icon.maxContrast} pixels=${icon.legiblePixels}",
             icon.maxContrast >= MIN_ICON_CONTRAST
@@ -843,65 +636,28 @@ class TvActionControlContrastTest {
         return measurement
     }
 
-    private fun recordFocus(scenario: String, action: String, measurement: FocusRingMeasurement) {
-        recorded["$scenario $action ring"] = measurement.toMap()
-    }
-
-    private fun regionContrast(
+    private inline fun regionContrast(
         bitmap: Bitmap,
         background: Color,
-        left: Int,
-        top: Int,
-        right: Int,
-        bottom: Int
+        threshold: Float,
+        left: Int = 0,
+        top: Int = 0,
+        right: Int = bitmap.width,
+        bottom: Int = bitmap.height,
+        exclude: (Int, Int) -> Boolean = { _, _ -> false }
     ): RegionContrast {
         var maxContrast = 0f
         var legible = 0
         val backgroundArgb = background.toArgbInt()
         for (y in max(0, top) until minOf(bottom, bitmap.height)) {
             for (x in max(0, left) until minOf(right, bitmap.width)) {
+                if (exclude(x, y)) continue
                 val pixel = bitmap.getPixel(x, y)
                 if (android.graphics.Color.alpha(pixel) < 250) continue
                 if (pixel == backgroundArgb) continue
                 val ratio = contrastRatio(Color(pixel), background)
                 if (ratio > maxContrast) maxContrast = ratio
-                if (ratio >= MIN_TEXT_CONTRAST) legible += 1
-            }
-        }
-        return RegionContrast(maxContrast = maxContrast, legiblePixels = legible)
-    }
-
-    private fun regionContrastExcluding(
-        bitmap: Bitmap,
-        background: Color,
-        left: Int,
-        top: Int,
-        right: Int,
-        bottom: Int,
-        excludedLeft: Int,
-        excludedTop: Int,
-        excludedRight: Int,
-        excludedBottom: Int
-    ): RegionContrast {
-        var maxContrast = 0f
-        var legible = 0
-        val backgroundArgb = background.toArgbInt()
-        for (y in max(0, top) until minOf(bottom, bitmap.height)) {
-            for (x in max(0, left) until minOf(right, bitmap.width)) {
-                if (
-                    x >= excludedLeft &&
-                    x <= excludedRight &&
-                    y >= excludedTop &&
-                    y <= excludedBottom
-                ) {
-                    continue
-                }
-                val pixel = bitmap.getPixel(x, y)
-                if (android.graphics.Color.alpha(pixel) < 250) continue
-                if (pixel == backgroundArgb) continue
-                val ratio = contrastRatio(Color(pixel), background)
-                if (ratio > maxContrast) maxContrast = ratio
-                if (ratio >= MIN_ICON_CONTRAST) legible += 1
+                if (ratio >= threshold) legible += 1
             }
         }
         return RegionContrast(maxContrast = maxContrast, legiblePixels = legible)

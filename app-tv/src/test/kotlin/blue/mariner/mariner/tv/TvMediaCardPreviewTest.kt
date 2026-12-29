@@ -22,19 +22,9 @@ import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.tv.browse.TvBrowseUiState
-import blue.mariner.mariner.tv.browse.TvEntriesState
-import blue.mariner.mariner.tv.browse.TvLibrariesState
-import blue.mariner.mariner.tv.browse.TvLibraryUi
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
 import blue.mariner.mariner.tv.home.TvHomeCardUi
-import blue.mariner.mariner.tv.home.TvHomeContentUi
-import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
-import blue.mariner.mariner.tv.home.TvHomeState
-import blue.mariner.mariner.tv.home.TvHomeUiState
 import java.io.ByteArrayOutputStream
 import java.io.File
 import org.junit.After
@@ -56,16 +46,8 @@ class TvMediaCardPreviewTest {
 
     @After
     fun reset() {
-        shared.setFetcher(null)
-        shared.setNamespace(null)
-        shared.clear()
-        MarinerThemeRuntime.reset()
+        resetTvArtwork()
     }
-
-    private val longTitle = (
-        "Arrival at the Harbor Lantern Arrival at the Harbor Lantern " +
-            "Arrival at the Harbor Lantern Arrival at the Harbor Lantern"
-        )
 
     private fun configureArtwork() {
         shared.configure("tv-media-card-preview") { path, _ ->
@@ -131,7 +113,7 @@ class TvMediaCardPreviewTest {
         ),
         TvHomeCardUi(
             id = "long",
-            title = longTitle,
+            title = LONG_CARD_TITLE,
             kind = TvEntryKind.Item,
             subtitle = "2016",
             metadata = "1h 56m",
@@ -160,7 +142,7 @@ class TvMediaCardPreviewTest {
 
     private fun browseEntries(): List<TvEntryUi> = listOf(
         TvEntryUi("e1", TvEntryKind.Item, "Arrival", subtitle = "2016"),
-        TvEntryUi("e2", TvEntryKind.Item, longTitle, subtitle = "2016", metadata = "1h 56m"),
+        TvEntryUi("e2", TvEntryKind.Item, LONG_CARD_TITLE, subtitle = "2016", metadata = "1h 56m"),
         TvEntryUi("e3", TvEntryKind.Item, "Missing Film", subtitle = "2016"),
         TvEntryUi("e4", TvEntryKind.Item, "The Silent Orbit", subtitle = "2016"),
         TvEntryUi("e5", TvEntryKind.Item, "The Last Lighthouse", subtitle = "2021"),
@@ -175,177 +157,77 @@ class TvMediaCardPreviewTest {
         TvEntryUi("e8", TvEntryKind.Item, "Amber Coast", subtitle = "2017")
     )
 
-    private fun setHome(
-        cards: List<TvHomeCardUi>,
-        fontScale: Float,
-        displayName: String = "Alex",
-        rowTitle: String = "Featured"
-    ) {
+    private fun renderPreview(fontScale: Float, content: @Composable () -> Unit) {
+        configureArtwork()
         composeRule.setContent {
-            val density = LocalDensity.current
-            val content: @Composable () -> Unit = {
+            val screen: @Composable () -> Unit = {
                 MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        TvHomeScreen(
-                            state = TvHomeUiState(
-                                displayName = displayName,
-                                state = TvHomeState.Loaded(
-                                    TvHomeContentUi(
-                                        rows = listOf(
-                                            TvHomeRowUi(
-                                                key = "featured",
-                                                title = rowTitle,
-                                                cards = cards
-                                            )
-                                        ),
-                                        hasLibraries = true
-                                    )
-                                )
-                            ),
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
+                    Box(Modifier.fillMaxSize().background(MarinerPalette.Background)) {
+                        content()
                     }
                 }
             }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density = density.density, fontScale = fontScale)
-                ) {
-                    content()
-                }
+            if (fontScale == 1f) {
+                screen()
             } else {
-                content()
+                CompositionLocalProvider(
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                    content = screen
+                )
             }
         }
         composeRule.waitForIdle()
     }
 
-    private fun setBrowse(
-        entries: List<TvEntryUi>,
-        fontScale: Float,
-        libraryName: String = "Movies"
-    ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        BrowseScreenFixture(
-                            state = TvBrowseUiState(
-                                libraries = TvLibrariesState.Loaded(emptyList()),
-                                selectedLibrary = TvLibraryUi(
-                                    "lib-1",
-                                    libraryName,
-                                    "movie",
-                                    libraryName,
-                                    "Items: 13"
-                                ),
-                                entries = TvEntriesState.Loaded(
-                                    entries = entries,
-                                    total = entries.size.toLong(),
-                                    nextOffset = entries.size.toLong(),
-                                    hasMore = false
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density = density.density, fontScale = fontScale)
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
+    private fun previewHome(name: String, fontScale: Float, rtl: Boolean = false) {
+        val state = cardShelf(if (rtl) rtlHomeCards() else homeCards(), rtl)
+        renderPreview(fontScale) { HomeTestScreen(state) }
+        waitForArtwork(
+            "/preview/arrival.png",
+            "/preview/long.png",
+            "/preview/progress.png",
+            "/preview/orbit.png"
+        )
+        capturePreview(name)
+    }
+
+    private fun previewBrowse(name: String, fontScale: Float, rtl: Boolean = false) {
+        val entries = if (rtl) rtlBrowseEntries() else browseEntries()
+        val paths = entries.indices.map { "/preview/browse-$it.png" }
+        val state = cardGrid(
+            entries.mapIndexed { index, entry ->
+                entry.copy(hasArtwork = true, posterPath = paths[index])
+            },
+            libraryName = if (rtl) "أفلام" else "Movies"
+        )
+        renderPreview(fontScale) { BrowseScreenFixture(state) }
+        waitForArtwork(*paths.toTypedArray())
+        capturePreview(name)
     }
 
     @Test
     fun `renders populated home shelf previews for short and long titles`() {
-        configureArtwork()
-        setHome(homeCards(), fontScale = 1f)
-        waitForArtwork(
-            "/preview/arrival.png",
-            "/preview/long.png",
-            "/preview/progress.png",
-            "/preview/orbit.png"
-        )
-        capturePreview("home_short_long_normal.png")
+        previewHome("home_short_long_normal.png", 1f)
     }
 
     @Test
     fun `renders populated home shelf previews at large text`() {
-        configureArtwork()
-        setHome(homeCards(), fontScale = 1.5f)
-        waitForArtwork(
-            "/preview/arrival.png",
-            "/preview/long.png",
-            "/preview/progress.png",
-            "/preview/orbit.png"
-        )
-        capturePreview("home_short_long_large_text.png")
+        previewHome("home_short_long_large_text.png", 1.5f)
     }
 
     @Test
     fun `renders populated home shelf previews at 200 percent text`() {
-        configureArtwork()
-        setHome(homeCards(), fontScale = 2f)
-        waitForArtwork(
-            "/preview/arrival.png",
-            "/preview/long.png",
-            "/preview/progress.png",
-            "/preview/orbit.png"
-        )
-        capturePreview("home_short_long_large_text_200.png")
+        previewHome("home_short_long_large_text_200.png", 2f)
     }
 
     @Test
     fun `renders populated browse grid previews for short and long titles`() {
-        val entries = browseEntries()
-        configureArtwork()
-        setBrowse(
-            entries.mapIndexed { index, entry ->
-                entry.copy(
-                    hasArtwork = true,
-                    posterPath = "/preview/browse-$index.png"
-                )
-            },
-            fontScale = 1f
-        )
-        waitForArtwork(*entries.indices.map { "/preview/browse-$it.png" }.toTypedArray())
-        capturePreview("browse_short_long_normal.png")
+        previewBrowse("browse_short_long_normal.png", 1f)
     }
 
     @Test
     fun `renders populated browse grid previews at large text`() {
-        val entries = browseEntries()
-        configureArtwork()
-        setBrowse(
-            entries.mapIndexed { index, entry ->
-                entry.copy(
-                    hasArtwork = true,
-                    posterPath = "/preview/browse-$index.png"
-                )
-            },
-            fontScale = 1.5f
-        )
-        waitForArtwork(*entries.indices.map { "/preview/browse-$it.png" }.toTypedArray())
-        capturePreview("browse_short_long_large_text.png")
+        previewBrowse("browse_short_long_large_text.png", 1.5f)
     }
 
     private fun rtlHomeCards(): List<TvHomeCardUi> {
@@ -415,94 +297,30 @@ class TvMediaCardPreviewTest {
 
     @Test
     fun `renders populated browse grid previews at 200 percent text`() {
-        val entries = browseEntries()
-        configureArtwork()
-        setBrowse(
-            entries = entries.mapIndexed { index, entry ->
-                entry.copy(
-                    hasArtwork = true,
-                    posterPath = "/preview/browse-$index.png"
-                )
-            },
-            fontScale = 2f
-        )
-        waitForArtwork(*entries.indices.map { "/preview/browse-$it.png" }.toTypedArray())
-        capturePreview("browse_short_long_large_text_200.png")
+        previewBrowse("browse_short_long_large_text_200.png", 2f)
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `renders populated rtl home shelf preview at large text`() {
-        configureArtwork()
-        setHome(
-            cards = rtlHomeCards(),
-            fontScale = 1.5f,
-            displayName = "أليكس",
-            rowTitle = "مميز"
-        )
-        waitForArtwork(
-            "/preview/arrival.png",
-            "/preview/long.png",
-            "/preview/progress.png",
-            "/preview/orbit.png"
-        )
-        capturePreview("home_short_long_rtl_large_text.png")
+        previewHome("home_short_long_rtl_large_text.png", 1.5f, rtl = true)
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `renders populated rtl home shelf preview at 200 percent text`() {
-        configureArtwork()
-        setHome(
-            cards = rtlHomeCards(),
-            fontScale = 2f,
-            displayName = "أليكس",
-            rowTitle = "مميز"
-        )
-        waitForArtwork(
-            "/preview/arrival.png",
-            "/preview/long.png",
-            "/preview/progress.png",
-            "/preview/orbit.png"
-        )
-        capturePreview("home_short_long_rtl_large_text_200.png")
+        previewHome("home_short_long_rtl_large_text_200.png", 2f, rtl = true)
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `renders populated rtl browse grid preview at large text`() {
-        val entries = rtlBrowseEntries()
-        configureArtwork()
-        setBrowse(
-            entries = entries.mapIndexed { index, entry ->
-                entry.copy(
-                    hasArtwork = true,
-                    posterPath = "/preview/browse-$index.png"
-                )
-            },
-            fontScale = 1.5f,
-            libraryName = "أفلام"
-        )
-        waitForArtwork(*entries.indices.map { "/preview/browse-$it.png" }.toTypedArray())
-        capturePreview("browse_short_long_rtl_large_text.png")
+        previewBrowse("browse_short_long_rtl_large_text.png", 1.5f, rtl = true)
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp")
     fun `renders populated rtl browse grid preview at 200 percent text`() {
-        val entries = rtlBrowseEntries()
-        configureArtwork()
-        setBrowse(
-            entries = entries.mapIndexed { index, entry ->
-                entry.copy(
-                    hasArtwork = true,
-                    posterPath = "/preview/browse-$index.png"
-                )
-            },
-            fontScale = 2f,
-            libraryName = "أفلام"
-        )
-        waitForArtwork(*entries.indices.map { "/preview/browse-$it.png" }.toTypedArray())
-        capturePreview("browse_short_long_rtl_large_text_200.png")
+        previewBrowse("browse_short_long_rtl_large_text_200.png", 2f, rtl = true)
     }
 }

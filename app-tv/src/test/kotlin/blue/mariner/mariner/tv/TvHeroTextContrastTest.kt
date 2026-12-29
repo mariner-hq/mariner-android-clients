@@ -5,19 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
@@ -28,8 +24,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.tv.components.TV_HERO_TEXT_MIN_SCRIM_ALPHA
 import blue.mariner.mariner.tv.components.resolveTvHeroMediaColors
@@ -38,21 +32,16 @@ import blue.mariner.mariner.tv.discovery.TV_DETAIL_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.discovery.TV_DETAIL_TITLE_TEST_TAG
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEntryKind
-import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_SOURCE_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -166,251 +155,108 @@ class TvHeroTextContrastTest {
 
     @Test
     fun `home full shell hero glyphs keep rendered contrast over photos and themes`() {
-        val photos = loadReferencePhotos()
-        recordPhotos(photos)
-        val requested = configureArtwork(photos)
-        var state by mutableStateOf(homeState(ArtCase.Missing))
-        var focusManager: FocusManager? = null
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    focusManager = LocalFocusManager.current
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        TvHomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        var baselineTitle: Rect? = null
-        var baselinePlay: Rect? = null
-        for (scenario in tvContrastCases()) {
-            composeRule.applyTheme(scenario.snapshot)
-            for (art in ArtCase.entries) {
-                state = homeState(art)
-                composeRule.waitForIdle()
-                if (art.hasArtwork) composeRule.waitForArtwork(requested)
-                composeRule.waitForIdle()
-                val image = captureRoot()
-                val tag = "${scenario.name}_${art.label}"
-                captureProof("home_$tag.png", image)
-                composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
-                val titleBounds = composeRule
-                    .onNodeWithText(HERO_TITLE, useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .boundsInRoot
-                val playBounds = boundsInRoot(TV_HOME_PLAY_TEST_TAG)
-                if (baselineTitle == null) {
-                    baselineTitle = titleBounds
-                    baselinePlay = playBounds
-                } else {
-                    assertEquals("$tag hero title bounds", baselineTitle, titleBounds)
-                    assertEquals("$tag hero play bounds", baselinePlay, playBounds)
-                }
-                val targets = listOf(
-                    GlyphTarget(
-                        name = "display name",
-                        node = composeRule.onNodeWithText("Alex", useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "source label",
-                        node = composeRule.onNodeWithTag(
-                            TV_HOME_SOURCE_TEST_TAG,
-                            useUnmergedTree = true
-                        ),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "title",
-                        node = composeRule.onNodeWithText(HERO_TITLE, useUnmergedTree = true),
-                        minimumContrast = 3f
-                    ),
-                    GlyphTarget(
-                        name = "metadata",
-                        node = composeRule.onNodeWithText("2016", useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "progress",
-                        node = composeRule.onNodeWithText(
-                            context.getString(R.string.tvHome_progress, 42),
-                            useUnmergedTree = true
-                        ),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "minutes",
-                        node = composeRule.onNodeWithText(
-                            context.getString(R.string.tvHome_minutesLeft, 35),
-                            useUnmergedTree = true
-                        ),
-                        minimumContrast = 4.5f
-                    )
-                )
-                for (target in targets) {
-                    val measurement = measureGlyph(image, target)
-                    recorded["home $tag ${target.name}"] = measurement.toMap(target.minimumContrast)
-                    assertTrue(
-                        "home $tag ${target.name} contrast ${measurement.contrast} " +
-                            "must be >= ${target.minimumContrast}; " +
-                            "glyphs=${measurement.glyphPixels} bounds=${measurement.bounds}",
-                        measurement.contrast >= target.minimumContrast
-                    )
-                    assertTrue(
-                        "home $tag ${target.name} must render legible glyph pixels",
-                        measurement.glyphPixels >= MIN_GLYPH_PIXELS
-                    )
-                }
-                if (art == ArtCase.Bright) {
-                    assertFocalArtPreserved(label = "home $tag", image = image)
-                }
-            }
-        }
-        composeRule.runOnIdle { focusManager?.clearFocus(force = true) }
-        writeContrastMetrics(
-            "tv-hero-contrast-previews",
-            "measurements-home-hero-text.json",
-            recorded
-        )
+        val title = text(HERO_TITLE)
+        assertHeroContrast(
+            screen = "home",
+            playTag = TV_HOME_PLAY_TEST_TAG,
+            title = title,
+            targets = listOf(
+                GlyphTarget("display name", text("Alex")),
+                GlyphTarget("source label", tagged(TV_HOME_SOURCE_TEST_TAG)),
+                GlyphTarget("title", title, 3f),
+                GlyphTarget("metadata", text("2016")),
+                GlyphTarget("progress", text(context.getString(R.string.tvHome_progress, 42))),
+                GlyphTarget("minutes", text(context.getString(R.string.tvHome_minutesLeft, 35)))
+            ),
+            stateFor = ::homeState
+        ) { ContrastHome(it) }
     }
 
     @Test
     fun `detail full shell hero glyphs keep rendered contrast over photos and themes`() {
+        val title = tagged(TV_DETAIL_TITLE_TEST_TAG)
+        assertHeroContrast(
+            screen = "detail",
+            playTag = TV_DETAIL_PLAY_TEST_TAG,
+            title = title,
+            targets = listOf(
+                GlyphTarget("back", text(context.getString(R.string.tvCommon_back))),
+                GlyphTarget(
+                    "eyebrow",
+                    text(context.getString(R.string.tvDetail_episodeNumber, 3L))
+                ),
+                GlyphTarget("title", title, 3f),
+                GlyphTarget("metadata", tagged(TV_DETAIL_METADATA_TEST_TAG)),
+                GlyphTarget("genres", text("Science fiction, Drama")),
+                GlyphTarget("overview", text(HERO_OVERVIEW))
+            ),
+            stateFor = ::itemDetailState
+        ) { ContrastDetail(it) }
+    }
+
+    private fun text(value: String) = composeRule.onNodeWithText(value, useUnmergedTree = true)
+
+    private fun tagged(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+
+    private fun <T> assertHeroContrast(
+        screen: String,
+        playTag: String,
+        title: SemanticsNodeInteraction,
+        targets: List<GlyphTarget>,
+        stateFor: (ArtCase) -> T,
+        content: @Composable (T) -> Unit
+    ) {
         val photos = loadReferencePhotos()
         recordPhotos(photos)
         val requested = configureArtwork(photos)
-        var state by mutableStateOf(itemDetailState(ArtCase.Missing))
-        var focusManager: FocusManager? = null
-        val backLabel = context.getString(R.string.tvCommon_back)
-        val eyebrow = context.getString(R.string.tvDetail_episodeNumber, 3L)
-        val genres = "Science fiction, Drama"
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    focusManager = LocalFocusManager.current
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        TvItemDetailScreen(
-                            state = state,
-                            onBack = {},
-                            onRetry = {},
-                            onPlay = { _, _ -> }
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        var state by mutableStateOf(stateFor(ArtCase.Missing))
+        val focusManager = composeRule.setContrastShell { content(state) }
         var baselineTitle: Rect? = null
         var baselinePlay: Rect? = null
         for (scenario in tvContrastCases()) {
             composeRule.applyTheme(scenario.snapshot)
             for (art in ArtCase.entries) {
-                state = itemDetailState(art)
+                state = stateFor(art)
                 composeRule.waitForIdle()
                 if (art.hasArtwork) composeRule.waitForArtwork(requested)
                 composeRule.waitForIdle()
                 val image = captureRoot()
                 val tag = "${scenario.name}_${art.label}"
-                captureProof("detail_$tag.png", image)
-                composeRule.onNodeWithTag(TV_DETAIL_PLAY_TEST_TAG).assertIsFocused()
-                val titleBounds = composeRule
-                    .onNodeWithTag(TV_DETAIL_TITLE_TEST_TAG, useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .boundsInRoot
-                val playBounds = boundsInRoot(TV_DETAIL_PLAY_TEST_TAG)
+                captureProof("${screen}_$tag.png", image)
+                composeRule.onNodeWithTag(playTag).assertIsFocused()
+                val titleBounds = title.fetchSemanticsNode().boundsInRoot
+                val playBounds = boundsInRoot(playTag)
                 if (baselineTitle == null) {
                     baselineTitle = titleBounds
                     baselinePlay = playBounds
                 } else {
-                    assertEquals("$tag detail title bounds", baselineTitle, titleBounds)
-                    assertEquals("$tag detail play bounds", baselinePlay, playBounds)
+                    assertEquals("$tag $screen title bounds", baselineTitle, titleBounds)
+                    assertEquals("$tag $screen play bounds", baselinePlay, playBounds)
                 }
-                val targets = listOf(
-                    GlyphTarget(
-                        name = "back",
-                        node = composeRule.onNodeWithText(backLabel, useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "eyebrow",
-                        node = composeRule.onNodeWithText(eyebrow, useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "title",
-                        node = composeRule.onNodeWithTag(
-                            TV_DETAIL_TITLE_TEST_TAG,
-                            useUnmergedTree = true
-                        ),
-                        minimumContrast = 3f
-                    ),
-                    GlyphTarget(
-                        name = "metadata",
-                        node = composeRule.onNodeWithTag(
-                            TV_DETAIL_METADATA_TEST_TAG,
-                            useUnmergedTree = true
-                        ),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "genres",
-                        node = composeRule.onNodeWithText(genres, useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    ),
-                    GlyphTarget(
-                        name = "overview",
-                        node = composeRule.onNodeWithText(HERO_OVERVIEW, useUnmergedTree = true),
-                        minimumContrast = 4.5f
-                    )
-                )
                 for (target in targets) {
                     val measurement = measureGlyph(image, target)
-                    recorded["detail $tag ${target.name}"] =
+                    recorded["$screen $tag ${target.name}"] =
                         measurement.toMap(target.minimumContrast)
                     assertTrue(
-                        "detail $tag ${target.name} contrast ${measurement.contrast} " +
+                        "$screen $tag ${target.name} contrast ${measurement.contrast} " +
                             "must be >= ${target.minimumContrast}; " +
                             "glyphs=${measurement.glyphPixels} bounds=${measurement.bounds}",
                         measurement.contrast >= target.minimumContrast
                     )
                     assertTrue(
-                        "detail $tag ${target.name} must render legible glyph pixels",
+                        "$screen $tag ${target.name} must render legible glyph pixels",
                         measurement.glyphPixels >= MIN_GLYPH_PIXELS
                     )
                 }
                 if (art == ArtCase.Bright) {
-                    assertFocalArtPreserved(label = "detail $tag", image = image)
+                    assertFocalArtPreserved(label = "$screen $tag", image = image)
                 }
             }
         }
-        composeRule.runOnIdle { focusManager?.clearFocus(force = true) }
+        composeRule.runOnIdle { focusManager.clearFocus(force = true) }
         writeContrastMetrics(
             "tv-hero-contrast-previews",
-            "measurements-detail-hero-text.json",
+            "measurements-$screen-hero-text.json",
             recorded
         )
     }
@@ -583,7 +429,7 @@ class TvHeroTextContrastTest {
     private data class GlyphTarget(
         val name: String,
         val node: SemanticsNodeInteraction,
-        val minimumContrast: Float
+        val minimumContrast: Float = 4.5f
     )
 
     private data class GlyphMeasurement(

@@ -562,6 +562,10 @@ that crosses the cap.
   account and worker setup. Tests interleave retries, late progress, restore
   and purge with active transfers, including purge after rename but before
   publication and session expiry during remote deletion.
+- Mobile HLS tests deliver a late reader after account replacement with the
+  same server session ID. Native trickplay bitmap tests use the framework
+  `Application` so they cannot initialize the production graph before a
+  system-bar test launches `MainActivity` in the same Robolectric sandbox.
 - M5 player-extras tests cover subtitle API/preview bounds/tolerant trickplay
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in
@@ -902,7 +906,9 @@ that crosses the cap.
   and `app-tv/build/outputs/amazon` for Amazon. This keeps simultaneous
   test tasks from truncating each other's evidence.
 - TV visual suites share overscan, text layout, focus-ring pixel and contrast
-  measurements in `TvVisualFixture`. `TvHomeVisualFixture` shares the Home
+  measurements in `TvVisualFixture`. `TvContrastFixture` renders the production
+  shell and `TvMediaCardFixture` supplies matching shelf and grid state to
+  geometry and preview tests. `TvHomeVisualFixture` shares the Home
   shell, remote input, shelf pivot and safe-crop checks across suites.
   `TvDetailFixture` shares the Detail host and focus checks. Home and Detail
   previews use `TvArtworkFixture` to select photos by scene so concurrent

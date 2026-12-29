@@ -66,7 +66,7 @@ private fun PlaybackSessionController.updateSubtitleRendering(itemId: String) {
         lifecycle.parked == null &&
         machine.phase == PlaybackPhase.Ready
     ) {
-        restartForSubtitleChange(itemId)
+        restartSource(itemId, currentPositionMs(), lifecycle.playIntent && !lifecycle.backgrounded)
     } else {
         publishState()
     }

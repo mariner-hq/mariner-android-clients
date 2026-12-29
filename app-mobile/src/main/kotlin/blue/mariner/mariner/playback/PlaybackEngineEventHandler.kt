@@ -1,112 +1,94 @@
 package blue.mariner.mariner.playback
 
-import android.content.Context
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
+import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.AccountIdentity
-
-/** Host operations used by [PlaybackEngineEventHandler] without owning UI state. */
-internal interface PlaybackEngineEventHost {
-    fun isBackgrounded(): Boolean
-    fun isDirectPlayback(): Boolean
-    fun hasFallenBack(): Boolean
-    fun currentAbsolutePositionMs(): Long
-    fun currentPlayIntent(): Boolean
-    fun isReadyPhase(): Boolean
-    fun isLoadingOrReadyPhase(): Boolean
-    fun observedAccount(): AccountIdentity?
-    fun setBuffering(value: Boolean)
-    fun setPlayIntent(value: Boolean)
-    fun applyPhase(event: PlaybackPhaseEvent)
-    fun publishState()
-    fun onReadyForPendingSubtitleSelection()
-    fun onPlaybackEnded()
-    fun requestFinalSave()
-    fun requestPeriodicSave()
-    fun isEnginePlaying(): Boolean
-    fun pauseEngine()
-    fun startFallback(positionMs: Long, playWhenReady: Boolean)
-    fun failPlayback(message: String)
-    fun routeEngineUnauthorized(account: AccountIdentity?)
-}
 
 /** Maps engine events to state transitions, progress saves and typed failure text. */
 internal class PlaybackEngineEventHandler(
-    private val host: PlaybackEngineEventHost,
-    private val errorMessages: MarinerErrorMessages,
-    private val context: Context
+    private val host: PlaybackSessionController,
+    private val errorMessages: MarinerErrorMessages
 ) {
+    var buffering = false
+        private set
+
+    fun reset() {
+        buffering = false
+    }
+
     fun handleTick() {
-        if (!host.isReadyPhase()) return
+        if (!host.machine.phase.isReady) return
         host.publishState()
-        if (host.currentPlayIntent() && host.isEnginePlaying()) {
-            host.requestPeriodicSave()
+        if (host.lifecycle.playIntent && host.playbackEngine.isPlaying()) {
+            host.requestCurrentProgressSave(host.scope, PlaybackProgressTrigger.Periodic)
         }
     }
 
     fun handle(event: PlaybackEngineEvent) {
         when (event) {
             PlaybackEngineEvent.Ready -> {
-                host.setBuffering(false)
-                host.applyPhase(PlaybackPhaseEvent.ItemReady)
-                host.onReadyForPendingSubtitleSelection()
+                buffering = false
+                host.machine.apply(PlaybackPhaseEvent.ItemReady)
+                host.applyPendingSubtitleSelection()
                 host.publishState()
             }
             PlaybackEngineEvent.Playing -> handlePlaying()
             PlaybackEngineEvent.Paused -> {
-                host.setPlayIntent(false)
-                if (host.isReadyPhase()) host.requestFinalSave()
+                host.lifecycle.setPlayIntent(false)
+                if (host.machine.phase.isReady) {
+                    host.requestCurrentProgressSave(host.scope, PlaybackProgressTrigger.Final)
+                }
                 host.publishState()
             }
             PlaybackEngineEvent.Buffering -> {
                 if (host.isLoadingOrReadyPhase()) {
-                    host.setBuffering(true)
+                    buffering = true
                     host.publishState()
                 }
             }
             PlaybackEngineEvent.Ended -> {
-                host.setBuffering(false)
-                host.setPlayIntent(false)
-                host.applyPhase(PlaybackPhaseEvent.End)
-                host.onPlaybackEnded()
+                buffering = false
+                host.lifecycle.setPlayIntent(false)
+                host.machine.apply(PlaybackPhaseEvent.End)
+                host.extras.onPlaybackEnded()
                 host.publishState()
-                host.requestFinalSave()
+                host.requestCurrentProgressSave(host.scope, PlaybackProgressTrigger.Final)
             }
             is PlaybackEngineEvent.Failed -> handleFailure(event)
         }
     }
 
     private fun handlePlaying() {
-        if (host.isBackgrounded()) {
-            host.setPlayIntent(false)
-            host.pauseEngine()
+        if (host.lifecycle.backgrounded) {
+            host.lifecycle.setPlayIntent(false)
+            host.playbackEngine.pause()
             host.publishState()
             return
         }
-        host.setBuffering(false)
-        host.setPlayIntent(true)
-        host.applyPhase(PlaybackPhaseEvent.ItemReady)
+        buffering = false
+        host.lifecycle.setPlayIntent(true)
+        host.machine.apply(PlaybackPhaseEvent.ItemReady)
         host.publishState()
     }
 
     private fun handleFailure(event: PlaybackEngineEvent.Failed) {
         if (event.unauthorized || event.statusCode == HTTP_UNAUTHORIZED) {
-            host.routeEngineUnauthorized(host.observedAccount())
+            val account = host.observedAccount
+            if (account == null || host.isCurrentAccount(account)) {
+                host.handleUnauthorizedFailure()
+            } else {
+                host.failPlayback(host.context.getString(R.string.playback_errorMessage))
+            }
             return
         }
-        if (host.isDirectPlayback() && !host.hasFallenBack()) {
-            val position = host.currentAbsolutePositionMs()
-            val shouldPlay = host.currentPlayIntent() && !host.isBackgrounded()
-            host.startFallback(position, shouldPlay)
-            return
-        }
+        if (host.tryDirectFallback()) return
         val status = event.statusCode
         val message = if (status != null) {
             errorMessages.playbackMessage(MarinerError.Server(status, code = event.code))
         } else {
-            context.getString(R.string.playback_errorMessage)
+            host.context.getString(R.string.playback_errorMessage)
         }
         host.failPlayback(message)
     }

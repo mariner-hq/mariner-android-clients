@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import android.app.Activity
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
@@ -33,43 +32,19 @@ class PlaybackBackgroundRecoveryTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun hlsResponse(
-        request: HlsStartRequest,
-        index: Int,
-        durationSeconds: Double = 100.0
-    ): HlsSessionResponse = HlsSessionResponse(
-        sessionId = "session-$index",
-        masterPlaylistUrl = "/api/v1/hls/session-$index/master.m3u8",
-        activeTiers = listOf("720p"),
-        durationSeconds = durationSeconds,
-        startSeconds = request.startSeconds ?: 0.0,
-        deliveredMode = "sdr_tone_mapped"
-    )
-
-    private fun hlsGateway(startedAtSeconds: Double = 10.0): FakePlaybackGateway =
-        FakePlaybackGateway().apply {
-            technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-            playbackStateHandler = {
-                samplePlaybackState(
-                    positionSeconds = startedAtSeconds,
-                    durationSeconds = 100.0
-                )
-            }
+    private fun numberedSessions(startedAtSeconds: Double = 10.0): FakePlaybackGateway =
+        hlsGateway(startedAtSeconds).apply {
             startHlsHandler = { request ->
-                hlsResponse(request, startHlsRequests.size)
+                hlsResponse(request, "session-${startHlsRequests.size}")
             }
         }
 
     @Test
     fun `background during hls playback detaches reader and explicit play rebuilds fresh source`() =
         runTest {
-            val gateway = hlsGateway()
+            val gateway = numberedSessions()
             val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine
-            )
+            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
             viewModel.load("item-1", "Adaptive")
             awaitCondition { engine.prepares.size == 1 }
             assertEquals(10.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
@@ -135,7 +110,7 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `background during hls resolution defers session start until explicit play`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val infoStarted = CompletableDeferred<Unit>()
         val releaseInfo = CompletableDeferred<Unit>()
         gateway.technicalInfoHandler = {
@@ -144,11 +119,7 @@ class PlaybackBackgroundRecoveryTest {
             sampleTechnicalInfo(probeState = "pending")
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { infoStarted.isCompleted }
 
@@ -173,27 +144,16 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `close during in-flight hls start ends late session`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
         gateway.startHlsHandler = { request ->
             startEntered.complete(Unit)
             releaseStart.await()
-            HlsSessionResponse(
-                sessionId = "late-close-session",
-                masterPlaylistUrl = "/api/v1/hls/late-close-session/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
+            hlsResponse(request, "late-close-session")
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { startEntered.isCompleted }
 
@@ -209,7 +169,7 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `background during in-flight hls start ends late session for fresh play`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
         var calls = 0
@@ -218,24 +178,13 @@ class PlaybackBackgroundRecoveryTest {
             if (calls == 1) {
                 startEntered.complete(Unit)
                 releaseStart.await()
-                HlsSessionResponse(
-                    sessionId = "late-session",
-                    masterPlaylistUrl = "/api/v1/hls/late-session/master.m3u8",
-                    activeTiers = listOf("720p"),
-                    durationSeconds = 100.0,
-                    startSeconds = request.startSeconds ?: 0.0,
-                    deliveredMode = "sdr_tone_mapped"
-                )
+                hlsResponse(request, "late-session")
             } else {
-                hlsResponse(request, calls)
+                hlsResponse(request, "session-$calls")
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { startEntered.isCompleted }
         assertTrue(engine.prepares.isEmpty())
@@ -261,17 +210,11 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `seek while parked updates retained position and explicit play starts there`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         engine.positionMs = 10_000L
 
         viewModel.onBackground()
@@ -295,17 +238,11 @@ class PlaybackBackgroundRecoveryTest {
     @Test
     fun `paused hls stays paused across background and explicit play resumes at position`() =
         runTest {
-            val gateway = hlsGateway()
+            val gateway = numberedSessions()
             val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine
-            )
+            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
             viewModel.load("item-1", "Adaptive")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
-            viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+            viewModel.readyFirstSource(engine)
             engine.positionMs = 20_000L
 
             viewModel.togglePlayPause()
@@ -333,7 +270,7 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `subtitle choice survives background rebuild`() = runTest {
-        val gateway = hlsGateway(startedAtSeconds = 0.0)
+        val gateway = numberedSessions(startedAtSeconds = 0.0)
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true),
@@ -346,11 +283,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -383,7 +316,7 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `burn in subtitle choice survives background rebuild`() = runTest {
-        val gateway = hlsGateway(startedAtSeconds = 0.0)
+        val gateway = numberedSessions(startedAtSeconds = 0.0)
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(
@@ -395,11 +328,7 @@ class PlaybackBackgroundRecoveryTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { engine.prepares.size == 1 }
         viewModel.uiState.awaitState { it.extras.subtitles is PlaybackSubtitlesUi.Loaded }
@@ -428,17 +357,11 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `repeated background stops and close after park are idempotent`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         engine.positionMs = 32_000L
 
         viewModel.onBackground()
@@ -467,7 +390,7 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `account switch while parked clears source and does not rebuild`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
         val viewModel = mainDispatcherRule.createPlaybackViewModel(
@@ -477,9 +400,7 @@ class PlaybackBackgroundRecoveryTest {
             engine = engine
         )
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         engine.positionMs = 22_000L
         viewModel.onBackground()
         awaitCondition { gateway.endHlsRequests.size == 1 }
@@ -499,20 +420,13 @@ class PlaybackBackgroundRecoveryTest {
 
     @Test
     fun `account switch during in-flight hls start skips old owner cleanup`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val startEntered = CompletableDeferred<Unit>()
         val releaseStart = CompletableDeferred<Unit>()
         gateway.startHlsHandler = { request ->
             startEntered.complete(Unit)
             releaseStart.await()
-            HlsSessionResponse(
-                sessionId = "late-account-session",
-                masterPlaylistUrl = "/api/v1/hls/late-account-session/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
+            hlsResponse(request, "late-account-session")
         }
         val session = FakeSessionGateway()
         gateway.hlsOwnerProvider = { session.sessionState.value?.userId }
@@ -541,19 +455,51 @@ class PlaybackBackgroundRecoveryTest {
     }
 
     @Test
+    fun `late reader after account reset cannot release replacement with same session id`() =
+        runTest {
+            val session = FakeSessionGateway()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val gateway = hlsGateway().apply {
+                hlsOwnerProvider = { session.sessionState.value?.userId }
+                startHlsHandler = { request ->
+                    if (request.clientSessionId == "client-1") releaseFirst.await()
+                    hlsResponse(request, "shared")
+                }
+            }
+            val engine = FakePlaybackEngine()
+            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, session)
+            viewModel.load("item-1", "Adaptive")
+            awaitCondition { gateway.startHlsRequests.size == 1 }
+            session.sessionState.value = testSession(userId = "user-2", username = "other")
+            viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
+            viewModel.load("item-1", "Adaptive")
+            viewModel.readyFirstSource(engine)
+
+            releaseFirst.complete(Unit)
+            awaitCondition { gateway.rejectedHlsCleanups.isNotEmpty() }
+            assertEquals(
+                HlsEndRequest("shared", "client-1", "user-1"),
+                gateway.rejectedHlsCleanups.single()
+            )
+            assertTrue(gateway.endHlsRequests.isEmpty())
+            assertEquals(0, engine.releaseCount)
+            assertEquals(PlaybackUiPhase.Ready, viewModel.uiState.value.phase)
+
+            viewModel.close()
+            awaitCondition { gateway.endHlsRequests.isNotEmpty() }
+            val replacement = HlsEndRequest("shared", "client-2", "user-2")
+            assertEquals(replacement, gateway.endHlsRequests.single())
+            assertEquals(1, engine.releaseCount)
+        }
+
+    @Test
     fun `configuration change does not detach hls source`() = runTest {
-        val gateway = hlsGateway()
+        val gateway = numberedSessions()
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         engine.positionMs = 20_000L
 
         controller.configurationChange()
@@ -572,15 +518,9 @@ class PlaybackBackgroundRecoveryTest {
         runTest {
             val gateway = FakePlaybackGateway()
             val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine
-            )
+            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
             viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
-            viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+            viewModel.readyFirstSource(engine)
             engine.positionMs = 20_000L
 
             viewModel.onBackground()
@@ -610,11 +550,7 @@ class PlaybackBackgroundRecoveryTest {
                 OfflineLocalPlaybackState(itemId, 0.0, 100.0, false, 1L)
             }
             val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine
-            )
+            val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
             viewModel.load("item-1", "Offline")
             awaitCondition { engine.prepares.size == 1 }
             engine.emit(PlaybackEngineEvent.Ready)

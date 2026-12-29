@@ -1,5 +1,6 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import java.net.SocketTimeoutException
@@ -31,8 +32,10 @@ internal class PlaybackHlsLauncher(
     private val resources: PlaybackSessionResources,
     private val requestScope: CoroutineScope
 ) {
+    class ActiveHlsSession(val reader: HlsReader, val response: HlsSessionResponse)
+
     private sealed interface StartOutcome {
-        data class Started(val start: PlaybackHlsSessionStart) : StartOutcome
+        data class Started(val start: ActiveHlsSession) : StartOutcome
 
         data class Failed(val error: MarinerError) : StartOutcome
 
@@ -45,10 +48,8 @@ internal class PlaybackHlsLauncher(
         clientSessionId: String,
         hlsPlan: PlaybackPlan,
         subtitleTrackId: String?,
-        isCurrent: () -> Boolean,
-        onSessionStarted: (PlaybackHlsSessionStart) -> Unit = {},
-        onSessionDiscarded: (PlaybackHlsSessionStart) -> Unit = {}
-    ): PlaybackHlsSessionStart {
+        isCurrent: () -> Boolean
+    ): ActiveHlsSession {
         var retryIndex = 0
         while (true) {
             if (!isCurrent()) throw PlaybackAttemptException.Superseded()
@@ -88,13 +89,14 @@ internal class PlaybackHlsLauncher(
                                 watchLateStart(clientSessionId, startToken, deferred)
                                 StartOutcome.Failed(MarinerError.Network(SocketTimeoutException()))
                             }
-                            !isCurrent() -> {
-                                onSessionDiscarded(start)
-                                StartOutcome.Superseded
-                            }
                             else -> {
-                                onSessionStarted(start)
-                                StartOutcome.Started(start)
+                                val reader = start.reader(clientSessionId)
+                                if (isCurrent() && resources.attach(reader)) {
+                                    StartOutcome.Started(ActiveHlsSession(reader, start.response))
+                                } else {
+                                    resources.markLateStart(reader, startToken)
+                                    StartOutcome.Superseded
+                                }
                             }
                         }
                     } catch (error: MarinerError) {
@@ -105,7 +107,7 @@ internal class PlaybackHlsLauncher(
                         StartOutcome.Failed(error)
                     } finally {
                         if (!keepPending) {
-                            resources.markStartSettled(clientSessionId, startToken)
+                            resources.dropPending(clientSessionId, startToken)
                         }
                     }
                 }
@@ -184,15 +186,13 @@ internal class PlaybackHlsLauncher(
         deferred.invokeOnCompletion { cause ->
             if (cause == null) {
                 val start = deferred.getCompleted()
-                resources.markLateStart(
-                    clientSessionId = clientSessionId,
-                    token = token,
-                    sessionId = start.response.sessionId,
-                    cleanup = start.cleanup
-                )
+                resources.markLateStart(start.reader(clientSessionId), token)
             }
         }
     }
+
+    private fun PlaybackHlsSessionStart.reader(clientSessionId: String): HlsReader =
+        HlsReader(clientSessionId, response.sessionId, cleanup)
 
     private suspend fun reconcilePendingReaders(
         itemId: String,
@@ -220,19 +220,12 @@ internal class PlaybackHlsLauncher(
                 ) ?: continue
                 var claimOpen = true
                 try {
-                    val knownSessionId = entry.sessionId
-                    val knownCleanup = entry.cleanup
-                    if (knownSessionId != null && knownCleanup != null) {
+                    val reader = entry.reader
+                    if (reader != null) {
                         val remaining = remainingMs(deadlineNanos)
                         if (remaining <= 0L) break
-                        val outcome = attemptHlsCleanup(
-                            cleanup = knownCleanup,
-                            sessionId = knownSessionId,
-                            clientSessionId = entry.clientSessionId,
-                            timeoutMs = minOf(
-                                timing.hlsDeleteTimeoutMs.coerceAtLeast(1L),
-                                remaining
-                            )
+                        val outcome = reader.delete(
+                            minOf(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L), remaining)
                         )
                         when (outcome) {
                             HlsCleanupOutcome.Settled -> {
@@ -289,16 +282,15 @@ internal class PlaybackHlsLauncher(
                     }
                     when {
                         start == null -> {
-                            resources.releasePendingClaim(entry.clientSessionId, claimToken)
+                            resources.markStartUnknown(entry.clientSessionId, claimToken)
                             claimOpen = false
                             watchLateStart(entry.clientSessionId, claimToken, deferred)
                             if (!isCurrent()) break
                         }
                         else -> {
-                            reconciled += resources.registerReconciledReader(
-                                entry.clientSessionId,
+                            reconciled += ReconciledReader(
                                 claimToken,
-                                start
+                                start.reader(entry.clientSessionId)
                             )
                             claimOpen = false
                             if (!isCurrent()) break
@@ -306,7 +298,7 @@ internal class PlaybackHlsLauncher(
                     }
                 } finally {
                     if (claimOpen) {
-                        resources.releasePendingClaim(entry.clientSessionId, claimToken)
+                        resources.markStartUnknown(entry.clientSessionId, claimToken)
                     }
                 }
             }

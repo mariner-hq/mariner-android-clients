@@ -1,5 +1,6 @@
 package blue.mariner.mariner.playback
 
+import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -520,9 +521,11 @@ class PlaybackTrickplayPlaybackTest {
     }
 }
 
+// Bitmap tests never drive the main looper. Keep production startup out of the
+// native graphics sandbox shared with MainActivity's system bar tests.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w360dp-h640dp")
+@Config(application = Application::class, qualifiers = "w360dp-h640dp")
 class AndroidTrickplayImageLoaderTest {
     @Test
     fun `decodes and crops sprite tile and rejects invalid bounds`() {

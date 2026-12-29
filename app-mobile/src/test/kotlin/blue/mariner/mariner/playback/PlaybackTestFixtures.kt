@@ -180,13 +180,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
         defaultUpdateResponse(itemId, request)
     }
     var startHlsHandler: suspend (HlsStartRequest) -> HlsSessionResponse = { request ->
-        HlsSessionResponse(
+        hlsResponse(
+            request,
             sessionId = "hls-session-${startHlsRequests.size}",
-            masterPlaylistUrl = "/api/v1/hls/session-${startHlsRequests.size}/master.m3u8",
-            activeTiers = listOf("720p"),
-            durationSeconds = 100.0,
-            startSeconds = request.startSeconds ?: 0.0,
-            deliveredMode = "sdr_tone_mapped"
+            masterUrl = "/api/v1/hls/session-${startHlsRequests.size}/master.m3u8"
         )
     }
     var endHlsHandler: suspend (String, String?) -> Unit = { _, _ -> }

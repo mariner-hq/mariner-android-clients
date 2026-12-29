@@ -1,8 +1,6 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackPhase
-import blue.mariner.mariner.core.playback.PlaybackPhaseEvent
-import kotlinx.coroutines.launch
 
 internal fun PlaybackSessionController.reloadSubtitles() {
     if (closed || localPlayback) return
@@ -13,34 +11,6 @@ internal fun PlaybackSessionController.reloadSubtitles() {
         force = true
     )
     publishState()
-}
-
-internal fun PlaybackSessionController.restartForSubtitleChange(itemId: String) {
-    val currentPlan = plan ?: return
-    if (machine.phase != PlaybackPhase.Ready) return
-    val targetMs = currentPositionMs()
-    val shouldPlay = lifecycle.playIntent && !lifecycle.backgrounded
-    val currentProbe = probe
-    val operation = ++generation
-    cancelAttemptCore()
-    buffering = false
-    lifecycle.beginAttempt(playWhenReady = shouldPlay)
-    lifecycle.useSource(playbackSourceOwner(currentPlan.mode, local = false))
-    preparer.clearSessionState()
-    machine.apply(PlaybackPhaseEvent.BeginLoading)
-    chosenStartPositionMs = targetMs
-    extras.releasePreviewResources()
-    publishState()
-    loadJob = attemptLauncher.launch(operation) {
-        val resolved = ResolvedPlayback(
-            probe = currentProbe,
-            plan = currentPlan,
-            resumeMs = targetMs,
-            knownDurationMs = timeline.knownDurationMs,
-            playWhenReady = shouldPlay
-        )
-        applyResolved(itemId, resolved, operation)
-    }
 }
 
 internal fun PlaybackSessionController.skipActiveMarker() {

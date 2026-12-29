@@ -1,9 +1,51 @@
 package blue.mariner.mariner.tv
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import blue.mariner.mariner.core.api.ResolvedTheme
+import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.tv.discovery.TvItemDetailState
+import blue.mariner.mariner.tv.home.TvHomeUiState
+import blue.mariner.mariner.tv.navigation.TvNavigationShell
+import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.File
 import org.json.JSONObject
+
+internal fun ComposeContentTestRule.setContrastShell(
+    content: @Composable () -> Unit
+): FocusManager {
+    var manager: FocusManager? = null
+    setContent {
+        MarinerTheme {
+            Box(Modifier.fillMaxSize().background(MarinerPalette.Background)) {
+                manager = LocalFocusManager.current
+                content()
+            }
+        }
+    }
+    waitForIdle()
+    return checkNotNull(manager)
+}
+
+@Composable
+internal fun ContrastHome(state: TvHomeUiState) {
+    HomeTestShell { HomeTestScreen(state) }
+}
+
+@Composable
+internal fun ContrastDetail(state: TvItemDetailState.Loaded) {
+    TvNavigationShell(selected = TvPrimaryDestination.Home, showRail = true, onSelectTab = {}) {
+        DetailTestScreen(state)
+    }
+}
 
 internal data class TvContrastCase(
     val name: String,

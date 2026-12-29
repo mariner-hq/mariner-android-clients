@@ -3,7 +3,6 @@ package blue.mariner.mariner.playback
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
@@ -25,29 +24,6 @@ class PlaybackHlsCleanupTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun sequentialClientIds(): PlaybackClientSessionIdProvider {
-        var next = 0
-        return PlaybackClientSessionIdProvider { "client-${++next}" }
-    }
-
-    private fun hlsResponse(
-        request: HlsStartRequest,
-        sessionId: String,
-        masterUrl: String = "/api/v1/hls/$sessionId/master.m3u8"
-    ): HlsSessionResponse = HlsSessionResponse(
-        sessionId = sessionId,
-        masterPlaylistUrl = masterUrl,
-        activeTiers = listOf("720p"),
-        durationSeconds = 100.0,
-        startSeconds = request.startSeconds ?: 0.0,
-        deliveredMode = "sdr_tone_mapped"
-    )
-
-    private fun hlsGateway(): FakePlaybackGateway = FakePlaybackGateway().apply {
-        technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        playbackStateHandler = { samplePlaybackState(positionSeconds = 10.0) }
-    }
-
     @Test
     fun `late start A after replacement B ready leaves B active until close`() = runTest {
         val gateway = hlsGateway()
@@ -67,19 +43,12 @@ class PlaybackHlsCleanupTest {
         val lateCleanupFinished = CompletableDeferred<Unit>()
         gateway.endHlsHandler = { _, _ -> lateCleanupFinished.complete(Unit) }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive A")
         awaitCondition { startAEntered.isCompleted }
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         assertEquals("client-2", gateway.startHlsRequests.last().clientSessionId)
 
         releaseA.complete(Unit)
@@ -130,19 +99,12 @@ class PlaybackHlsCleanupTest {
             if (clientId == "client-2") finalDetachFinished.complete(Unit)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive A")
         awaitCondition { startAEntered.isCompleted }
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         assertEquals(setOf("client-2"), readers.snapshot("shared-session"))
 
         releaseA.complete(Unit)
@@ -200,16 +162,9 @@ class PlaybackHlsCleanupTest {
             if (clientId == "client-2") finalDetachFinished.complete(Unit)
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
 
         viewModel.onBackground()
         awaitCondition { deleteStarted.isCompleted }
@@ -266,19 +221,12 @@ class PlaybackHlsCleanupTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive A")
         awaitCondition { playlistStarted.isCompleted }
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         assertEquals("session-1", gateway.endHlsRequests.single().sessionId)
 
         playlistGate.complete(Unit)
@@ -317,20 +265,12 @@ class PlaybackHlsCleanupTest {
         }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, session)
         viewModel.load("item-1", "Adaptive A")
         awaitCondition { startAEntered.isCompleted }
 
         viewModel.load("item-2", "Adaptive B")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
 
         releaseA.complete(Unit)
         awaitCondition { failureReturned.isCompleted }
@@ -373,15 +313,9 @@ class PlaybackHlsCleanupTest {
         val gateway = hlsGateway()
         gateway.hlsOwnerProvider = { "owner-A" }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
 
         viewModel.close()
         awaitCondition { gateway.endHlsRequests.size == 1 }
@@ -396,15 +330,9 @@ class PlaybackHlsCleanupTest {
         var owner = "owner-A"
         gateway.hlsOwnerProvider = { owner }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
 
         owner = "owner-B"
         viewModel.close()
@@ -433,13 +361,7 @@ class PlaybackHlsCleanupTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartTimeoutMs = 10_000L)
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds(),
-            timing = timing
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine, timing = timing)
         viewModel.load("item-1", "Adaptive")
         awaitCondition { startEntered.isCompleted }
 
@@ -475,16 +397,9 @@ class PlaybackHlsCleanupTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            clientSessionIdProvider = sequentialClientIds()
-        )
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
         viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        viewModel.readyFirstSource(engine)
         engine.positionMs = 42_000L
 
         mainDispatcherRule.clearPlaybackViewModel(viewModel)

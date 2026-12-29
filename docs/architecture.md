@@ -543,10 +543,10 @@ startup (Loading) parks the resolved start position without a final save.
 Foreground keeps that parked presentation, and explicit Play starts a fresh HLS
 reader at the retained position (direct and local sources keep their source
 across background pause). The fresh reader gets a new `client_session_id`; the
-server may reuse a session ID. Reader cleanup is scoped to the attempt that
-created it using its per-attempt `client_session_id` and account fence, so
-delayed or superseded starts, stale DELETE requests, repeated stops and account
-switches cannot end a replacement reader or act with another account's client.
+server may reuse a session ID. `PlaybackSessionResources` keeps the session
+ID, client ID and cleanup operation together in an immutable `HlsReader`.
+Only the attached reader can release its preparation, so a late callback
+cannot detach a replacement with the same server ID.
 Reader cleanup is bound to the exact start-generation client and only runs
 while that client is still the active authenticated client, so a switch,
 expiry, sign-out or same-user re-login skips cleanup instead of sending an
