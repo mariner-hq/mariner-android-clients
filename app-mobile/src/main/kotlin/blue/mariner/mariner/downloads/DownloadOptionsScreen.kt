@@ -72,7 +72,7 @@ fun DownloadOptionsScreen(
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )
-        when (val content = state.state) {
+        when (val content = state.displayState) {
             DownloadOptionsState.Loading -> ListingLoading(
                 label = stringResource(R.string.downloads_optionsLoading),
                 description = stringResource(R.string.downloads_optionsLoadingAccessibility),

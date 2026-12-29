@@ -291,6 +291,8 @@ that crosses the cap.
 - Downloads lifecycle tests check that a repeat sign-in hides old rows
   during cleanup, initial display starts one sync and a restart during
   that sync schedules another refresh.
+  Download Options tests delay the first local snapshot and complete a
+  submission after cleanup to check that stale results stay hidden.
 - Mobile Downloads tests cover the compact offline library from actual mapped
   rows while preserving loading, empty, error/retry, loaded summary, concise
   summary rows, progress percent and accessible labels, one status indicator,
@@ -636,6 +638,8 @@ that crosses the cap.
   applies state transitions for controls, settings and extras tests.
 - Shared engine tests drive play, pause and seek through an attached
   ExoPlayer and check surface and timeline cleanup after release.
+  Injected preparation failures and cancellations verify release counts,
+  propagation of the original error and survival of a replacement player.
   Mobile engine tests exercise ExoPlayer and Activity lifecycle boundaries
   under Robolectric, including surface replacement and a stop during source
   resolution. Shared `core:playback` tests stall collectors to check

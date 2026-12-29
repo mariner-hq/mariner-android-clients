@@ -36,8 +36,16 @@ data class DownloadOptionsUiState(
     val submitError: String? = null,
     val queued: DownloadItemUi? = null,
     val existing: DownloadItemUi? = null,
-    val pendingPurge: Boolean = false
+    val pendingPurge: Boolean = false,
+    val checkingCatalogue: Boolean = false
 ) {
+    internal val displayState: DownloadOptionsState
+        get() = if (checkingCatalogue && state is DownloadOptionsState.Loaded) {
+            DownloadOptionsState.Loading
+        } else {
+            state
+        }
+
     val existingLocked: Boolean
         get() = existing?.let { isLockedDownloadStatus(it.status) } == true
 }

@@ -85,7 +85,11 @@ class DownloadOptionsViewModel @Inject constructor(
         val accountOperation = accountGeneration
         observeJob?.cancel()
         observeJob = null
-        mutableState.value = DownloadOptionsUiState(itemId = itemId, title = title)
+        mutableState.value = DownloadOptionsUiState(
+            itemId = itemId,
+            title = title,
+            checkingCatalogue = true
+        )
         if (session == null) return
         startObservation(session, itemId, accountOperation)
         loadOptions(session, itemId, accountOperation)
@@ -99,7 +103,7 @@ class DownloadOptionsViewModel @Inject constructor(
 
     fun selectTier(name: String) {
         val state = mutableState.value
-        val loaded = state.state as? DownloadOptionsState.Loaded ?: return
+        val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
         if (state.isSubmitting || state.existingLocked || state.queued != null) return
         if (loaded.options.tiers.none { it.name == name }) return
         mutableState.update { current ->
@@ -114,7 +118,7 @@ class DownloadOptionsViewModel @Inject constructor(
 
     fun selectCodec(videoCodec: String) {
         val state = mutableState.value
-        val loaded = state.state as? DownloadOptionsState.Loaded ?: return
+        val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
         if (state.isSubmitting || state.existingLocked || state.queued != null) return
         if (loaded.options.codecs.none { it.videoCodec == videoCodec }) return
         mutableState.update { current ->
@@ -132,7 +136,7 @@ class DownloadOptionsViewModel @Inject constructor(
         if (state.pendingPurge) return
         if (state.isSubmitting || state.existingLocked || state.queued != null) return
         val itemId = currentItemId ?: return
-        val loaded = state.state as? DownloadOptionsState.Loaded ?: return
+        val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
         if (!loaded.options.hasChoices) return
         val session = sessionGateway.session.value ?: return
         val fence = observedFence ?: return
@@ -160,7 +164,12 @@ class DownloadOptionsViewModel @Inject constructor(
                     OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
                 )
             }
-            if (!isCurrentOwner(accountOperation) || requestOperation != requestGeneration) {
+            if (!isCurrentOwner(accountOperation)) return@launch
+            val unauthorized = outcome is OfflineRequestDownloadOutcome.Failure &&
+                outcome.failure.isUnauthorized
+            if (unauthorized || requestOperation != requestGeneration) {
+                mutableState.update { it.copy(isSubmitting = false) }
+                if (unauthorized) sessionGateway.expireIfCurrent(fence)
                 return@launch
             }
             when (outcome) {
@@ -177,17 +186,11 @@ class DownloadOptionsViewModel @Inject constructor(
                     }
                 }
                 is OfflineRequestDownloadOutcome.Failure -> {
-                    val failure = outcome.failure
-                    if (failure.isUnauthorized) {
-                        mutableState.update { it.copy(isSubmitting = false) }
-                        sessionGateway.expireIfCurrent(fence)
-                    } else {
-                        mutableState.update {
-                            it.copy(
-                                isSubmitting = false,
-                                submitError = errorMessages.downloadFailureMessage(failure)
-                            )
-                        }
+                    mutableState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            submitError = errorMessages.downloadFailureMessage(outcome.failure)
+                        )
                     }
                 }
             }
@@ -200,8 +203,17 @@ class DownloadOptionsViewModel @Inject constructor(
             purge.collectLatest { pending ->
                 if (!isCurrentOwner(accountOperation)) return@collectLatest
                 if (pending) {
+                    // Keep the in-flight request serialized, but retire its UI result even
+                    // if cleanup finishes before the gateway returns.
+                    if (mutableState.value.isSubmitting) requestGeneration++
                     mutableState.update {
-                        it.copy(pendingPurge = true, existing = null, queued = null)
+                        it.copy(
+                            checkingCatalogue = false,
+                            pendingPurge = true,
+                            existing = null,
+                            queued = null,
+                            submitError = null
+                        )
                     }
                 } else {
                     observeItem(session, itemId, accountOperation)
@@ -222,7 +234,12 @@ class DownloadOptionsViewModel @Inject constructor(
                     isLockedDownloadStatus(existing.status) -> existing
                     else -> null
                 }
-                current.copy(existing = existing, queued = queued, pendingPurge = false)
+                current.copy(
+                    existing = existing,
+                    queued = queued,
+                    pendingPurge = false,
+                    checkingCatalogue = false
+                )
             }
         }
     }

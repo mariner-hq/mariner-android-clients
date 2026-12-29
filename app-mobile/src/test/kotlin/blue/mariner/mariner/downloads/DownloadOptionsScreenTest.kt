@@ -50,6 +50,18 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
+    fun `loaded options keep showing progress until the catalogue is known`() {
+        val state = mutableStateOf(loaded().copy(checkingCatalogue = true))
+        showOptions { state.value }
+        text(R.string.downloads_optionsLoading).assertIsDisplayed()
+        val submit = description(R.string.downloads_optionsSubmitDescription, "Arrival")
+        submit.assertDoesNotExist()
+        composeRule.runOnIdle { state.value = state.value.copy(checkingCatalogue = false) }
+        submit.clickTouchTarget()
+        assertEquals(1, submits)
+    }
+
+    @Test
     fun `pending purge offers Downloads instead of a new request`() {
         showOptions(loaded().copy(pendingPurge = true))
         text(R.string.downloads_errorCleanupPending).assertIsDisplayed()

@@ -562,7 +562,9 @@ cannot detach a replacement with the same server ID.
 `Media3PlayerEngine` in `core:playback` owns the player, surface, transport
 and timeline for both shells. Mobile adds local file playback, volume
 preferences and typed server error codes. TV uses HTTP status alone for
-server failures. Listeners belong to one player. Release detaches its surface
+server failures. The factory releases a player if preparation fails or is
+cancelled. If a callback replaces it during preparation, the engine releases
+only the superseded player. Listeners belong to one player. Release detaches its surface
 and clears queued callbacks. `PlaybackEngineEvents` in `core:playback`
 exposes a coroutine Flow. Each active collector buffers up to 64 events
 in order. On overflow, the oldest transient state yields to newer events.
@@ -625,7 +627,9 @@ committed ready local copy. Sign-out/expiry purge is local-only per ADR-010
 durable pending markers prevent resurrection until local cleanup completes;
 explicit download deletion remains the only remote-cleanup path.
 Downloads waits for the cleanup check before observing the local catalogue.
-Download Options stops observing rows while a purge is pending. A foreground
+Download Options waits for the first local snapshot before accepting a
+submission. A purge stops row observation and invalidates outstanding results
+without allowing a second submission until the first returns. A foreground
 transition during a sync schedules one follow-up refresh.
 
 `OfflineDownloadTransfers` ties worker progress, publication and rollback to

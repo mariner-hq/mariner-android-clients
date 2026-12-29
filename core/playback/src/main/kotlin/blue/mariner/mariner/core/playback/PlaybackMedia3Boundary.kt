@@ -131,9 +131,6 @@ object PlaybackMedia3Boundary {
      * configuration, this also installs a track-selection override for its
      * side-loaded text track once tracks are known, so the app-selected track
      * wins over embedded or default tracks.
-     *
-     * Opts into Media3's unstable player media source attachment at this
-     * boundary.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createPlayer(
@@ -141,23 +138,46 @@ object PlaybackMedia3Boundary {
         request: PlaybackMediaRequest,
         startPositionMs: Long = 0L,
         playWhenReady: Boolean = false
+    ): ExoPlayer = createPreparedPlayer(
+        context,
+        startPositionMs,
+        playWhenReady,
+        request.subtitleConfigurations.singleOrNull { it.explicitlySelected }
+    ) { createMediaSource(request) }
+
+    /** Owns the new player until preparation succeeds, including for local file sources. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun createPreparedPlayer(
+        context: Context,
+        startPositionMs: Long,
+        playWhenReady: Boolean,
+        selectedSubtitle: PlaybackSubtitleConfiguration? = null,
+        createSource: () -> MediaSource
     ): ExoPlayer {
         require(startPositionMs >= 0L) { "start position must be non-negative" }
+        val source = createSource()
         val player = createPlayerBuilder(context).build()
-        val explicitlySelected = request.subtitleConfigurations.filter { it.explicitlySelected }
-        val selectedSubtitle = explicitlySelected.singleOrNull()
-        if (selectedSubtitle != null) {
-            player.addListener(object : Player.Listener {
-                override fun onTracksChanged(tracks: Tracks) {
-                    applySelectedSubtitleOverride(player, tracks, selectedSubtitle)
-                }
-            })
+        try {
+            if (selectedSubtitle != null) {
+                player.addListener(object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        applySelectedSubtitleOverride(player, tracks, selectedSubtitle)
+                    }
+                })
+            }
+            player.setMediaSource(source)
+            player.seekTo(startPositionMs)
+            player.playWhenReady = playWhenReady
+            player.prepare()
+            return player
+        } catch (failure: Throwable) {
+            try {
+                player.release()
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            }
+            throw failure
         }
-        player.setMediaSource(createMediaSource(request))
-        player.seekTo(startPositionMs)
-        player.playWhenReady = playWhenReady
-        player.prepare()
-        return player
     }
 
     /**

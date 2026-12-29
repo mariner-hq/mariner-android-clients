@@ -32,6 +32,7 @@ abstract class Media3PlayerEngine protected constructor(
     private var surface: PlayerView? = null
     private var volume = initialVolume
     private var listener: Listener? = null
+    private var generation = 0L
 
     private inner class Listener(private val source: ExoPlayer) : Player.Listener {
         private fun send(event: PlaybackEngineEvent) {
@@ -61,8 +62,15 @@ abstract class Media3PlayerEngine protected constructor(
     }
 
     fun prepare(request: PlaybackMediaRequest, startPositionMs: Long, playWhenReady: Boolean) {
-        release()
+        val operation = ++generation
+        releaseCurrentPlayer()
+        if (operation != generation) return
         val created = createPlayer(request, startPositionMs, playWhenReady)
+        // A synchronous callback may have released or replaced us during construction.
+        if (operation != generation) {
+            created.release()
+            return
+        }
         player = created
         val callbacks = Listener(created)
         listener = callbacks
@@ -138,6 +146,11 @@ abstract class Media3PlayerEngine protected constructor(
     }
 
     fun release() {
+        generation++
+        releaseCurrentPlayer()
+    }
+
+    private fun releaseCurrentPlayer() {
         val previous = player ?: return
         player = null
         notifications.clear()
