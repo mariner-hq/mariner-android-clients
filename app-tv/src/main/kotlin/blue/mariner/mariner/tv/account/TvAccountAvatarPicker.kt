@@ -36,6 +36,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvFocusableSurface
+import blue.mariner.mariner.tv.components.tvRowFocus
 
 /** Focusable TV avatar grid with Clear, remote previews and selected/busy/error states. */
 @Composable
@@ -137,7 +138,7 @@ internal fun TvAccountAvatarPicker(
                     selected = selected,
                     enabled = !busy,
                     onClick = { onSelect(key) },
-                    modifier = focus.accountRowFocus(hasPrevious = index % columns != 0)
+                    modifier = focus.tvRowFocus(hasPrevious = index % columns != 0)
                 ) {
                     MarinerAccountAvatar(
                         initials = initials,

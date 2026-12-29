@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -488,6 +489,81 @@ class TvBrowseScreenTest {
         composeRule.onNodeWithText("Series").assertIsDisplayed().assertIsFocused()
         composeRule.runOnIdle { libraries = listOf(first) }
         composeRule.onNodeWithText("Movies").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-mdpi", fontScale = 2f)
+    fun `rtl library paging failure restores remote retry and final page restores entry`() {
+        val first = TvEntryUi("1", TvEntryKind.Item, "الميناء")
+        val second = TvEntryUi("2", TvEntryKind.Item, "البحر")
+        var entries by mutableStateOf(TvEntriesState.Loaded(listOf(first), 2, 1, true))
+        val error = context.getString(R.string.tvBrowse_loadMoreFailed)
+        var requests = 0
+        startPaging(rtl = true, entries = { entries }) {
+            requests++
+            entries = entries.copy(isLoadingMore = true, loadMoreError = null)
+        }
+        assertEquals(1, requests)
+        composeRule.runOnIdle {
+            entries = entries.copy(isLoadingMore = false, loadMoreError = error)
+        }
+        composeRule.captureTvPreview("tv-browse", "retry-ar.png", 960, 540, 4)
+        val retry = composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+            .assertIsFocused().assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(retry.size.height.toFloat(), retry.boundsInRoot.height, 1f)
+        composeRule.onNodeWithText(error).assertIsDisplayed()
+        assertFalse(composeRule.textLayoutOf(error).hasVisualOverflow)
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(2, requests)
+        composeRule.runOnIdle {
+            entries = TvEntriesState.Loaded(listOf(first, second), 2, 2, false)
+        }
+        composeRule.onNodeWithText(first.title).assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `duplicate final page restores entry when the pager disappears`() {
+        val first = TvEntryUi("1", TvEntryKind.Item, "الميناء")
+        var entries by mutableStateOf(TvEntriesState.Loaded(listOf(first), 2, 1, true))
+        startPaging(rtl = false, entries = { entries }) {
+            entries = entries.copy(isLoadingMore = true)
+        }
+        composeRule.runOnIdle { entries = TvEntriesState.Loaded(listOf(first), 2, 2, false) }
+        composeRule.captureTvPreview("tv-browse", "duplicate.png", 960, 540, 4)
+        composeRule.onNodeWithText(first.title).assertIsFocused().assertIsDisplayed()
+    }
+
+    private fun startPaging(
+        rtl: Boolean,
+        entries: () -> TvEntriesState.Loaded,
+        onLoadMore: () -> Unit
+    ) {
+        val library = TvLibraryUi("lib", "الأفلام", "movie", "أفلام", "2")
+        composeRule.setContent {
+            TvTestDirection(rtl) {
+                MarinerTheme {
+                    TvNavigationShell(
+                        selected = TvPrimaryDestination.Library,
+                        contentFrame = TvDestination.Browse.contentFrame,
+                        showRail = true,
+                        onSelectTab = {}
+                    ) {
+                        BrowseScreenFixture(
+                            state = TvBrowseUiState(selectedLibrary = library, entries = entries()),
+                            onLoadMore = onLoadMore
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText(entries().entries.first().title).assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        val more = composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+        more.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionCenter)
+        composeRule.onNodeWithText(
+            context.getString(R.string.tvCommon_loadingMore)
+        ).assertIsNotEnabled()
     }
 
     @Test

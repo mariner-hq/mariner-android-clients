@@ -31,6 +31,7 @@ import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.TvSignedInProfile
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvTopBar
+import blue.mariner.mariner.tv.components.tvRowFocus
 
 @Composable
 fun TvAccountScreen(
@@ -146,7 +147,7 @@ fun TvAccountScreen(
                         TvActionButton(
                             text = stringResource(R.string.tvCommon_signOut),
                             onClick = onSignOut,
-                            modifier = Modifier.accountRowFocus(hasPrevious = true),
+                            modifier = Modifier.tvRowFocus(hasPrevious = true),
                             onClickLabel = stringResource(R.string.tvCommon_signOut)
                         )
                     }

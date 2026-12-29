@@ -1,4 +1,4 @@
-package blue.mariner.mariner.tv.account
+package blue.mariner.mariner.tv.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 
 /** Give the previous choice a chance before the shell handles the arrow toward the rail. */
 @Composable
-internal fun Modifier.accountRowFocus(hasPrevious: Boolean): Modifier {
+internal fun Modifier.tvRowFocus(hasPrevious: Boolean): Modifier {
     if (!hasPrevious) return this
     val manager = LocalFocusManager.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

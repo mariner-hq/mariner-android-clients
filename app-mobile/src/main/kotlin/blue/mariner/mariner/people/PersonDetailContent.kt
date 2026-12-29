@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -14,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +26,8 @@ import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.discovery.BrowseAccessibleCard
+import blue.mariner.mariner.discovery.BrowseLayoutMetrics
 import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaCell
@@ -55,8 +59,10 @@ internal fun PersonDetailContent(
 ) {
     val person = (state.person as? PersonRecordState.Loaded)?.person
     val layout = state.query.layout
+    val accessibleGrid = layout == DiscoveryLayout.Grid &&
+        BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
     LazyVerticalGrid(
-        columns = layout.mediaColumns(),
+        columns = if (accessibleGrid) GridCells.Fixed(1) else layout.mediaColumns(),
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
@@ -163,8 +169,17 @@ internal fun PersonDetailContent(
                         items = credits.entries,
                         key = { it.dedupeKey }
                     ) { entry ->
-                        DiscoveryMediaCell(entry, layout, R.string.people_openDescription) {
-                            openEntry(entry, onOpenItem, onOpenShow)
+                        if (accessibleGrid) {
+                            BrowseAccessibleCard(
+                                entry = entry,
+                                aspectRatio = BrowseLayoutMetrics.POSTER_ASPECT_RATIO,
+                                onOpenItem = onOpenItem,
+                                onOpenShow = onOpenShow
+                            )
+                        } else {
+                            DiscoveryMediaCell(entry, layout, R.string.people_openDescription) {
+                                openEntry(entry, onOpenItem, onOpenShow)
+                            }
                         }
                     }
                 }

@@ -3,15 +3,14 @@ package blue.mariner.mariner.people
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,6 +33,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.DirectoryGrid
 import blue.mariner.mariner.discovery.ListingFooter
 import blue.mariner.mariner.discovery.ListingLoading
 
@@ -215,12 +215,8 @@ private fun PeopleLoaded(
         }
         return
     }
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        item(key = "people-controls") {
+    DirectoryGrid(modifier) {
+        item(key = "people-controls", span = { GridItemSpan(maxLineSpan) }) {
             PeopleFilterControls(
                 controls = controls,
                 onSortChange = onSortChange,
@@ -231,7 +227,7 @@ private fun PeopleLoaded(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        item(key = "people-refresh") {
+        item(key = "people-refresh", span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -241,7 +237,7 @@ private fun PeopleLoaded(
             }
         }
         if (loaded.isRefreshing) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val description = stringResource(R.string.people_loadingAccessibility)
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -254,7 +250,7 @@ private fun PeopleLoaded(
             }
         }
         loaded.refreshError?.let { message ->
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_tryAgain),
@@ -263,7 +259,7 @@ private fun PeopleLoaded(
             }
         }
         if (loaded.people.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 if (controls.isFiltered) {
                     MarinerMessage(
                         title = stringResource(R.string.people_noMatchesTitle),
@@ -289,7 +285,7 @@ private fun PeopleLoaded(
                 )
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             ListingFooter(
                 hasMore = loaded.hasMore,
                 isLoadingMore = loaded.isLoadingMore,

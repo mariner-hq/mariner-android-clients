@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -130,10 +132,13 @@ fun AccountScreen(
         }
     }
     AccountBottomAnchorEffect(scrollState)
+    val stacked = useStackedAccountLayout()
+    val refresh = stringResource(R.string.account_refresh)
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.account_title),
@@ -143,17 +148,25 @@ fun AccountScreen(
                 null
             },
             onBack = onBack,
-            actionText = stringResource(R.string.account_refresh),
+            actionText = if (stacked) null else refresh,
             onAction = onRefresh
         )
         Column(
             modifier = Modifier
+                .widthIn(max = MarinerSpacing.maxContentWidth)
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(scrollState)
                 .padding(MarinerSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
         ) {
+            if (stacked) {
+                MarinerSecondaryButton(
+                    text = refresh,
+                    onClick = onRefresh,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             state.profile?.let { profile ->
                 AccountProfileCard(
                     profile = profile,

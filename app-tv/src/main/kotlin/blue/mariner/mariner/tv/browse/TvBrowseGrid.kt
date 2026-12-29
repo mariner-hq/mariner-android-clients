@@ -48,6 +48,7 @@ internal fun <T> TvBrowseGrid(
     refreshError: String?,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    hasMore: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
     card: @Composable (T, Modifier) -> Unit
 ) {
@@ -85,7 +86,8 @@ internal fun <T> TvBrowseGrid(
         var selected by rememberSaveable { mutableStateOf<String?>(null) }
         var lastIndex by rememberSaveable { mutableIntStateOf(0) }
         val navigation = LocalTvNavigationFocusScope.current
-        LaunchedEffect(cards) {
+        // A duplicate-only last page removes the focused pager without changing cards.
+        LaunchedEffect(cards, hasMore) {
             if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
             // Appends leave the index intact. Search by identity only after a reorder.
             val key = selected

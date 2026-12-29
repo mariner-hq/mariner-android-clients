@@ -253,6 +253,11 @@ that crosses the cap.
   credentials summaries that never echo invalid input, redacted state
   diagnostics, local-host warning exemption, non-repeating first-step heading,
   and muted prompt contrast in dark and light themes.
+- TV Search and Account use the same horizontal focus handling. Tests
+  navigate toward the rail through previous choices and restore Library
+  focus after paging errors and duplicate-only final pages.
+  Mobile People, Genres and Account tests cover tablet columns, enlarged
+  text, grouped choices and distinct Arabic cancel and revoke actions.
 - TV Account remote tests cover horizontal movement, focus during saves
   and a delayed theme error while the navigation rail has focus. Mobile
   Party tests cover sync status, Arabic text, paused controls and keyboard

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +47,7 @@ import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvMediaCard
 import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.components.tvActionFocusRing
+import blue.mariner.mariner.tv.components.tvRowFocus
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
@@ -166,7 +166,7 @@ internal fun TvSearchResults(
                                 TvEntryKind.Item -> onOpenItem(item.id)
                             }
                         },
-                        modifier = Modifier.width(width).then(target)
+                        modifier = Modifier.width(width).then(target).tvRowFocus(index > 0)
                             .onFocusChanged { if (it.isFocused) focusedIndex = index }
                     )
                 }
@@ -189,8 +189,8 @@ internal fun TvSearchResults(
                 )
             }
             SearchShelf(minimumSlots = 6) { width ->
-                itemsIndexed(result.people, key = { _, person -> person.id }) { _, person ->
-                    TvSearchPerson(person, Modifier.width(width))
+                itemsIndexed(result.people, key = { _, person -> person.id }) { index, person ->
+                    TvSearchPerson(person, Modifier.width(width).tvRowFocus(index > 0))
                 }
             }
         }

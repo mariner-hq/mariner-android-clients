@@ -2,14 +2,13 @@ package blue.mariner.mariner.genres
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.DirectoryGrid
 import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingFooter
@@ -124,23 +124,19 @@ private fun GenreDetailLoaded(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        item {
-            Row(
+    DirectoryGrid(modifier) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
                 Text(
                     text = loaded.genre?.itemCountLabel
                         ?: stringResource(R.string.genres_itemCount, loaded.total),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                    color = MarinerPalette.OnSurfaceVariant
                 )
                 val description = stringResource(R.string.genres_detailRefreshDescription)
                 MarinerSecondaryButton(
@@ -152,7 +148,7 @@ private fun GenreDetailLoaded(
             }
         }
         if (loaded.isRefreshing) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val description = stringResource(R.string.genres_detailLoadingAccessibility)
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -165,7 +161,7 @@ private fun GenreDetailLoaded(
             }
         }
         loaded.refreshError?.let { message ->
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_tryAgain),
@@ -174,7 +170,7 @@ private fun GenreDetailLoaded(
             }
         }
         if (loaded.entries.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerMessage(
                     title = stringResource(R.string.genres_detailEmptyTitle),
                     message = stringResource(R.string.genres_detailEmptyMessage)
@@ -190,7 +186,7 @@ private fun GenreDetailLoaded(
                 }
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             ListingFooter(
                 hasMore = loaded.hasMore,
                 isLoadingMore = loaded.isLoadingMore,

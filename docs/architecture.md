@@ -751,7 +751,8 @@ adjusts pagination offsets, refresh failures clear load-more state, editor
 controls are disabled and fenced during save, stale lookup 401s stay
 account/generation fenced, and menus/toggles expose current-value and selected/
 radio semantics. Explicit M7 deferred parity: favorites filter/sort UI and
-People role/sort controls landed in M11; People grid views remain not exposed;
+People and Genres share `DirectoryGrid` for adaptive columns. People
+role/sort controls landed in M11; a manual grid toggle remains unavailable;
 remote artwork/headshots and the person images endpoint landed in M12; smart
 playlists keep honest default ordering with no fake filters.
 

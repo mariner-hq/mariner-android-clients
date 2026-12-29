@@ -11,10 +11,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -120,6 +125,7 @@ internal fun EntriesContent(
             refreshError = state.refreshError,
             onRefresh = onRefresh,
             modifier = modifier,
+            hasMore = state.hasMore,
             footer = { EntriesFooter(state, onLoadMore) }
         ) { entry, target ->
             EntryCard(entry, target) {
@@ -158,6 +164,12 @@ internal fun EntriesFooter(state: TvEntriesState.Loaded, onLoadMore: () -> Unit)
             TvNoticeBanner(message = message, accent = MarinerPalette.Error)
         }
         if (state.hasMore) {
+            val retryFocus = remember { FocusRequester() }
+            var wasLoading by remember { mutableStateOf(false) }
+            LaunchedEffect(state.isLoadingMore) {
+                if (wasLoading && state.loadMoreError != null) retryFocus.requestFocus()
+                wasLoading = state.isLoadingMore
+            }
             TvActionButton(
                 text = stringResource(
                     if (state.isLoadingMore) {
@@ -167,6 +179,7 @@ internal fun EntriesFooter(state: TvEntriesState.Loaded, onLoadMore: () -> Unit)
                     }
                 ),
                 onClick = onLoadMore,
+                modifier = Modifier.focusRequester(retryFocus),
                 enabled = !state.isLoadingMore,
                 primary = false
             )

@@ -32,6 +32,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvFocusableSurface
+import blue.mariner.mariner.tv.components.tvRowFocus
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 /** TV Account Appearance section: Server default plus the server theme catalog. */
@@ -106,7 +107,7 @@ private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Uni
                         applying = theme.selectingTheme && theme.selectingThemeId == option.id,
                         onClick = { onSelectTheme(option.id) },
                         modifier = Modifier.weight(1f).fillMaxRowHeight()
-                            .accountRowFocus(hasPrevious = paired && index % 2 == 1)
+                            .tvRowFocus(hasPrevious = paired && index % 2 == 1)
                     )
                 }
             }

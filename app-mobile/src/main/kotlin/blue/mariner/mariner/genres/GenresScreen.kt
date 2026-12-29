@@ -2,15 +2,14 @@ package blue.mariner.mariner.genres
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +30,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.discovery.DirectoryGrid
 import blue.mariner.mariner.discovery.DiscoveryActionRow
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingLoading
@@ -125,12 +125,8 @@ private fun GenresLoaded(
         }
         return
     }
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        item {
+    DirectoryGrid(modifier) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +136,7 @@ private fun GenresLoaded(
             }
         }
         if (loaded.isRefreshing) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val description = stringResource(R.string.genres_loadingAccessibility)
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -153,7 +149,7 @@ private fun GenresLoaded(
             }
         }
         loaded.refreshError?.let { message ->
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_tryAgain),
@@ -162,7 +158,7 @@ private fun GenresLoaded(
             }
         }
         if (loaded.genres.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerMessage(
                     title = stringResource(R.string.genres_emptyTitle),
                     message = stringResource(R.string.genres_emptyMessage)

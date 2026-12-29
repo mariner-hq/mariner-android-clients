@@ -3,7 +3,6 @@ package blue.mariner.mariner.account
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -130,11 +129,7 @@ private fun ThemeChoiceRow(
             color = if (selected) MarinerPalette.Accent else MarinerPalette.OutlineVariant
         )
     ) {
-        Row(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        AccountAdaptiveRow(Modifier.padding(MarinerSpacing.md)) {
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)

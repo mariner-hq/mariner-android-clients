@@ -48,12 +48,16 @@ Smart playlists show long names in the scrolling page so the toolbar
 stays compact. Editor actions stack at larger text sizes.
 The collection picker scrolls as one page. Favorites gives large titles
 a full row while keeping your grid preference.
+People and Genres use more columns on wide screens and a single column
+at large text sizes. Account dialogs scroll to keep actions reachable.
 
 On TV, delayed errors from Search, Browse, Home, Account or playback cannot
 sign you out of a new session. Restoring sign-in after choosing Change Server returns focus to the
 server address without reopening the keyboard.
 The TV Account screen keeps remote focus on your avatar or theme while
 it saves. Use the horizontal arrows to move between choices in a row.
+In TV Search, moving toward the navigation rail visits earlier results
+first. Library returns focus to Retry when loading another page fails.
 
 On phones and TV, clearing the server address during sign-in keeps it blank
 even if the remembered address finishes loading later.

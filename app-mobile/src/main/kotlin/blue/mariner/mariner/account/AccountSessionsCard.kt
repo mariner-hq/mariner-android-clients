@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -152,34 +151,15 @@ internal fun AccountSessionsCard(
 
     revokeTarget?.let { target ->
         val busy = target.id in state.busySessionIds
-        AlertDialog(
-            onDismissRequest = { if (!busy) revokeTarget = null },
-            title = { Text(text = stringResource(R.string.account_revokeSessionTitle)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.account_revokeSessionMessage,
-                        target.title
-                    )
-                )
-            },
-            confirmButton = {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.account_revokeConfirm),
-                    onClick = {
-                        revokeTarget = null
-                        onRevoke(target.id)
-                    },
-                    enabled = !busy,
-                    destructive = true
-                )
-            },
-            dismissButton = {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = { revokeTarget = null },
-                    enabled = !busy
-                )
+        AccountConfirmationDialog(
+            title = stringResource(R.string.account_revokeSessionTitle),
+            message = stringResource(R.string.account_revokeSessionMessage, target.title),
+            confirm = revokeLabel(stringResource(R.string.account_revokeSession)),
+            busy = busy,
+            onDismiss = { revokeTarget = null },
+            onConfirm = {
+                revokeTarget = null
+                onRevoke(target.id)
             }
         )
     }

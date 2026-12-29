@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -171,37 +170,29 @@ internal fun AccountDevicesCard(
 
     renameTarget?.let { target ->
         val busy = target.id in state.busyDeviceIds
-        AlertDialog(
-            onDismissRequest = { if (!busy) renameTarget = null },
-            title = { Text(text = stringResource(R.string.account_renameDeviceTitle)) },
-            text = {
-                MarinerTextField(
-                    value = renameName,
-                    onValueChange = { renameName = it },
-                    label = stringResource(R.string.account_deviceNameLabel),
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                MarinerPrimaryButton(
-                    text = stringResource(R.string.common_save),
-                    onClick = {
-                        val trimmed = renameName.trim()
-                        renameTarget = null
-                        onRename(target.id, trimmed.takeIf(String::isNotEmpty))
-                    },
-                    enabled = !busy
-                )
-            },
-            dismissButton = {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = { renameTarget = null },
-                    enabled = !busy
-                )
-            }
-        )
+        AccountActionDialog(
+            title = stringResource(R.string.account_renameDeviceTitle),
+            onDismiss = { renameTarget = null },
+            busy = busy
+        ) {
+            MarinerTextField(
+                value = renameName,
+                onValueChange = { renameName = it },
+                label = stringResource(R.string.account_deviceNameLabel),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            MarinerPrimaryButton(
+                text = stringResource(R.string.common_save),
+                onClick = {
+                    val trimmed = renameName.trim()
+                    renameTarget = null
+                    onRename(target.id, trimmed.takeIf(String::isNotEmpty))
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     mergeSource?.let { source ->
@@ -210,62 +201,37 @@ internal fun AccountDevicesCard(
             val others = state.devices.filter {
                 it.id != source.id && it.id !in state.busyDeviceIds
             }
-            AlertDialog(
-                onDismissRequest = { mergeSource = null },
-                title = { Text(text = stringResource(R.string.account_mergeChooseTitle)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
-                        Text(
-                            text = stringResource(
-                                R.string.account_mergeChooseMessage,
-                                source.displayName
-                            )
-                        )
-                        others.forEach { candidate ->
-                            MarinerSecondaryButton(
-                                text = candidate.displayName,
-                                onClick = { mergeTarget = candidate }
-                            )
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
+            AccountActionDialog(
+                title = stringResource(R.string.account_mergeChooseTitle),
+                onDismiss = { mergeSource = null }
+            ) {
+                Text(
+                    text = stringResource(R.string.account_mergeChooseMessage, source.displayName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+                others.forEach { candidate ->
                     MarinerSecondaryButton(
-                        text = stringResource(R.string.common_cancel),
-                        onClick = { mergeSource = null }
+                        text = candidate.displayName,
+                        onClick = { mergeTarget = candidate },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-            )
+            }
         } else {
-            AlertDialog(
-                onDismissRequest = { mergeTarget = null },
-                title = { Text(text = stringResource(R.string.account_mergeConfirmTitle)) },
-                text = {
-                    Text(
-                        text = stringResource(
-                            R.string.account_mergeConfirmMessage,
-                            source.displayName,
-                            target.displayName
-                        )
-                    )
-                },
-                confirmButton = {
-                    MarinerSecondaryButton(
-                        text = stringResource(R.string.account_mergeConfirm),
-                        onClick = {
-                            mergeSource = null
-                            mergeTarget = null
-                            onMerge(source.id, target.id)
-                        },
-                        destructive = true
-                    )
-                },
-                dismissButton = {
-                    MarinerSecondaryButton(
-                        text = stringResource(R.string.common_cancel),
-                        onClick = { mergeTarget = null }
-                    )
+            AccountConfirmationDialog(
+                title = stringResource(R.string.account_mergeConfirmTitle),
+                message = stringResource(
+                    R.string.account_mergeConfirmMessage,
+                    source.displayName,
+                    target.displayName
+                ),
+                confirm = stringResource(R.string.account_mergeConfirm),
+                onDismiss = { mergeTarget = null },
+                onConfirm = {
+                    mergeSource = null
+                    mergeTarget = null
+                    onMerge(source.id, target.id)
                 }
             )
         }
@@ -273,34 +239,15 @@ internal fun AccountDevicesCard(
 
     revokeTarget?.let { target ->
         val busy = target.id in state.busyDeviceIds
-        AlertDialog(
-            onDismissRequest = { if (!busy) revokeTarget = null },
-            title = { Text(text = stringResource(R.string.account_revokeDeviceTitle)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.account_revokeDeviceMessage,
-                        target.displayName
-                    )
-                )
-            },
-            confirmButton = {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.account_revokeConfirm),
-                    onClick = {
-                        revokeTarget = null
-                        onRevoke(target.id)
-                    },
-                    enabled = !busy,
-                    destructive = true
-                )
-            },
-            dismissButton = {
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = { revokeTarget = null },
-                    enabled = !busy
-                )
+        AccountConfirmationDialog(
+            title = stringResource(R.string.account_revokeDeviceTitle),
+            message = stringResource(R.string.account_revokeDeviceMessage, target.displayName),
+            confirm = revokeLabel(stringResource(R.string.account_revokeDevice)),
+            busy = busy,
+            onDismiss = { revokeTarget = null },
+            onConfirm = {
+                revokeTarget = null
+                onRevoke(target.id)
             }
         )
     }

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,32 +72,42 @@ internal fun AccountAvatarPickerDialog(
                     .padding(MarinerSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
-                Text(
-                    text = stringResource(R.string.account_avatarTitle),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.TextFoam,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = stringResource(R.string.account_avatarHint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-                if (busy) {
-                    AccountLoadingRow(text = loadingLabel, description = loadingLabel)
+                val grid = rememberLazyGridState()
+                LaunchedEffect(busy, error) {
+                    if (busy || error != null) grid.scrollToItem(0)
                 }
-                error?.let { AccountStatusText(text = it, isError = true) }
                 LazyVerticalGrid(
+                    state = grid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .selectableGroup(),
                     columns = GridCells.Adaptive(
-                        minSize = MarinerSpacing.minTouchTarget * 1.35f
+                        minSize = MarinerSpacing.minTouchTarget *
+                            if (useStackedAccountLayout()) 2.5f else 1.35f
                     ),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                            Text(
+                                text = stringResource(R.string.account_avatarTitle),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MarinerPalette.TextFoam,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            Text(
+                                text = stringResource(R.string.account_avatarHint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MarinerPalette.OnSurfaceVariant
+                            )
+                            if (busy) {
+                                AccountLoadingRow(text = loadingLabel, description = loadingLabel)
+                            }
+                            error?.let { AccountStatusText(text = it, isError = true) }
+                        }
+                    }
                     item(key = CLEAR_AVATAR_KEY) {
                         AvatarChoice(
                             label = stringResource(R.string.account_avatarUseInitials),

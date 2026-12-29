@@ -13,6 +13,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -38,9 +41,14 @@ import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.RecordingKeyboardController
 import blue.mariner.mariner.tv.SearchScreenFixture
+import blue.mariner.mariner.tv.captureTvPreview
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvEntryKind
+import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.discovery.TvPersonUi
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
+import blue.mariner.mariner.tv.pressFocused
 import blue.mariner.mariner.tv.sampleTvMediaEntry
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,7 +79,12 @@ class TvSearchNavigationTest {
     private val owner = BackDispatcherFixture()
     private var parentBacks = 0
 
-    private fun setSearchShell(query: String = "", rtl: Boolean = false) {
+    private fun setSearchShell(
+        query: String = "",
+        rtl: Boolean = false,
+        onSubmit: () -> Unit = {
+        }
+    ) {
         state = TvSearchUiState(query = query)
         val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         composeRule.setContent {
@@ -90,6 +103,7 @@ class TvSearchNavigationTest {
                         BackHandler { parentBacks += 1 }
                         SearchScreenFixture(
                             state = state,
+                            onSubmit = onSubmit,
                             onQueryChange = { state = state.copy(query = it) },
                             onBack = { parentBacks += 1 }
                         )
@@ -98,6 +112,66 @@ class TvSearchNavigationTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `title shelf moves back through results before entering the rail`() {
+        checkShelf(rtl = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-mdpi", fontScale = 2f)
+    fun `rtl people shelf moves back through read only matches before entering the rail`() {
+        checkShelf(rtl = true)
+    }
+
+    private fun checkShelf(rtl: Boolean) {
+        val query = if (rtl) "الميناء" else "Harbor"
+        setSearchShell(query, rtl) {
+            state = state.copy(result = TvSearchResultState.Loading(query))
+        }
+        setImeVisible(true)
+        val hides = keyboard.hides
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+        assertTrue(keyboard.hides > hides)
+        assertEquals(TvSearchResultState.Loading(query), state.result)
+        setImeVisible(false)
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(
+                    query = query,
+                    items = List(8) { TvEntryUi("$it", TvEntryKind.Item, "$query $it") },
+                    people = List(8) { TvPersonUi("$it", "نور $it") }
+                )
+            )
+        }
+        composeRule.onNodeWithText("$query 0").assertIsFocused()
+        if (rtl) composeRule.pressFocused(Key.DirectionDown)
+        val prefix = if (rtl) "نور" else query
+        val toward = if (rtl) Key.DirectionRight else Key.DirectionLeft
+        val away = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        repeat(6) {
+            composeRule.onNodeWithText("$prefix $it").assertIsFocused()
+            composeRule.pressFocused(away)
+        }
+        composeRule.onNodeWithText("$prefix 6").assertIsFocused()
+        composeRule.pressFocused(toward)
+        composeRule.captureTvPreview(
+            "tv-search",
+            "return-${if (rtl) "ar" else "en"}.png",
+            960,
+            540,
+            4
+        )
+        for (index in 5 downTo 0) {
+            val match = composeRule.onNodeWithText(
+                "$prefix $index"
+            ).assertIsFocused().assertIsDisplayed()
+            if (rtl) match.assertHasNoClickAction()
+            composeRule.pressFocused(toward)
+        }
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
     }
 
     @Test
