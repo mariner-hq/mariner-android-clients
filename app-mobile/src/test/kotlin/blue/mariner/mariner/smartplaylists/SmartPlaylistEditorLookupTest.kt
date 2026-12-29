@@ -45,13 +45,7 @@ internal class SmartPlaylistEditorLookupTest : SmartPlaylistEditorFixture() {
     @Test
     fun `person search is debounced threshold gated mapped and reports errors`() = runTest {
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                people = listOf(samplePerson(id = "p9", name = "Jane Doe")),
-                total = 1,
-                offset = 0,
-                limit = 8,
-                suggestion = query
-            )
+            personResponse(query, "p9", "Jane Doe")
         }
         viewModel.load(null, "Draft")
         advanceUntilIdle()
@@ -97,25 +91,13 @@ internal class SmartPlaylistEditorLookupTest : SmartPlaylistEditorFixture() {
         val started = CompletableDeferred<Unit>()
         discovery.searchHandler = { query, _, _, _ ->
             when (query) {
-                "jo" -> SearchResponse(
-                    people = listOf(samplePerson(id = "p1", name = "John")),
-                    total = 1,
-                    offset = 0,
-                    limit = 8,
-                    suggestion = query
-                )
+                "jo" -> personResponse(query, "p1", "John")
                 "stale" -> {
                     started.complete(Unit)
                     withContext(NonCancellable) { gate.await() }
                     throw MarinerError.Server(500, "raw")
                 }
-                "ja" -> SearchResponse(
-                    people = listOf(samplePerson(id = "p2", name = "Jane")),
-                    total = 1,
-                    offset = 0,
-                    limit = 8,
-                    suggestion = query
-                )
+                "ja" -> personResponse(query, "p2", "Jane")
                 "err" -> throw MarinerError.Server(500, "raw")
                 else -> SearchResponse(suggestion = query)
             }
@@ -217,4 +199,12 @@ internal class SmartPlaylistEditorLookupTest : SmartPlaylistEditorFixture() {
         assertNotNull(session.sessionState.value)
         assertNull(viewModel.uiState.value.draft)
     }
+
+    private fun personResponse(query: String, id: String, name: String) = SearchResponse(
+        people = listOf(samplePerson(id = id, name = name)),
+        total = 1,
+        offset = 0,
+        limit = 8,
+        suggestion = query
+    )
 }

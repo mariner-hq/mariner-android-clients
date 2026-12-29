@@ -45,6 +45,9 @@ class SmartPlaylistEditorScreenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val mapper = playlistMapper(context)
+    private val arrivalRule = Json.parseToJsonElement(
+        """{"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}"""
+    )
 
     @androidx.compose.runtime.Composable
     private fun Editor(
@@ -83,7 +86,7 @@ class SmartPlaylistEditorScreenTest {
     fun `loading error name validation and save states`() {
         var retries = 0
         var saves = 0
-        var state by androidx.compose.runtime.mutableStateOf(
+        var state by mutableStateOf(
             SmartPlaylistEditorUiState(loading = true)
         )
         composeRule.setContent {
@@ -141,7 +144,7 @@ class SmartPlaylistEditorScreenTest {
         var updatedField: Pair<String, SmartPlaylistSortField>? = null
         val draft = SmartPlaylistDraft(rules = null, sorts = "rating_desc, mystery_asc")
         val ratingRow = draft.sortRows.first { !it.isUnfamiliar }
-        var state by androidx.compose.runtime.mutableStateOf(
+        var state by mutableStateOf(
             SmartPlaylistEditorUiState(
                 name = "Draft",
                 draft = draft,
@@ -186,12 +189,7 @@ class SmartPlaylistEditorScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addTiebreaker))
             .performClick()
         assertEquals(1, added)
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        )
+        ratingSortMenu()
             .performClick()
         composeRule.onNodeWithText(mapper.sortLabel(SmartPlaylistSortField.Year))
             .performClick()
@@ -217,15 +215,10 @@ class SmartPlaylistEditorScreenTest {
         var updatedOperator: Pair<String, SmartPlaylistFilterOperator>? = null
         var textChange: Pair<String, String>? = null
         val opaque = Json.parseToJsonElement("""{"kind":"future_rule","x":1}""")
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}},
-                {"kind":"future_rule","x":1}
-            ]}"""
-        )
+        val rules = allOfRules(arrivalRule, opaque)
         val draft = SmartPlaylistDraft(rules)
         val root = draft.root
-        val rootGroup = (root.kind as SmartPlaylistRuleNode.Kind.Group).group
+        val rootGroup = root.requireGroup()
         val clauseNode = rootGroup.children.first()
         val opaqueNode = rootGroup.children.last()
         val state = SmartPlaylistEditorUiState(
@@ -299,7 +292,7 @@ class SmartPlaylistEditorScreenTest {
             ]}"""
         )
         val draft = SmartPlaylistDraft(rules)
-        val clauses = (draft.root.kind as SmartPlaylistRuleNode.Kind.Group).group.children
+        val clauses = draft.root.requireGroup().children
         val boolId = clauses[0].id
         val genreId = clauses[1].id
         val personId = clauses[2].id
@@ -387,8 +380,7 @@ class SmartPlaylistEditorScreenTest {
             """{"kind":"clause","field":"year","operator":"gte","value":{"type":"number","value":2020}}"""
         )
         val draft = SmartPlaylistDraft(rules)
-        val yearClause = (draft.rootGroup!!.kind as SmartPlaylistRuleNode.Kind.Group)
-            .group.children.first()
+        val yearClause = draft.rootGroup!!.requireGroup().children.first()
         val state = SmartPlaylistEditorUiState(
             name = "Draft",
             draft = draft,
@@ -402,11 +394,9 @@ class SmartPlaylistEditorScreenTest {
                 )
             )
         }
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Gte)
-            )
+        menu(
+            R.string.smartPlaylists_ruleOperatorLabel,
+            mapper.operatorLabel(SmartPlaylistFilterOperator.Gte)
         ).performClick()
         composeRule.onNodeWithText(mapper.operatorLabel(SmartPlaylistFilterOperator.Lte))
             .performClick()
@@ -485,11 +475,7 @@ class SmartPlaylistEditorScreenTest {
             draft = deepestDraft(),
             loading = false
         )
-        composeRule.setContent {
-            Editor(
-                state = state
-            )
-        }
+        composeRule.setContent { Editor(state) }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupLimitReached))
             .assertIsDisplayed()
         val addGroups = composeRule.onAllNodesWithText(
@@ -528,11 +514,7 @@ class SmartPlaylistEditorScreenTest {
     }
 
     private fun renderTitleRule(name: String, saving: Boolean = false) {
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}
-            ]}"""
-        )
+        val rules = allOfRules(arrivalRule)
         val draft = SmartPlaylistDraft(rules = rules, sorts = "rating_desc")
         val state = SmartPlaylistEditorUiState(
             name = name,
@@ -555,30 +537,10 @@ class SmartPlaylistEditorScreenTest {
             .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupOr))
             .assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleFieldLabel,
-                mapper.fieldLabel(SmartPlaylistRuleField.Title)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            context.getString(
-                R.string.smartPlaylists_toggleSortDirectionDescription,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsNotEnabled()
+        titleFieldMenu().assertIsNotEnabled()
+        containsMenu().assertIsNotEnabled()
+        ratingSortMenu().assertIsNotEnabled()
+        ratingDirection().assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addTiebreaker))
             .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
@@ -588,36 +550,16 @@ class SmartPlaylistEditorScreenTest {
     @Test
     fun `menu controls announce current values and toggles expose selection semantics`() {
         renderTitleRule("Accessible playlist")
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleFieldLabel,
-                mapper.fieldLabel(SmartPlaylistRuleField.Title)
-            )
-        ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
-            )
-        ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsDisplayed()
+        titleFieldMenu().assertIsDisplayed()
+        containsMenu().assertIsDisplayed()
+        ratingSortMenu().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupAnd))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupOr))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-        composeRule.onNodeWithContentDescription(
-            context.getString(
-                R.string.smartPlaylists_toggleSortDirectionDescription,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assert(
+        ratingDirection().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
                 context.getString(R.string.smartPlaylists_sortDirectionDesc)
@@ -637,28 +579,45 @@ class SmartPlaylistEditorScreenTest {
             draft = draft,
             loading = false
         )
-        composeRule.setContent {
-            Editor(
-                state = state
-            )
-        }
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleProviderLabel,
-                context.getString(R.string.smartPlaylists_ruleProviderTvdb)
-            )
+        composeRule.setContent { Editor(state) }
+        menu(
+            R.string.smartPlaylists_ruleProviderLabel,
+            context.getString(R.string.smartPlaylists_ruleProviderTvdb)
         ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleMetricLabel,
-                context.getString(R.string.smartPlaylists_ruleMetricCriticRating)
-            )
+        menu(
+            R.string.smartPlaylists_ruleMetricLabel,
+            context.getString(R.string.smartPlaylists_ruleMetricCriticRating)
         ).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleMetricPopularity))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleMetricUserRating))
             .assertDoesNotExist()
     }
+
+    private fun ratingSortMenu() = menu(
+        R.string.smartPlaylists_sortFieldLabel,
+        mapper.sortLabel(SmartPlaylistSortField.Rating)
+    )
+
+    private fun titleFieldMenu() = menu(
+        R.string.smartPlaylists_ruleFieldLabel,
+        mapper.fieldLabel(SmartPlaylistRuleField.Title)
+    )
+
+    private fun containsMenu() = menu(
+        R.string.smartPlaylists_ruleOperatorLabel,
+        mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
+    )
+
+    private fun ratingDirection() = composeRule.onNodeWithContentDescription(
+        context.getString(
+            R.string.smartPlaylists_toggleSortDirectionDescription,
+            mapper.sortLabel(SmartPlaylistSortField.Rating)
+        )
+    )
+
+    private fun menu(labelRes: Int, current: String) =
+        composeRule.onNodeWithContentDescription(menuDescription(labelRes, current))
 
     private fun menuDescription(labelRes: Int, current: String): String = context.getString(
         R.string.smartPlaylists_ruleFieldValueFormat,

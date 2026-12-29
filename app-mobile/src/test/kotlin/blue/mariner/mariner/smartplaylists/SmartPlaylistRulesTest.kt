@@ -19,88 +19,42 @@ import org.junit.Test
 class SmartPlaylistRulesTest {
     @Test
     fun `every verified field has the expected operators control and value kind`() {
+        val membership = listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn)
+        val range = listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte)
+        val fixed = emptyList<SmartPlaylistFilterOperator>()
+        val contains =
+            listOf(SmartPlaylistFilterOperator.Contains) to SmartPlaylistFieldControl.Text
+        val exact = listOf(SmartPlaylistFilterOperator.Eq) to SmartPlaylistFieldControl.Text
+        val choices = membership to SmartPlaylistFieldControl.List
+        val integer = range to SmartPlaylistFieldControl.Number
+        val decimal = range to SmartPlaylistFieldControl.Float
         val expected = mapOf(
-            SmartPlaylistRuleField.Title to
-                (listOf(SmartPlaylistFilterOperator.Contains) to SmartPlaylistFieldControl.Text),
-            SmartPlaylistRuleField.Kind to
-                (
-                    listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn) to
-                        SmartPlaylistFieldControl.List
-                    ),
-            SmartPlaylistRuleField.Genre to
-                (
-                    listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn) to
-                        SmartPlaylistFieldControl.List
-                    ),
-            SmartPlaylistRuleField.ContentRating to
-                (
-                    listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn) to
-                        SmartPlaylistFieldControl.List
-                    ),
-            SmartPlaylistRuleField.Library to
-                (
-                    listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn) to
-                        SmartPlaylistFieldControl.List
-                    ),
-            SmartPlaylistRuleField.Person to
-                (
-                    listOf(SmartPlaylistFilterOperator.In, SmartPlaylistFilterOperator.NotIn) to
-                        SmartPlaylistFieldControl.Person
-                    ),
-            SmartPlaylistRuleField.Year to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Number
-                    ),
-            SmartPlaylistRuleField.Runtime to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Number
-                    ),
-            SmartPlaylistRuleField.Added to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Number
-                    ),
-            SmartPlaylistRuleField.ReleaseDate to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Number
-                    ),
-            SmartPlaylistRuleField.Rating to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Float
-                    ),
-            SmartPlaylistRuleField.MarinerScore to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.Float
-                    ),
-            SmartPlaylistRuleField.AddedWithinDays to
-                (emptyList<SmartPlaylistFilterOperator>() to SmartPlaylistFieldControl.Number),
-            SmartPlaylistRuleField.Company to
-                (listOf(SmartPlaylistFilterOperator.Contains) to SmartPlaylistFieldControl.Text),
-            SmartPlaylistRuleField.Network to
-                (listOf(SmartPlaylistFilterOperator.Contains) to SmartPlaylistFieldControl.Text),
-            SmartPlaylistRuleField.OriginalLanguage to
-                (listOf(SmartPlaylistFilterOperator.Eq) to SmartPlaylistFieldControl.Text),
-            SmartPlaylistRuleField.Country to
-                (listOf(SmartPlaylistFilterOperator.Eq) to SmartPlaylistFieldControl.Text),
+            SmartPlaylistRuleField.Title to contains,
+            SmartPlaylistRuleField.Kind to choices,
+            SmartPlaylistRuleField.Genre to choices,
+            SmartPlaylistRuleField.ContentRating to choices,
+            SmartPlaylistRuleField.Library to choices,
+            SmartPlaylistRuleField.Person to (membership to SmartPlaylistFieldControl.Person),
+            SmartPlaylistRuleField.Year to integer,
+            SmartPlaylistRuleField.Runtime to integer,
+            SmartPlaylistRuleField.Added to integer,
+            SmartPlaylistRuleField.ReleaseDate to integer,
+            SmartPlaylistRuleField.Rating to decimal,
+            SmartPlaylistRuleField.MarinerScore to decimal,
+            SmartPlaylistRuleField.AddedWithinDays to (fixed to SmartPlaylistFieldControl.Number),
+            SmartPlaylistRuleField.Company to contains,
+            SmartPlaylistRuleField.Network to contains,
+            SmartPlaylistRuleField.OriginalLanguage to exact,
+            SmartPlaylistRuleField.Country to exact,
             SmartPlaylistRuleField.ProviderScore to
-                (
-                    listOf(SmartPlaylistFilterOperator.Gte, SmartPlaylistFilterOperator.Lte) to
-                        SmartPlaylistFieldControl.ProviderScore
-                    ),
-            SmartPlaylistRuleField.Watched to
-                (emptyList<SmartPlaylistFilterOperator>() to SmartPlaylistFieldControl.Bool),
-            SmartPlaylistRuleField.Unmatched to
-                (emptyList<SmartPlaylistFilterOperator>() to SmartPlaylistFieldControl.Bool)
+                (range to SmartPlaylistFieldControl.ProviderScore),
+            SmartPlaylistRuleField.Watched to (fixed to SmartPlaylistFieldControl.Bool),
+            SmartPlaylistRuleField.Unmatched to (fixed to SmartPlaylistFieldControl.Bool)
         )
         assertEquals(SmartPlaylistRuleField.entries.toSet(), expected.keys)
         expected.forEach { (field, spec) ->
-            assertEquals(spec.first, field.spec.operators)
-            assertEquals(spec.second, field.spec.control)
+            assertEquals(field.wire, spec.first, field.spec.operators)
+            assertEquals(field.wire, spec.second, field.spec.control)
         }
         assertEquals(
             listOf(
@@ -163,9 +117,7 @@ class SmartPlaylistRulesTest {
         val provider = SmartPlaylistRuleClause(
             SmartPlaylistRuleField.ProviderScore,
             SmartPlaylistFilterOperator.Gte,
-            SmartPlaylistRuleValue.ProviderScore(
-                SmartPlaylistProviderScore("tmdb", "user_rating", 80.0)
-            )
+            providerValue("tmdb", "user_rating", 80.0)
         )
         val clauses = listOf(text, number, float, bool, list, provider)
         clauses.forEach { clause ->
@@ -224,30 +176,13 @@ class SmartPlaylistRulesTest {
             complete(SmartPlaylistRuleField.Genre, SmartPlaylistRuleValue.TextList(listOf("g1")))
         )
         assertTrue(complete(SmartPlaylistRuleField.Watched, SmartPlaylistRuleValue.Bool(false)))
-        assertFalse(
-            complete(
-                SmartPlaylistRuleField.ProviderScore,
-                SmartPlaylistRuleValue.ProviderScore(
-                    SmartPlaylistProviderScore("tmdb", "user_rating", null)
-                )
-            )
+        fun completeScore(threshold: Double?) = complete(
+            SmartPlaylistRuleField.ProviderScore,
+            providerValue("tmdb", "user_rating", threshold)
         )
-        assertFalse(
-            complete(
-                SmartPlaylistRuleField.ProviderScore,
-                SmartPlaylistRuleValue.ProviderScore(
-                    SmartPlaylistProviderScore("tmdb", "user_rating", 101.0)
-                )
-            )
-        )
-        assertTrue(
-            complete(
-                SmartPlaylistRuleField.ProviderScore,
-                SmartPlaylistRuleValue.ProviderScore(
-                    SmartPlaylistProviderScore("tmdb", "user_rating", 100.0)
-                )
-            )
-        )
+        assertFalse(completeScore(null))
+        assertFalse(completeScore(101.0))
+        assertTrue(completeScore(100.0))
         val incomplete = SmartPlaylistRuleClause(
             SmartPlaylistRuleField.Title,
             SmartPlaylistFilterOperator.Contains,
@@ -305,20 +240,12 @@ class SmartPlaylistRulesTest {
         assertTrue(empty.sortRows.isEmpty())
         assertTrue(empty.sorts.isEmpty())
         val root = empty.rootGroup!!
-        assertEquals(
-            SmartPlaylistConjunction.And,
-            (root.kind as SmartPlaylistRuleNode.Kind.Group).group.conjunction
-        )
+        assertEquals(SmartPlaylistConjunction.And, root.requireGroup().conjunction)
 
         val titleClause = SmartPlaylistRuleClause(
             SmartPlaylistRuleField.Title,
             SmartPlaylistFilterOperator.Contains,
             SmartPlaylistRuleValue.Text("arrival")
-        )
-        val genreIncomplete = SmartPlaylistRuleClause(
-            SmartPlaylistRuleField.Genre,
-            SmartPlaylistFilterOperator.In,
-            SmartPlaylistRuleValue.TextList(emptyList())
         )
         val rules = Json.parseToJsonElement(
             """{"kind":"group","conjunction":"or","children":[
@@ -328,7 +255,7 @@ class SmartPlaylistRulesTest {
             ]}"""
         )
         val draft = SmartPlaylistDraft(rules)
-        val rootGroup = (draft.root.kind as SmartPlaylistRuleNode.Kind.Group).group
+        val rootGroup = draft.root.requireGroup()
         assertEquals(SmartPlaylistConjunction.Or, rootGroup.conjunction)
         assertEquals(3, rootGroup.children.size)
         // Initial rules are valid and returned verbatim until the draft changes.
@@ -366,30 +293,10 @@ class SmartPlaylistRulesTest {
         val weirdNode = Json.parseToJsonElement(
             """{"kind":"future_rule","field":"x","nested":{"a":[1,2,3]}}"""
         )
-        val rules = buildJsonObject {
-            put("kind", JsonPrimitive("group"))
-            put("conjunction", JsonPrimitive("and"))
-            put(
-                "children",
-                buildJsonArray {
-                    add(
-                        buildJsonObject {
-                            put("kind", JsonPrimitive("clause"))
-                            put("field", JsonPrimitive("title"))
-                            put("operator", JsonPrimitive("contains"))
-                            put(
-                                "value",
-                                buildJsonObject {
-                                    put("type", JsonPrimitive("text"))
-                                    put("value", JsonPrimitive("arrival"))
-                                }
-                            )
-                        }
-                    )
-                    add(weirdNode)
-                }
-            )
-        }
+        val title = Json.parseToJsonElement(
+            """{"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"arrival"}}"""
+        )
+        val rules = allOfRules(title, weirdNode)
         val draft =
             SmartPlaylistDraft(rules = rules, sorts = "rating_desc, mystery_sort, release_asc")
         assertTrue(draft.sortRows.any { it.isUnfamiliar && it.originalToken == "mystery_sort" })
@@ -410,7 +317,7 @@ class SmartPlaylistRulesTest {
         val changed = toggled.updateSortField(ratingRow.id, SmartPlaylistSortField.Year)
         assertEquals(listOf("year_asc", "mystery_sort", "release_asc"), changed.sorts)
 
-        val opaqueNode = (added.root.kind as SmartPlaylistRuleNode.Kind.Group).group.children
+        val opaqueNode = added.root.requireGroup().children
             .first { it.kind is SmartPlaylistRuleNode.Kind.Opaque }
         val withoutOpaque = added.removeNode(opaqueNode.id)
         assertFalse(withoutOpaque.requestRules().toString().contains("future_rule"))
@@ -445,10 +352,7 @@ class SmartPlaylistRulesTest {
             nested.setConjunction(draft.rootGroup!!.id, SmartPlaylistConjunction.And)
         )
         val orDraft = draft.setConjunction(draft.root.id, SmartPlaylistConjunction.Or)
-        assertEquals(
-            "or",
-            (orDraft.root.kind as SmartPlaylistRuleNode.Kind.Group).group.conjunction.wire
-        )
+        assertEquals("or", orDraft.root.requireGroup().conjunction.wire)
     }
 
     @Test
@@ -583,73 +487,60 @@ class SmartPlaylistRulesTest {
         val draft = SmartPlaylistDraft()
         val rootId = draft.root.id
         val initialClauseId = findFirstClauseId(draft.root)!!
-        val asText = draft.updateClause(initialClauseId) { clause ->
-            clause.withField(SmartPlaylistRuleField.Title)
-        }
+        fun SmartPlaylistDraft.changeField(field: SmartPlaylistRuleField) =
+            updateClause(initialClauseId) { it.withField(field) }
+
+        val asText = draft.changeField(SmartPlaylistRuleField.Title)
         val typed = asText.withTextClause(initialClauseId, "Dune")
         assertEquals(
             SmartPlaylistRuleValue.Text("Dune"),
-            findClause(typed, initialClauseId)?.value
+            typed.clause(initialClauseId).value
         )
-        val asYear = typed.updateClause(initialClauseId) {
-            it.withField(SmartPlaylistRuleField.Year)
-        }
+        val asYear = typed.changeField(SmartPlaylistRuleField.Year)
         assertEquals(
             SmartPlaylistRuleValue.Empty(SmartPlaylistValueKind.Number),
-            findClause(asYear, initialClauseId)?.value
+            asYear.clause(initialClauseId).value
         )
         val year = asYear.withNumberClause(initialClauseId, "2021")
-        assertEquals(SmartPlaylistRuleValue.Number(2021), findClause(year, initialClauseId)?.value)
+        assertEquals(SmartPlaylistRuleValue.Number(2021), year.clause(initialClauseId).value)
         assertEquals(
             SmartPlaylistRuleValue.Empty(SmartPlaylistValueKind.Number),
-            findClause(year.withNumberClause(initialClauseId, "20x"), initialClauseId)?.value
+            year.withNumberClause(initialClauseId, "20x").clause(initialClauseId).value
         )
-        val asRating = year.updateClause(initialClauseId) {
-            it.withField(SmartPlaylistRuleField.Rating)
-        }
+        val asRating = year.changeField(SmartPlaylistRuleField.Rating)
         val rating = asRating.withNumberClause(initialClauseId, "7.5")
-        assertEquals(SmartPlaylistRuleValue.Float(7.5), findClause(rating, initialClauseId)?.value)
+        assertEquals(SmartPlaylistRuleValue.Float(7.5), rating.clause(initialClauseId).value)
         assertEquals(
             SmartPlaylistRuleValue.Empty(SmartPlaylistValueKind.Float),
-            findClause(rating.withNumberClause(initialClauseId, ""), initialClauseId)?.value
+            rating.withNumberClause(initialClauseId, "").clause(initialClauseId).value
         )
-        val asWatched = rating.updateClause(initialClauseId) {
-            it.withField(SmartPlaylistRuleField.Watched)
-        }
+        val asWatched = rating.changeField(SmartPlaylistRuleField.Watched)
         assertEquals(
             SmartPlaylistRuleValue.Bool(true),
-            findClause(asWatched.withBoolClause(initialClauseId, true), initialClauseId)?.value
+            asWatched.withBoolClause(initialClauseId, true).clause(initialClauseId).value
         )
-        val asGenre = asWatched.updateClause(initialClauseId) {
-            it.withField(SmartPlaylistRuleField.Genre)
-        }
+        val asGenre = asWatched.changeField(SmartPlaylistRuleField.Genre)
         val toggled = asGenre.withListToggle(initialClauseId, "g1")
             .withListToggle(initialClauseId, "g2")
         assertEquals(
             SmartPlaylistRuleValue.TextList(listOf("g1", "g2")),
-            findClause(toggled, initialClauseId)?.value
+            toggled.clause(initialClauseId).value
         )
         assertEquals(
             SmartPlaylistRuleValue.TextList(listOf("g2")),
-            findClause(toggled.withListToggle(initialClauseId, "g1"), initialClauseId)?.value
+            toggled.withListToggle(initialClauseId, "g1").clause(initialClauseId).value
         )
-        val asProvider = toggled.updateClause(initialClauseId) {
-            it.withField(SmartPlaylistRuleField.ProviderScore)
-        }
+        val asProvider = toggled.changeField(SmartPlaylistRuleField.ProviderScore)
         val switchedProvider = asProvider.withProvider(initialClauseId, "tvdb")
         assertEquals(
-            SmartPlaylistRuleValue.ProviderScore(
-                SmartPlaylistProviderScore("tvdb", "popularity", null)
-            ),
-            findClause(switchedProvider, initialClauseId)?.value
+            providerValue("tvdb", "popularity", null),
+            switchedProvider.clause(initialClauseId).value
         )
         val provider = switchedProvider
             .withProviderThreshold(initialClauseId, "90")
         assertEquals(
-            SmartPlaylistRuleValue.ProviderScore(
-                SmartPlaylistProviderScore("tvdb", "popularity", 90.0)
-            ),
-            findClause(provider, initialClauseId)?.value
+            providerValue("tvdb", "popularity", 90.0),
+            provider.clause(initialClauseId).value
         )
         assertNotNull(rootId)
         assertTrue(provider.compiledRules != null)
@@ -695,25 +586,17 @@ class SmartPlaylistRulesTest {
         }
         val switched = provider.withProvider(clauseId, "tvdb")
         assertEquals(
-            SmartPlaylistRuleValue.ProviderScore(
-                SmartPlaylistProviderScore("tvdb", "popularity", null)
-            ),
-            findClause(switched, clauseId)?.value
+            providerValue("tvdb", "popularity", null),
+            switched.clause(clauseId).value
         )
         // Preserve an unfamiliar stored metric when editing unrelated provider state.
         val legacy = provider.updateClause(clauseId) {
-            it.copy(
-                value = SmartPlaylistRuleValue.ProviderScore(
-                    SmartPlaylistProviderScore("tvdb", "critic_rating", 50.0)
-                )
-            )
+            it.copy(value = providerValue("tvdb", "critic_rating", 50.0))
         }
         assertEquals(legacy, legacy.withProvider(clauseId, "tvdb"))
         assertEquals(
-            SmartPlaylistRuleValue.ProviderScore(
-                SmartPlaylistProviderScore("tvdb", "critic_rating", 60.0)
-            ),
-            findClause(legacy.withProviderThreshold(clauseId, "60"), clauseId)?.value
+            providerValue("tvdb", "critic_rating", 60.0),
+            legacy.withProviderThreshold(clauseId, "60").clause(clauseId).value
         )
     }
 

@@ -8,6 +8,7 @@ import blue.mariner.mariner.discovery.sampleSmartPlaylist
 import blue.mariner.mariner.discovery.testSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -25,14 +26,7 @@ import org.robolectric.RobolectricTestRunner
 internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
     @Test
     fun `late preview 401 after same-user login cannot expire the replacement draft`() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        discovery.browseHandler = {
-            withContext(NonCancellable) { gate.await() }
-            throw MarinerError.Unauthorized()
-        }
-        viewModel.load(null, "Draft")
-        advanceUntilIdle()
-        assertEquals(1, discovery.browseRequests.size)
+        val gate = startDelayedUnauthorizedPreview()
         session.relogin()
         runCurrent()
         discovery.browseHandler = { previewPage(23) }
@@ -47,14 +41,7 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
 
     @Test
     fun `superseded preview cannot expire the session during the next debounce`() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        discovery.browseHandler = {
-            withContext(NonCancellable) { gate.await() }
-            throw MarinerError.Unauthorized()
-        }
-        viewModel.load(null, "Draft")
-        advanceUntilIdle()
-        assertEquals(1, discovery.browseRequests.size)
+        val gate = startDelayedUnauthorizedPreview()
         viewModel.addSort()
         discovery.browseHandler = { previewPage(17) }
         gate.complete(Unit)
@@ -145,7 +132,7 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
         viewModel.onTextValueChange(firstClauseId, "Dune")
         viewModel.addGroup(rootId)
         val withAdded = viewModel.uiState.value.draft!!
-        val groups = (withAdded.root.kind as SmartPlaylistRuleNode.Kind.Group).group.children
+        val groups = withAdded.root.requireGroup().children
             .filter { it.kind is SmartPlaylistRuleNode.Kind.Group }
         assertTrue(groups.isNotEmpty())
         viewModel.setConjunction(rootId, SmartPlaylistConjunction.Or)
@@ -172,7 +159,7 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
 
         // Nested group removal, operator and value controls.
         val nestedGroup = edited.rootGroup!!.let { root ->
-            (root.kind as SmartPlaylistRuleNode.Kind.Group).group.children
+            root.requireGroup().children
                 .last { it.kind is SmartPlaylistRuleNode.Kind.Group }
         }
         viewModel.removeNode(nestedGroup.id)
@@ -180,7 +167,8 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
         viewModel.updateClauseField(firstClauseId, SmartPlaylistRuleField.Genre)
         viewModel.updateClauseOperator(firstClauseId, SmartPlaylistFilterOperator.NotIn)
         viewModel.toggleListValue(firstClauseId, "g1")
-        val updatedClause = findClause(viewModel.uiState.value.draft!!, firstClauseId)!!
+        fun currentClause() = checkNotNull(viewModel.uiState.value.draft).clause(firstClauseId)
+        val updatedClause = currentClause()
         assertEquals(SmartPlaylistFilterOperator.NotIn, updatedClause.filterOperator)
         assertEquals(
             SmartPlaylistRuleValue.TextList(listOf("g1")),
@@ -188,34 +176,16 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
         )
         viewModel.updateClauseField(firstClauseId, SmartPlaylistRuleField.Rating)
         viewModel.onNumberValueChange(firstClauseId, "8.5")
-        assertEquals(
-            SmartPlaylistRuleValue.Float(8.5),
-            findClause(viewModel.uiState.value.draft!!, firstClauseId)!!.value
-        )
+        assertEquals(SmartPlaylistRuleValue.Float(8.5), currentClause().value)
         viewModel.updateClauseField(firstClauseId, SmartPlaylistRuleField.Watched)
         viewModel.onBoolValueChange(firstClauseId, true)
-        assertEquals(
-            SmartPlaylistRuleValue.Bool(true),
-            findClause(viewModel.uiState.value.draft!!, firstClauseId)!!.value
-        )
+        assertEquals(SmartPlaylistRuleValue.Bool(true), currentClause().value)
         viewModel.updateClauseField(firstClauseId, SmartPlaylistRuleField.ProviderScore)
         viewModel.updateProvider(firstClauseId, "tvdb")
-        assertEquals(
-            SmartPlaylistProviderScore("tvdb", "popularity", null),
-            (
-                findClause(viewModel.uiState.value.draft!!, firstClauseId)!!.value as
-                    SmartPlaylistRuleValue.ProviderScore
-                ).score
-        )
+        assertEquals(providerValue("tvdb", "popularity", null), currentClause().value)
         viewModel.updateMetric(firstClauseId, "popularity")
         viewModel.onProviderThresholdChange(firstClauseId, "75")
-        assertEquals(
-            SmartPlaylistProviderScore("tvdb", "popularity", 75.0),
-            (
-                findClause(viewModel.uiState.value.draft!!, firstClauseId)!!.value as
-                    SmartPlaylistRuleValue.ProviderScore
-                ).score
-        )
+        assertEquals(providerValue("tvdb", "popularity", 75.0), currentClause().value)
         advanceUntilIdle()
         assertEquals(3, discovery.browseRequests.size)
     }
@@ -273,5 +243,17 @@ internal class SmartPlaylistEditorViewModelTest : SmartPlaylistEditorFixture() {
         assertNull(viewModel.uiState.value.draft)
         assertTrue(viewModel.uiState.value.loading)
         assertTrue(viewModel.uiState.value.lookups.genres.isEmpty())
+    }
+
+    private fun TestScope.startDelayedUnauthorizedPreview(): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        discovery.browseHandler = {
+            withContext(NonCancellable) { gate.await() }
+            throw MarinerError.Unauthorized()
+        }
+        viewModel.load(null, "Draft")
+        advanceUntilIdle()
+        assertEquals(1, discovery.browseRequests.size)
+        return gate
     }
 }

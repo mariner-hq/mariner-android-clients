@@ -992,6 +992,8 @@ that crosses the cap.
   accessibility actions for opening and removing favorites.
 - Smart playlist screen tests cover long names, tablet content widths,
   large-text editor actions and access to controls in compact layouts.
+  Rule and editor tests share clause and provider fixtures while checking
+  field operators, serialized rules and delayed preview responses.
 - `TvPlaybackFixture` shares playback setup, readiness events and remote
   key actions between both stores. TV playback tests cover late playlist cleanup,
   account changes and engine release after failed preparation.
