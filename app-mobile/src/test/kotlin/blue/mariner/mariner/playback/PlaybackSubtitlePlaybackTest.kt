@@ -1,43 +1,45 @@
 package blue.mariner.mariner.playback
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
-import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.downloads.sampleLocalCopy
 import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class PlaybackSubtitlePlaybackTest {
-    @get:Rule
-    val mainDispatcherRule = PlaybackTestRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
-    private fun vtt(start: String, end: String, text: String): String =
-        "WEBVTT\n\n$start --> $end\n$text\n"
+internal class PlaybackSubtitlePlaybackTest : SubtitlePlaybackFixture() {
+    private fun useAnchoredHls() {
+        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        gateway.playbackStateHandler = {
+            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
+        }
+        gateway.subtitlesHandler = {
+            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
+        }
+        gateway.startHlsHandler = { request ->
+            val index = gateway.startHlsRequests.size
+            hlsResponse(
+                request,
+                sessionId = "hls-session-$index",
+                durationSeconds = 300.0,
+                masterUrl = "/api/v1/hls/session-$index/master.m3u8"
+            )
+        }
+    }
 
     @Test
     fun `online direct playback selects servable track without side loaded configs`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(
@@ -54,18 +56,7 @@ class PlaybackSubtitlePlaybackTest {
                 vtt("00:00:00.000", "00:00:10.000", "Hello ${call.trackId}")
             )
         }
-        val engine = FakePlaybackEngine()
-        val ticker = FakePlaybackTicker()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start()
         val state = viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready &&
                 it.extras.subtitles is PlaybackSubtitlesUi.Loaded &&
@@ -93,7 +84,6 @@ class PlaybackSubtitlePlaybackTest {
     @Test
     fun `selecting another servable track switches overlay without restart and off clears it`() =
         runTest {
-            val gateway = FakePlaybackGateway()
             gateway.subtitlesHandler = {
                 listOf(
                     samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true),
@@ -105,17 +95,7 @@ class PlaybackSubtitlePlaybackTest {
                     vtt("00:00:00.000", "00:01:00.000", "Track ${call.trackId}")
                 )
             }
-            val engine = FakePlaybackEngine()
-            val ticker = FakePlaybackTicker()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine,
-                ticker = ticker
-            )
-            viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
+            start()
             viewModel.uiState.awaitState {
                 it.phase == PlaybackUiPhase.Ready && it.extras.subtitleOverlayText == "Track en"
             }
@@ -146,7 +126,6 @@ class PlaybackSubtitlePlaybackTest {
     @Test
     fun `forced track renders while off but off is the selected choice with forced note`() =
         runTest {
-            val gateway = FakePlaybackGateway()
             gateway.subtitlesHandler = {
                 listOf(
                     samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true),
@@ -158,20 +137,8 @@ class PlaybackSubtitlePlaybackTest {
                     )
                 )
             }
-            gateway.subtitleVttFetchHandler = { call ->
-                SubtitleVttFetchResult.Success(
-                    vtt("00:00:00.000", "00:01:00.000", "Cue ${call.trackId}")
-                )
-            }
-            val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context,
-                gateway = gateway,
-                engine = engine
-            )
-            viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
+            useTrackCues()
+            start()
             viewModel.uiState.awaitState {
                 it.phase == PlaybackUiPhase.Ready && it.extras.subtitleOverlayText == "Cue en"
             }
@@ -191,7 +158,6 @@ class PlaybackSubtitlePlaybackTest {
 
     @Test
     fun `auto falls back to forced servable track while showing off selected`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(
@@ -207,15 +173,7 @@ class PlaybackSubtitlePlaybackTest {
                 vtt("00:00:00.000", "00:01:00.000", "Forced cue")
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start()
         val state = viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && it.extras.subtitleOverlayText == "Forced cue"
         }
@@ -231,40 +189,13 @@ class PlaybackSubtitlePlaybackTest {
 
     @Test
     fun `hls subtitle overlay uses content offset from hls start anchor`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = {
-            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
-        }
-        gateway.subtitlesHandler = {
-            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
-        }
+        useAnchoredHls()
         gateway.subtitleVttFetchHandler = {
             SubtitleVttFetchResult.Success(
                 vtt("00:01:50.000", "00:02:10.000", "At content 115")
             )
         }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl = "/api/v1/hls/session-${gateway.startHlsRequests.size}" +
-                    "/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
-        }
-        val engine = FakePlaybackEngine()
-        val ticker = FakePlaybackTicker()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        prepare("Adaptive")
         assertEquals(100.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -280,14 +211,7 @@ class PlaybackSubtitlePlaybackTest {
 
     @Test
     fun `parked hls overlay uses parked content time across anchor and parked seek`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = {
-            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
-        }
-        gateway.subtitlesHandler = {
-            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
-        }
+        useAnchoredHls()
         gateway.subtitleVttFetchHandler = {
             SubtitleVttFetchResult.Success(
                 """WEBVTT
@@ -300,27 +224,7 @@ At content 150
 """
             )
         }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl = "/api/v1/hls/session-${gateway.startHlsRequests.size}" +
-                    "/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
-        }
-        val engine = FakePlaybackEngine()
-        val ticker = FakePlaybackTicker()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        prepare("Adaptive")
         assertEquals(100.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -346,14 +250,7 @@ At content 150
 
     @Test
     fun `hls reanchor recomputes overlay content offset without shifting cues`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = {
-            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
-        }
-        gateway.subtitlesHandler = {
-            listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
-        }
+        useAnchoredHls()
         var fetchCount = 0
         gateway.subtitleVttFetchHandler = {
             fetchCount += 1
@@ -368,28 +265,7 @@ Reanchor cue
 """
             )
         }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl = "/api/v1/hls/session-${gateway.startHlsRequests.size}" +
-                    "/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
-        }
-        val engine = FakePlaybackEngine()
-        val ticker = FakePlaybackTicker()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start("Adaptive")
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
         engine.positionMs = 15_000L
         ticker.tick()
@@ -413,7 +289,6 @@ Reanchor cue
 
     @Test
     fun `burn in only track on hls restarts session with subtitle track id`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         gateway.subtitleVttFetchHandler = {
             SubtitleVttFetchResult.Success(vtt("00:00:10.000", "00:00:20.000", "Text only"))
@@ -431,14 +306,7 @@ Reanchor cue
                 )
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        prepare("Adaptive")
         assertEquals(null, gateway.startHlsRequests.single().subtitleTrackId)
         engine.emit(PlaybackEngineEvent.Ready)
         val initial = viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -482,7 +350,6 @@ Reanchor cue
 
     @Test
     fun `burn in only track is unavailable on direct playback and cannot restart`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(
@@ -493,16 +360,10 @@ Reanchor cue
                 )
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Direct")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        val ready = viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        start("Direct")
+        val ready = viewModel.uiState.awaitState {
+            it.phase == PlaybackUiPhase.Ready && it.extras.subtitles is PlaybackSubtitlesUi.Loaded
+        }
         val option = (ready.extras.subtitles as PlaybackSubtitlesUi.Loaded).options.single()
         assertFalse(option.selectable)
         assertEquals(
@@ -511,7 +372,6 @@ Reanchor cue
         )
 
         viewModel.selectSubtitle("pgs")
-        withContext(Dispatchers.Default) { delay(30L) }
         assertEquals(1, engine.prepares.size)
         assertNull(viewModel.uiState.value.extras.selectedSubtitleId)
         assertTrue(viewModel.uiState.value.extras.offSubtitleSelected)
@@ -520,7 +380,6 @@ Reanchor cue
 
     @Test
     fun `burn in selection during loading queues and restarts at most once when ready`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
         gateway.subtitlesHandler = {
             listOf(
@@ -538,14 +397,7 @@ Reanchor cue
                 )
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        prepare("Adaptive")
         viewModel.uiState.awaitState {
             it.extras.subtitles is PlaybackSubtitlesUi.Loaded
         }
@@ -578,24 +430,13 @@ Reanchor cue
     @Test
     fun `slow background subtitle discovery does not block playback and applies when ready`() =
         runTest {
-            val gateway = FakePlaybackGateway()
             val deferred =
                 CompletableDeferred<List<PlaybackSubtitleTrack>>()
             gateway.subtitlesHandler = { deferred.await() }
             gateway.subtitleVttFetchHandler = {
                 SubtitleVttFetchResult.Success(vtt("00:00:00.000", "00:01:00.000", "Late cue"))
             }
-            val engine = FakePlaybackEngine()
-            val ticker = FakePlaybackTicker()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine,
-                ticker = ticker
-            )
-            viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
+            start()
             viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
             assertTrue(viewModel.uiState.value.extras.subtitles is PlaybackSubtitlesUi.Loading)
             assertTrue(viewModel.uiState.value.extras.subtitleOverlayText == null)
@@ -617,7 +458,6 @@ Reanchor cue
 
     @Test
     fun `subtitle load failure does not block playback and explicit retry applies`() = runTest {
-        val gateway = FakePlaybackGateway()
         var attempts = 0
         gateway.subtitlesHandler = {
             attempts += 1
@@ -629,14 +469,7 @@ Reanchor cue
         gateway.subtitleVttFetchHandler = {
             SubtitleVttFetchResult.Success(vtt("00:00:00.000", "00:01:00.000", "Retried cue"))
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
+        prepare()
         val failed = viewModel.uiState.awaitState {
             it.extras.subtitles is PlaybackSubtitlesUi.Error
         }
@@ -661,20 +494,11 @@ Reanchor cue
 
     @Test
     fun `subtitle vtt failure is explicit and fallback off safely`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
         }
         gateway.subtitleVttFetchHandler = { SubtitleVttFetchResult.UnsupportedContentType }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start()
         val state = viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && it.extras.subtitleFileError != null
         }
@@ -689,17 +513,7 @@ Reanchor cue
 
     @Test
     fun `subtitle discovery unauthorized routes session expiry safely`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = { throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine
-        )
-
         viewModel.load("item-1", "Arrival")
         awaitCondition {
             session.unauthorizedCalls == 1 && viewModel.uiState.value.phase == PlaybackUiPhase.Idle
@@ -712,23 +526,13 @@ Reanchor cue
     @Test
     fun `unauthorized subtitle media request during selection never throws and expires safely`() =
         runTest {
-            val gateway = FakePlaybackGateway()
             gateway.subtitlesHandler = {
                 listOf(samplePlaybackSubtitleTrack(id = "fr", language = "zz", title = "French"))
             }
             gateway.subtitleMediaRequestHandler = { _, _ ->
                 throw MarinerError.Unauthorized()
             }
-            val session = FakeSessionGateway()
-            val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                session = session,
-                engine = engine
-            )
-            viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
+            prepare()
             viewModel.uiState.awaitState {
                 it.extras.subtitles is PlaybackSubtitlesUi.Loaded
             }
@@ -745,22 +549,13 @@ Reanchor cue
 
     @Test
     fun `selecting track during ended or failed phase does not pretend to apply`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true),
                 samplePlaybackSubtitleTrack(id = "fr", language = "fr")
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start()
         viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && it.extras.subtitles is PlaybackSubtitlesUi.Loaded
         }
@@ -768,7 +563,6 @@ Reanchor cue
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ended }
 
         viewModel.selectSubtitle("fr")
-        withContext(Dispatchers.Default) { delay(30L) }
         assertEquals("en", viewModel.uiState.value.extras.selectedSubtitleId)
         assertEquals(1, engine.prepares.size)
         viewModel.close()
@@ -776,7 +570,6 @@ Reanchor cue
 
     @Test
     fun `item change clears subtitle selection cues and refetches for new item`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = { itemId ->
             listOf(samplePlaybackSubtitleTrack(id = "en", itemId = itemId, isDefault = true))
         }
@@ -785,15 +578,7 @@ Reanchor cue
                 vtt("00:00:00.000", "00:01:00.000", "Cue ${call.itemId}")
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = mainDispatcherRule.createPlaybackViewModel(
-            context,
-            gateway = gateway,
-            engine = engine
-        )
-        viewModel.load("item-1", "One")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        start("One")
         viewModel.uiState.awaitState {
             it.phase == PlaybackUiPhase.Ready && it.extras.subtitleOverlayText == "Cue item-1"
         }
@@ -818,22 +603,12 @@ Reanchor cue
         val file = Files.createTempFile("local-extras", ".mp4").toFile()
         try {
             file.writeBytes(byteArrayOf(1, 2, 3))
-            val gateway = FakePlaybackGateway()
             gateway.localCopyHandler = { itemId -> sampleLocalCopy(file = file, itemId = itemId) }
             gateway.subtitlesHandler = { error("subtitles must not be requested offline") }
             gateway.markersHandler = { error("markers must not be requested offline") }
             gateway.trickplayHandler = { error("trickplay must not be requested offline") }
             gateway.nextUpHandler = { error("next-up must not be requested offline") }
-            val engine = FakePlaybackEngine()
-            val viewModel = mainDispatcherRule.createPlaybackViewModel(
-                context,
-                gateway = gateway,
-                engine = engine
-            )
-
-            viewModel.load("item-1", "Offline")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
+            start("Offline")
             val ready = viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
 
             assertTrue(ready.isLocal)

@@ -575,7 +575,8 @@ that crosses the cap.
   frames/missing_since, selection/VTT overlay timing at direct/HLS/reanchor
   offsets, forced/off/auto semantics, background discovery, queued burn-in
   selections, clearing a burned-in track while ready or preparing, stale-401
-  fencing, management refresh and retained lifecycle
+  fencing, late preview success and 401 after another search, management
+  refresh ordering, account changes during mutations and retained lifecycle
   background cleanup, markers/chapters/skip windows/polling, trickplay
   manifest/sprite polling/self-heal/bounded content-type/dimension decode/cache
   reuse, next-up timeout/retry/missing guard/context/navigation, subtitle

@@ -643,7 +643,9 @@ Changing to or from a burned-in track rebuilds HLS at the current position
 with or without `subtitle_track_id`. Subtitle management (search,
 preview, download, delete) is reachable from playback/ItemDetail, refreshes
 active playback through a scoped change signal and keeps 401 expiry fenced by
-account/item/operation identity. Playback lifecycle ownership survives
+session generation, item and operation. Starting another search cancels the
+previous preview. Replaced requests check cancellation before publishing
+results or handling errors. Playback lifecycle ownership survives
 management navigation; backgrounding pauses and detaches solo HLS for explicit
 Play recovery, final-saving progress only from Ready.
 Trickplay polls manifest/sprite self-heal with bounded attempts, validates

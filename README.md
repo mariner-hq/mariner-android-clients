@@ -88,7 +88,7 @@ On mobile sign-in, the Port Light horizon, brand, tagline and heading fold away 
 
 On TV sign-in, the focused field, validation warning or error and Connect stay above the on-screen keyboard with comfortable space. When space is tight the server summary yields to them and returns when the keyboard closes, while the focused field stays fully visible and other actions remain scrollable across large text and RTL.
 
-On mobile and TV, retrying playback keeps the new stream separate from cleanup of the previous attempt. On mobile, a watch party can reconnect without a delayed response stopping the restored stream.
+On mobile and TV, retrying playback keeps the new stream separate from cleanup of the previous attempt. On mobile, a watch party can reconnect without a delayed response stopping the restored stream. Starting another subtitle search dismisses the previous preview, even if it is still loading.
 
 Cancelling a local download stops that transfer and removes its partial file without interrupting other downloads. If you retry, a late update from the previous transfer cannot overwrite the new copy.
 
