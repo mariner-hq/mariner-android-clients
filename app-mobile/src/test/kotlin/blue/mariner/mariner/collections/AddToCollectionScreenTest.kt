@@ -1,18 +1,27 @@
 package blue.mariner.mariner.collections
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +38,38 @@ class AddToCollectionScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w640dp-h320dp", fontScale = 2f)
+    fun `compact landscape scrolls past a long target and form to the last membership`() {
+        val title = "The Extraordinary Chronicle of the Northern Lighthouse Keepers"
+        val rows = (1..15).map {
+            CollectionUi("$it", "Weekend $it", 1, false, "1 item")
+        }
+        var toggled: String? = null
+        render(
+            state = AddToCollectionUiState(
+                target = CollectionTarget(CollectionTargetKind.Item, "film", title),
+                state = AddToCollectionState.Loaded(rows)
+            ),
+            fallbackTitle = title,
+            onToggle = { toggled = it.id }
+        )
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.captureContent(File("build/outputs/collections/picker.png"), 16)
+        val action = context.getString(R.string.addToCollection_addDescription, title, "Weekend 15")
+        composeRule.onNode(hasScrollToIndexAction())
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performScrollToNode(hasContentDescription(action))
+        composeRule.captureContent(File("build/outputs/collections/membership.png"), 16)
+        composeRule.onNodeWithContentDescription(action)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals("15", toggled)
+    }
 
     @Test
     fun `empty and error states retry and create-and-add accept names`() {
@@ -175,6 +216,7 @@ class AddToCollectionScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 AddToCollectionScreen(
+                    modifier = Modifier.background(MarinerPalette.Background),
                     state = state,
                     fallbackTitle = fallbackTitle,
                     onBack = {},

@@ -46,6 +46,8 @@ On short screens you can scroll to reach watch party controls and retry
 actions. The live header adapts to larger text.
 Smart playlists show long names in the scrolling page so the toolbar
 stays compact. Editor actions stack at larger text sizes.
+The collection picker scrolls as one page. Favorites gives large titles
+a full row while keeping your grid preference.
 
 On TV, delayed errors from Search, Browse, Home, Account or playback cannot
 sign you out of a new session. Restoring sign-in after choosing Change Server returns focus to the

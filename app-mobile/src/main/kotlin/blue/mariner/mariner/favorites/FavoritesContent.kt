@@ -2,8 +2,8 @@ package blue.mariner.mariner.favorites
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,9 +28,12 @@ import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.discovery.BrowseAccessibleCard
+import blue.mariner.mariner.discovery.BrowseLayoutMetrics
+import blue.mariner.mariner.discovery.BrowsePosterCard
 import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
-import blue.mariner.mariner.discovery.DiscoveryMediaCell
+import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.DiscoveryRowAction
 import blue.mariner.mariner.discovery.ListingFooter
 import blue.mariner.mariner.discovery.entryTitle
@@ -102,9 +106,12 @@ internal fun FavoritesLoadedContent(
         }
         return
     }
+    // Keep the selected grid preference while giving enlarged titles a full row.
     val layout = state.query.layout
+    val largeText = BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
+    val columns = if (largeText) DiscoveryLayout.List.mediaColumns() else layout.mediaColumns()
     LazyVerticalGrid(
-        columns = layout.mediaColumns(),
+        columns = columns,
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
@@ -144,8 +151,23 @@ internal fun FavoritesLoadedContent(
         ) { entry ->
             val isBusy = entry.id in state.busyItemIds
             Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
-                DiscoveryMediaCell(entry, layout, R.string.favorites_openDescription) {
-                    onOpenItem(entry.id)
+                when {
+                    layout == DiscoveryLayout.List -> DiscoveryMediaRow(
+                        entry,
+                        R.string.favorites_openDescription
+                    ) { onOpenItem(entry.id) }
+                    largeText -> BrowseAccessibleCard(
+                        entry,
+                        BrowseLayoutMetrics.POSTER_ASPECT_RATIO,
+                        onOpenItem = onOpenItem,
+                        onOpenShow = onOpenItem
+                    )
+                    else -> BrowsePosterCard(
+                        entry,
+                        BrowseLayoutMetrics.POSTER_ASPECT_RATIO,
+                        onOpenItem = onOpenItem,
+                        onOpenShow = onOpenItem
+                    )
                 }
                 DiscoveryRowAction(
                     actionText = stringResource(
@@ -176,16 +198,16 @@ internal fun FavoritesLoadedContent(
 
 @Composable
 private fun FavoritesCountHeader(loaded: BrowseState.Loaded, onRefresh: () -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         Text(
             text = stringResource(R.string.common_itemCount, loaded.total),
             style = MaterialTheme.typography.bodySmall,
             color = MarinerPalette.OnSurfaceVariant,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.align(Alignment.CenterVertically)
         )
         FavoritesRefreshButton(
             isRefreshing = loaded.isRefreshing,

@@ -1,6 +1,8 @@
 package blue.mariner.mariner.collections
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,9 +15,13 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +37,43 @@ class CollectionsScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w840dp-h640dp")
+    fun `tablet presents two independently actionable collections side by side`() {
+        val rows = (1..6).map { CollectionUi("$it", "Weekend $it", 2, false, "2 items") }
+        var opened = ""
+        render(
+            state = CollectionsUiState(CollectionsState.Loaded(rows)),
+            onOpenCollection = { id, _ -> opened = id }
+        )
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.captureContent(File("build/outputs/collections/tablet.png"), 16)
+        val first = composeRule.onNodeWithText("Weekend 1").fetchSemanticsNode().boundsInRoot
+        val second = composeRule.onNodeWithText("Weekend 2").fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top, 1f)
+        assertTrue(first.right < second.left)
+        composeRule.onNodeWithText("Weekend 2").performClick()
+        assertEquals("2", opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h568dp", fontScale = 2f)
+    fun `compact large text gives create a full row above refresh`() {
+        val row = CollectionUi("1", "Weekend", 2, false, "2 items")
+        render(CollectionsUiState(CollectionsState.Loaded(listOf(row))))
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.captureContent(File("build/outputs/collections/compact.png"), 16)
+        val create = composeRule.onNodeWithText(context.getString(R.string.collections_create))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val refresh = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.collections_refreshDescription)
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(create.bottom <= refresh.top)
+        val name = composeRule.onNodeWithText("Weekend", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Collection name is squeezed into $name", name.width > name.height)
+    }
 
     @Test
     fun `loading error and empty states expose actions`() {
@@ -181,6 +224,7 @@ class CollectionsScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 CollectionsScreen(
+                    modifier = Modifier.background(MarinerPalette.Background),
                     state = state,
                     onBack = {},
                     onRetry = onRetry,

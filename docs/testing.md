@@ -965,6 +965,9 @@ that crosses the cap.
 - `TvPlaybackGeometryTest` checks focused transport and Close bounds against
   the overscan frame at normal and double-size RTL text, and writes captures
   under `app-tv/build/outputs/tv-playback-previews`.
+- Collections and Favorites tests check scroll access to picker fields,
+  membership and paging, bounded artwork, large RTL labels and distinct
+  accessibility actions for opening and removing favorites.
 - Smart playlist screen tests cover long names, tablet content widths,
   large-text editor actions and access to controls in compact layouts.
 - `TvPlaybackFixture` shares playback setup, readiness events and remote

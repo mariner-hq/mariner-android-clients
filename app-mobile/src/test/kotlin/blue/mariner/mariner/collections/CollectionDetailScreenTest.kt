@@ -1,23 +1,31 @@
 package blue.mariner.mariner.collections
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.discovery.DiscoveryEntryKind
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +42,31 @@ class CollectionDetailScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h568dp", fontScale = 2f)
+    fun `long collection name leaves space to scroll to the paging action`() {
+        var pages = 0
+        render(
+            state = CollectionDetailUiState(
+                collectionName = "Northern Lighthouse Keepers and Their Families ".repeat(3),
+                state = CollectionDetailState.Loaded(
+                    entries = listOf(DiscoveryEntryUi("1", DiscoveryEntryKind.Item, "Arrival")),
+                    total = 22,
+                    hasMore = true
+                )
+            ),
+            fallbackName = "",
+            onLoadMore = { pages++ }
+        )
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.captureContent(File("build/outputs/collections/detail.png"), 16)
+        val more = context.getString(R.string.common_loadMore)
+        composeRule.onNode(hasScrollToIndexAction()).assertIsDisplayed()
+            .performScrollToNode(hasText(more))
+        composeRule.onNodeWithText(more).assertIsDisplayed().performClick()
+        assertEquals(1, pages)
+    }
 
     @Test
     fun `loading and error states use fallback name and retry`() {
@@ -169,6 +202,7 @@ class CollectionDetailScreenTest {
         state: CollectionDetailUiState,
         fallbackName: String,
         onRetry: () -> Unit = {},
+        onLoadMore: () -> Unit = {},
         onRemove: (DiscoveryEntryUi) -> Unit = {},
         onOpenItem: (String) -> Unit = {},
         onOpenShow: (String) -> Unit = {},
@@ -178,12 +212,13 @@ class CollectionDetailScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 CollectionDetailScreen(
+                    modifier = Modifier.background(MarinerPalette.Background),
                     state = state,
                     fallbackName = fallbackName,
                     onBack = {},
                     onRetry = onRetry,
                     onRefresh = {},
-                    onLoadMore = {},
+                    onLoadMore = onLoadMore,
                     onRemove = onRemove,
                     onOpenItem = onOpenItem,
                     onOpenShow = onOpenShow,

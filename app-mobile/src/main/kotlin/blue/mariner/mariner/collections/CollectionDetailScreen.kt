@@ -2,14 +2,18 @@ package blue.mariner.mariner.collections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,36 +101,54 @@ fun CollectionDetailScreen(
     val displayName = state.collectionName.ifBlank { fallbackName }.ifBlank {
         stringResource(R.string.collections_title)
     }
+    val header: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.titleLarge,
+                color = MarinerPalette.OnSurface,
+                modifier = Modifier.semantics { heading() }
+            )
+            MarinerSecondaryButton(
+                text = stringResource(R.string.collections_rename),
+                enabled = !state.isMutating,
+                onClick = {
+                    renameName = displayName
+                    showRename = true
+                }
+            )
+        }
+    }
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
+        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
-            title = displayName,
+            title = stringResource(R.string.collections_title),
             backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack,
-            actionText = stringResource(R.string.collections_rename),
-            onAction = {
-                renameName = displayName
-                showRename = true
-            }
+            onBack = onBack
         )
+        val body = Modifier.widthIn(max = MarinerSpacing.maxContentWidth).fillMaxWidth().weight(1f)
         when (val content = state.state) {
-            CollectionDetailState.Loading -> ListingLoading(
-                label = stringResource(R.string.collections_detailLoading),
-                description = stringResource(R.string.collections_detailLoadingAccessibility),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            CollectionDetailState.Loading -> Column(
+                modifier = body.verticalScroll(rememberScrollState()).padding(MarinerSpacing.lg)
+            ) {
+                header()
+                ListingLoading(
+                    label = stringResource(R.string.collections_detailLoading),
+                    description = stringResource(R.string.collections_detailLoadingAccessibility),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             is CollectionDetailState.Error -> ListingError(
                 title = stringResource(R.string.collections_detailCouldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body,
+                header = header
             )
             is CollectionDetailState.Loaded -> CollectionDetailLoaded(
                 state = state,
@@ -138,9 +159,8 @@ fun CollectionDetailScreen(
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
                 onDeleteClick = { showDelete = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body,
+                header = header
             )
         }
     }
@@ -224,6 +244,7 @@ private fun CollectionDetailLoaded(
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
     onDeleteClick: () -> Unit,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -231,21 +252,22 @@ private fun CollectionDetailLoaded(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
+        item(key = "collection-heading") { header() }
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                 ) {
                     Text(
                         text = stringResource(R.string.common_itemCount, loaded.total),
                         style = MaterialTheme.typography.bodySmall,
                         color = MarinerPalette.OnSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                     val refreshDescription =
                         stringResource(R.string.collections_detailRefreshDescription)
@@ -348,14 +370,4 @@ private fun CollectionDetailLoaded(
             )
         }
     }
-}
-
-@Composable
-private fun MutationErrorText(message: String) {
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MarinerPalette.Error,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    )
 }

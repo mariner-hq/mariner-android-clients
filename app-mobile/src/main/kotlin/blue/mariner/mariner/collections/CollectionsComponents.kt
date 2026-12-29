@@ -1,27 +1,23 @@
 package blue.mariner.mariner.collections
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,7 +34,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.discovery.BreadthArtworkPlaceholder
+import blue.mariner.mariner.discovery.DiscoveryActionRow
 
 @Composable
 internal fun CollectionsLoading(modifier: Modifier = Modifier) {
@@ -116,12 +112,14 @@ internal fun CollectionsLoaded(
         }
         return
     }
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(MarinerSpacing.minTouchTarget * 7),
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             CollectionHeader(
                 state = state,
                 loaded = loaded,
@@ -130,7 +128,7 @@ internal fun CollectionsLoaded(
             )
         }
         if (loaded.isRefreshing) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val description = stringResource(R.string.collections_loadingAccessibility)
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -143,7 +141,7 @@ internal fun CollectionsLoaded(
             }
         }
         loaded.refreshError?.let { message ->
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerInlineError(
                     message = message,
                     retryText = stringResource(R.string.common_tryAgain),
@@ -152,7 +150,7 @@ internal fun CollectionsLoaded(
             }
         }
         if (loaded.collections.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 MarinerMessage(
                     title = stringResource(R.string.collections_emptyTitle),
                     message = stringResource(R.string.collections_emptyMessage)
@@ -186,16 +184,15 @@ private fun CollectionHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
             MarinerPrimaryButton(
                 text = stringResource(R.string.collections_create),
                 onClick = onCreateClick,
-                enabled = !state.isMutating,
-                modifier = Modifier.weight(1f)
+                enabled = !state.isMutating
             )
             CollectionsRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
         }
@@ -211,7 +208,7 @@ private fun CollectionHeader(
 }
 
 @Composable
-private fun MutationErrorText(message: String) {
+internal fun MutationErrorText(message: String) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodySmall,
@@ -257,71 +254,30 @@ private fun CollectionRow(
         collection.name,
         deleteLabel
     )
-    androidx.compose.material3.Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-            blue.mariner.mariner.core.design.MarinerRadius.medium
-        ),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+    DiscoveryActionRow(
+        title = collection.name,
+        subtitle = collection.itemCountLabel,
+        rowDescription = rowDescription,
+        onClick = onOpen
     ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MarinerSpacing.minTouchTarget)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = rowDescription
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-            ) {
-                BreadthArtworkPlaceholder(
-                    hasArtwork = false,
-                    modifier = Modifier.padding(MarinerSpacing.xs)
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-                ) {
-                    Text(
-                        text = collection.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MarinerPalette.OnSurface
-                    )
-                    Text(
-                        text = collection.itemCountLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                }
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                MarinerSecondaryButton(
-                    text = renameLabel,
-                    onClick = onRename,
-                    enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = renameDescription }
-                )
-                MarinerSecondaryButton(
-                    text = deleteLabel,
-                    onClick = onDelete,
-                    enabled = !busy,
-                    destructive = true,
-                    modifier = Modifier.semantics { contentDescription = deleteDescription }
-                )
-            }
+            MarinerSecondaryButton(
+                text = renameLabel,
+                onClick = onRename,
+                enabled = !busy,
+                modifier = Modifier.semantics { contentDescription = renameDescription }
+            )
+            MarinerSecondaryButton(
+                text = deleteLabel,
+                onClick = onDelete,
+                enabled = !busy,
+                destructive = true,
+                modifier = Modifier.semantics { contentDescription = deleteDescription }
+            )
         }
     }
 }
