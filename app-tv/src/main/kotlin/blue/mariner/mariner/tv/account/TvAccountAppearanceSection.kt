@@ -32,6 +32,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvFocusableSurface
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 /** TV Account Appearance section: Server default plus the server theme catalog. */
 @Composable
@@ -95,7 +96,7 @@ private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Uni
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap)
         ) {
-            theme.options.forEach { option ->
+            theme.options.forEachIndexed { index, option ->
                 key(option.id) {
                     AccountThemeChoiceRow(
                         title = option.name,
@@ -105,6 +106,7 @@ private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Uni
                         applying = theme.selectingTheme && theme.selectingThemeId == option.id,
                         onClick = { onSelectTheme(option.id) },
                         modifier = Modifier.weight(1f).fillMaxRowHeight()
+                            .accountRowFocus(hasPrevious = paired && index % 2 == 1)
                     )
                 }
             }
@@ -133,7 +135,10 @@ private fun AccountThemeLoading() {
 @Composable
 private fun AccountThemeCatalogError(message: String, enabled: Boolean, onRetry: () -> Unit) {
     val retryFocus = remember { FocusRequester() }
-    LaunchedEffect(message) { retryFocus.requestFocus() }
+    val navigation = LocalTvNavigationFocusScope.current
+    LaunchedEffect(message) {
+        if (navigation?.railOwnsDeliberateFocus != true) retryFocus.requestFocus()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
         Text(
             text = message,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,105 +56,118 @@ internal fun BoxScope.PartyLiveControlsOverlay(
     onOpenSettings: () -> Unit,
     onDismissToast: (Long) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        PartyLiveTopBar(
-            state = state,
-            onRequestLeave = onRequestLeave,
-            onOpenChat = onOpenChat,
-            onOpenSettings = onOpenSettings
-        )
-        if (state.isBuffering) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MarinerPalette.SurfaceContainer
-                ) {
-                    Box(modifier = Modifier.padding(MarinerSpacing.lg)) {
-                        MarinerLoading(
-                            contentDescription = stringResource(
-                                R.string.playback_bufferingAccessibility
-                            )
-                        )
-                    }
-                }
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f))
-        }
-        if (!state.isBuffering && !state.isPlaying) {
-            PartyPausedCard(
-                state = state,
-                onTogglePlayPause = onTogglePlayPause
-            )
-        }
-        PartyReactionFlyOver(
-            reactions = state.chat.visibleReactions,
-            reducedMotion = reducedMotion,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Reserve room for three actions, the viewer cluster and a scaled title.
+        val actionsWidth = MarinerSpacing.minTouchTarget * 7
+        val titleWidth = MarinerSpacing.minTouchTarget * 3 * LocalDensity.current.fontScale
+        val compact = maxWidth < actionsWidth + titleWidth
+        Column(
             modifier = Modifier
-                .align(Alignment.End)
-                .padding(horizontal = MarinerSpacing.lg)
-        )
-        if (state.chat.toasts.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MarinerSpacing.lg),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                state.chat.toasts.forEach { toast ->
-                    val preview = stringResource(
-                        R.string.party_chatPreviewFormat,
-                        toast.displayName,
-                        toast.body
-                    )
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+        ) {
+            PartyLiveTopBar(
+                compact = compact,
+                state = state,
+                onRequestLeave = onRequestLeave,
+                onOpenChat = onOpenChat,
+                onOpenSettings = onOpenSettings
+            )
+            if (state.isBuffering) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
                     Surface(
-                        modifier = Modifier
-                            .heightIn(min = MarinerSpacing.minTouchTarget)
-                            .clip(RoundedCornerShape(MarinerRadius.large))
-                            .clickable(role = Role.Button) { onDismissToast(toast.id) }
-                            .semantics { contentDescription = preview },
-                        shape = RoundedCornerShape(MarinerRadius.large),
+                        shape = CircleShape,
                         color = MarinerPalette.SurfaceContainer
                     ) {
-                        Text(
-                            text = preview,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MarinerPalette.TextFoam,
-                            modifier = Modifier.padding(
-                                horizontal = MarinerSpacing.md,
-                                vertical = MarinerSpacing.sm
+                        Box(modifier = Modifier.padding(MarinerSpacing.lg)) {
+                            MarinerLoading(
+                                contentDescription = stringResource(
+                                    R.string.playback_bufferingAccessibility
+                                )
                             )
+                        }
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f))
+            }
+            if (!state.isBuffering && !state.isPlaying) {
+                PartyPausedCard(
+                    state = state,
+                    onTogglePlayPause = onTogglePlayPause
+                )
+            }
+            PartyReactionFlyOver(
+                reactions = state.chat.visibleReactions,
+                reducedMotion = reducedMotion,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(horizontal = MarinerSpacing.lg)
+            )
+            if (state.chat.toasts.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = MarinerSpacing.lg),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+                ) {
+                    state.chat.toasts.forEach { toast ->
+                        val preview = stringResource(
+                            R.string.party_chatPreviewFormat,
+                            toast.displayName,
+                            toast.body
                         )
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = MarinerSpacing.minTouchTarget)
+                                .clip(RoundedCornerShape(MarinerRadius.large))
+                                .clickable(role = Role.Button) { onDismissToast(toast.id) }
+                                .semantics { contentDescription = preview },
+                            shape = RoundedCornerShape(MarinerRadius.large),
+                            color = MarinerPalette.SurfaceContainer
+                        ) {
+                            Text(
+                                text = preview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MarinerPalette.TextFoam,
+                                modifier = Modifier.padding(
+                                    horizontal = MarinerSpacing.md,
+                                    vertical = MarinerSpacing.sm
+                                )
+                            )
+                        }
                     }
                 }
             }
-        }
-        state.actionError?.let { message ->
-            PartyNoticeRow(
-                text = message,
-                error = true,
-                modifier = Modifier
-                    .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+            state.actionError?.let { message ->
+                PartyNoticeRow(
+                    text = message,
+                    error = true,
+                    modifier = Modifier
+                        .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            PartyLiveBottomControls(
+                state = state,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeek = onSeek,
+                onSkip = onSkip
             )
         }
-        PartyLiveBottomControls(
-            state = state,
-            onTogglePlayPause = onTogglePlayPause,
-            onSeek = onSeek,
-            onSkip = onSkip
-        )
     }
 }
 
 @Composable
 private fun PartyLiveTopBar(
+    compact: Boolean,
     state: PartyLiveUiState,
     onRequestLeave: () -> Unit,
     onOpenChat: () -> Unit,
@@ -191,59 +208,10 @@ private fun PartyLiveTopBar(
                 )
             }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = stringResource(R.string.party_live),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.PortLightForeground
-                )
-                if (state.isSynced) {
-                    val syncedLabel = stringResource(R.string.party_synced)
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(MarinerRadius.small))
-                            .background(MarinerPalette.SurfaceContainer)
-                            .padding(
-                                horizontal = MarinerSpacing.xs,
-                                vertical =
-                                MarinerSpacing.xs / 2
-                            )
-                            .semantics { contentDescription = syncedLabel },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(MarinerSpacing.xs)
-                                .clip(CircleShape)
-                                .background(MarinerPalette.PortLightForeground)
-                                .clearAndSetSemantics {}
-                        )
-                        Text(
-                            text = syncedLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MarinerPalette.OnMedia
-                        )
-                    }
-                }
-            }
-            Text(
-                text = state.title.trim().ifEmpty {
-                    stringResource(R.string.detail_untitled)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnMedia,
-                maxLines = 2
-            )
+        if (!compact) PartyLiveTitle(state, Modifier.weight(1f))
+        Box(modifier = if (compact) Modifier.weight(1f) else Modifier) {
+            PartyParticipantCluster(state)
         }
-        PartyParticipantCluster(state)
         val chatLabel = if (state.chat.unreadCount > 0) {
             stringResource(R.string.party_chatOpenUnreadFormat, state.chat.unreadCount)
         } else {
@@ -300,6 +268,64 @@ private fun PartyLiveTopBar(
                 modifier = Modifier.clearAndSetSemantics {}
             )
         }
+    }
+    if (compact) {
+        PartyLiveTitle(state, Modifier.padding(horizontal = MarinerSpacing.lg))
+    }
+}
+
+@Composable
+private fun PartyLiveTitle(state: PartyLiveUiState, modifier: Modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        ) {
+            Text(
+                text = stringResource(R.string.party_live),
+                style = MaterialTheme.typography.labelMedium,
+                color = MarinerPalette.PortLightForeground
+            )
+            if (state.isSynced) {
+                val syncedLabel = stringResource(R.string.party_synced)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(MarinerRadius.small))
+                        .background(MarinerPalette.SurfaceContainer)
+                        .padding(
+                            horizontal = MarinerSpacing.xs,
+                            vertical = MarinerSpacing.xs / 2
+                        )
+                        .semantics { contentDescription = syncedLabel },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(MarinerSpacing.xs)
+                            .clip(CircleShape)
+                            .background(MarinerPalette.PortLightForeground)
+                            .clearAndSetSemantics {}
+                    )
+                    Text(
+                        text = syncedLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MarinerPalette.OnMedia
+                    )
+                }
+            }
+        }
+        Text(
+            text = state.title.trim().ifEmpty {
+                stringResource(R.string.detail_untitled)
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = MarinerPalette.OnMedia,
+            maxLines = 2
+        )
     }
 }
 

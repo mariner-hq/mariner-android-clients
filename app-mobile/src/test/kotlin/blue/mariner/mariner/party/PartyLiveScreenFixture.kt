@@ -1,18 +1,8 @@
 package blue.mariner.mariner.party
 
-import android.content.Context
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.party.PartyState
-import org.junit.Rule
 
-internal abstract class PartyLiveScreenFixture {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    protected val context: Context = ApplicationProvider.getApplicationContext()
-
+internal abstract class PartyLiveScreenFixture : PartyScreenFixture() {
     protected fun render(
         state: () -> PartyLiveUiState,
         onRequestLeave: () -> Unit = {},
@@ -28,29 +18,28 @@ internal abstract class PartyLiveScreenFixture {
         onRetrySubtitles: () -> Unit = {},
         onSelectSubtitle: (String) -> Unit = {},
         onClearSubtitle: () -> Unit = {},
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        keyboard: Boolean = false
     ) {
-        composeRule.setContent {
-            MarinerTheme {
-                PartyLiveScreen(
-                    state = state(),
-                    onRequestLeave = onRequestLeave,
-                    onCloseAfterEnd = onCloseAfterEnd,
-                    onRetry = onRetry,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSeek = onSeek,
-                    onSkip = onSkip,
-                    onChatDraftChange = {},
-                    onSendChat = onSendChat,
-                    onReaction = onReaction,
-                    onChatOpenChange = onChatOpenChange,
-                    onDismissToast = onDismissToast,
-                    onRetrySubtitles = onRetrySubtitles,
-                    onSelectSubtitle = onSelectSubtitle,
-                    onClearSubtitle = onClearSubtitle,
-                    reducedMotion = reducedMotion
-                )
-            }
+        setPartyContent(keyboard) {
+            PartyLiveScreen(
+                state = state(),
+                onRequestLeave = onRequestLeave,
+                onCloseAfterEnd = onCloseAfterEnd,
+                onRetry = onRetry,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeek = onSeek,
+                onSkip = onSkip,
+                onChatDraftChange = {},
+                onSendChat = onSendChat,
+                onReaction = onReaction,
+                onChatOpenChange = onChatOpenChange,
+                onDismissToast = onDismissToast,
+                onRetrySubtitles = onRetrySubtitles,
+                onSelectSubtitle = onSelectSubtitle,
+                onClearSubtitle = onClearSubtitle,
+                reducedMotion = reducedMotion
+            )
         }
     }
 }

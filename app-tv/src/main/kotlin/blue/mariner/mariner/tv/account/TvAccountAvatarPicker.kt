@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -128,15 +128,16 @@ internal fun TvAccountAvatarPicker(
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
-            items(choices, key = { it ?: "initials" }) { key ->
+            itemsIndexed(choices, key = { _, key -> key ?: "initials" }) { index, key ->
                 val selected = selectedKey == key
+                val focus = if (selected) Modifier.focusRequester(selectedFocus) else Modifier
                 AvatarChoice(
                     label = avatarLabel(key),
                     selectedLabel = selectedLabel,
                     selected = selected,
                     enabled = !busy,
                     onClick = { onSelect(key) },
-                    modifier = if (selected) Modifier.focusRequester(selectedFocus) else Modifier
+                    modifier = focus.accountRowFocus(hasPrevious = index % columns != 0)
                 ) {
                     MarinerAccountAvatar(
                         initials = initials,

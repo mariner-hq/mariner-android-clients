@@ -42,10 +42,14 @@ also preserves profile edits made while validation is in progress.
 On mobile, Preferences places reset buttons below controls at larger text
 sizes. Each welcome tour step opens at the top, and both screens keep
 content centered on tablets.
+On short screens you can scroll to reach watch party controls and retry
+actions. The live header adapts to larger text.
 
 On TV, delayed errors from Search, Browse, Home, Account or playback cannot
 sign you out of a new session. Restoring sign-in after choosing Change Server returns focus to the
 server address without reopening the keyboard.
+The TV Account screen keeps remote focus on your avatar or theme while
+it saves. Use the horizontal arrows to move between choices in a row.
 
 On phones and TV, clearing the server address during sign-in keeps it blank
 even if the remembered address finishes loading later.

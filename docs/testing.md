@@ -253,6 +253,10 @@ that crosses the cap.
   credentials summaries that never echo invalid input, redacted state
   diagnostics, local-host warning exemption, non-repeating first-step heading,
   and muted prompt contrast in dark and light themes.
+- TV Account remote tests cover horizontal movement, focus during saves
+  and a delayed theme error while the navigation rail has focus. Mobile
+  Party tests cover sync status, Arabic text, paused controls and keyboard
+  access to lobby retry on short screens.
 - Mobile preferences and tour checks cover German and Arabic at 200 percent,
   tablet content bounds, disabled slider semantics and scrolling to retry.
   Playback and subtitle tests replace a login during progress and expiry.

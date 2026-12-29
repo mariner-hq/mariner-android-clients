@@ -146,6 +146,7 @@ fun TvAccountScreen(
                         TvActionButton(
                             text = stringResource(R.string.tvCommon_signOut),
                             onClick = onSignOut,
+                            modifier = Modifier.accountRowFocus(hasPrevious = true),
                             onClickLabel = stringResource(R.string.tvCommon_signOut)
                         )
                     }

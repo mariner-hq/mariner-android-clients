@@ -73,9 +73,12 @@ fun TvFocusableSurface(
     val reducedMotion = MarinerMotion.LocalReducedMotion.current
     // Track focus state directly: focus interactions are not replayed to late collectors.
     var focused by remember { mutableStateOf(false) }
+    // Saving a radio choice disables its group. Keep the current remote target
+    // attached until focus leaves, while rejecting activation during the save.
+    val keepChoiceFocus = focused && role == Role.RadioButton
     val actionRing = focusRingStyle == TvFocusRingStyle.Action
     val focusBorder = when {
-        focused && enabled && !actionRing -> {
+        focused && (enabled || keepChoiceFocus) && !actionRing -> {
             BorderStroke(MarinerSpacing.xs, MarinerPalette.PortLight)
         }
         focused && enabled -> null
@@ -121,10 +124,10 @@ fun TvFocusableSurface(
         .clickable(
             interactionSource = interactionSource,
             indication = null,
-            enabled = enabled,
+            enabled = enabled || keepChoiceFocus,
             role = role,
             onClickLabel = onClickLabel,
-            onClick = onClick
+            onClick = { if (enabled) onClick() }
         )
         .semantics(mergeDescendants = true) {
             if (!enabled) disabled()

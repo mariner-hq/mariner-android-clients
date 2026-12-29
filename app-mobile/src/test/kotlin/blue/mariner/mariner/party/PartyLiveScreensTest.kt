@@ -3,12 +3,24 @@ package blue.mariner.mariner.party
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.party.PartyChatToast
@@ -17,6 +29,7 @@ import blue.mariner.mariner.core.playback.party.PartyMember
 import blue.mariner.mariner.core.playback.party.PartyReactionBurst
 import blue.mariner.mariner.playback.formatPlaybackTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +40,27 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
 internal class PartyLiveScreensTest : PartyLiveScreenFixture() {
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w320dp-h640dp", fontScale = 1.6f)
+    fun `large Arabic transport labels wrap at word boundaries`() {
+        render(state = { readyLiveState() })
+        val labels = listOf(
+            R.string.party_goBack10,
+            R.string.playback_pause,
+            R.string.party_goForward10
+        )
+        labels.forEach { id ->
+            val label = context.getString(id)
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            for (line in 1 until layout.lineCount) {
+                assertTrue(label, label[layout.getLineStart(line) - 1].isWhitespace())
+            }
+        }
+    }
+
     @Test
     fun `live loading state exposes progress text and accessibility`() {
         render(state = { PartyLiveUiState(phase = PartyLivePhase.Loading) })
@@ -188,6 +222,65 @@ internal class PartyLiveScreensTest : PartyLiveScreenFixture() {
         composeRule.waitForIdle()
         assertEquals(true, chatOpened)
         assertEquals(0.0, seeks, 0.0)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w320dp-h640dp", fontScale = 1.6f)
+    fun `narrow RTL live header keeps title and four viewers beside reachable actions`() {
+        val seats = (1..4).map { samplePartySeat(userId = "user-$it") }
+        val state = readyLiveState().copy(connectedSeats = seats, watchingCount = seats.size)
+        var leaves = 0
+        render(state = { state }, onRequestLeave = { leaves++ })
+        val actions = listOf(
+            R.string.party_leaveParty,
+            R.string.party_chatOpen,
+            R.string.playback_settingsTitle
+        ).map { label ->
+            composeRule.onNodeWithContentDescription(context.getString(label))
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        }
+        val bounds = actions.map { it.fetchSemanticsNode().boundsInRoot }
+        assertTrue(bounds.zipWithNext().all { (first, next) -> first.left >= next.right })
+        composeRule.onNodeWithText(state.title).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.party_synced))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.party_watchingFormat, 4)
+        ).assertIsDisplayed()
+        actions.first().performTouchInput { click() }
+        assertEquals(1, leaves)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w640dp-h320dp-land", fontScale = 1.5f)
+    fun `short paused player keeps resume and transport reachable with focus and touch`() {
+        val state = readyLiveState().copy(
+            isPlaying = false,
+            pausedBy = PartyMember("user-2", "Bob"),
+            actionError = "Action failed"
+        )
+        var toggles = 0
+        var skip = 0.0
+        render(
+            state = { state },
+            onTogglePlayPause = { toggles++ },
+            onSkip = { skip = it },
+            keyboard = true
+        )
+        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.Tab) } }
+        composeRule.onNodeWithText(context.getString(R.string.party_resumeTogether))
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.Enter) }
+        assertEquals(1, toggles)
+        composeRule.onRoot().performTouchInput { swipeUp() }
+        composeRule.onNodeWithText(context.getString(R.string.party_goForward10))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performTouchInput { click() }
+        assertEquals(10.0, skip, 0.0)
     }
 
     @Test
