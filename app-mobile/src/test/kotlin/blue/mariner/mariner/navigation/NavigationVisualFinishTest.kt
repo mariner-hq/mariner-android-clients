@@ -4,31 +4,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.SnapSpec
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
 import kotlin.math.abs
@@ -67,7 +53,7 @@ class NavigationVisualFinishTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `phone bottom bar is an inset softly rounded capsule with full item selection`() {
-        setShell(initial = PrimaryDestination.Home)
+        composeRule.setChrome(initial = PrimaryDestination.Home)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val surface = composeRule.onNodeWithTag("primary-navigation-surface")
             .fetchSemanticsNode().boundsInRoot
@@ -135,7 +121,7 @@ class NavigationVisualFinishTest {
                 label.bottom <= selectedItem.bottom + 1f
         )
 
-        val bitmap = captureRootBitmap()
+        val bitmap = composeRule.captureRootBitmap()
         val capsuleCorner = sampleColor(
             bitmap,
             root,
@@ -164,7 +150,7 @@ class NavigationVisualFinishTest {
             MarinerPalette.SurfaceContainer,
             body
         )
-        val selected = dominantColorInTopBand(bitmap, root, selectedItem)
+        val selected = dominantColorInTopBand(density, bitmap, root, selectedItem)
         val highlightCorner = sampleColor(
             bitmap,
             root,
@@ -173,7 +159,7 @@ class NavigationVisualFinishTest {
         )
         val unselectedItem = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode().boundsInRoot
-        val unselected = dominantColorInTopBand(bitmap, root, unselectedItem)
+        val unselected = dominantColorInTopBand(density, bitmap, root, unselectedItem)
         assertColorClose(
             "selected tab uses elevated tonal capsule",
             MarinerPalette.SurfaceContainerHighest,
@@ -199,7 +185,7 @@ class NavigationVisualFinishTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
     fun `compact phone capsule bar breathes vertically with adaptive icon only selection`() {
-        setShell(initial = PrimaryDestination.Search)
+        composeRule.setChrome(initial = PrimaryDestination.Search)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val surface = composeRule.onNodeWithTag("primary-navigation-surface")
             .fetchSemanticsNode().boundsInRoot
@@ -251,13 +237,13 @@ class NavigationVisualFinishTest {
                     item.right <= surface.right - surfacePadding + 1f
             )
         }
-        val bitmap = captureRootBitmap()
+        val bitmap = composeRule.captureRootBitmap()
         val selectedItem = composeRule.onNodeWithTag("nav-tab-Search")
             .fetchSemanticsNode().boundsInRoot
-        val selected = dominantColorInTopBand(bitmap, root, selectedItem)
+        val selected = dominantColorInTopBand(density, bitmap, root, selectedItem)
         val unselectedItem = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode().boundsInRoot
-        val unselected = dominantColorInTopBand(bitmap, root, unselectedItem)
+        val unselected = dominantColorInTopBand(density, bitmap, root, unselectedItem)
         assertColorClose(
             "icon-only selected tab uses elevated tonal capsule",
             MarinerPalette.SurfaceContainerHighest,
@@ -277,7 +263,7 @@ class NavigationVisualFinishTest {
     @Test
     @Config(qualifiers = "en-w600dp-h960dp")
     fun `tablet rail is an inset softly rounded surface with full item selection`() {
-        setShell(initial = PrimaryDestination.Search)
+        composeRule.setChrome(initial = PrimaryDestination.Search)
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .fetchSemanticsNode().boundsInRoot
         val surface = composeRule.onNodeWithTag("primary-navigation-rail-surface")
@@ -317,7 +303,7 @@ class NavigationVisualFinishTest {
             val item = composeRule.onNodeWithTag("nav-tab-${destination.name}")
                 .fetchSemanticsNode().boundsInRoot
             val label = composeRule.onNodeWithText(
-                labelFor(destination),
+                context.labelFor(destination),
                 useUnmergedTree = true
             ).fetchSemanticsNode().boundsInRoot
             assertTrue(
@@ -328,9 +314,10 @@ class NavigationVisualFinishTest {
                     label.bottom <= item.bottom + 1f
             )
         }
-        val bitmap = captureRootBitmap()
+        val bitmap = composeRule.captureRootBitmap()
         val selected =
             dominantColorInTopBand(
+                density,
                 bitmap,
                 composeRule.onRoot().fetchSemanticsNode().boundsInRoot,
                 selectedItem
@@ -356,7 +343,7 @@ class NavigationVisualFinishTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `icon-only selected title row stays compact at 200 percent`() {
-        setShell(initial = PrimaryDestination.Home, fontScale = 2f)
+        composeRule.setChrome(initial = PrimaryDestination.Home, fontScale = 2f)
         val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
             .fetchSemanticsNode().boundsInRoot
         val maxHeight = (
@@ -422,57 +409,6 @@ class NavigationVisualFinishTest {
         )
     }
 
-    private fun labelFor(destination: PrimaryDestination): String = context.getString(
-        when (destination) {
-            PrimaryDestination.Home -> R.string.home_title
-            PrimaryDestination.Search -> R.string.search_title
-            PrimaryDestination.Library -> R.string.navigation_library
-            PrimaryDestination.Downloads -> R.string.downloads_title
-            PrimaryDestination.Account -> R.string.account_title
-        }
-    )
-
-    private fun setShell(initial: PrimaryDestination, fontScale: Float = 1f) {
-        var state by mutableStateOf(DiscoveryNavigationState(selected = initial))
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(
-                    density = currentDensity.density,
-                    fontScale = fontScale
-                )
-            ) {
-                MarinerTheme {
-                    DiscoveryShell(
-                        state = state,
-                        onSelectTab = { tab -> state = state.copy(selected = tab) }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("destination-content")
-                        ) {
-                            Text("destination content")
-                        }
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            composeRule.activity.window.decorView.requestLayout()
-            composeRule.activity.window.decorView.invalidate()
-        }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
-    }
-
-    private fun captureRootBitmap(): Bitmap {
-        composeRule.waitForIdle()
-        return composeRule.onRoot().captureToImage().asAndroidBitmap()
-    }
-
     private fun sampleColor(bitmap: Bitmap, root: Rect, x: Float, y: Float): Color {
         val scaleX = bitmap.width / root.width
         val scaleY = bitmap.height / root.height
@@ -481,61 +417,19 @@ class NavigationVisualFinishTest {
         return Color(bitmap.getPixel(px, py))
     }
 
-    private fun dominantColorInTopBand(bitmap: Bitmap, root: Rect, bounds: Rect): Color {
-        val scaleX = bitmap.width / root.width
-        val scaleY = bitmap.height / root.height
-        val inset = MarinerSpacing.lg.value * density
-        val bandTop = 5f * density
-        val bandBottom = 7f * density
-        val left = ((bounds.left + inset - root.left) * scaleX).roundToInt()
-            .coerceIn(0, bitmap.width - 1)
-        val right = ((bounds.right - inset - root.left) * scaleX).roundToInt()
-            .coerceIn(left + 1, bitmap.width)
-        val top = ((bounds.top + bandTop - root.top) * scaleY).roundToInt()
-            .coerceIn(0, bitmap.height - 1)
-        val bottom = ((bounds.top + bandBottom - root.top) * scaleY).roundToInt()
-            .coerceIn(top + 1, bitmap.height)
-        val counts = HashMap<Int, Int>()
-        for (y in top until bottom) {
-            for (x in left until right) {
-                counts[bitmap.getPixel(x, y)] = (counts[bitmap.getPixel(x, y)] ?: 0) + 1
-            }
-        }
-        val dominant = counts.maxByOrNull { it.value }?.key
-            ?: error("navigation item has no rendered pixels")
-        return Color(dominant)
-    }
-
     private fun maxChannelDelta(first: Color, second: Color): Int {
-        fun channel(color: Color, red: Boolean, green: Boolean): Int {
-            val value = when {
-                red -> color.red
-                green -> color.green
-                else -> color.blue
-            }
-            return (value * 255f).roundToInt().coerceIn(0, 255)
-        }
-        val redDelta = abs(channel(first, true, false) - channel(second, true, false))
-        val greenDelta = abs(channel(first, false, true) - channel(second, false, true))
-        val blueDelta = abs(channel(first, false, false) - channel(second, false, false))
-        return maxOf(redDelta, greenDelta, blueDelta)
+        fun channel(value: Float) = (value * 255f).roundToInt().coerceIn(0, 255)
+        return maxOf(
+            abs(channel(first.red) - channel(second.red)),
+            abs(channel(first.green) - channel(second.green)),
+            abs(channel(first.blue) - channel(second.blue))
+        )
     }
 
     private fun assertColorClose(name: String, expected: Color, actual: Color) {
-        val tolerance = 3
-        fun channel(color: Color, red: Boolean, green: Boolean): Int {
-            val value = when {
-                red -> color.red
-                green -> color.green
-                else -> color.blue
-            }
-            return (value * 255f).roundToInt().coerceIn(0, 255)
-        }
         assertTrue(
             "$name: expected $expected actual $actual",
-            abs(channel(expected, true, false) - channel(actual, true, false)) <= tolerance &&
-                abs(channel(expected, false, true) - channel(actual, false, true)) <= tolerance &&
-                abs(channel(expected, false, false) - channel(actual, false, false)) <= tolerance
+            maxChannelDelta(expected, actual) <= 3
         )
     }
 

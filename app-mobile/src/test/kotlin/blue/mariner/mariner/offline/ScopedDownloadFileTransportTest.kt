@@ -1,8 +1,5 @@
 package blue.mariner.mariner.offline
 
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.offline.DownloadTransferException
 import blue.mariner.mariner.core.offline.DownloadTransferProgress
 import blue.mariner.mariner.core.offline.DownloadTransportRequest
@@ -186,8 +183,7 @@ class ScopedDownloadFileTransportTest {
     fun `maps network and timeout failures as retryable`() = runBlocking {
         val closedPort = ServerSocket(0).use { it.localPort }
         val baseUrl = "http://127.0.0.1:$closedPort"
-        val gateway = OfflineFakeSessionGateway(offlineTestSession(serverUrl = baseUrl))
-        gateway.client = clientFor(baseUrl, gateway)
+        val gateway = offlineGatewayFor(baseUrl)
         val session = requireNotNull(gateway.session.value)
         val networkError = expectFailure {
             ScopedDownloadFileTransport(gateway).download(
@@ -443,8 +439,7 @@ class ScopedDownloadFileTransportTest {
                         .build()
                 )
                 val base = allowed.url("/mariner/").toString().trimEnd('/')
-                val gateway = OfflineFakeSessionGateway(offlineTestSession(serverUrl = base))
-                gateway.client = clientFor(base, gateway)
+                val gateway = offlineGatewayFor(base)
                 val session = requireNotNull(gateway.session.value)
                 val destination = File(root, "cross-origin.bin")
 
@@ -485,8 +480,7 @@ class ScopedDownloadFileTransportTest {
                     .build()
             )
             val base = server.url("/mariner/").toString().trimEnd('/')
-            val gateway = OfflineFakeSessionGateway(offlineTestSession(serverUrl = base))
-            gateway.client = clientFor(base, gateway)
+            val gateway = offlineGatewayFor(base)
             val session = requireNotNull(gateway.session.value)
             val destination = File(root, "out-of-mount.bin")
 
@@ -508,23 +502,8 @@ class ScopedDownloadFileTransportTest {
         }
     }
 
-    private fun gatewayFor(server: MockWebServer): OfflineFakeSessionGateway {
-        val base = server.url("/").toString().trimEnd('/')
-        val gateway = OfflineFakeSessionGateway(offlineTestSession(serverUrl = base))
-        gateway.client = clientFor(base, gateway)
-        return gateway
-    }
-
-    private fun clientFor(baseUrl: String, gateway: OfflineFakeSessionGateway): MarinerApiClient =
-        MarinerApiClient(
-            baseUrl = baseUrl,
-            credentials = AuthCredentialsProvider {
-                gateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
+    private fun gatewayFor(server: MockWebServer): OfflineFakeSessionGateway =
+        offlineGatewayFor(server.url("/").toString().trimEnd('/'))
 
     private fun transportRequest(
         session: Session,

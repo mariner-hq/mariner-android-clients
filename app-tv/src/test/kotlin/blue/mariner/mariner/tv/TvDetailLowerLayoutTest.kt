@@ -2,31 +2,24 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.CastMember
-import blue.mariner.mariner.core.api.CrewMember
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
-import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
-import blue.mariner.mariner.tv.discovery.TvSeasonDetailScreen
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailState
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailUi
-import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
 import blue.mariner.mariner.tv.discovery.TvShowDetailState
 import blue.mariner.mariner.tv.discovery.TvShowDetailUi
 import blue.mariner.mariner.tv.discovery.tvDetailSectionGroupTopAdjustmentPx
@@ -54,52 +47,11 @@ class TvDetailLowerLayoutTest {
         MarinerThemeRuntime.reset()
     }
 
-    private fun itemState(
-        rtl: Boolean = false,
-        overview: String = "A linguist meets visitors.",
-        cast: List<CastMember>? = null,
-        crew: List<CrewMember>? = null
-    ): TvItemDetailState.Loaded {
-        val mapper = TvDiscoveryMapper(context)
-        val sample = sampleTvItemDetail().copy(
-            title = if (rtl) "العبور الطويل إلى الحاجز الخارجي" else "The Silent Orbit",
-            overview = overview,
-            cast = cast ?: listOf(
-                CastMember(
-                    id = "cast-1",
-                    personId = "p1",
-                    name = "Amy Adams",
-                    characterName = "Louise Banks"
-                ),
-                CastMember(
-                    id = "cast-2",
-                    personId = "p2",
-                    name = "Jeremy Renner",
-                    characterName = "Ian Donnelly"
-                ),
-                CastMember(
-                    id = "cast-3",
-                    personId = "p3",
-                    name = "Forest Whitaker",
-                    characterName = "Colonel Weber"
-                )
-            ),
-            crew = crew ?: listOf(
-                CrewMember(
-                    id = "crew-1",
-                    personId = "p4",
-                    name = "Denis Villeneuve",
-                    job = "Director"
-                ),
-                CrewMember(
-                    id = "crew-2",
-                    personId = "p5",
-                    name = "Eric Heisserer",
-                    job = "Screenplay"
-                )
-            )
+    private fun itemState(rtl: Boolean = false): TvItemDetailState.Loaded {
+        val sample = detailMovieWithCredits().copy(
+            title = if (rtl) "العبور الطويل إلى الحاجز الخارجي" else "The Silent Orbit"
         )
-        return TvItemDetailState.Loaded(mapper.itemDetail(sample))
+        return TvItemDetailState.Loaded(TvDiscoveryMapper(context).itemDetail(sample))
     }
 
     private fun setDetail(state: TvItemDetailState.Loaded, rtl: Boolean = false) {
@@ -107,22 +59,21 @@ class TvDetailLowerLayoutTest {
             MarinerTheme {
                 val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    TvItemDetailScreen(state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
+                    DetailTestScreen(state)
                 }
             }
         }
         composeRule.waitForIdle()
     }
 
-    private fun rootBounds(): androidx.compose.ui.geometry.Rect =
-        composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+    private fun rootBounds(): Rect = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
 
-    private fun visibleTextNodes(text: String): List<androidx.compose.ui.geometry.Rect> =
+    private fun visibleTextNodes(text: String): List<Rect> =
         composeRule.onAllNodesWithText(text, useUnmergedTree = true)
             .fetchSemanticsNodes()
             .map { node ->
                 val position = node.positionInRoot
-                androidx.compose.ui.geometry.Rect(
+                Rect(
                     left = position.x,
                     top = position.y,
                     right = position.x + node.size.width,
@@ -134,11 +85,18 @@ class TvDetailLowerLayoutTest {
     private fun assertSectionHeadingWithFirstCredit(
         heading: String,
         firstCredit: String,
-        root: androidx.compose.ui.geometry.Rect
+        root: Rect
     ) {
-        val safeX = root.width * 0.05f
-        val safeY = root.height * 0.05f
-        val safe = 64f to root.width - safeX
+        val safe = Rect(
+            left = 64f,
+            top = root.top + root.height * 0.05f,
+            right = root.width - root.width * 0.05f,
+            bottom = root.bottom - root.height * 0.05f
+        )
+        fun inside(bounds: Rect) = bounds.top >= safe.top - 0.5f &&
+            bounds.bottom <= safe.bottom + 0.5f &&
+            bounds.left >= safe.left - 0.5f &&
+            bounds.right <= safe.right + 0.5f
         val headings = visibleTextNodes(heading)
         val credits = visibleTextNodes(firstCredit)
         headings.forEach { bounds ->
@@ -146,18 +104,10 @@ class TvDetailLowerLayoutTest {
             if (inViewport) {
                 assertTrue(
                     "heading '$heading' must be whole inside the safe frame or below fold: " +
-                        "$bounds safeY=[${root.top + safeY}, ${root.bottom - safeY}]",
-                    bounds.top >= root.top + safeY - 0.5f &&
-                        bounds.bottom <= root.bottom - safeY + 0.5f &&
-                        bounds.left >= safe.first - 0.5f &&
-                        bounds.right <= safe.second + 0.5f
+                        "$bounds safe=$safe",
+                    inside(bounds)
                 )
-                val creditInSameGroup = credits.any { credit ->
-                    credit.top >= root.top + safeY - 0.5f &&
-                        credit.bottom <= root.bottom - safeY + 0.5f &&
-                        credit.left >= safe.first - 0.5f &&
-                        credit.right <= safe.second + 0.5f
-                }
+                val creditInSameGroup = credits.any(::inside)
                 assertTrue(
                     "visible heading '$heading' must stay with its first credit '$firstCredit' " +
                         "inside the safe frame: heading=$bounds credits=$credits",
@@ -173,12 +123,7 @@ class TvDetailLowerLayoutTest {
         }
     }
 
-    private fun pressFocusedKey(key: Key) {
-        composeRule.onNode(isFocused()).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun assertCreditGroups(root: androidx.compose.ui.geometry.Rect) {
+    private fun assertCreditGroups(root: Rect) {
         assertSectionHeadingWithFirstCredit(
             heading = context.getString(R.string.tvDetail_cast),
             firstCredit = "Amy Adams",
@@ -200,21 +145,9 @@ class TvDetailLowerLayoutTest {
         composeRule.setContent {
             MarinerTheme {
                 if (showingSeason.value) {
-                    TvSeasonDetailScreen(
-                        TvSeasonDetailState.Loaded(season),
-                        onBack = {},
-                        onRetry = {},
-                        onRetryEpisodes = {},
-                        onLoadMore = {},
-                        onOpenEpisode = {}
-                    )
+                    DetailTestScreen(TvSeasonDetailState.Loaded(season))
                 } else {
-                    TvShowDetailScreen(
-                        TvShowDetailState.Loaded(show),
-                        onBack = {},
-                        onRetry = {},
-                        onOpenSeason = {}
-                    )
+                    DetailTestScreen(TvShowDetailState.Loaded(show))
                 }
             }
         }
@@ -257,11 +190,11 @@ class TvDetailLowerLayoutTest {
         assertCreditGroups(root)
 
         val readingLabel = context.getString(R.string.tvDetail_readingArea)
-        pressFocusedKey(Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionDown)
         val reading = composeRule.onNodeWithContentDescription(readingLabel)
             .assertIsFocused()
             .assertIsDisplayed()
-        pressFocusedKey(Key.DirectionCenter)
+        composeRule.pressFocused(Key.DirectionCenter)
         reading.assertIsFocused()
 
         var downs = 1
@@ -275,7 +208,7 @@ class TvDetailLowerLayoutTest {
                 ) &&
             downs < 12
         ) {
-            pressFocusedKey(Key.DirectionDown)
+            composeRule.pressFocused(Key.DirectionDown)
             downs += 1
         }
         assertTrue("reading paging must reach Cast and its first credit", downs in 1..11)

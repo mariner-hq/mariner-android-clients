@@ -1,15 +1,11 @@
 package blue.mariner.mariner.offline
 
-import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
-import blue.mariner.mariner.core.offline.OfflineRestoreResult
-import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.session.InMemorySessionPersistence
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionPersistence
 import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.session.SessionStoreGateway
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -36,7 +32,7 @@ class SessionSignOutCancellationTest {
                 val persistence = GatedClearPersistence(InMemorySessionPersistence())
                 val store = SessionStore(persistence, InMemoryServerAddressPreferences())
                 val gateway = SessionStoreGateway(store)
-                val hooks = RecordingHooks()
+                val hooks = RecordingOfflineHooks()
                 val coordinator = SessionLifecycleCoordinator(
                     gateway,
                     hooks,
@@ -60,7 +56,7 @@ class SessionSignOutCancellationTest {
                 assertEquals(1, persistence.clearCount)
                 assertNull(gateway.session.value)
                 assertNull(persistence.read())
-                assertEquals(listOf("purge:user-1", "restore:null"), hooks.events.toList())
+                assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
                 assertEquals(1, hooks.purgeCalls)
                 assertEquals(1, hooks.restoreNullCalls)
                 assertFalse(coordinator.maintenanceNotice.value)
@@ -94,41 +90,6 @@ class SessionSignOutCancellationTest {
             }
             currentCoroutineContext().ensureActive()
         }
-    }
-
-    private class RecordingHooks : OfflineSessionHooks {
-        val events = CopyOnWriteArrayList<String>()
-        var purgeCalls = 0
-        var restoreNullCalls = 0
-
-        override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome {
-            if (session == null) {
-                restoreNullCalls += 1
-                events += "restore:null"
-            }
-            return activation()
-        }
-
-        override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome =
-            activation()
-
-        override suspend fun onAccountSwitched(session: Session): OfflineSessionActivationOutcome =
-            activation()
-
-        override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome {
-            purgeCalls += 1
-            events += "purge:${session?.userId}"
-            return OfflineSessionSignOutOutcome(OfflinePurgeOutcome(complete = true))
-        }
-
-        override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary =
-            OfflineRetrySummary(0, 0)
-
-        private fun activation(): OfflineSessionActivationOutcome = OfflineSessionActivationOutcome(
-            restore = OfflineRestoreResult(emptyList(), emptyList(), emptyList(), false),
-            retry = OfflineRetrySummary(0, 0),
-            sync = null
-        )
     }
 
     private fun loginResponse(): MockResponse = MockResponse.Builder()

@@ -38,35 +38,31 @@ import org.robolectric.RobolectricTestRunner
 class OfflineDownloadsGatewayTest {
     @Test
     fun `cancelling an in-flight sync propagates cancellation without invalidating the session`() =
-        gatewayTest {
-            MockWebServer().use { server ->
-                server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
-                server.start()
-                val session = connectTo(server)
-                var propagated = false
-                val sync = launch {
-                    try {
-                        gateway.syncServerDownloads(session)
-                    } catch (cancelled: CancellationException) {
-                        propagated = true
-                        throw cancelled
-                    }
+        connectedGatewayTest { server, session, _ ->
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+            var propagated = false
+            val sync = launch {
+                try {
+                    gateway.syncServerDownloads(session)
+                } catch (cancelled: CancellationException) {
+                    propagated = true
+                    throw cancelled
                 }
-                assertNotNull(
-                    withContext(Dispatchers.IO) {
-                        server.takeRequest(5, TimeUnit.SECONDS)
-                    }
-                )
-                sync.cancelAndJoin()
-                assertTrue(propagated)
-                assertEquals(session, sessionGateway.sessionState.value)
-                assertTrue(scheduler.enqueued.isEmpty())
             }
+            assertNotNull(
+                withContext(Dispatchers.IO) {
+                    server.takeRequest(5, TimeUnit.SECONDS)
+                }
+            )
+            sync.cancelAndJoin()
+            assertTrue(propagated)
+            assertEquals(session, sessionGateway.sessionState.value)
+            assertTrue(scheduler.enqueued.isEmpty())
         }
 
     @Test
-    fun `sync maps server downloads enqueues ready work and cancels stale rows`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `sync maps server downloads enqueues ready work and cancels stale rows`() =
+        connectedGatewayTest { server, session, key ->
             val downloads = listOf(
                 downloadResponse(
                     id = "download-1",
@@ -102,9 +98,6 @@ class OfflineDownloadsGatewayTest {
                 )
             )
             server.enqueue(offlineJsonResponse(200, downloadListJson(downloads)))
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
             repository.seedReadyCopy(
                 key.serverKey,
                 key.accountId,
@@ -213,89 +206,83 @@ class OfflineDownloadsGatewayTest {
             assertEquals("device-token", recorded.headers["X-Mariner-Device"])
             assertEquals("fr-CA", recorded.headers["Accept-Language"])
         }
-    }
 
     @Test
     fun `sync keeps committed copies when server lists a new rendition without data loss`() =
-        gatewayTest {
-            MockWebServer().use { server ->
-                server.enqueue(
-                    offlineJsonResponse(
-                        200,
-                        downloadListJson(
-                            listOf(
-                                downloadResponse("download-1", "item-1", fileSize = 4),
-                                downloadResponse("download-2", "item-2", fileSize = 4)
-                            )
+        connectedGatewayTest { server, session, key ->
+            server.enqueue(
+                offlineJsonResponse(
+                    200,
+                    downloadListJson(
+                        listOf(
+                            downloadResponse("download-1", "item-1", fileSize = 4),
+                            downloadResponse("download-2", "item-2", fileSize = 4)
                         )
                     )
                 )
-                server.start()
-                val session = connectTo(server)
-                val key = keyFor(session)
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    byteArrayOf(1, 2, 3, 4)
-                )
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-2",
-                    "download-old",
-                    byteArrayOf(5, 6)
-                )
+            )
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-1",
+                "download-1",
+                byteArrayOf(1, 2, 3, 4)
+            )
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-2",
+                "download-old",
+                byteArrayOf(5, 6)
+            )
 
-                val outcome = gateway.syncServerDownloads(session)
+            val outcome = gateway.syncServerDownloads(session)
 
-                val result = (outcome as OfflineSyncOutcome.Success).result
-                assertEquals(2, result.upserted)
-                assertEquals(0, result.enqueued)
-                assertTrue(scheduler.enqueued.isEmpty())
-                val firstCopy = requireNotNull(
-                    repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")
+            val result = (outcome as OfflineSyncOutcome.Success).result
+            assertEquals(2, result.upserted)
+            assertEquals(0, result.enqueued)
+            assertTrue(scheduler.enqueued.isEmpty())
+            val firstCopy = requireNotNull(
+                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")
+            )
+            val secondCopy = requireNotNull(
+                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-2")
+            )
+            assertEquals("download-1", firstCopy.downloadId)
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), firstCopy.file.readBytes())
+            assertEquals("download-old", secondCopy.downloadId)
+            assertArrayEquals(byteArrayOf(5, 6), secondCopy.file.readBytes())
+            val kept = requireNotNull(
+                repository.findItem(key.serverKey, key.accountId, "item-2")
+            )
+            assertEquals("download-old", kept.downloadId)
+            assertEquals(DownloadLocalState.READY, kept.localState)
+            assertEquals(
+                DownloadLocalState.READY,
+                repository.findItem(key.serverKey, key.accountId, "item-1")?.localState
+            )
+            assertTrue(
+                scheduler.cancelledNames.contains(
+                    expectedWorkRequest(
+                        key.serverKey,
+                        key.accountId,
+                        "item-1",
+                        "download-1",
+                        "mp4"
+                    ).uniqueWorkName
                 )
-                val secondCopy = requireNotNull(
-                    repository.lookupLocalCopy(key.serverKey, key.accountId, "item-2")
+            )
+            assertTrue(
+                scheduler.cancelledNames.contains(
+                    expectedWorkRequest(
+                        key.serverKey,
+                        key.accountId,
+                        "item-2",
+                        "download-2",
+                        "mp4"
+                    ).uniqueWorkName
                 )
-                assertEquals("download-1", firstCopy.downloadId)
-                assertArrayEquals(byteArrayOf(1, 2, 3, 4), firstCopy.file.readBytes())
-                assertEquals("download-old", secondCopy.downloadId)
-                assertArrayEquals(byteArrayOf(5, 6), secondCopy.file.readBytes())
-                val kept = requireNotNull(
-                    repository.findItem(key.serverKey, key.accountId, "item-2")
-                )
-                assertEquals("download-old", kept.downloadId)
-                assertEquals(DownloadLocalState.READY, kept.localState)
-                assertEquals(
-                    DownloadLocalState.READY,
-                    repository.findItem(key.serverKey, key.accountId, "item-1")?.localState
-                )
-                assertTrue(
-                    scheduler.cancelledNames.contains(
-                        expectedWorkRequest(
-                            key.serverKey,
-                            key.accountId,
-                            "item-1",
-                            "download-1",
-                            "mp4"
-                        ).uniqueWorkName
-                    )
-                )
-                assertTrue(
-                    scheduler.cancelledNames.contains(
-                        expectedWorkRequest(
-                            key.serverKey,
-                            key.accountId,
-                            "item-2",
-                            "download-2",
-                            "mp4"
-                        ).uniqueWorkName
-                    )
-                )
-            }
+            )
         }
 
     @Test
@@ -355,8 +342,8 @@ class OfflineDownloadsGatewayTest {
         }
 
     @Test
-    fun `request download maps ready and pending responses and typed api errors`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `request download maps ready and pending responses and typed api errors`() =
+        connectedGatewayTest { server, session, key ->
             server.enqueue(
                 offlineJsonResponse(
                     202,
@@ -393,9 +380,6 @@ class OfflineDownloadsGatewayTest {
             server.enqueue(
                 offlineJsonResponse(401, """{"code":"unauthorized","message":"session-token"}""")
             )
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
 
             val ready = gateway.requestDownload(
                 session,
@@ -457,11 +441,10 @@ class OfflineDownloadsGatewayTest {
             assertEquals(1, sessionGateway.unauthorizedCalls)
             assertNull(sessionGateway.sessionState.value)
         }
-    }
 
     @Test
-    fun `cancel retry and local id validation mirror server queue and repository`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `cancel retry and local id validation mirror server queue and repository`() =
+        connectedGatewayTest { server, session, key ->
             server.enqueue(
                 offlineJsonResponse(
                     200,
@@ -509,9 +492,6 @@ class OfflineDownloadsGatewayTest {
                     """{"code":"conflict","message":"no active preparation"}"""
                 )
             )
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
             repository.seedReadyCopy(
                 key.serverKey,
                 key.accountId,
@@ -585,157 +565,141 @@ class OfflineDownloadsGatewayTest {
                 missingId.failure
             )
         }
-    }
 
     @Test
     fun `delete mirrors server delete removes local files and keeps pending cleanup retriable`() =
-        gatewayTest {
-            MockWebServer().use { server ->
-                server.enqueue(MockResponse.Builder().code(204).build())
-                server.enqueue(MockResponse.Builder().code(500).build())
-                server.enqueue(MockResponse.Builder().code(204).build())
-                server.start()
-                val session = connectTo(server)
-                val key = keyFor(session)
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    byteArrayOf(1, 2)
-                )
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-2",
-                    "download-2",
-                    byteArrayOf(3, 4)
-                )
+        connectedGatewayTest { server, session, key ->
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.enqueue(MockResponse.Builder().code(500).build())
+            server.enqueue(MockResponse.Builder().code(204).build())
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-1",
+                "download-1",
+                byteArrayOf(1, 2)
+            )
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-2",
+                "download-2",
+                byteArrayOf(3, 4)
+            )
 
-                val deleted = gateway.deleteDownload(session, "item-1")
-                    as OfflineDeleteDownloadOutcome.Success
-                assertEquals(OfflineDeleteOutcome(deleted = true, pending = false), deleted.outcome)
-                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
-                assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
-                assertEquals(1, scheduler.cancelledNames.size)
-                val deleteRequest = server.takeRequest()
-                assertEquals("DELETE", deleteRequest.method)
-                assertEquals("/api/v1/downloads/download-1", deleteRequest.target)
+            val deleted = gateway.deleteDownload(session, "item-1")
+                as OfflineDeleteDownloadOutcome.Success
+            assertEquals(OfflineDeleteOutcome(deleted = true, pending = false), deleted.outcome)
+            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
+            assertEquals(1, scheduler.cancelledNames.size)
+            val deleteRequest = server.takeRequest()
+            assertEquals("DELETE", deleteRequest.method)
+            assertEquals("/api/v1/downloads/download-1", deleteRequest.target)
 
-                val pending = gateway.deleteDownload(session, "item-2")
-                    as OfflineDeleteDownloadOutcome.Success
-                assertFalse(pending.outcome.deleted)
-                assertTrue(pending.outcome.pending)
-                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-2"))
-                assertEquals(
-                    DownloadLocalState.DELETING,
-                    repository.findItem(key.serverKey, key.accountId, "item-2")?.localState
-                )
-                server.takeRequest()
+            val pending = gateway.deleteDownload(session, "item-2")
+                as OfflineDeleteDownloadOutcome.Success
+            assertFalse(pending.outcome.deleted)
+            assertTrue(pending.outcome.pending)
+            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-2"))
+            assertEquals(
+                DownloadLocalState.DELETING,
+                repository.findItem(key.serverKey, key.accountId, "item-2")?.localState
+            )
+            server.takeRequest()
 
-                val retry = gateway.retryPendingDeletions(session)
-                assertEquals(0, retry.pendingItems)
-                assertEquals(0, retry.pendingPurges)
-                assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
-                val retryDelete = server.takeRequest()
-                assertEquals("DELETE", retryDelete.method)
-                assertEquals("/api/v1/downloads/download-2", retryDelete.target)
-            }
+            val retry = gateway.retryPendingDeletions(session)
+            assertEquals(0, retry.pendingItems)
+            assertEquals(0, retry.pendingPurges)
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
+            val retryDelete = server.takeRequest()
+            assertEquals("DELETE", retryDelete.method)
+            assertEquals("/api/v1/downloads/download-2", retryDelete.target)
         }
 
     @Test
     fun `sign out purge cancels account work and clears local copies and remote cleanup markers`() =
-        gatewayTest {
-            MockWebServer().use { server ->
-                server.start()
-                val session = connectTo(server)
-                val key = keyFor(session)
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    byteArrayOf(1)
-                )
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-2",
-                    "download-2",
-                    byteArrayOf(2)
-                )
-                val pendingDelete = repository.deleteDownload(
-                    key.serverKey,
-                    key.accountId,
-                    "item-2",
-                    OfflineRemoteDownloadCleaner { _, _, _ -> false }
-                )
-                assertTrue(pendingDelete.pending)
-                assertTrue(
-                    repository.findItem(key.serverKey, key.accountId, "item-2")
-                        ?.remoteCleanupPending == true
-                )
-                val pendingBefore = repository.retryPendingDeletions(cleaner = null)
-                assertEquals(1, pendingBefore.pendingItems)
+        connectedGatewayTest { server, session, key ->
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-1",
+                "download-1",
+                byteArrayOf(1)
+            )
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-2",
+                "download-2",
+                byteArrayOf(2)
+            )
+            val pendingDelete = repository.deleteDownload(
+                key.serverKey,
+                key.accountId,
+                "item-2",
+                OfflineRemoteDownloadCleaner { _, _, _ -> false }
+            )
+            assertTrue(pendingDelete.pending)
+            assertTrue(
+                repository.findItem(key.serverKey, key.accountId, "item-2")
+                    ?.remoteCleanupPending == true
+            )
+            val pendingBefore = repository.retryPendingDeletions(cleaner = null)
+            assertEquals(1, pendingBefore.pendingItems)
 
-                val purge = gateway.signOutPurge(session)
+            val purge = gateway.signOutPurge(session)
 
-                assertTrue(purge.complete)
-                assertFalse(purge.localCleanupPending)
-                assertFalse(purge.remoteCleanupPending)
-                assertTrue(
-                    scheduler.cancelledTags.contains(
-                        DownloadWorkIdentity.accountTag(key.serverKey, key.accountId)
-                    )
+            assertTrue(purge.complete)
+            assertFalse(purge.localCleanupPending)
+            assertFalse(purge.remoteCleanupPending)
+            assertTrue(
+                scheduler.cancelledTags.contains(
+                    DownloadWorkIdentity.accountTag(key.serverKey, key.accountId)
                 )
-                assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
-                assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
-                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
-                assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
-                assertFalse(gateway.pendingPurge(session))
-                assertFalse(gateway.observePendingPurge(session).first())
-                assertEquals(0, server.requestCount)
-            }
+            )
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-2"))
+            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
+            assertFalse(repository.isPurgePending(key.serverKey, key.accountId))
+            assertFalse(gateway.pendingPurge(session))
+            assertFalse(gateway.observePendingPurge(session).first())
+            assertEquals(0, server.requestCount)
         }
 
     @Test
     fun `sign out purge local failure keeps local marker and retries without network`() =
-        gatewayTest {
-            MockWebServer().use { server ->
-                server.start()
-                val session = connectTo(server)
-                val key = keyFor(session)
-                repository.seedReadyCopy(
-                    key.serverKey,
-                    key.accountId,
-                    "item-1",
-                    "download-1",
-                    byteArrayOf(1)
-                )
-                val blockedFile = requireNotNull(
-                    repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
-                )
-                assertTrue(blockedFile.delete())
-                assertTrue(blockedFile.mkdir())
-                sessionGateway.sessionState.value = session.copy(userId = "user-2")
+        connectedGatewayTest { server, session, key ->
+            repository.seedReadyCopy(
+                key.serverKey,
+                key.accountId,
+                "item-1",
+                "download-1",
+                byteArrayOf(1)
+            )
+            val blockedFile = requireNotNull(
+                repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1")?.file
+            )
+            assertTrue(blockedFile.delete())
+            assertTrue(blockedFile.mkdir())
+            sessionGateway.sessionState.value = session.copy(userId = "user-2")
 
-                val purge = gateway.signOutPurge(session)
+            val purge = gateway.signOutPurge(session)
 
-                assertFalse(purge.complete)
-                assertTrue(purge.localCleanupPending)
-                assertFalse(purge.remoteCleanupPending)
-                assertTrue(repository.isPurgePending(key.serverKey, key.accountId))
-                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
-                assertEquals(0, server.requestCount)
+            assertFalse(purge.complete)
+            assertTrue(purge.localCleanupPending)
+            assertFalse(purge.remoteCleanupPending)
+            assertTrue(repository.isPurgePending(key.serverKey, key.accountId))
+            assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item-1"))
+            assertEquals(0, server.requestCount)
 
-                assertTrue(blockedFile.delete())
-                sessionGateway.sessionState.value = session
-                val retry = gateway.retryPendingDeletions(session)
-                assertEquals(0, retry.pendingPurges)
-                assertEquals(0, retry.pendingItems)
-                assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
-                assertEquals(0, server.requestCount)
-            }
+            assertTrue(blockedFile.delete())
+            sessionGateway.sessionState.value = session
+            val retry = gateway.retryPendingDeletions(session)
+            assertEquals(0, retry.pendingPurges)
+            assertEquals(0, retry.pendingItems)
+            assertNull(repository.findItem(key.serverKey, key.accountId, "item-1"))
+            assertEquals(0, server.requestCount)
         }
 
     @Test
@@ -791,8 +755,8 @@ class OfflineDownloadsGatewayTest {
         }
 
     @Test
-    fun `download options maps typed success and error`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `download options maps typed success and error`() =
+        connectedGatewayTest { server, session, _ ->
             val options = DownloadOptionsResponse(
                 tiers = listOf(DownloadTierResponse("720p", 1280, 720, 2800)),
                 original = DownloadOriginalResponse(
@@ -811,8 +775,6 @@ class OfflineDownloadsGatewayTest {
             server.enqueue(
                 offlineJsonResponse(404, """{"code":"not_found","message":"missing"}""")
             )
-            server.start()
-            val session = connectTo(server)
 
             val success = gateway.downloadOptions(session, "item/1")
                 as OfflineDownloadOptionsOutcome.Success
@@ -833,7 +795,6 @@ class OfflineDownloadsGatewayTest {
                 (failure.failure as OfflineDownloadFailure.Api).error
             )
         }
-    }
 
     @Test
     fun `stale passed session is rejected before any network or local mutation`() = gatewayTest {

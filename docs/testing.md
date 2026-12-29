@@ -38,7 +38,21 @@ that crosses the cap.
   of nine tiles. Neither capture path requests images on behalf of the UI.
 - Mobile offline gateway tests use `gatewayTest` for a per-test
   Room database, temporary file store, clock, session and recording scheduler.
-  Child operations finish before the database and files are released.
+  `connectedGatewayTest` adds a loopback server and a matching session and
+  account key. Child operations finish before the database and files are released.
+  `OfflineLifecycleFixture` shares session setup for sign-out and purge tests.
+  `DownloadsRequestsTest` checks cancellation and purge recovery after failure.
+- Mobile Home and navigation suites share screen and shell hosts, chrome
+  interactions and preview capture through `HomeScreenFixture`,
+  `HomePreviewFixture`, `NavigationShellFixture`, `NavigationChromeFixture`
+  and `NavigationPreviewFixture`. Each suite owns its scenario and assertions.
+  The Account preview checks layout and pixels after system bars are
+  redispatched. The Downloads tooltip capture waits for a stable held press.
+- Search and Library use `SearchLibraryShellFixture` for the navigation host
+  and visible artwork checks. Search owns its IME and request gates, while
+  Library drives refresh through `LibraryRefreshFixture`.
+- Mobile Account tests use `AccountViewModelFixture` to exercise queued
+  writes, superseded reads and late expiry after a new sign-in.
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
@@ -120,7 +134,9 @@ that crosses the cap.
   with the in-memory test Keystore and cover sign-in to Home, persisted-session
   restore, item detail/back and Activity recreation on compact phone and TV
   viewports, with no unexpected requests and protected-request auth assertions.
-  Mobile system bar tests share the mobile shell harness and cover resolved
+  Mobile session, navigation, detail and search journeys share
+  `ProductionShellFixture`. Mobile system bar tests share the mobile shell
+  harness and cover resolved
   theme background polarity against WCAG contrast (including mid-gray
   backgrounds and the white/black crossover), rendered status and navigation
   inset backgrounds and icon appearance across runtime theme transitions,
@@ -867,7 +883,12 @@ that crosses the cap.
   and `app-tv/build/outputs/amazon` for Amazon. This keeps simultaneous
   test tasks from truncating each other's evidence.
 - TV visual suites share overscan, text layout, focus-ring pixel and contrast
-  measurements in `TvVisualFixture`. `PlatformNodeFixture` captures Android
+  measurements in `TvVisualFixture`. `TvHomeVisualFixture` shares the Home
+  shell, remote input, shelf pivot and safe-crop checks across suites.
+  `TvDetailFixture` shares the Detail host and focus checks. Home and Detail
+  previews use `TvArtworkFixture` to select photos by scene so concurrent
+  fetch order cannot change which artwork appears in a capture.
+  `PlatformNodeFixture` captures Android
   accessibility bounds and actions independently of Compose test semantics.
   Mobile Browse queries the platform provider directly to check the full
   layout selector targets after scrolling under the header at 200% in RTL.

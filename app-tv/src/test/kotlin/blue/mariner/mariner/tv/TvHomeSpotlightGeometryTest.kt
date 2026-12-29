@@ -1,11 +1,9 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -19,7 +17,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -36,14 +33,10 @@ import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeLayoutMetrics
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,22 +47,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-
-/**
- * Mirrors the TV platform's 30% bring-into-view pivot. Home provides its own
- * minimal spec so the outer platform pivot can never scroll the hero away.
- */
-private object TestTvPivotBringIntoViewSpec : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val itemSize = kotlin.math.abs(size)
-        val pivot = if (itemSize <= containerSize && containerSize * 0.7f >= itemSize) {
-            containerSize * 0.7f
-        } else {
-            containerSize * 0.3f
-        }
-        return offset - pivot
-    }
-}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -137,45 +114,17 @@ class TvHomeSpotlightGeometryTest {
     )
 
     private fun setHome(state: TvHomeUiState, rtl: Boolean = false) {
-        composeRule.setContent {
+        composeRule.setSettledHome {
             CompositionLocalProvider(
-                LocalBringIntoViewSpec provides TestTvPivotBringIntoViewSpec
+                LocalBringIntoViewSpec provides HomePivotBringIntoViewSpec
             ) {
                 MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                TvHomeScreen(
-                                    state = state,
-                                    onRetry = {},
-                                    onRefresh = {},
-                                    onOpenItem = {},
-                                    onOpenShow = {}
-                                )
-                            }
-                        } else {
-                            TvHomeScreen(
-                                state = state,
-                                onRetry = {},
-                                onRefresh = {},
-                                onOpenItem = {},
-                                onOpenShow = {}
-                            )
-                        }
+                    HomeTestShell {
+                        TvTestDirection(rtl) { HomeTestScreen(state) }
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
     }
 
     private fun assertInsideHorizontalSafe(name: String, bounds: DpRect, safe: SafeCrop) {
@@ -187,21 +136,6 @@ class TvHomeSpotlightGeometryTest {
             "$name right must stay inside 5% safe edge: bounds=$bounds safe=$safe",
             bounds.right.value <= safe.right + 1f
         )
-    }
-
-    private fun assertInsideSafe(name: String, bounds: DpRect, safe: SafeCrop) {
-        assertTrue(
-            "$name must stay inside 5% safe crop: bounds=$bounds safe=$safe",
-            bounds.left.value >= safe.left - 1f &&
-                bounds.top.value >= safe.top - 1f &&
-                bounds.right.value <= safe.right + 1f &&
-                bounds.bottom.value <= safe.bottom + 1f
-        )
-    }
-
-    private fun pressKeyOnTag(tag: String, key: Key) {
-        composeRule.onNodeWithTag(tag).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
     }
 
     private fun assertNoClippedHeadingAtBottom(label: String) {
@@ -234,15 +168,15 @@ class TvHomeSpotlightGeometryTest {
             .getUnclippedBoundsInRoot()
         val details = composeRule.onNodeWithTag(TV_HOME_DETAILS_TEST_TAG)
             .getUnclippedBoundsInRoot()
-        assertInsideSafe("signed in label", signedIn, safe)
-        assertInsideSafe("Refresh action", refresh, safe)
+        assertInsideTvSafeCrop("signed in label", signedIn, safe)
+        assertInsideTvSafeCrop("Refresh action", refresh, safe)
         assertTrue(
             "Refresh action must keep a 48dp target",
             refresh.bottom - refresh.top >= 47.5.dp
         )
-        assertInsideSafe("hero source", source, safe)
-        assertInsideSafe("hero play", play, safe)
-        assertInsideSafe("hero details", details, safe)
+        assertInsideTvSafeCrop("hero source", source, safe)
+        assertInsideTvSafeCrop("hero play", play, safe)
+        assertInsideTvSafeCrop("hero details", details, safe)
         assertTrue("hero play must keep a 48dp target", play.bottom - play.top >= 47.5.dp)
     }
 
@@ -250,7 +184,7 @@ class TvHomeSpotlightGeometryTest {
         val shelfTitle = composeRule.onNodeWithText(title)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertInsideSafe("shelf title", shelfTitle, safe)
+        assertInsideTvSafeCrop("shelf title", shelfTitle, safe)
         val cards = listOf("Amber Coast", "Night Signal", "Harbor Chronicles")
             .map { title ->
                 composeRule.onNodeWithText(title)
@@ -258,7 +192,7 @@ class TvHomeSpotlightGeometryTest {
                     .getUnclippedBoundsInRoot()
             }
         cards.forEachIndexed { index, bounds ->
-            assertInsideSafe("first shelf card $index", bounds, safe)
+            assertInsideTvSafeCrop("first shelf card $index", bounds, safe)
         }
         return cards.first()
     }
@@ -281,8 +215,8 @@ class TvHomeSpotlightGeometryTest {
             .assertIsFocused()
         composeRule.onNodeWithTag(TV_HOME_DETAILS_TEST_TAG).assertIsDisplayed()
 
-        assertInsideSafe("hero title", heroTitle, safe)
-        assertInsideSafe("hero metadata", metadata, safe)
+        assertInsideTvSafeCrop("hero title", heroTitle, safe)
+        assertInsideTvSafeCrop("hero metadata", metadata, safe)
         assertHeroChromeAndActionsInsideSafe(safe)
         assertFirstShelfInsideSafe(safe)
         assertNoClippedHeadingAtBottom(context.getString(R.string.tvHome_continueWatching))
@@ -300,9 +234,9 @@ class TvHomeSpotlightGeometryTest {
         val initialMetadata = composeRule.onNodeWithText("Harbor Lights, Season 2, Episode 3")
             .getUnclippedBoundsInRoot()
 
-        pressKeyOnTag(TV_HOME_PLAY_TEST_TAG, Key.DirectionDown)
+        composeRule.pressHomeTag(TV_HOME_PLAY_TEST_TAG, Key.DirectionDown)
         composeRule.onNodeWithText("Amber Coast").assertIsFocused().assertIsDisplayed()
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "focused first card",
             composeRule.onNodeWithText("Amber Coast").getUnclippedBoundsInRoot(),
             safe
@@ -324,7 +258,7 @@ class TvHomeSpotlightGeometryTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
         assertHeroChromeAndActionsInsideSafe(safe)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "hero title after return",
             composeRule.onNodeWithText("The Long Crossing").getUnclippedBoundsInRoot(),
             safe
@@ -340,7 +274,7 @@ class TvHomeSpotlightGeometryTest {
         val safe = fivePercentSafeCrop(root)
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused().assertIsDisplayed()
         assertHeroChromeAndActionsInsideSafe(safe)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "compact hero title",
             composeRule.onNodeWithText("The Long Crossing").getUnclippedBoundsInRoot(),
             safe
@@ -357,7 +291,7 @@ class TvHomeSpotlightGeometryTest {
         val safe = fivePercentSafeCrop(root)
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused().assertIsDisplayed()
         assertHeroChromeAndActionsInsideSafe(safe)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "LTR 150% hero title",
             composeRule.onNodeWithText("The Long Crossing").getUnclippedBoundsInRoot(),
             safe
@@ -390,13 +324,13 @@ class TvHomeSpotlightGeometryTest {
                 .text
         )
         assertInsideHorizontalSafe("RTL source", source, safe)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "RTL hero title",
             composeRule.onNodeWithText("The Silent Orbit")
                 .getUnclippedBoundsInRoot(),
             safe
         )
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "RTL metadata",
             composeRule.onNodeWithText("Harbor Lights, Season 2, Episode 3")
                 .getUnclippedBoundsInRoot(),
@@ -428,7 +362,7 @@ class TvHomeSpotlightGeometryTest {
             "RTL 150% long title must be bounded to one readable line",
             titleLayout.lineCount == 1
         )
-        assertInsideSafe("RTL 150% long title", title, safe)
+        assertInsideTvSafeCrop("RTL 150% long title", title, safe)
         assertHeroChromeAndActionsInsideSafe(safe)
         assertFirstShelfInsideSafe(safe)
         composeRule.onNodeWithText(arabicTitle).fetchSemanticsNode().config[
@@ -463,7 +397,7 @@ class TvHomeSpotlightGeometryTest {
         )
         assertFalse("long title must not overflow width", titleLayout.didOverflowWidth)
         assertInsideHorizontalSafe("long title", title, safe)
-        assertInsideSafe("long title", title, safe)
+        assertInsideTvSafeCrop("long title", title, safe)
         assertTrue("title must stay inside hero", title.bottom.value <= hero.bottom.value + 1f)
         assertHeroChromeAndActionsInsideSafe(safe)
         assertFirstShelfInsideSafe(safe)
@@ -497,7 +431,7 @@ class TvHomeSpotlightGeometryTest {
             "large text long title must ellipsize within its line",
             titleLayout.isLineEllipsized(0)
         )
-        assertInsideSafe("large text long title", title, safe)
+        assertInsideTvSafeCrop("large text long title", title, safe)
         assertHeroChromeAndActionsInsideSafe(safe)
         assertFirstShelfInsideSafe(safe)
         composeRule.onNodeWithText(longTitle).fetchSemanticsNode().config[

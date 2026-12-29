@@ -62,20 +62,12 @@ class HomePartyTest {
     fun `active room spotlight navigates to lobby without Home More sheet`() {
         var openedParty: String? = null
         val room = samplePartySummary(state = PartyState.Live, seatCount = 3, creatorName = "Alex")
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
-                        partySpotlight = room
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenParty = { openedParty = it }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)).copy(
+                partySpotlight = room
+            ),
+            onOpenParty = { openedParty = it }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
             .assertDoesNotExist()
@@ -91,19 +83,11 @@ class HomePartyTest {
 
     @Test
     fun `spotlight is hidden when no active room is available`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
-                        partySpotlight = null
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)).copy(
+                partySpotlight = null
+            )
+        )
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.party_watchTogether))
@@ -163,21 +147,13 @@ class HomePartyTest {
             subtitle = "2016",
             source = HomeTogetherSource.Featured
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
-                        partyInvite = invite,
-                        partyInviteError = context.getString(R.string.errors_requestFailed)
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onStartParty = { starts += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)).copy(
+                partyInvite = invite,
+                partyInviteError = context.getString(R.string.errors_requestFailed)
+            ),
+            onStartParty = { starts += 1 }
+        )
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(
             context.getString(R.string.home_featured) + ", " + "2016"
@@ -338,21 +314,13 @@ class HomePartyTest {
             subtitle = "2016",
             source = HomeTogetherSource.ContinueWatching
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true)),
-                        partyInvite = invite,
-                        partyInviteError = context.getString(R.string.errors_requestFailed)
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onStartParty = { starts += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)).copy(
+                partyInvite = invite,
+                partyInviteError = context.getString(R.string.errors_requestFailed)
+            ),
+            onStartParty = { starts += 1 }
+        )
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.errors_requestFailed))
             .assertIsDisplayed()

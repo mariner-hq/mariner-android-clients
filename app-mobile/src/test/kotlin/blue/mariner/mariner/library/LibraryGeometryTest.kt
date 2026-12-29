@@ -1,18 +1,5 @@
 package blue.mariner.mariner.library
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,7 +10,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,27 +19,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
 import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeLibraryUi
-import blue.mariner.mariner.home.HomeState
-import blue.mariner.mariner.home.HomeUiState
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
-import org.junit.After
+import blue.mariner.mariner.visual.SearchLibraryShellFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,18 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class LibraryGeometryTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val density: Float = context.resources.displayMetrics.density
-
-    @After
-    fun reset() {
-        MarinerThemeRuntime.reset()
-    }
-
+internal class LibraryGeometryTest : SearchLibraryShellFixture() {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `compact phone keeps masthead cover and discover targets inside safe bounds`() {
@@ -87,7 +50,6 @@ class LibraryGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onOpenFavorites = { favorites += 1 }
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         composeRule.onNode(
@@ -145,7 +107,6 @@ class LibraryGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onOpenFavorites = { favorites += 1 }
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
@@ -189,8 +150,6 @@ class LibraryGeometryTest {
     @Test
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape dynamic refresh failure keeps retry and grid clear of insets`() {
-        var refreshes = 0
-        var retries = 0
         val failure = context.getString(R.string.home_refreshFailed)
         val loadingDescription = context.getString(R.string.home_loadingAccessibility)
         val refreshDescription = context.getString(R.string.home_refreshDescription)
@@ -198,32 +157,13 @@ class LibraryGeometryTest {
             library("lib-$index", "Library $index", "movie", index)
         }
         val content = HomeContent(hasLibraries = true, libraries = libraries)
-        var state by mutableStateOf(HomeUiState(state = HomeState.Loaded(content)))
-        setLibraryInShell(
-            libraries = libraries,
-            stateProvider = { state },
-            onRefresh = {
-                refreshes += 1
-                state = state.copy(
-                    state = HomeState.Loaded(content = content, isRefreshing = true)
-                )
-            },
-            onRetry = { retries += 1 }
-        )
-        composeRule.applyInsets()
+        val refresh = LibraryRefreshFixture(content)
+        setTab(PrimaryDestination.Library, rtl = false, fontScale = 1f) { refresh.Screen() }
         composeRule.onNodeWithContentDescription(refreshDescription).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, refreshes)
+        assertEquals(1, refresh.refreshes)
         composeRule.onNodeWithContentDescription(loadingDescription).assertIsDisplayed()
-        composeRule.runOnIdle {
-            state = state.copy(
-                state = HomeState.Loaded(
-                    content = content,
-                    isRefreshing = false,
-                    refreshError = failure
-                )
-            )
-        }
+        composeRule.runOnIdle { refresh.fail(failure) }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(loadingDescription).assertDoesNotExist()
         composeRule.onNode(
@@ -268,16 +208,14 @@ class LibraryGeometryTest {
         )
         retry.performClick()
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
-        assertEquals(0, retries)
+        assertEquals(2, refresh.refreshes)
+        assertEquals(0, refresh.retries)
         composeRule.onNodeWithContentDescription(loadingDescription).assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp", fontScale = 2f)
     fun `arabic RTL 200 percent dynamic refresh failure keeps retry and scrolled anchor visible`() {
-        var refreshes = 0
-        var retries = 0
         val failure = context.getString(R.string.home_refreshFailed)
         val loadingDescription = context.getString(R.string.home_loadingAccessibility)
         val refreshDescription = context.getString(R.string.home_refreshDescription)
@@ -285,21 +223,8 @@ class LibraryGeometryTest {
             library("lib-$index", "مكتبة $index", "movie", index)
         }
         val content = HomeContent(hasLibraries = true, libraries = libraries)
-        var state by mutableStateOf(HomeUiState(state = HomeState.Loaded(content)))
-        setLibraryInShell(
-            libraries = libraries,
-            rtl = true,
-            fontScale = 2f,
-            stateProvider = { state },
-            onRefresh = {
-                refreshes += 1
-                state = state.copy(
-                    state = HomeState.Loaded(content = content, isRefreshing = true)
-                )
-            },
-            onRetry = { retries += 1 }
-        )
-        composeRule.applyInsets()
+        val refresh = LibraryRefreshFixture(content)
+        setTab(PrimaryDestination.Library, rtl = true, fontScale = 2f) { refresh.Screen() }
         val hub = composeRule.onNodeWithTag("library-hub")
         hub.performScrollToIndex(4)
         composeRule.waitForIdle()
@@ -310,7 +235,7 @@ class LibraryGeometryTest {
             .fetchSemanticsNode().boundsInRoot.top - initialGridTop
         composeRule.onNodeWithContentDescription(refreshDescription).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, refreshes)
+        assertEquals(1, refresh.refreshes)
         composeRule.onNodeWithContentDescription(loadingDescription)
             .assertIsDisplayed()
             .assert(
@@ -324,15 +249,7 @@ class LibraryGeometryTest {
                 .fetchSemanticsNode().boundsInRoot.top - refreshingGridTop,
             1f
         )
-        composeRule.runOnIdle {
-            state = state.copy(
-                state = HomeState.Loaded(
-                    content = content,
-                    isRefreshing = false,
-                    refreshError = failure
-                )
-            )
-        }
+        composeRule.runOnIdle { refresh.fail(failure) }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(loadingDescription).assertDoesNotExist()
         composeRule.onNode(
@@ -364,8 +281,8 @@ class LibraryGeometryTest {
         )
         retry.performClick()
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
-        assertEquals(0, retries)
+        assertEquals(2, refresh.refreshes)
+        assertEquals(0, refresh.retries)
         composeRule.onNodeWithContentDescription(loadingDescription).assertIsDisplayed()
         composeRule.onNodeWithText("مكتبة 5").assertIsDisplayed()
     }
@@ -383,7 +300,6 @@ class LibraryGeometryTest {
                 )
             }
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .assertIsDisplayed()
@@ -449,7 +365,6 @@ class LibraryGeometryTest {
             fontScale = 2f,
             onOpenFavorites = { favorites += 1 }
         )
-        composeRule.applyInsets()
         composeRule.onNode(
             hasText(context.getString(R.string.navigation_library)) and
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
@@ -527,7 +442,6 @@ class LibraryGeometryTest {
             rtl = true,
             fontScale = 2f
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val cards = composeRule.onAllNodesWithTag("library-cover")
             .fetchSemanticsNodes()
@@ -591,7 +505,6 @@ class LibraryGeometryTest {
             libraries = listOf(library("lib-1", "أفلام", "movie", 12)),
             rtl = true
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("library-hub")
             .performScrollToNode(hasText(context.getString(R.string.favorites_title)))
@@ -622,7 +535,6 @@ class LibraryGeometryTest {
         setLibraryInShell(
             libraries = listOf(library("lib-1", longName, "movie", 128))
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val card = composeRule.onAllNodesWithTag("library-cover")[0]
             .assertIsDisplayed()
@@ -646,98 +558,5 @@ class LibraryGeometryTest {
                 card.right <= root.right + 1f &&
                 card.top >= root.top + 24f * density - 1f
         )
-    }
-
-    private fun library(id: String, name: String, type: String, count: Int): HomeLibraryUi =
-        HomeLibraryUi(
-            id = id,
-            name = name,
-            type = type,
-            typeLabel = when (type) {
-                "tv" -> context.getString(R.string.home_libraryTypeTv)
-                "music" -> context.getString(R.string.home_libraryTypeMusic)
-                else -> context.getString(R.string.home_libraryTypeMovie)
-            },
-            itemCount = count,
-            itemCountLabel = if (type == "tv") {
-                context.getString(R.string.browse_showCount, count)
-            } else {
-                context.getString(R.string.common_itemCount, count)
-            }
-        )
-
-    private fun setLibraryInShell(
-        libraries: List<HomeLibraryUi>,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-        onOpenLibrary: (HomeLibraryUi) -> Unit = {},
-        onOpenFavorites: () -> Unit = {},
-        onRefresh: () -> Unit = {},
-        onRetry: () -> Unit = {},
-        stateProvider: (() -> HomeUiState)? = null
-    ) {
-        val resolvedState: () -> HomeUiState = stateProvider ?: {
-            HomeUiState(
-                state = HomeState.Loaded(
-                    HomeContent(hasLibraries = libraries.isNotEmpty(), libraries = libraries)
-                )
-            )
-        }
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = DiscoveryNavigationState(
-                                    selected = PrimaryDestination.Library
-                                ),
-                                onSelectTab = {}
-                            ) {
-                                LibraryScreen(
-                                    state = resolvedState(),
-                                    onRetry = onRetry,
-                                    onRefresh = onRefresh,
-                                    onOpenLibrary = onOpenLibrary,
-                                    onOpenFavorites = onOpenFavorites,
-                                    onOpenCollections = {},
-                                    onOpenSmartPlaylists = {},
-                                    onOpenGenres = {},
-                                    onOpenPeople = {},
-                                    onOpenParties = {}
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
     }
 }

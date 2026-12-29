@@ -12,8 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -172,14 +170,12 @@ class TvHomeSpotlightFocusTest {
         composeRule.waitForIdle()
     }
 
-    private val remoteInputMode = object : InputModeManager {
-        override val inputMode: InputMode = InputMode.Keyboard
-        override fun requestInputMode(inputMode: InputMode): Boolean = true
-    }
-
     @Composable
     private fun RemoteContent(content: @Composable () -> Unit) {
-        CompositionLocalProvider(LocalInputModeManager provides remoteInputMode, content = content)
+        CompositionLocalProvider(
+            LocalInputModeManager provides TvRemoteInputMode,
+            content = content
+        )
     }
 
     @Test

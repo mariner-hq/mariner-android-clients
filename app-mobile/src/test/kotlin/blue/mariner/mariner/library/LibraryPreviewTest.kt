@@ -1,41 +1,17 @@
 package blue.mariner.mariner.library
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeLibraryUi
-import blue.mariner.mariner.home.HomeState
-import blue.mariner.mariner.home.HomeUiState
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
+import blue.mariner.mariner.visual.SearchLibraryShellFixture
+import blue.mariner.mariner.visual.awaitVisibleArtwork
 import blue.mariner.mariner.visual.captureArtwork
 import blue.mariner.mariner.visual.recordArtwork
 import java.io.File
-import org.junit.After
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,21 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class LibraryPreviewTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val sharedLoader = MarinerImageLoader.Shared
-
-    @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
-
+internal class LibraryPreviewTest : SearchLibraryShellFixture() {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders populated phone portrait library full shell preview`() {
@@ -222,21 +184,13 @@ class LibraryPreviewTest {
         capturePreview("library_phone_empty_normal.png", minDistinctColors = 6)
     }
 
-    private fun configureArtwork() = sharedLoader.recordArtwork("library-preview")
+    private fun configureArtwork() = MarinerImageLoader.Shared.recordArtwork("library-preview")
 
-    private fun waitForRequestedArtwork(requested: List<String>) {
-        repeat(4) {
-            composeRule.waitForIdle()
-            composeRule.waitUntil(8_000) {
-                requested.isNotEmpty() &&
-                    requested.all { path ->
-                        sharedLoader.cachedImage(path, MarinerImageRendition.Backdrop) != null ||
-                            sharedLoader.cachedImage(path, MarinerImageRendition.Card) != null
-                    }
-            }
-        }
-        composeRule.waitForIdle()
-    }
+    private fun waitForRequestedArtwork(requested: List<String>) = composeRule.awaitVisibleArtwork(
+        requested,
+        MarinerImageRendition.Backdrop,
+        MarinerImageRendition.Card
+    )
 
     private fun capturePreview(name: String, minDistinctColors: Int = 12) =
         composeRule.captureArtwork(File("build/outputs/library-previews", name), minDistinctColors)
@@ -327,108 +281,5 @@ class LibraryPreviewTest {
                 )
             )
         }
-    }
-
-    private fun library(
-        id: String,
-        name: String,
-        type: String,
-        count: Int,
-        coverPath: String?,
-        arabic: Boolean = false
-    ): HomeLibraryUi {
-        val typeLabel = when {
-            arabic && type == "tv" -> "برامج تلفزيونية"
-            arabic && type == "music" -> "موسيقى"
-            arabic -> "أفلام"
-            type == "tv" -> context.getString(R.string.home_libraryTypeTv)
-            type == "music" -> context.getString(R.string.home_libraryTypeMusic)
-            else -> context.getString(R.string.home_libraryTypeMovie)
-        }
-        val countLabel = if (arabic) {
-            if (type == "tv") "عدد المسلسلات: $count" else "العناصر: $count"
-        } else if (type == "tv") {
-            context.getString(R.string.browse_showCount, count)
-        } else {
-            context.getString(R.string.common_itemCount, count)
-        }
-        return HomeLibraryUi(
-            id = id,
-            name = name,
-            type = type,
-            typeLabel = typeLabel,
-            itemCount = count,
-            itemCountLabel = countLabel,
-            coverPath = coverPath
-        )
-    }
-
-    private fun setLibraryInShell(
-        libraries: List<HomeLibraryUi>,
-        rtl: Boolean = false,
-        fontScale: Float = 1f
-    ) {
-        val state = HomeUiState(
-            state = HomeState.Loaded(
-                HomeContent(hasLibraries = libraries.isNotEmpty(), libraries = libraries)
-            )
-        )
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = DiscoveryNavigationState(
-                                    selected = PrimaryDestination.Library
-                                ),
-                                onSelectTab = {}
-                            ) {
-                                LibraryScreen(
-                                    state = state,
-                                    onRetry = {},
-                                    onRefresh = {},
-                                    onOpenLibrary = {},
-                                    onOpenFavorites = {},
-                                    onOpenCollections = {},
-                                    onOpenSmartPlaylists = {},
-                                    onOpenGenres = {},
-                                    onOpenPeople = {},
-                                    onOpenParties = {}
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.applyInsets()
     }
 }

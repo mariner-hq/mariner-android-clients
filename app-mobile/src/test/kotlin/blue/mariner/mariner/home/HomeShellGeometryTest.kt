@@ -3,12 +3,7 @@ package blue.mariner.mariner.home
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -22,7 +17,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -33,12 +27,8 @@ import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.visual.applyInsets
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -70,7 +60,6 @@ class HomeShellGeometryTest {
             content = resumeContent(),
             onPlay = { itemId, title -> played = itemId to title }
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
@@ -83,14 +72,7 @@ class HomeShellGeometryTest {
         val title = composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val (play, details) = composeRule.spotlightActionBounds()
         val minTargetPx = MarinerSpacing.minTouchTarget.value * density
         val minArtPx = MarinerSpacing.minTouchTarget.value * 4f * density
         val statusInsetPx = 24f * density
@@ -136,7 +118,6 @@ class HomeShellGeometryTest {
     fun `long title normal scale keeps full title and 48dp hero actions in first viewport`() {
         val longTitle = "Soft Light on the Eastern Harbor and the Long Road Beyond the Salt Gardens"
         setHomeInShell(content = resumeContent(title = longTitle, subtitle = "2025"))
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val feed = composeRule.onNodeWithTag("home-feed")
             .assertIsDisplayed()
@@ -147,14 +128,7 @@ class HomeShellGeometryTest {
         val title = composeRule.onNodeWithText(longTitle)
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val (play, details) = composeRule.spotlightActionBounds()
         val minTargetPx = MarinerSpacing.minTouchTarget.value * density
         val minArtPx = MarinerSpacing.minTouchTarget.value * 4f * density
         assertTrue(
@@ -211,7 +185,6 @@ class HomeShellGeometryTest {
             content = resumeContent(title = title, subtitle = "أضواء الميناء"),
             rtl = true
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val navigationTop = root.bottom - 24f * density
         val statusBottom = root.top + 24f * density
@@ -225,14 +198,7 @@ class HomeShellGeometryTest {
         )
         assertTrue(longTitle.left >= root.left - 1f && longTitle.right <= root.right + 1f)
         composeRule.onNodeWithTag("home-spotlight-details").performScrollTo()
-        val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val (play, details) = composeRule.spotlightActionBounds()
         assertTrue(
             "resume below navigation inset: $play vs $navigationTop",
             play.bottom <= navigationTop + 1f
@@ -265,7 +231,6 @@ class HomeShellGeometryTest {
             ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
         }
         setHomeInShell(content = resumeContent())
-        composeRule.applyInsets()
         composeRule.waitUntil(8_000) {
             requested.isNotEmpty() &&
                 MarinerImageLoader.Shared.cachedImage(
@@ -325,7 +290,6 @@ class HomeShellGeometryTest {
             onOpenLibrary = { openedLibrary = it },
             onDismissMaintenanceNotice = { dismissals += 1 }
         )
-        composeRule.applyInsets()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
             .assertIsDisplayed()
@@ -399,38 +363,17 @@ class HomeShellGeometryTest {
         onOpenLibrary: (HomeLibraryUi) -> Unit = {},
         onDismissMaintenanceNotice: () -> Unit = {}
     ) {
-        composeRule.setContent {
-            MarinerTheme {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) {
-                        LayoutDirection.Rtl
-                    } else {
-                        LayoutDirection.Ltr
-                    }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        DiscoveryShell(
-                            state = DiscoveryNavigationState(),
-                            onSelectTab = {}
-                        ) {
-                            HomeScreen(
-                                state = HomeUiState(
-                                    displayName = "Alex",
-                                    state = HomeState.Loaded(content)
-                                ),
-                                onRetry = {},
-                                onRefresh = onRefresh,
-                                onOpenLibrary = onOpenLibrary,
-                                onPlay = onPlay,
-                                maintenanceNotice = maintenanceNotice,
-                                onDismissMaintenanceNotice = onDismissMaintenanceNotice
-                            )
-                        }
-                    }
-                }
-            }
+        composeRule.setPreviewShell(rtl = rtl) {
+            HomeScreen(
+                state = loadedHome(content),
+                onRetry = {},
+                onRefresh = onRefresh,
+                onOpenLibrary = onOpenLibrary,
+                onPlay = onPlay,
+                maintenanceNotice = maintenanceNotice,
+                onDismissMaintenanceNotice = onDismissMaintenanceNotice
+            )
         }
-        composeRule.waitForIdle()
     }
 
     @After

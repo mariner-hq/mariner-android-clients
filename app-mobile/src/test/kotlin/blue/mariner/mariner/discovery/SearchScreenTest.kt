@@ -1,6 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,22 +50,23 @@ class SearchScreenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun pagedState(prefix: String, resultId: Long): SearchUiState = SearchUiState(
+    private fun setSearch(content: @Composable () -> Unit) {
+        composeRule.setContent { MarinerTheme { content() } }
+    }
+
+    private fun pagedState(prefix: String, resultId: Long) = SearchResultState.Success(
         query = prefix.lowercase(),
-        result = SearchResultState.Success(
-            query = prefix.lowercase(),
-            items = (1..40).map { index ->
-                DiscoveryEntryUi(
-                    id = "$prefix-$index",
-                    kind = DiscoveryEntryKind.Item,
-                    title = "$prefix result $index",
-                    subtitle = "2016"
-                )
-            },
-            total = 40,
-            resultId = resultId
-        )
-    )
+        items = (1..40).map { index ->
+            DiscoveryEntryUi(
+                id = "$prefix-$index",
+                kind = DiscoveryEntryKind.Item,
+                title = "$prefix result $index",
+                subtitle = "2016"
+            )
+        },
+        total = 40,
+        resultId = resultId
+    ).asSearchState()
 
     private fun titleMatcher(): SemanticsMatcher =
         hasText(context.getString(R.string.search_title)) and
@@ -73,63 +75,21 @@ class SearchScreenTest {
     private fun submitMatcher(): SemanticsMatcher =
         hasText(context.getString(R.string.search_submit)) and hasClickAction()
 
-    private fun setSearch(
-        state: SearchUiState,
-        onQueryChange: (String) -> Unit = {},
-        onSubmit: () -> Unit = {},
-        onRetry: () -> Unit = {},
-        onLoadMore: () -> Unit = {},
-        onSuggestionClick: (String) -> Unit = {},
-        onBack: (() -> Unit)? = {},
-        onOpenItem: (String) -> Unit = {},
-        onOpenShow: (String) -> Unit = {},
-        onOpenPerson: ((String, String) -> Unit)? = null,
-        onScopeChange: (SearchScope) -> Unit = {},
-        onClearQuery: () -> Unit = {}
-    ) {
-        composeRule.setContent {
-            MarinerTheme {
-                SearchScreen(
-                    state = state,
-                    onQueryChange = onQueryChange,
-                    onSubmit = onSubmit,
-                    onRetry = onRetry,
-                    onLoadMore = onLoadMore,
-                    onSuggestionClick = onSuggestionClick,
-                    onBack = onBack,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow,
-                    onOpenPerson = onOpenPerson,
-                    onScopeChange = onScopeChange,
-                    onClearQuery = onClearQuery
-                )
-            }
-        }
-    }
-
     @Test
     fun `idle search renders discovery field scopes and explicit submit paths`() {
         var state by mutableStateOf(SearchUiState())
         var submits = 0
         var clears = 0
-        composeRule.setContent {
-            MarinerTheme {
-                SearchScreen(
-                    state = state,
-                    onQueryChange = { state = state.copy(query = it) },
-                    onSubmit = { submits += 1 },
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {},
-                    onClearQuery = {
-                        clears += 1
-                        state = state.copy(query = "", result = SearchResultState.Idle)
-                    }
-                )
-            }
+        setSearch {
+            TestSearch(
+                state = state,
+                onQueryChange = { state = state.copy(query = it) },
+                onSubmit = { submits += 1 },
+                onClearQuery = {
+                    clears += 1
+                    state = state.copy(query = "", result = SearchResultState.Idle)
+                }
+            )
         }
 
         composeRule.onNode(titleMatcher()).assertIsDisplayed()
@@ -172,12 +132,14 @@ class SearchScreenTest {
 
     @Test
     fun `loading state exposes accessible progress and disables duplicate submit`() {
-        setSearch(
-            SearchUiState(
-                query = "arrival",
-                result = SearchResultState.Loading("arrival")
+        setSearch {
+            TestSearch(
+                SearchUiState(
+                    query = "arrival",
+                    result = SearchResultState.Loading("arrival")
+                )
             )
-        )
+        }
 
         composeRule.onNodeWithText(context.getString(R.string.search_loading))
             .assertIsDisplayed()
@@ -191,10 +153,12 @@ class SearchScreenTest {
     @Test
     fun `scope chips select scopes and keep selected semantics`() {
         var selected = mutableListOf<SearchScope>()
-        setSearch(
-            state = SearchUiState(query = "arrival"),
-            onScopeChange = { selected += it }
-        )
+        setSearch {
+            TestSearch(
+                state = SearchUiState(query = "arrival"),
+                onScopeChange = { selected += it }
+            )
+        }
         composeRule.onNodeWithTag("search-scope-movies").performClick()
         composeRule.onNodeWithTag("search-scope-tv").performClick()
         composeRule.onNodeWithTag("search-scope-people").performClick()
@@ -209,10 +173,12 @@ class SearchScreenTest {
     @Config(qualifiers = "w600dp-h2000dp", fontScale = 2f)
     fun `large text uses an accessible scope menu instead of clipped chips`() {
         var selected = mutableListOf<SearchScope>()
-        setSearch(
-            state = SearchUiState(query = "arrival", scope = SearchScope.Movies),
-            onScopeChange = { selected += it }
-        )
+        setSearch {
+            TestSearch(
+                state = SearchUiState(query = "arrival", scope = SearchScope.Movies),
+                onScopeChange = { selected += it }
+            )
+        }
         composeRule.onNodeWithTag("search-scope-all").assertDoesNotExist()
         composeRule.onNodeWithTag("search-scope-menu")
             .assertIsDisplayed()
@@ -232,42 +198,44 @@ class SearchScreenTest {
         var openedShows = mutableListOf<String>()
         var openedPeople = mutableListOf<Pair<String, String>>()
         var suggestions = mutableListOf<String>()
-        setSearch(
-            state = SearchUiState(
-                query = " arrival ",
-                result = SearchResultState.Success(
-                    query = "arrival",
-                    items = listOf(
-                        DiscoveryEntryUi(
-                            id = "movie-1",
-                            kind = DiscoveryEntryKind.Item,
-                            title = "Arrival",
-                            subtitle = "2016"
+        setSearch {
+            TestSearch(
+                state = SearchUiState(
+                    query = " arrival ",
+                    result = SearchResultState.Success(
+                        query = "arrival",
+                        items = listOf(
+                            DiscoveryEntryUi(
+                                id = "movie-1",
+                                kind = DiscoveryEntryKind.Item,
+                                title = "Arrival",
+                                subtitle = "2016"
+                            ),
+                            DiscoveryEntryUi(
+                                id = "show-1",
+                                kind = DiscoveryEntryKind.Show,
+                                title = "The Show",
+                                subtitle = "2020",
+                                metadata = "8 episodes"
+                            )
                         ),
-                        DiscoveryEntryUi(
-                            id = "show-1",
-                            kind = DiscoveryEntryKind.Show,
-                            title = "The Show",
-                            subtitle = "2020",
-                            metadata = "8 episodes"
-                        )
-                    ),
-                    people = listOf(
-                        PersonUi(
-                            id = "person-1",
-                            name = "Jane Doe",
-                            subtitle = context.getString(R.string.search_creditCount, 4L)
-                        )
-                    ),
-                    suggestion = "arrivals",
-                    total = 3
-                )
-            ),
-            onSuggestionClick = { suggestions += it },
-            onOpenItem = { openedItems += it },
-            onOpenShow = { openedShows += it },
-            onOpenPerson = { id, name -> openedPeople += id to name }
-        )
+                        people = listOf(
+                            PersonUi(
+                                id = "person-1",
+                                name = "Jane Doe",
+                                subtitle = context.getString(R.string.search_creditCount, 4L)
+                            )
+                        ),
+                        suggestion = "arrivals",
+                        total = 3
+                    )
+                ),
+                onSuggestionClick = { suggestions += it },
+                onOpenItem = { openedItems += it },
+                onOpenShow = { openedShows += it },
+                onOpenPerson = { id, name -> openedPeople += id to name }
+            )
+        }
 
         composeRule.onNodeWithText(context.getString(R.string.search_suggestion, "arrivals"))
             .assertIsDisplayed()
@@ -320,17 +288,16 @@ class SearchScreenTest {
 
     @Test
     fun `person results stay read-only when no person destination is supplied`() {
-        setSearch(
-            state = SearchUiState(
-                query = "jane",
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "jane",
                     people = listOf(PersonUi("person-1", "Jane Doe")),
                     total = 1
-                )
-            ),
-            onOpenPerson = null
-        )
+                ).asSearchState(),
+                onOpenPerson = null
+            )
+        }
         composeRule.onNodeWithText("Jane Doe")
             .assertIsDisplayed()
             .assert(hasClickAction().not())
@@ -339,11 +306,9 @@ class SearchScreenTest {
     @Test
     fun `scope results show only people for people scope and ignore media`() {
         var openedPeople = mutableListOf<Pair<String, String>>()
-        setSearch(
-            state = SearchUiState(
-                query = "jane",
-                scope = SearchScope.People,
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "jane",
                     items = listOf(
                         DiscoveryEntryUi("movie-1", DiscoveryEntryKind.Item, "Arrival")
@@ -352,10 +317,10 @@ class SearchScreenTest {
                         PersonUi("person-1", "Jane Doe", "Credits: 4")
                     ),
                     total = 1
-                )
-            ),
-            onOpenPerson = { id, name -> openedPeople += id to name }
-        )
+                ).asSearchState(SearchScope.People),
+                onOpenPerson = { id, name -> openedPeople += id to name }
+            )
+        }
         composeRule.onAllNodesWithText("Arrival").assertCountEquals(0)
         composeRule.onNodeWithTag("search-people-heading").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.search_resultCount, 1))
@@ -368,17 +333,16 @@ class SearchScreenTest {
     @Test
     fun `people only all results explain no media and offer people scope`() {
         var scopes = mutableListOf<SearchScope>()
-        setSearch(
-            state = SearchUiState(
-                query = "jane",
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "jane",
                     people = listOf(PersonUi("person-1", "Jane Doe")),
                     total = 1
-                )
-            ),
-            onScopeChange = { scopes += it }
-        )
+                ).asSearchState(),
+                onScopeChange = { scopes += it }
+            )
+        }
         composeRule.onNodeWithText(context.getString(R.string.search_noMediaFoundTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.search_noMediaFoundOne))
@@ -394,19 +358,17 @@ class SearchScreenTest {
     fun `tab empty states offer show all results and suggestion`() {
         var scopes = mutableListOf<SearchScope>()
         var suggestions = mutableListOf<String>()
-        setSearch(
-            state = SearchUiState(
-                query = "zzz",
-                scope = SearchScope.Movies,
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "zzz",
                     suggestion = "zulu",
                     total = 0
-                )
-            ),
-            onSuggestionClick = { suggestions += it },
-            onScopeChange = { scopes += it }
-        )
+                ).asSearchState(SearchScope.Movies),
+                onSuggestionClick = { suggestions += it },
+                onScopeChange = { scopes += it }
+            )
+        }
         composeRule.onNodeWithText(
             context.getString(R.string.search_tabEmptyTitle, "Movies")
         ).assertIsDisplayed()
@@ -430,20 +392,18 @@ class SearchScreenTest {
     @Test
     fun `people tab empty explains media exists and offers show all`() {
         var scopes = mutableListOf<SearchScope>()
-        setSearch(
-            state = SearchUiState(
-                query = "arrival",
-                scope = SearchScope.People,
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "arrival",
                     items = listOf(
                         DiscoveryEntryUi("movie-1", DiscoveryEntryKind.Item, "Arrival")
                     ),
                     total = 1
-                )
-            ),
-            onScopeChange = { scopes += it }
-        )
+                ).asSearchState(SearchScope.People),
+                onScopeChange = { scopes += it }
+            )
+        }
         composeRule.onNodeWithText(
             context.getString(R.string.search_tabEmptyTitle, "People")
         ).assertIsDisplayed()
@@ -456,20 +416,18 @@ class SearchScreenTest {
     @Test
     fun `filtered empty yet keeps suggestion and load more actionable`() {
         var loadMores = 0
-        setSearch(
-            state = SearchUiState(
-                query = "arrival",
-                scope = SearchScope.Movies,
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "arrival",
                     suggestion = "arrivals",
                     total = 45,
                     nextOffset = 20,
                     hasMore = true
-                )
-            ),
-            onLoadMore = { loadMores += 1 }
-        )
+                ).asSearchState(SearchScope.Movies),
+                onLoadMore = { loadMores += 1 }
+            )
+        }
         composeRule.onNodeWithText(
             context.getString(R.string.search_tabEmptyYetTitle, "Movies")
         ).assertIsDisplayed()
@@ -486,34 +444,22 @@ class SearchScreenTest {
     @Test
     fun `results paging footer supports load more loading error retry and end state`() {
         var state by mutableStateOf(
-            SearchUiState(
+            SearchResultState.Success(
                 query = "arrival",
-                result = SearchResultState.Success(
-                    query = "arrival",
-                    items = listOf(
-                        DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
-                    ),
-                    total = 45,
-                    nextOffset = 20,
-                    hasMore = true
-                )
-            )
+                items = listOf(
+                    DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
+                ),
+                total = 45,
+                nextOffset = 20,
+                hasMore = true
+            ).asSearchState()
         )
         var loadMores = 0
-        composeRule.setContent {
-            MarinerTheme {
-                SearchScreen(
-                    state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = { loadMores += 1 },
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
-                )
-            }
+        setSearch {
+            TestSearch(
+                state = state,
+                onLoadMore = { loadMores += 1 }
+            )
         }
 
         composeRule.onNodeWithTag("search-load-more")
@@ -559,18 +505,20 @@ class SearchScreenTest {
     @Test
     fun `empty results use submitted query suggestion and no fake actions`() {
         var suggestions = mutableListOf<String>()
-        setSearch(
-            state = SearchUiState(
-                query = "different unsubmitted text",
-                result = SearchResultState.Success(
-                    query = "zzz",
-                    suggestion = "zulu",
-                    items = emptyList(),
-                    people = emptyList()
-                )
-            ),
-            onSuggestionClick = { suggestions += it }
-        )
+        setSearch {
+            TestSearch(
+                state = SearchUiState(
+                    query = "different unsubmitted text",
+                    result = SearchResultState.Success(
+                        query = "zzz",
+                        suggestion = "zulu",
+                        items = emptyList(),
+                        people = emptyList()
+                    )
+                ),
+                onSuggestionClick = { suggestions += it }
+            )
+        }
 
         composeRule.onNodeWithText(context.getString(R.string.search_noResultsTitle))
             .assertIsDisplayed()
@@ -595,17 +543,16 @@ class SearchScreenTest {
     fun `duplicate result states render without lazy key collisions`() {
         val duplicate = DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
         val person = PersonUi("p1", "Jane Doe")
-        setSearch(
-            state = SearchUiState(
-                query = "dup",
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "dup",
                     items = listOf(duplicate, duplicate),
                     people = listOf(person, person),
                     total = 4
-                )
+                ).asSearchState()
             )
-        )
+        }
 
         composeRule.onAllNodesWithText("Arrival").assertCountEquals(2)
         composeRule.onAllNodesWithText("Jane Doe").assertCountEquals(2)
@@ -616,17 +563,19 @@ class SearchScreenTest {
         var retries = 0
         var backs = 0
         val message = context.getString(R.string.errors_offline)
-        setSearch(
-            state = SearchUiState(
-                query = "arrival",
-                result = SearchResultState.Error(
+        setSearch {
+            TestSearch(
+                state = SearchUiState(
                     query = "arrival",
-                    message = message
-                )
-            ),
-            onRetry = { retries += 1 },
-            onBack = { backs += 1 }
-        )
+                    result = SearchResultState.Error(
+                        query = "arrival",
+                        message = message
+                    )
+                ),
+                onRetry = { retries += 1 },
+                onBack = { backs += 1 }
+            )
+        }
 
         composeRule.onNodeWithText(context.getString(R.string.search_errorTitle))
             .assertIsDisplayed()
@@ -644,20 +593,19 @@ class SearchScreenTest {
     @Test
     fun `all scope shows people immediately while media keeps paging`() {
         var loadMores = 0
-        setSearch(
-            state = SearchUiState(
-                query = "track",
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "track",
                     people = listOf(PersonUi("person-1", "Jane Doe")),
                     suggestion = "tracks",
                     total = 60,
                     nextOffset = 20,
                     hasMore = true
-                )
-            ),
-            onLoadMore = { loadMores += 1 }
-        )
+                ).asSearchState(),
+                onLoadMore = { loadMores += 1 }
+            )
+        }
 
         composeRule.onNodeWithText("Jane Doe")
             .assertIsDisplayed()
@@ -675,20 +623,8 @@ class SearchScreenTest {
     @Test
     fun `clear and new query reset result scroll to top with a new opaque identity`() {
         var state by mutableStateOf(pagedState("Old", 1L))
-        composeRule.setContent {
-            MarinerTheme {
-                SearchScreen(
-                    state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
-                )
-            }
+        setSearch {
+            TestSearch(state = state)
         }
         composeRule.onNodeWithTag("search-results")
             .performScrollToNode(hasText("Old result 40"))
@@ -712,17 +648,7 @@ class SearchScreenTest {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
             MarinerTheme {
-                SearchScreen(
-                    state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
-                )
+                TestSearch(state = state)
             }
         }
         composeRule.onNodeWithTag("search-results")
@@ -740,10 +666,9 @@ class SearchScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2000dp", fontScale = 1.3f)
     fun `arabic rtl renders localized search strings without english labels`() {
-        setSearch(
-            state = SearchUiState(
-                query = "arrival",
-                result = SearchResultState.Success(
+        setSearch {
+            TestSearch(
+                state = SearchResultState.Success(
                     query = "arrival",
                     items = listOf(
                         DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
@@ -757,9 +682,9 @@ class SearchScreenTest {
                     ),
                     suggestion = "arrivals",
                     total = 1
-                )
+                ).asSearchState()
             )
-        )
+        }
 
         composeRule.onNode(titleMatcher()).assertIsDisplayed()
         composeRule.onNodeWithTag("search-media-heading").assertIsDisplayed()

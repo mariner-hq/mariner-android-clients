@@ -17,13 +17,6 @@ internal sealed interface TvHomeFocusTarget {
     data class Card(val shelfKey: String, val cardKey: String) : TvHomeFocusTarget
 }
 
-/** A pending focus move with a monotonically increasing sequence for retries. */
-internal data class TvHomeFocusRequest(
-    val target: TvHomeFocusTarget,
-    val sequence: Long,
-    val keepVerticalPosition: Boolean
-)
-
 /** Resolved position of a focus target in the current feed. */
 internal sealed interface TvHomeTargetLocation {
     data object Spotlight : TvHomeTargetLocation
@@ -142,8 +135,7 @@ internal fun fallbackTvHomeFocusTarget(
         if (locateTvHomeTarget(shelves, spotlight, previous) != null) return previous
         if (previous is TvHomeFocusTarget.Card) {
             shelves.firstOrNull { it.key == previous.shelfKey }?.let { shelf ->
-                val card = shelf.cards.firstOrNull { it.key == previous.cardKey }
-                    ?: shelf.cards.first()
+                val card = shelf.cards.first()
                 return TvHomeFocusTarget.Card(shelf.key, card.key)
             }
             shelves.forEach { shelf ->
@@ -164,59 +156,32 @@ internal fun tvHomeDirectionTarget(
     direction: TvHomeDirection,
     isRtl: Boolean
 ): TvHomeFocusTarget? {
-    if (locateTvHomeTarget(shelves, spotlight, current) == null) return null
+    val horizontalDelta = when (direction) {
+        TvHomeDirection.Left -> if (isRtl) 1 else -1
+        TvHomeDirection.Right -> if (isRtl) -1 else 1
+        else -> 0
+    }
     if (current is TvHomeFocusTarget.Card) {
         val location = locateTvHomeTarget(shelves, spotlight, current)
             as? TvHomeTargetLocation.Card ?: return null
-        val cardDelta = when (direction) {
-            TvHomeDirection.Left -> if (isRtl) 1 else -1
-            TvHomeDirection.Right -> if (isRtl) -1 else 1
-            else -> 0
+        if (horizontalDelta != 0) {
+            val card = location.shelf.cards.getOrNull(location.cardIndex + horizontalDelta)
+                ?: return null
+            return TvHomeFocusTarget.Card(current.shelfKey, card.key)
         }
-        if (cardDelta != 0) {
-            val nextIndex = location.cardIndex + cardDelta
-            val nextCard = location.shelf.cards.getOrNull(nextIndex) ?: return null
-            return TvHomeFocusTarget.Card(location.shelf.key, nextCard.key)
-        }
-        return when (direction) {
-            TvHomeDirection.Up -> if (location.shelfIndex == 0) {
-                tvHomeSpotlightTargets(spotlight).firstOrNull()
-            } else {
-                val nextShelf = shelves.getOrNull(location.shelfIndex - 1) ?: return null
-                val nextCard = nextShelf.cards[
-                    location.cardIndex.coerceAtMost(nextShelf.cards.lastIndex)
-                ]
-                TvHomeFocusTarget.Card(nextShelf.key, nextCard.key)
-            }
-            TvHomeDirection.Down -> {
-                val nextShelf = shelves.getOrNull(location.shelfIndex + 1) ?: return null
-                val nextCard = nextShelf.cards[
-                    location.cardIndex.coerceAtMost(nextShelf.cards.lastIndex)
-                ]
-                TvHomeFocusTarget.Card(nextShelf.key, nextCard.key)
-            }
-            else -> null
-        }
+        val nextIndex = location.shelfIndex + if (direction == TvHomeDirection.Up) -1 else 1
+        if (nextIndex < 0) return tvHomeSpotlightTargets(spotlight).firstOrNull()
+        val shelf = shelves.getOrNull(nextIndex) ?: return null
+        val card = shelf.cards[location.cardIndex.coerceAtMost(shelf.cards.lastIndex)]
+        return TvHomeFocusTarget.Card(shelf.key, card.key)
     }
     val heroTargets = tvHomeSpotlightTargets(spotlight)
     val heroIndex = heroTargets.indexOf(current)
     if (heroIndex < 0) return null
     return when (direction) {
         TvHomeDirection.Left,
-        TvHomeDirection.Right -> {
-            val towardEnd = if (isRtl) {
-                direction == TvHomeDirection.Left
-            } else {
-                direction == TvHomeDirection.Right
-            }
-            val nextIndex = if (towardEnd) heroIndex + 1 else heroIndex - 1
-            heroTargets.getOrNull(nextIndex)
-        }
-        TvHomeDirection.Down -> shelves.firstOrNull()?.let { shelf ->
-            shelf.cards.firstOrNull()?.let { card ->
-                TvHomeFocusTarget.Card(shelf.key, card.key)
-            }
-        }
+        TvHomeDirection.Right -> heroTargets.getOrNull(heroIndex + horizontalDelta)
+        TvHomeDirection.Down -> defaultTvHomeFocusTarget(shelves, spotlight = null)
         TvHomeDirection.Up -> null
     }
 }

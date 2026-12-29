@@ -1,34 +1,20 @@
 package blue.mariner.mariner.navigation
 
 import android.content.Context
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,16 +32,6 @@ class NavigationAdaptiveGeometryTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val density: Float = context.resources.displayMetrics.density
-
-    private fun labelFor(destination: PrimaryDestination): String = context.getString(
-        when (destination) {
-            PrimaryDestination.Home -> R.string.home_title
-            PrimaryDestination.Search -> R.string.search_title
-            PrimaryDestination.Library -> R.string.navigation_library
-            PrimaryDestination.Downloads -> R.string.downloads_title
-            PrimaryDestination.Account -> R.string.account_title
-        }
-    )
 
     private fun SemanticsNode.accessibleLabels(): List<String> {
         val texts = config
@@ -87,7 +63,7 @@ class NavigationAdaptiveGeometryTest {
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
             val item = itemNode.boundsInRoot
-            val expectedLabel = labelFor(destination)
+            val expectedLabel = context.labelFor(destination)
             val labels = itemNode.accessibleLabels()
             assertTrue(
                 "$trace ${destination.name} accessible label missing: $labels",
@@ -121,7 +97,7 @@ class NavigationAdaptiveGeometryTest {
             .assertIsDisplayed()
             .fetchSemanticsNode()
         val title = titleNode.boundsInRoot
-        val expectedTitle = labelFor(expectedSelected)
+        val expectedTitle = context.labelFor(expectedSelected)
         assertTrue(
             "$trace selected title missing: ${titleNode.accessibleLabels()}",
             titleNode.accessibleLabels().contains(expectedTitle)
@@ -142,40 +118,6 @@ class NavigationAdaptiveGeometryTest {
         )
     }
 
-    private fun setShell(
-        rtl: Boolean = false,
-        initial: PrimaryDestination = PrimaryDestination.Home
-    ): () -> PrimaryDestination {
-        var state by mutableStateOf(DiscoveryNavigationState(selected = initial))
-        composeRule.setContent {
-            MarinerTheme {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) {
-                        LayoutDirection.Rtl
-                    } else {
-                        LayoutDirection.Ltr
-                    }
-                ) {
-                    DiscoveryShell(
-                        state = state,
-                        onSelectTab = { tab ->
-                            state = state.copy(selected = tab)
-                        }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("destination-content")
-                        ) {
-                            Text("destination content")
-                        }
-                    }
-                }
-            }
-        }
-        return { state.selected }
-    }
-
     private fun assertNavLabelsContainedAndSingleLine(
         trace: String,
         root: Rect,
@@ -188,7 +130,7 @@ class NavigationAdaptiveGeometryTest {
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
             val item = itemNode.boundsInRoot
-            val expectedLabel = labelFor(destination)
+            val expectedLabel = context.labelFor(destination)
             val accessibleTexts = itemNode.config
                 .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
                 ?.map { annotated: androidx.compose.ui.text.AnnotatedString -> annotated.text }
@@ -242,21 +184,18 @@ class NavigationAdaptiveGeometryTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `phone bottom bar keeps full labels inside 48dp targets at default type`() {
-        val selected = setShell()
+        val selected = composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("primary-navigation-bottom").assertIsDisplayed()
         composeRule.onNodeWithTag("primary-navigation-rail").assertDoesNotExist()
         assertNavLabelsContainedAndSingleLine("phone-bottom", root, railMode = false)
-        composeRule.onNodeWithTag("nav-tab-Downloads").performClick()
-        composeRule.waitForIdle()
-        assertEquals(PrimaryDestination.Downloads, selected())
-        composeRule.onNodeWithTag("nav-tab-Downloads").assertIsSelected()
+        composeRule.selectTab(PrimaryDestination.Downloads, selected)
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
     fun `compact default phone keeps capsule bar adaptive labels and selected title`() {
-        val selected = setShell(initial = PrimaryDestination.Search)
+        val selected = composeRule.setInteractiveShell(initial = PrimaryDestination.Search)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         assertIconOnlyBottomBar("phone-default-icon-only", root, PrimaryDestination.Search)
         val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
@@ -264,79 +203,58 @@ class NavigationAdaptiveGeometryTest {
             .fetchSemanticsNode()
         assertTrue(
             "default compact selected title should name Search: ${titleNode.accessibleLabels()}",
-            titleNode.accessibleLabels().contains(labelFor(PrimaryDestination.Search))
+            titleNode.accessibleLabels().contains(context.labelFor(PrimaryDestination.Search))
         )
-        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(labelFor(PrimaryDestination.Downloads)).assertIsDisplayed()
+        composeRule.showDownloadsTooltip(context.labelFor(PrimaryDestination.Downloads))
         assertEquals(PrimaryDestination.Search, selected())
     }
 
     @Test
     @Config(qualifiers = "en-w640dp-h360dp", fontScale = 2f)
     fun `compact landscape 200 percent rail keeps all labels single line and contained`() {
-        val selected = setShell(initial = PrimaryDestination.Home)
+        val selected = composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("primary-navigation-rail").assertIsDisplayed()
         composeRule.onNodeWithTag("primary-navigation-bottom").assertDoesNotExist()
         assertNavLabelsContainedAndSingleLine("landscape-200", root, railMode = true)
         composeRule.onNodeWithTag("nav-tab-Home").assertIsSelected()
-        composeRule.onNodeWithTag("nav-tab-Downloads").performClick()
-        composeRule.waitForIdle()
-        assertEquals(PrimaryDestination.Downloads, selected())
-        composeRule.onNodeWithTag("nav-tab-Downloads").assertIsSelected()
+        composeRule.selectTab(PrimaryDestination.Downloads, selected)
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `phone 200 percent keeps native bottom bar with icon-only adaptive labels`() {
-        val selected = setShell(initial = PrimaryDestination.Home)
+        val selected = composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         assertIconOnlyBottomBar("phone-200-bottom", root, PrimaryDestination.Home)
         composeRule.onNodeWithTag("nav-tab-Home").assertIsSelected()
-        composeRule.onNodeWithTag("nav-tab-Account").performClick()
-        composeRule.waitForIdle()
-        assertEquals(PrimaryDestination.Account, selected())
-        composeRule.onNodeWithTag("nav-tab-Account").assertIsSelected()
+        composeRule.selectTab(PrimaryDestination.Account, selected)
         val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
             .assertIsDisplayed()
             .fetchSemanticsNode()
         assertTrue(
             "selected title should follow selection: ${titleNode.accessibleLabels()}",
-            titleNode.accessibleLabels().contains(labelFor(PrimaryDestination.Account))
+            titleNode.accessibleLabels().contains(context.labelFor(PrimaryDestination.Account))
         )
         val accountNode = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode()
         assertTrue(
             "selected item label should follow selection: ${accountNode.accessibleLabels()}",
-            accountNode.accessibleLabels().contains(labelFor(PrimaryDestination.Account))
+            accountNode.accessibleLabels().contains(context.labelFor(PrimaryDestination.Account))
         )
-        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(labelFor(PrimaryDestination.Downloads)).assertIsDisplayed()
+        composeRule.showDownloadsTooltip(context.labelFor(PrimaryDestination.Downloads))
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `phone 200 percent tooltip sits above selected title row`() {
-        setShell(initial = PrimaryDestination.Home)
+        composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        val tooltipLabel = labelFor(PrimaryDestination.Downloads)
-        val tooltipNode = composeRule.onNodeWithText(tooltipLabel)
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        val tooltipPosition = tooltipNode.positionOnScreen
-        val tooltip = Rect(
-            left = tooltipPosition.x,
-            top = tooltipPosition.y,
-            right = tooltipPosition.x + tooltipNode.size.width,
-            bottom = tooltipPosition.y + tooltipNode.size.height
-        )
+        val downloads = context.labelFor(PrimaryDestination.Downloads)
+        val tooltip = composeRule.showDownloadsTooltip(downloads)
         assertTrue(
             "tooltip overlaps selected title row: tooltip=$tooltip title=$title",
             tooltip.bottom <= title.top + 1f
@@ -354,7 +272,7 @@ class NavigationAdaptiveGeometryTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `phone 200 percent selected visible title follows every destination tab`() {
-        var selected = setShell(initial = PrimaryDestination.Home)
+        val selected = composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         PrimaryDestination.entries.forEach { destination ->
             if (selected() != destination) {
@@ -369,7 +287,7 @@ class NavigationAdaptiveGeometryTest {
             assertTrue(
                 "all-tabs-${destination.name} selected title did not update: " +
                     titleNode.accessibleLabels(),
-                titleNode.accessibleLabels().contains(labelFor(destination))
+                titleNode.accessibleLabels().contains(context.labelFor(destination))
             )
         }
     }
@@ -377,18 +295,16 @@ class NavigationAdaptiveGeometryTest {
     @Test
     @Config(qualifiers = "fr-w360dp-h640dp")
     fun `localized compact width keeps bottom bar with adaptive semantic labels`() {
-        val selected = setShell(initial = PrimaryDestination.Home)
+        val selected = composeRule.setInteractiveShell()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         assertIconOnlyBottomBar("french-compact", root, PrimaryDestination.Home)
-        composeRule.onNodeWithTag("nav-tab-Account").performClick()
-        composeRule.waitForIdle()
-        assertEquals(PrimaryDestination.Account, selected())
+        composeRule.selectTab(PrimaryDestination.Account, selected)
     }
 
     @Test
     @Config(qualifiers = "ar-w360dp-h640dp", fontScale = 2f)
     fun `arabic rtl 200 percent keeps bottom bar with adaptive labels reachable`() {
-        val selected = setShell(
+        val selected = composeRule.setInteractiveShell(
             rtl = true,
             initial = PrimaryDestination.Home
         )
@@ -402,9 +318,6 @@ class NavigationAdaptiveGeometryTest {
             "RTL bottom bar should start Home on the right: home=$home account=$account",
             home.right >= account.right
         )
-        composeRule.onNodeWithTag("nav-tab-Account").performClick()
-        composeRule.waitForIdle()
-        assertEquals(PrimaryDestination.Account, selected())
-        composeRule.onNodeWithTag("nav-tab-Account").assertIsSelected()
+        composeRule.selectTab(PrimaryDestination.Account, selected)
     }
 }

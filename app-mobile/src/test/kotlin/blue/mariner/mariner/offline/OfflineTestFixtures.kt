@@ -2,6 +2,8 @@ package blue.mariner.mariner.offline
 
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
+import blue.mariner.mariner.core.api.AuthCredentials
+import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.DownloadOptionsResponse
 import blue.mariner.mariner.core.api.DownloadProgressResponse
 import blue.mariner.mariner.core.api.DownloadResponse
@@ -54,6 +56,21 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     var beforeAcceptSignOut: suspend () -> Unit = {}
     var acceptCompletionFailure: Throwable? = null
 
+    fun connectTo(base: String, userId: String = "user-1"): Session {
+        val session = offlineTestSession(serverUrl = base, userId = userId)
+        sessionState.value = session
+        client = MarinerApiClient(
+            baseUrl = base,
+            credentials = AuthCredentialsProvider {
+                sessionState.value?.let { active ->
+                    AuthCredentials(active.sessionToken, active.deviceToken)
+                }
+            },
+            languageProvider = { "fr-CA" }
+        )
+        return session
+    }
+
     override fun authenticatedClient(): MarinerApiClient? = client
 
     override suspend fun restore() {
@@ -96,6 +113,9 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         false
 }
+
+internal fun offlineGatewayFor(baseUrl: String): OfflineFakeSessionGateway =
+    OfflineFakeSessionGateway(null).apply { connectTo(baseUrl) }
 
 internal class RecordingScheduler : DownloadWorkScheduler {
     data class Enqueued(

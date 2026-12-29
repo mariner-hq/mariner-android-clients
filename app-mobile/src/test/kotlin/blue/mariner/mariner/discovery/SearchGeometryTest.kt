@@ -1,15 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,30 +8,18 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
-import org.junit.After
+import blue.mariner.mariner.visual.SearchLibraryShellFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,138 +28,54 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class SearchGeometryTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val density: Float = context.resources.displayMetrics.density
-
-    @After
-    fun reset() {
-        MarinerThemeRuntime.reset()
-    }
-
+internal class SearchGeometryTest : SearchLibraryShellFixture() {
     private fun populatedState(
         query: String = "arrival",
         scope: SearchScope = SearchScope.All,
         longTitle: String? = null
-    ): SearchUiState = SearchUiState(
+    ): SearchUiState = SearchResultState.Success(
         query = query,
-        scope = scope,
-        result = SearchResultState.Success(
-            query = query,
-            items = listOf(
-                DiscoveryEntryUi(
-                    id = "movie-1",
-                    kind = DiscoveryEntryKind.Item,
-                    title = longTitle ?: "Arrival",
-                    subtitle = "2016",
-                    posterPath = "/preview/poster-harbor.png"
-                ),
-                DiscoveryEntryUi(
-                    id = "show-1",
-                    kind = DiscoveryEntryKind.Show,
-                    title = "The Harbor at Night",
-                    subtitle = "2020",
-                    metadata = "8 episodes",
-                    posterPath = "/preview/poster-city.png"
-                )
+        items = listOf(
+            DiscoveryEntryUi(
+                id = "movie-1",
+                kind = DiscoveryEntryKind.Item,
+                title = longTitle ?: "Arrival",
+                subtitle = "2016",
+                posterPath = "/preview/poster-harbor.png"
             ),
-            people = listOf(
-                PersonUi(
-                    id = "person-1",
-                    name = "Jane Doe",
-                    subtitle = context.getString(R.string.search_creditCount, 4L),
-                    headshotPath = "/preview/headshot-forest.png"
-                )
-            ),
-            suggestion = "arrivals",
-            total = 3,
-            nextOffset = 20,
-            hasMore = false
-        )
-    )
-
-    private fun setSearchInShell(
-        state: SearchUiState,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-        onOpenItem: (String) -> Unit = {},
-        onOpenShow: (String) -> Unit = {},
-        onOpenPerson: ((String, String) -> Unit)? = null,
-        onScopeChange: (SearchScope) -> Unit = {}
-    ) {
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = DiscoveryNavigationState(
-                                    selected = PrimaryDestination.Search
-                                ),
-                                onSelectTab = {}
-                            ) {
-                                SearchScreen(
-                                    state = state,
-                                    onQueryChange = {},
-                                    onSubmit = {},
-                                    onRetry = {},
-                                    onLoadMore = {},
-                                    onSuggestionClick = {},
-                                    onBack = null,
-                                    onOpenItem = onOpenItem,
-                                    onOpenShow = onOpenShow,
-                                    onOpenPerson = onOpenPerson,
-                                    onScopeChange = onScopeChange
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
-    }
+            DiscoveryEntryUi(
+                id = "show-1",
+                kind = DiscoveryEntryKind.Show,
+                title = "The Harbor at Night",
+                subtitle = "2020",
+                metadata = "8 episodes",
+                posterPath = "/preview/poster-city.png"
+            )
+        ),
+        people = listOf(
+            PersonUi(
+                id = "person-1",
+                name = "Jane Doe",
+                subtitle = context.getString(R.string.search_creditCount, 4L),
+                headshotPath = "/preview/headshot-forest.png"
+            )
+        ),
+        suggestion = "arrivals",
+        total = 3,
+        nextOffset = 20,
+        hasMore = false
+    ).asSearchState(scope)
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `phone portrait keeps controls results artwork and people in safe bounds`() {
         val openedItems = mutableListOf<String>()
         var openedPeople: Pair<String, String>? = null
-        setSearchInShell(
+        renderSearchTab(
             state = populatedState(),
             onOpenItem = { openedItems += it },
             onOpenPerson = { id, name -> openedPeople = id to name }
         )
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 0)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val statusBottom = root.top + 24f * density
         val minTarget = MarinerSpacing.minTouchTarget.value * density
@@ -250,8 +144,7 @@ class SearchGeometryTest {
     fun `compact phone wraps long names inside bounded cards`() {
         val longTitle = "The Extraordinary Chronicle of the Northern Lighthouse Keepers " +
             "and Their Families"
-        setSearchInShell(state = populatedState(longTitle = longTitle))
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 0)
+        renderSearchTab(state = populatedState(longTitle = longTitle))
         composeRule.onNodeWithTag("search-results")
             .performScrollToNode(hasText(longTitle))
         composeRule.waitForIdle()
@@ -283,8 +176,7 @@ class SearchGeometryTest {
     @Test
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape with insets and IME keeps controls reachable above keyboard`() {
-        setSearchInShell(state = populatedState())
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 200)
+        renderSearchTab(state = populatedState(), imeDp = 200)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val imeTop = root.bottom - 200f * density
         val minTarget = MarinerSpacing.minTouchTarget.value * density
@@ -332,11 +224,10 @@ class SearchGeometryTest {
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape normal with suggestion shows selectable first result`() {
         val openedItems = mutableListOf<String>()
-        setSearchInShell(
+        renderSearchTab(
             state = populatedState(),
             onOpenItem = { openedItems += it }
         )
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 0)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .assertIsDisplayed()
@@ -391,11 +282,10 @@ class SearchGeometryTest {
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `wide tablet uses rail and responsive four column result grid`() {
         val openedItems = mutableListOf<String>()
-        setSearchInShell(
+        renderSearchTab(
             state = populatedState(),
             onOpenItem = { openedItems += it }
         )
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 0)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .assertIsDisplayed()
@@ -452,7 +342,7 @@ class SearchGeometryTest {
     fun `arabic RTL large text uses menu scope controls and single readable column`() {
         val longTitle = "أفلام الميناء القديمة والقصص الطويلة جداً لعائلة البحارة"
         var selectedScope: SearchScope? = null
-        setSearchInShell(
+        renderSearchTab(
             state = populatedState(
                 query = "أفلام",
                 scope = SearchScope.Movies,
@@ -462,7 +352,6 @@ class SearchGeometryTest {
             fontScale = 2f,
             onScopeChange = { selectedScope = it }
         )
-        composeRule.applyInsets(statusDp = 24, navigationDp = 24, imeDp = 0)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
 
         composeRule.onNodeWithTag("search-scope-all").assertDoesNotExist()

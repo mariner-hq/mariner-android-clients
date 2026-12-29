@@ -1,44 +1,28 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.SearchResponse
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.error.MarinerErrorMessages
 import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class SearchViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
+internal class SearchViewModelTest : SearchRequestFixture() {
     @Test
     fun `blank query submit is ignored and clears previous results`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
-        viewModel.onQueryChange("   ")
-        viewModel.submit()
+        submit("   ")
 
         val state = viewModel.uiState.value
         assertEquals(SearchResultState.Idle, state.result)
@@ -48,21 +32,16 @@ class SearchViewModelTest {
 
     @Test
     fun `first search page maps items people suggestion and paging state`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(
+            searchPage(
                 items = listOf(sampleMediaEntry(), sampleShowEntry()),
                 people = listOf(samplePerson()),
                 suggestion = "  arrival  ",
-                total = 45,
-                offset = 0,
-                limit = 20
+                total = 45
             )
         }
-        val viewModel = createViewModel(discovery)
 
-        viewModel.onQueryChange("  arrival  ")
-        viewModel.submit()
+        submit("  arrival  ")
 
         val loaded = viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         val result = loaded.result as SearchResultState.Success
@@ -89,13 +68,10 @@ class SearchViewModelTest {
 
     @Test
     fun `empty search response exposes success without results or suggestion`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(total = 0, offset = 0, limit = 20)
+            searchPage()
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("nothing")
-        viewModel.submit()
+        submit("nothing")
 
         val result = viewModel.uiState.awaitState {
             it.result is SearchResultState.Success
@@ -109,10 +85,9 @@ class SearchViewModelTest {
 
     @Test
     fun `load more appends deduplicated pages until end of results`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, offset, _ ->
             when (offset) {
-                0 -> SearchResponse(
+                0 -> searchPage(
                     items = listOf(
                         sampleMediaEntry(id = "m1", title = "One"),
                         sampleMediaEntry(id = "m1", title = "One duplicate"),
@@ -120,11 +95,9 @@ class SearchViewModelTest {
                     ),
                     people = listOf(samplePerson(id = "p1")),
                     suggestion = "arr",
-                    total = 50,
-                    offset = 0,
-                    limit = 20
+                    total = 50
                 )
-                20 -> SearchResponse(
+                20 -> searchPage(
                     items = listOf(
                         sampleMediaEntry(id = "m2", title = "Two again"),
                         sampleMediaEntry(id = "m3", title = "Three"),
@@ -135,22 +108,18 @@ class SearchViewModelTest {
                         samplePerson(id = "p2", name = "John")
                     ),
                     total = 50,
-                    offset = 20,
-                    limit = 20
+                    offset = 20
                 )
-                40 -> SearchResponse(
+                40 -> searchPage(
                     items = emptyList(),
                     people = listOf(samplePerson(id = "p3", name = "Third")),
                     total = 50,
-                    offset = 40,
-                    limit = 20
+                    offset = 40
                 )
                 else -> error("Unexpected offset $offset")
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("query")
-        viewModel.submit()
+        submit("query")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         viewModel.loadMore()
@@ -181,33 +150,27 @@ class SearchViewModelTest {
 
     @Test
     fun `load more failure preserves results and can be retried inline`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         var loadMoreCalls = 0
         discovery.searchHandler = { _, _, offset, _ ->
             if (offset == 0) {
-                SearchResponse(
+                searchPage(
                     items = listOf(
                         sampleMediaEntry(id = "m1", title = "One"),
                         sampleMediaEntry(id = "m2", title = "Two")
                     ),
-                    total = 40,
-                    offset = 0,
-                    limit = 20
+                    total = 40
                 )
             } else {
                 loadMoreCalls += 1
                 if (loadMoreCalls == 1) throw MarinerError.Network(IOException("offline"))
-                SearchResponse(
+                searchPage(
                     items = listOf(sampleMediaEntry(id = "m3", title = "Three")),
                     total = 40,
-                    offset = 20,
-                    limit = 20
+                    offset = 20
                 )
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("query")
-        viewModel.submit()
+        submit("query")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         viewModel.loadMore()
@@ -230,18 +193,10 @@ class SearchViewModelTest {
 
     @Test
     fun `single short page ends results without another request`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry()),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         val result = viewModel.uiState.awaitState {
             it.result is SearchResultState.Success
         }.result as SearchResultState.Success
@@ -254,18 +209,10 @@ class SearchViewModelTest {
 
     @Test
     fun `query edit clears stale results until submitted again`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry(title = query)),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry(title = query)))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         viewModel.onQueryChange("arriv")
@@ -285,29 +232,18 @@ class SearchViewModelTest {
 
     @Test
     fun `duplicate submit while the same query is loading issues one request`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { _, _, _, _ ->
-            started.complete(Unit)
-            release.await()
-            SearchResponse(
-                items = listOf(sampleMediaEntry()),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            gate.pause()
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("  arrival  ")
-        viewModel.submit()
-        started.await()
+        submit("  arrival  ")
+        gate.awaitStart()
 
         viewModel.submit()
-        viewModel.onQueryChange(" arrival ")
-        viewModel.submit()
+        submit(" arrival ")
         assertEquals(SearchResultState.Loading("arrival"), viewModel.uiState.value.result)
-        release.complete(Unit)
+        gate.resume()
 
         val loaded = viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         val result = loaded.result as SearchResultState.Success
@@ -317,19 +253,14 @@ class SearchViewModelTest {
 
     @Test
     fun `suggestion selection updates the query and searches`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
+            searchPage(
                 items = listOf(sampleMediaEntry(title = "Result for $query")),
                 suggestion = if (query == "arrival") "arrivals" else null,
-                total = 1,
-                offset = 0,
-                limit = 20
+                total = 1
             )
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         val first = viewModel.uiState.awaitState {
             it.result is SearchResultState.Success
         }.result as SearchResultState.Success
@@ -349,21 +280,13 @@ class SearchViewModelTest {
 
     @Test
     fun `failure maps localized error without server prose and retry repeats query`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         var calls = 0
         discovery.searchHandler = { _, _, _, _ ->
             calls += 1
             if (calls == 1) throw MarinerError.Server(500, "raw server prose")
-            SearchResponse(
-                items = listOf(sampleMediaEntry()),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("  arrival  ")
-        viewModel.submit()
+        submit("  arrival  ")
 
         val failed = viewModel.uiState.awaitState { it.result is SearchResultState.Error }
         val error = failed.result as SearchResultState.Error
@@ -381,12 +304,8 @@ class SearchViewModelTest {
 
     @Test
     fun `unauthorized delegates to session handling and clears search state`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ -> throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(discovery, session)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
 
         val cleared = viewModel.uiState.awaitState { it.query.isEmpty() }
         assertEquals(1, session.unauthorizedCalls)
@@ -396,23 +315,17 @@ class SearchViewModelTest {
 
     @Test
     fun `unauthorized during load more clears retained results`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, offset, _ ->
             if (offset == 0) {
-                SearchResponse(
+                searchPage(
                     items = listOf(sampleMediaEntry()),
-                    total = 40,
-                    offset = 0,
-                    limit = 20
+                    total = 40
                 )
             } else {
                 throw MarinerError.Unauthorized()
             }
         }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(discovery, session)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         viewModel.loadMore()
@@ -424,40 +337,24 @@ class SearchViewModelTest {
 
     @Test
     fun `stale search response is ignored after another query is submitted`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { query, _, _, _ ->
             if (query == "old") {
-                started.complete(Unit)
-                release.await()
-                SearchResponse(
-                    items = listOf(sampleMediaEntry(title = "Old")),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                gate.pause()
+                searchPage(listOf(sampleMediaEntry(title = "Old")))
             } else {
-                SearchResponse(
-                    items = listOf(sampleMediaEntry(title = "New")),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                searchPage(listOf(sampleMediaEntry(title = "New")))
             }
         }
-        val viewModel = createViewModel(discovery)
 
-        viewModel.onQueryChange("old")
-        viewModel.submit()
-        started.await()
-        viewModel.onQueryChange("new")
-        viewModel.submit()
+        submit("old")
+        gate.awaitStart()
+        submit("new")
         viewModel.uiState.awaitState {
             val result = it.result as? SearchResultState.Success
             result != null && result.items.singleOrNull()?.title == "New"
         }
-        release.complete(Unit)
+        gate.resume()
 
         val result = viewModel.uiState.value.result as SearchResultState.Success
         assertEquals("New", result.items.single().title)
@@ -466,49 +363,35 @@ class SearchViewModelTest {
 
     @Test
     fun `stale load more response is ignored after a new query is submitted`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { query, _, offset, _ ->
             if (query == "old" && offset == 0) {
-                SearchResponse(
+                searchPage(
                     items = listOf(sampleMediaEntry(id = "old-1", title = "Old")),
-                    total = 40,
-                    offset = 0,
-                    limit = 20
+                    total = 40
                 )
             } else if (query == "old") {
-                started.complete(Unit)
-                release.await()
-                SearchResponse(
+                gate.pause()
+                searchPage(
                     items = listOf(sampleMediaEntry(id = "old-2", title = "Old More")),
                     total = 40,
-                    offset = 20,
-                    limit = 20
+                    offset = 20
                 )
             } else {
-                SearchResponse(
-                    items = listOf(sampleMediaEntry(id = "new-1", title = "New")),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                searchPage(listOf(sampleMediaEntry(id = "new-1", title = "New")))
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("old")
-        viewModel.submit()
+        submit("old")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         viewModel.loadMore()
-        started.await()
-        viewModel.onQueryChange("new")
-        viewModel.submit()
+        gate.awaitStart()
+        submit("new")
         viewModel.uiState.awaitState {
             val result = it.result as? SearchResultState.Success
             result != null && result.query == "new"
         }
-        release.complete(Unit)
+        gate.resume()
 
         val result = viewModel.uiState.value.result as SearchResultState.Success
         assertEquals("new", result.query)
@@ -517,14 +400,10 @@ class SearchViewModelTest {
 
     @Test
     fun `account switch clears query and results`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(discovery, session)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
 
         session.sessionState.value = testSession(userId = "user-2", username = "other")
@@ -534,15 +413,4 @@ class SearchViewModelTest {
         }
         assertEquals("", cleared.query)
     }
-
-    private fun createViewModel(
-        discovery: FakeDiscoveryGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): SearchViewModel = SearchViewModel(
-        discoveryGateway = discovery,
-        sessionGateway = session,
-        contentMapper = DiscoveryContentMapper(context),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
 }

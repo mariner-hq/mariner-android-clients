@@ -1,21 +1,32 @@
 package blue.mariner.mariner.tv
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 internal fun contrastRatio(first: Color, second: Color): Float =
     contrastRatio(first.luminance(), second.luminance())
@@ -79,4 +90,52 @@ private fun palettePixelCount(
         }
     }
     return count
+}
+
+internal object TvRemoteInputMode : InputModeManager {
+    override val inputMode: InputMode = InputMode.Keyboard
+
+    override fun requestInputMode(inputMode: InputMode): Boolean = true
+}
+
+// Some tests mirror the shell, others only the content inside a fixed rail.
+@Composable
+internal fun TvTestDirection(rtl: Boolean, content: @Composable () -> Unit) {
+    if (rtl) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            content = content
+        )
+    } else {
+        content()
+    }
+}
+
+internal fun assertInsideTvSafeCrop(
+    name: String,
+    bounds: DpRect,
+    safe: SafeCrop,
+    tolerance: Float = 1f
+) {
+    assertTrue(
+        "$name left must stay inside 5% safe edge: bounds=$bounds safe=$safe",
+        bounds.left.value >= safe.left - tolerance
+    )
+    assertTrue(
+        "$name right must stay inside 5% safe edge: bounds=$bounds safe=$safe",
+        bounds.right.value <= safe.right + tolerance
+    )
+    assertTrue(
+        "$name top must stay inside 5% safe edge: bounds=$bounds safe=$safe",
+        bounds.top.value >= safe.top - tolerance
+    )
+    assertTrue(
+        "$name bottom must stay inside 5% safe edge: bounds=$bounds safe=$safe",
+        bounds.bottom.value <= safe.bottom + tolerance
+    )
+}
+
+internal fun ComposeTestRule.pressFocused(key: Key) {
+    onNode(isFocused()).performKeyInput { pressKey(key) }
+    waitForIdle()
 }

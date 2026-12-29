@@ -4,17 +4,14 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -24,14 +21,10 @@ import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.File
 import org.junit.After
 import org.junit.Rule
@@ -317,33 +310,8 @@ class TvHomePreviewTest {
                         .fillMaxSize()
                         .background(MarinerPalette.Background)
                 ) {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                TvHomeScreen(
-                                    state = state,
-                                    onRetry = {},
-                                    onRefresh = {},
-                                    onOpenItem = {},
-                                    onOpenShow = {}
-                                )
-                            }
-                        } else {
-                            TvHomeScreen(
-                                state = state,
-                                onRetry = {},
-                                onRefresh = {},
-                                onOpenItem = {},
-                                onOpenShow = {}
-                            )
-                        }
+                    HomeTestShell {
+                        TvTestDirection(rtl) { HomeTestScreen(state) }
                     }
                 }
             }
@@ -457,6 +425,7 @@ class TvHomePreviewTest {
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("The Last Lighthouse").assertIsFocused()
+        composeRule.waitForArtwork(requested)
         capturePreview("tv_home_1280x720_rtl_150_progress.png")
     }
 

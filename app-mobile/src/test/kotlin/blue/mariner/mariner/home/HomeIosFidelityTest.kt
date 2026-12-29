@@ -6,14 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -30,8 +26,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -39,14 +33,9 @@ import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.visual.applyInsets
-import java.io.File
-import java.io.FileOutputStream
+import blue.mariner.mariner.navigation.ShellTestTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.roundToInt
 import org.junit.After
@@ -101,8 +90,7 @@ class HomeIosFidelityTest {
             ),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
-        setHomeInShell(content)
-        composeRule.applyInsets()
+        composeRule.setHomePreview(loadedHome(content))
         waitForArtwork("/preview/backdrop-harbor.png", MarinerImageRendition.Backdrop)
         composeRule.waitForIdle()
 
@@ -388,8 +376,7 @@ class HomeIosFidelityTest {
             ),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
-        setHomeInShell(content)
-        composeRule.applyInsets()
+        composeRule.setHomePreview(loadedHome(content))
         waitForArtwork("/preview/backdrop-bright-white.png", MarinerImageRendition.Backdrop)
         composeRule.waitForIdle()
 
@@ -419,9 +406,8 @@ class HomeIosFidelityTest {
         val artwork = PreviewArtworkBarrier(sharedLoader, photos = emptyList())
             .configure("home-ios-scrolled-$evidenceName")
         val content = scrolledRailContent()
-        val state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content))
-        setHomeInShell(content)
-        composeRule.applyInsets()
+        val state = loadedHome(content)
+        composeRule.setHomePreview(state)
         artwork.awaitVisibleHomeArtwork(composeRule, state)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val initialCards = composeRule.onAllNodesWithTag("home-wide-card").fetchSemanticsNodes()
@@ -538,44 +524,11 @@ class HomeIosFidelityTest {
         minimum: Float,
         maximum: Float
     ) {
-        val directory = File("build/outputs/home-previews").apply { mkdirs() }
-        val file = File(directory, "$name.png")
-        FileOutputStream(file).use { output ->
-            assertTrue(
-                "$name preview must encode",
-                image.compress(Bitmap.CompressFormat.PNG, 100, output)
-            )
-        }
-        File(directory, "$name.json").writeText(
-            "{\n  \"min_luminance\": $minimum,\n  \"max_luminance\": $maximum\n}\n"
+        writeHomePreview("$name.png", image)
+        writeHomeMeasurements(
+            "$name.json",
+            mapOf("min_luminance" to minimum, "max_luminance" to maximum)
         )
-    }
-
-    private fun setHomeInShell(content: HomeContent) {
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    DiscoveryShell(
-                        state = DiscoveryNavigationState(),
-                        onSelectTab = {}
-                    ) {
-                        HomeScreen(
-                            state = HomeUiState(
-                                displayName = "Alex",
-                                state = HomeState.Loaded(content)
-                            ),
-                            onRetry = {},
-                            onRefresh = {}
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
     }
 
     private fun setHome(
@@ -586,49 +539,16 @@ class HomeIosFidelityTest {
         fontScale: Float = 1f
     ) {
         composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val screen: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val home: @Composable () -> Unit = {
-                            HomeScreen(
-                                state = HomeUiState(
-                                    displayName = "Alex",
-                                    state = HomeState.Loaded(content)
-                                ),
-                                onRetry = {},
-                                onRefresh = {},
-                                onOpenItem = onOpenItem,
-                                onPlay = onPlay
-                            )
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                home()
-                            }
-                        } else {
-                            home()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
+            ShellTestTheme(rtl, fontScale) {
+                Box(Modifier.fillMaxSize().background(MarinerPalette.Background)) {
+                    HomeScreen(
+                        state = loadedHome(content),
+                        onRetry = {},
+                        onRefresh = {},
+                        onOpenItem = onOpenItem,
+                        onPlay = onPlay
                     )
-                ) {
-                    screen()
                 }
-            } else {
-                screen()
             }
         }
         composeRule.waitForIdle()

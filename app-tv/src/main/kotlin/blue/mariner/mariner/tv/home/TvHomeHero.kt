@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -57,20 +56,9 @@ internal fun TvHomeHero(
     onRefresh: () -> Unit,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
-    onFocusRequester: (TvHomeFocusTarget, TvHomeFocusHandle, Boolean) -> Unit,
-    onFocusGained: (TvHomeFocusTarget) -> Unit,
-    onFocusLost: (TvHomeFocusTarget) -> Unit,
-    onDirectionKey: (TvHomeDirection) -> Boolean,
-    refreshFocus: FocusRequester,
-    focusTracker: TvHomeFocusTracker,
-    onRefreshDown: () -> Boolean,
+    focus: TvHomeFocus,
     modifier: Modifier = Modifier
 ) {
-    val refreshModifier = Modifier.tvHomeRefreshTarget(
-        focusRequester = refreshFocus,
-        tracker = focusTracker,
-        onDirectionDown = onRefreshDown
-    )
     val media = tvHeroMediaColors()
     val spacing = metrics.spacing
     val typography = metrics.typography
@@ -221,7 +209,7 @@ internal fun TvHomeHero(
                         text = stringResource(R.string.tvCommon_refresh),
                         onClick = onRefresh,
                         isRefreshing = isRefreshing,
-                        modifier = refreshModifier
+                        modifier = focus.refreshModifier
                     )
                 }
             }
@@ -303,10 +291,7 @@ internal fun TvHomeHero(
                             iconRes = MarinerIcon.Play.resourceId,
                             target = TvHomeFocusTarget.SpotlightPrimary,
                             metrics = metrics,
-                            onFocusRequester = onFocusRequester,
-                            onFocusGained = onFocusGained,
-                            onFocusLost = onFocusLost,
-                            onDirectionKey = onDirectionKey,
+                            focus = focus,
                             onClick = onPlay,
                             modifier = Modifier.testTag(TV_HOME_PLAY_TEST_TAG)
                         )
@@ -318,10 +303,7 @@ internal fun TvHomeHero(
                         iconRes = R.drawable.ic_tv_info,
                         target = TvHomeFocusTarget.SpotlightDetails,
                         metrics = metrics,
-                        onFocusRequester = onFocusRequester,
-                        onFocusGained = onFocusGained,
-                        onFocusLost = onFocusLost,
-                        onDirectionKey = onDirectionKey,
+                        focus = focus,
                         onClick = onDetails,
                         modifier = Modifier.testTag(TV_HOME_DETAILS_TEST_TAG)
                     )

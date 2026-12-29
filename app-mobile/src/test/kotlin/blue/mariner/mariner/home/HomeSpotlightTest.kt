@@ -26,7 +26,6 @@ import blue.mariner.mariner.core.api.Show
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
@@ -345,28 +344,23 @@ class HomeSpotlightTest {
             backdrop = "/hero-backdrop.png",
             poster = "/hero-poster.png"
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                continueWatching = listOf(
-                                    resume,
-                                    card("episode-2", "Next Episode", progress = 0.2f)
-                                )
-                            )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        continueWatching = listOf(
+                            resume,
+                            card("episode-2", "Next Episode", progress = 0.2f)
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 },
-                    onOpenItem = { openedItem = it },
-                    onPlay = { itemId, title -> played = itemId to title }
+                    )
                 )
-            }
-        }
+            ),
+            onRefresh = { refreshes += 1 },
+            onOpenItem = { openedItem = it },
+            onPlay = { itemId, title -> played = itemId to title }
+        )
 
         composeRule.onNodeWithText(
             context.getString(R.string.home_continueWatching).uppercase()
@@ -420,32 +414,26 @@ class HomeSpotlightTest {
     fun `up next hero uses Play action and shows overview`() {
         var played: Pair<String, String>? = null
         var openedItem: String? = null
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                upNext = listOf(
-                                    card(
-                                        id = "next-1",
-                                        title = "The Next Signal",
-                                        subtitle = "2024",
-                                        overview = "A signal arrives from the outer breakwater."
-                                    )
-                                )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        upNext = listOf(
+                            card(
+                                id = "next-1",
+                                title = "The Next Signal",
+                                subtitle = "2024",
+                                overview = "A signal arrives from the outer breakwater."
                             )
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenItem = { openedItem = it },
-                    onPlay = { itemId, title -> played = itemId to title }
+                    )
                 )
-            }
-        }
+            ),
+            onOpenItem = { openedItem = it },
+            onPlay = { itemId, title -> played = itemId to title }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_upNext).uppercase())
             .assertIsDisplayed()
@@ -462,33 +450,27 @@ class HomeSpotlightTest {
     @Test
     fun `featured show hero shows overview and primary Details without Play`() {
         var openedShow: String? = null
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                featured = listOf(
-                                    card(
-                                        id = "show-1",
-                                        title = "Harbor Chronicles",
-                                        subtitle = "2021",
-                                        episodeCount = 8,
-                                        overview = "Keepers on the last lit coast.",
-                                        destination = HomeCardDestination.Show
-                                    )
-                                )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        featured = listOf(
+                            card(
+                                id = "show-1",
+                                title = "Harbor Chronicles",
+                                subtitle = "2021",
+                                episodeCount = 8,
+                                overview = "Keepers on the last lit coast.",
+                                destination = HomeCardDestination.Show
                             )
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenShow = { openedShow = it }
+                    )
                 )
-            }
-        }
+            ),
+            onOpenShow = { openedShow = it }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_featured).uppercase())
             .assertIsDisplayed()
@@ -503,34 +485,28 @@ class HomeSpotlightTest {
 
     @Test
     fun `promoted featured card is removed from rail and remaining rail reads more to discover`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                featured = listOf(
-                                    card(
-                                        "f1",
-                                        "Lead Feature",
-                                        destination = HomeCardDestination.Item
-                                    ),
-                                    card(
-                                        "f2",
-                                        "Second Feature",
-                                        destination = HomeCardDestination.Item
-                                    )
-                                )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        featured = listOf(
+                            card(
+                                "f1",
+                                "Lead Feature",
+                                destination = HomeCardDestination.Item
+                            ),
+                            card(
+                                "f2",
+                                "Second Feature",
+                                destination = HomeCardDestination.Item
                             )
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+                    )
                 )
-            }
-        }
+            )
+        )
 
         composeRule.onNodeWithText("Lead Feature").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_moreToDiscover))
@@ -552,26 +528,20 @@ class HomeSpotlightTest {
             poster = "/promoted-poster.png",
             backdrop = "/promoted-backdrop.png"
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                featured = listOf(
-                                    lead,
-                                    card("featured-2", "Second Feature", poster = "/second.png")
-                                )
-                            )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        featured = listOf(
+                            lead,
+                            card("featured-2", "Second Feature", poster = "/second.png")
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+                    )
                 )
-            }
-        }
+            )
+        )
         composeRule.waitUntil(5_000) {
             sharedLoader.cachedImage(
                 "/promoted-backdrop.png",

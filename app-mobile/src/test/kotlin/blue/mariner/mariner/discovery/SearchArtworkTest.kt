@@ -10,13 +10,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.home.SyntheticMediaArt
-import java.util.concurrent.CopyOnWriteArrayList
+import blue.mariner.mariner.visual.awaitVisibleArtwork
+import blue.mariner.mariner.visual.recordArtwork
+import blue.mariner.mariner.visual.resetSearchLibraryArtwork
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,35 +39,14 @@ class SearchArtworkTest {
     private val sharedLoader = MarinerImageLoader.Shared
 
     @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
-
-    private fun configureArtwork(): MutableList<String> {
-        val requested = CopyOnWriteArrayList<String>()
-        sharedLoader.configure("search-artwork-test") { path, _ ->
-            requested += path
-            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
-        }
-        return requested
-    }
+    fun reset() = resetSearchLibraryArtwork()
 
     private fun setSearch(state: SearchUiState) {
         composeRule.setContent {
             MarinerTheme {
-                SearchScreen(
+                TestSearch(
                     state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = null,
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onBack = null
                 )
             }
         }
@@ -76,7 +54,7 @@ class SearchArtworkTest {
 
     @Test
     fun `result artwork loads lazily for composed cards and scrolls without loading all`() {
-        val requests = configureArtwork()
+        val requests = sharedLoader.recordArtwork("search-artwork-test")
         val items = (1..40).map { index ->
             DiscoveryEntryUi(
                 id = "movie-$index",
@@ -89,31 +67,13 @@ class SearchArtworkTest {
             )
         }
         setSearch(
-            SearchUiState(
+            SearchResultState.Success(
                 query = "arrival",
-                result = SearchResultState.Success(
-                    query = "arrival",
-                    items = items,
-                    total = items.size.toLong()
-                )
-            )
+                items = items,
+                total = items.size.toLong()
+            ).asSearchState()
         )
-        composeRule.waitUntil(8_000) {
-            requests.isNotEmpty() &&
-                requests.all { path ->
-                    sharedLoader.cachedImage(path, MarinerImageRendition.Card) != null
-                }
-        }
-        composeRule.waitForIdle()
-        repeat(3) {
-            composeRule.waitUntil(8_000) {
-                requests.isNotEmpty() &&
-                    requests.all { path ->
-                        sharedLoader.cachedImage(path, MarinerImageRendition.Card) != null
-                    }
-            }
-            composeRule.waitForIdle()
-        }
+        composeRule.awaitVisibleArtwork(requests, MarinerImageRendition.Card)
 
         assertTrue(
             "expected bounded initial artwork requests, got ${requests.size}",
@@ -154,24 +114,21 @@ class SearchArtworkTest {
 
     @Test
     fun `backdrop only results request Backdrop rendition once`() {
-        val requests = configureArtwork()
+        val requests = sharedLoader.recordArtwork("search-artwork-test")
         setSearch(
-            SearchUiState(
+            SearchResultState.Success(
                 query = "arrival",
-                result = SearchResultState.Success(
-                    query = "arrival",
-                    items = listOf(
-                        DiscoveryEntryUi(
-                            id = "m1",
-                            kind = DiscoveryEntryKind.Item,
-                            title = "Backdrop Only",
-                            hasArtwork = true,
-                            backdropPath = "/preview/backdrop-forest.png"
-                        )
-                    ),
-                    total = 1
-                )
-            )
+                items = listOf(
+                    DiscoveryEntryUi(
+                        id = "m1",
+                        kind = DiscoveryEntryKind.Item,
+                        title = "Backdrop Only",
+                        hasArtwork = true,
+                        backdropPath = "/preview/backdrop-forest.png"
+                    )
+                ),
+                total = 1
+            ).asSearchState()
         )
         composeRule.waitUntil(8_000) {
             sharedLoader.cachedImage(
@@ -192,29 +149,26 @@ class SearchArtworkTest {
 
     @Test
     fun `missing artwork uses Port Light fallback without artwork requests`() {
-        val requests = configureArtwork()
+        val requests = sharedLoader.recordArtwork("search-artwork-test")
         setSearch(
-            SearchUiState(
+            SearchResultState.Success(
                 query = "arrival",
-                result = SearchResultState.Success(
-                    query = "arrival",
-                    items = listOf(
-                        DiscoveryEntryUi(
-                            id = "m1",
-                            kind = DiscoveryEntryKind.Item,
-                            title = "No Poster",
-                            hasArtwork = false
-                        ),
-                        DiscoveryEntryUi(
-                            id = "s1",
-                            kind = DiscoveryEntryKind.Show,
-                            title = "Also Missing",
-                            hasArtwork = false
-                        )
+                items = listOf(
+                    DiscoveryEntryUi(
+                        id = "m1",
+                        kind = DiscoveryEntryKind.Item,
+                        title = "No Poster",
+                        hasArtwork = false
                     ),
-                    total = 2
-                )
-            )
+                    DiscoveryEntryUi(
+                        id = "s1",
+                        kind = DiscoveryEntryKind.Show,
+                        title = "Also Missing",
+                        hasArtwork = false
+                    )
+                ),
+                total = 2
+            ).asSearchState()
         )
         composeRule.waitForIdle()
         assertTrue(
@@ -233,7 +187,7 @@ class SearchArtworkTest {
 
     @Test
     fun `people headshots load lazily as Avatar renditions and stay bounded`() {
-        val requests = configureArtwork()
+        val requests = sharedLoader.recordArtwork("search-artwork-test")
         val people = (1..30).map { index ->
             PersonUi(
                 id = "person-$index",
@@ -243,32 +197,13 @@ class SearchArtworkTest {
             )
         }
         setSearch(
-            SearchUiState(
+            SearchResultState.Success(
                 query = "person",
-                scope = SearchScope.People,
-                result = SearchResultState.Success(
-                    query = "person",
-                    people = people,
-                    total = people.size.toLong()
-                )
-            )
+                people = people,
+                total = people.size.toLong()
+            ).asSearchState(SearchScope.People)
         )
-        composeRule.waitUntil(8_000) {
-            requests.isNotEmpty() &&
-                requests.all { path ->
-                    sharedLoader.cachedImage(path, MarinerImageRendition.Avatar) != null
-                }
-        }
-        composeRule.waitForIdle()
-        repeat(3) {
-            composeRule.waitUntil(8_000) {
-                requests.isNotEmpty() &&
-                    requests.all { path ->
-                        sharedLoader.cachedImage(path, MarinerImageRendition.Avatar) != null
-                    }
-            }
-            composeRule.waitForIdle()
-        }
+        composeRule.awaitVisibleArtwork(requests, MarinerImageRendition.Avatar)
         assertTrue(
             "expected bounded headshot requests, got ${requests.size}",
             requests.size in 1..12

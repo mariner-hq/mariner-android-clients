@@ -1,35 +1,21 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.CastMember
 import blue.mariner.mariner.core.api.CrewMember
 import blue.mariner.mariner.core.api.Season
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
-import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
-import blue.mariner.mariner.tv.discovery.TvSeasonDetailScreen
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailState
-import blue.mariner.mariner.tv.discovery.TvShowDetailScreen
 import blue.mariner.mariner.tv.discovery.TvShowDetailState
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,8 +33,6 @@ class TvDetailPreviewTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-
-    private fun configureArtwork() = configureTvPreview("tv-detail-preview")
 
     private fun capturePreview(
         name: String,
@@ -90,37 +74,11 @@ class TvDetailPreviewTest {
                 "A linguist returns to the harbor lighthouse before the last fog closes the " +
                     "channel, following a signal no one else can hear."
         }
-        val cast = listOf(
-            CastMember(
-                id = "cast-1",
-                personId = "p1",
-                name = "Amy Adams",
-                characterName = "Louise Banks"
-            ),
-            CastMember(
-                id = "cast-2",
-                personId = "p2",
-                name = "Jeremy Renner",
-                characterName = "Ian Donnelly"
-            ),
-            CastMember(
-                id = "cast-3",
-                personId = "p3",
-                name = "Forest Whitaker",
-                characterName = "Colonel Weber"
-            )
-        )
-        val crew = listOf(
-            CrewMember(id = "crew-1", personId = "p4", name = "Denis Villeneuve", job = "Director"),
-            CrewMember(id = "crew-2", personId = "p5", name = "Eric Heisserer", job = "Screenplay")
-        )
-        val detail = sampleTvItemDetail(missing = false).copy(
+        val detail = detailMovieWithCredits().copy(
             title = title,
             overview = overview,
             posterUrl = if (withArtwork) "/preview/poster-harbor.png" else null,
-            backdropUrl = if (withArtwork) "/preview/backdrop-harbor.png" else null,
-            cast = cast,
-            crew = crew
+            backdropUrl = if (withArtwork) "/preview/backdrop-harbor.png" else null
         )
         return TvItemDetailState.Loaded(mapper.itemDetail(detail))
     }
@@ -279,83 +237,46 @@ class TvDetailPreviewTest {
         )
     }
 
-    private fun setPreviewContent(rtl: Boolean = false, content: @Composable () -> Unit) {
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    if (rtl) {
-                        CompositionLocalProvider(
-                            LocalLayoutDirection provides LayoutDirection.Rtl
-                        ) {
-                            TvNavigationShell(
-                                selected = TvPrimaryDestination.Home,
-                                showRail = true,
-                                onSelectTab = {}
-                            ) { content() }
-                        }
-                    } else {
-                        TvNavigationShell(
-                            selected = TvPrimaryDestination.Home,
-                            showRail = true,
-                            onSelectTab = {}
-                        ) { content() }
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+    private fun renderPreview(
+        rtl: Boolean = false,
+        withArtwork: Boolean = true,
+        content: @Composable () -> Unit
+    ) {
+        val requested = if (withArtwork) configureTvPreview("tv-detail-preview") else null
+        composeRule.setDetailShell(rtl = rtl, content = content)
+        if (requested != null) composeRule.waitForArtwork(requested)
     }
 
     @Test
     fun `renders populated 1280x720 LTR item detail preview`() {
-        val requested = configureArtwork()
         val state = itemState()
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_item_detail_1280x720_ltr.png")
     }
 
     @Test
     @Config(qualifiers = "w962dp-h541dp-213dpi", fontScale = 1.5f)
     fun `renders populated 1280x720 LTR 150 percent item detail preview`() {
-        val requested = configureArtwork()
         val state = itemState()
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_item_detail_1280x720_ltr_150.png")
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w962dp-h541dp-213dpi", fontScale = 1.5f)
     fun `renders populated 1280x720 RTL 150 percent item detail preview`() {
-        val requested = configureArtwork()
         val state = itemState(arabic = true)
-        setPreviewContent(rtl = true) {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview(rtl = true) { DetailTestScreen(state) }
         capturePreview("tv_item_detail_1280x720_rtl_150.png")
     }
 
     @Test
     fun `renders 1280x720 LTR short synopsis item detail without clipped Cast heading`() {
-        val requested = configureArtwork()
         val base = itemState()
         val state = TvItemDetailState.Loaded(
             base.detail.copy(overview = "A linguist meets visitors.")
         )
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val castHeading = composeRule.onAllNodesWithText(
             context.getString(R.string.tvDetail_cast),
@@ -378,33 +299,22 @@ class TvDetailPreviewTest {
     @Test
     fun `renders 1280x720 missing art item detail preview`() {
         val state = itemState(withArtwork = false)
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForIdle()
+        renderPreview(withArtwork = false) { DetailTestScreen(state) }
         capturePreview("tv_item_detail_1280x720_missing_art.png", minimumColors = 6)
     }
 
     @Test
     fun `renders 1280x720 long title item detail preview`() {
-        val requested = configureArtwork()
         val state = itemState(longTitles = true)
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_item_detail_1280x720_long_title.png")
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp")
     fun `renders compact 960x540 item detail preview`() {
-        val requested = configureArtwork()
         val state = itemState()
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview(
             "tv_item_detail_960x540_ltr_compact.png",
             expectedWidth = 960,
@@ -414,7 +324,6 @@ class TvDetailPreviewTest {
 
     @Test
     fun `renders episode 1280x720 LTR item detail preview`() {
-        val requested = configureArtwork()
         val base = itemState()
         val state = TvItemDetailState.Loaded(
             base.detail.copy(
@@ -422,55 +331,37 @@ class TvDetailPreviewTest {
                 title = "The Quiet Signal"
             )
         )
-        setPreviewContent {
-            TvItemDetailScreen(state = state, onBack = {}, onRetry = {}, onPlay = { _, _ -> })
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_episode_detail_1280x720_ltr.png")
     }
 
     @Test
     fun `renders populated 1280x720 LTR show detail preview`() {
-        val requested = configureArtwork()
         val state = showState()
-        setPreviewContent {
-            TvShowDetailScreen(state = state, onBack = {}, onRetry = {}, onOpenSeason = {})
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_show_detail_1280x720_ltr.png")
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w962dp-h541dp-213dpi", fontScale = 1.5f)
     fun `renders populated 1280x720 RTL 150 percent show detail preview`() {
-        val requested = configureArtwork()
         val state = showState(arabic = true)
-        setPreviewContent(rtl = true) {
-            TvShowDetailScreen(state = state, onBack = {}, onRetry = {}, onOpenSeason = {})
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview(rtl = true) { DetailTestScreen(state) }
         capturePreview("tv_show_detail_1280x720_rtl_150.png")
     }
 
     @Test
     fun `renders 1280x720 missing art show detail preview`() {
         val state = showState(withArtwork = false)
-        setPreviewContent {
-            TvShowDetailScreen(state = state, onBack = {}, onRetry = {}, onOpenSeason = {})
-        }
-        composeRule.waitForIdle()
+        renderPreview(withArtwork = false) { DetailTestScreen(state) }
         capturePreview("tv_show_detail_1280x720_missing_art.png", minimumColors = 6)
     }
 
     @Test
     @Config(qualifiers = "w1920dp-h1080dp")
     fun `renders 1920x1080 standard show detail preview`() {
-        val requested = configureArtwork()
         val state = showState()
-        setPreviewContent {
-            TvShowDetailScreen(state = state, onBack = {}, onRetry = {}, onOpenSeason = {})
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview(
             "tv_show_detail_1920x1080_ltr.png",
             expectedWidth = 1920,
@@ -480,92 +371,38 @@ class TvDetailPreviewTest {
 
     @Test
     fun `renders populated 1280x720 LTR season detail preview`() {
-        val requested = configureArtwork()
         val state = seasonState()
-        setPreviewContent {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_season_detail_1280x720_ltr.png")
     }
 
     @Test
     @Config(qualifiers = "w962dp-h541dp-213dpi", fontScale = 1.5f)
     fun `renders populated 1280x720 LTR 150 percent season detail preview`() {
-        val requested = configureArtwork()
         val state = seasonState()
-        setPreviewContent {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         capturePreview("tv_season_detail_1280x720_ltr_150.png")
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w962dp-h541dp-213dpi", fontScale = 1.5f)
     fun `renders populated 1280x720 RTL 150 percent season detail preview`() {
-        val requested = configureArtwork()
         val state = seasonState(arabic = true)
-        setPreviewContent(rtl = true) {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview(rtl = true) { DetailTestScreen(state) }
         capturePreview("tv_season_detail_1280x720_rtl_150.png")
     }
 
     @Test
     fun `renders 1280x720 missing art season detail preview`() {
         val state = seasonState(withArtwork = false)
-        setPreviewContent {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForIdle()
+        renderPreview(withArtwork = false) { DetailTestScreen(state) }
         capturePreview("tv_season_detail_1280x720_missing_art.png", minimumColors = 6)
     }
 
     @Test
     fun `renders 1280x720 custom named season detail preview`() {
-        val requested = configureArtwork()
         val state = seasonState(seasonName = "The Lantern", seasonYear = 2021L)
-        setPreviewContent {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         composeRule.onNodeWithText("The Lantern").assertIsDisplayed()
         composeRule.onNodeWithText("Season 1, 2021").assertIsDisplayed()
         capturePreview("tv_season_detail_1280x720_custom_named.png")
@@ -573,19 +410,8 @@ class TvDetailPreviewTest {
 
     @Test
     fun `renders 1280x720 custom named season detail without year preview`() {
-        val requested = configureArtwork()
         val state = seasonState(seasonName = "The Lantern", seasonYear = null)
-        setPreviewContent {
-            TvSeasonDetailScreen(
-                state = state,
-                onBack = {},
-                onRetry = {},
-                onRetryEpisodes = {},
-                onLoadMore = {},
-                onOpenEpisode = {}
-            )
-        }
-        composeRule.waitForArtwork(requested)
+        renderPreview { DetailTestScreen(state) }
         composeRule.onNodeWithText("The Lantern").assertIsDisplayed()
         composeRule.onNodeWithText("Season 1").assertIsDisplayed()
         capturePreview("tv_season_detail_1280x720_custom_named_no_year.png")

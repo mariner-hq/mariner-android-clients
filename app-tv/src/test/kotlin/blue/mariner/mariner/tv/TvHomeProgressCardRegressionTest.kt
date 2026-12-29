@@ -1,7 +1,6 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -12,31 +11,22 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerTypography
 import blue.mariner.mariner.tv.discovery.TvEntryKind
-import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeShelfTitleTag
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,86 +134,19 @@ class TvHomeProgressCardRegressionTest {
     )
 
     private fun setShellHome() {
-        composeRule.setContent {
-            val content: @Composable () -> Unit = {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Home,
-                    showRail = true,
-                    onSelectTab = {},
-                    contentFrame = TvContentFrame.Bleed
-                ) {
-                    TvHomeScreen(
-                        state = state(),
-                        onRetry = {},
-                        onRefresh = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
+        composeRule.setSettledHome {
             MarinerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    content()
+                    HomeTestShell { HomeTestScreen(state()) }
                 }
             }
-        }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
-    }
-
-    private fun press(tag: String, key: Key) {
-        composeRule.onNodeWithTag(tag).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun pressText(text: String, key: Key) {
-        composeRule.onNodeWithText(text).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun navigateToContinueShelf() {
-        press(TV_HOME_PLAY_TEST_TAG, Key.DirectionDown)
-        composeRule.onNodeWithText("Arrival").assertIsFocused()
-        pressText("Arrival", Key.DirectionDown)
-        composeRule.onNodeWithText(progressTitles.first()).assertIsFocused()
-    }
-
-    private fun assertBoundsInsideSafe(name: String, bounds: DpRect, safe: SafeCrop) {
-        assertTrue(
-            "$name must stay inside the 5% safe crop: bounds=$bounds safe=$safe",
-            bounds.left.value >= safe.left - 1f &&
-                bounds.top.value >= safe.top - 1f &&
-                bounds.right.value <= safe.right + 1f &&
-                bounds.bottom.value <= safe.bottom + 1f
-        )
-    }
-
-    private fun assertShelfHeadingSafe(shelfKey: String, label: String) {
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val safe = fivePercentSafeCrop(root)
-        val nodes = composeRule.onAllNodesWithTag(
-            tvHomeShelfTitleTag(shelfKey),
-            useUnmergedTree = true
-        ).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
-        assertTrue("heading '$label' must be visible and safe", nodes.isNotEmpty())
-        val density = composeRule.density.density
-        nodes.forEach { node ->
-            val bounds = node.boundsInRoot
-            val topDp = bounds.top / density
-            val bottomDp = bounds.bottom / density
-            assertTrue(
-                "heading '$label' must be whole inside 5% safe frame: " +
-                    "top=$topDp bottom=$bottomDp safe=$safe",
-                topDp >= safe.top - 1f && bottomDp <= safe.bottom + 1f
-            )
         }
     }
 
     @Test
     fun `arabic 150 percent progress cards keep complete percentages and accessibility metadata`() {
         setShellHome()
-        navigateToContinueShelf()
+        composeRule.navigateToContinueShelf(progressTitles.first())
         val separator = context.getString(R.string.tvCommon_listSeparator)
         val metadataStyle = MarinerTypography.bodyMedium
         progressTitles.forEachIndexed { index, title ->
@@ -262,13 +185,13 @@ class TvHomeProgressCardRegressionTest {
     @Test
     fun `arabic 150 percent progress shelf uses measured spacing without breaking safe focus`() {
         setShellHome()
-        navigateToContinueShelf()
+        composeRule.navigateToContinueShelf(progressTitles.first())
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val safe = fivePercentSafeCrop(root)
-        assertShelfHeadingSafe("continue", "Continue watching")
+        composeRule.assertShelfHeadingInsideSafe("continue", "Continue watching")
         val focusedBounds = composeRule.onNodeWithText(progressTitles.first())
             .getUnclippedBoundsInRoot()
-        assertBoundsInsideSafe("focused progress card", focusedBounds, safe)
+        assertInsideTvSafeCrop("focused progress card", focusedBounds, safe)
         val focusedCardNode = composeRule.onNodeWithContentDescription(
             context.getString(R.string.tvHome_openCard, progressTitles.first())
         ).fetchSemanticsNode()
@@ -276,7 +199,7 @@ class TvHomeProgressCardRegressionTest {
             progressMetadata(progressPercentages.first()),
             useUnmergedTree = true
         ).getUnclippedBoundsInRoot()
-        assertBoundsInsideSafe("progress metadata", metadataBounds, safe)
+        assertInsideTvSafeCrop("progress metadata", metadataBounds, safe)
         assertTrue(
             "progress metadata must stay inside its focused card",
             metadataBounds.left.value >= focusedBounds.left.value - 1f &&
@@ -306,16 +229,16 @@ class TvHomeProgressCardRegressionTest {
             nextHeadingTop >= safe.top - 1f && nextHeadingBottom <= safe.bottom + 1f
         )
 
-        pressText(progressTitles.first(), Key.DirectionDown)
+        composeRule.pressHomeText(progressTitles.first(), Key.DirectionDown)
         composeRule.onNodeWithText("The Long Meridian").assertIsFocused().assertIsDisplayed()
-        assertShelfHeadingSafe("up-next", "Up next")
+        composeRule.assertShelfHeadingInsideSafe("up-next", "Up next")
         val nextFocused = composeRule.onNodeWithText("The Long Meridian")
             .getUnclippedBoundsInRoot()
-        assertBoundsInsideSafe("next focused card", nextFocused, safe)
-        pressText("The Long Meridian", Key.DirectionUp)
+        assertInsideTvSafeCrop("next focused card", nextFocused, safe)
+        composeRule.pressHomeText("The Long Meridian", Key.DirectionUp)
         composeRule.onNodeWithText(progressTitles.first()).assertIsFocused()
-        assertShelfHeadingSafe("continue", "Continue watching")
-        assertBoundsInsideSafe(
+        composeRule.assertShelfHeadingInsideSafe("continue", "Continue watching")
+        assertInsideTvSafeCrop(
             "restored focused progress card",
             composeRule.onNodeWithText(progressTitles.first()).getUnclippedBoundsInRoot(),
             safe

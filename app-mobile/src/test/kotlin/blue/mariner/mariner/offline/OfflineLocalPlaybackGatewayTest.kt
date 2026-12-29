@@ -1,7 +1,6 @@
 package blue.mariner.mariner.offline
 
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -82,12 +81,9 @@ class OfflineLocalPlaybackGatewayTest {
     }
 
     @Test
-    fun `local resume is removed on expiry delete and account purge`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `local resume is removed on expiry delete and account purge`() =
+        connectedGatewayTest { server, session, key ->
             server.enqueue(MockResponse.Builder().code(204).build())
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
             repository.seedReadyCopy(
                 key.serverKey,
                 key.accountId,
@@ -143,5 +139,4 @@ class OfflineLocalPlaybackGatewayTest {
             assertFalse(gateway.pendingPurge(session))
             assertEquals(1, server.requestCount)
         }
-    }
 }

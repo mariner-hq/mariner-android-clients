@@ -6,7 +6,6 @@ import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
 import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
-import mockwebserver3.MockWebServer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -19,11 +18,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OfflineLocalDownloadActionsGatewayTest {
     @Test
-    fun `retry local download re-enqueues failed ready row without server call`() = gatewayTest {
-        MockWebServer().use { server ->
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
+    fun `retry local download re-enqueues failed ready row without server call`() =
+        connectedGatewayTest { server, session, key ->
             repository.upsertServerDownload(
                 OfflineDownloadMetadata(
                     serverKey = key.serverKey,
@@ -105,11 +101,10 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertEquals(0, server.requestCount)
             assertEquals(1, scheduler.enqueued.size)
         }
-    }
 
     @Test
-    fun `cancel local downloading suppresses sync re-enqueue until explicit retry`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `cancel local downloading suppresses sync re-enqueue until explicit retry`() =
+        connectedGatewayTest { server, session, key ->
             server.enqueue(
                 offlineJsonResponse(
                     200,
@@ -140,9 +135,6 @@ class OfflineLocalDownloadActionsGatewayTest {
                     )
                 )
             )
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
             repository.upsertServerDownload(
                 OfflineDownloadMetadata(
                     serverKey = key.serverKey,
@@ -209,14 +201,10 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertEquals(ExistingWorkPolicy.REPLACE, scheduler.enqueued.single().policy)
             assertEquals(2, server.requestCount)
         }
-    }
 
     @Test
-    fun `cancel local download preserves committed ready copy`() = gatewayTest {
-        MockWebServer().use { server ->
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
+    fun `cancel local download preserves committed ready copy`() =
+        connectedGatewayTest { server, session, key ->
             repository.seedReadyCopy(
                 key.serverKey,
                 key.accountId,
@@ -239,11 +227,10 @@ class OfflineLocalDownloadActionsGatewayTest {
             assertTrue(scheduler.enqueued.isEmpty())
             assertEquals(0, server.requestCount)
         }
-    }
 
     @Test
-    fun `server retry and cancel target preparation states without local work`() = gatewayTest {
-        MockWebServer().use { server ->
+    fun `server retry and cancel target preparation states without local work`() =
+        connectedGatewayTest { server, session, key ->
             server.enqueue(
                 offlineJsonResponse(
                     200,
@@ -282,9 +269,6 @@ class OfflineLocalDownloadActionsGatewayTest {
                     )
                 )
             )
-            server.start()
-            val session = connectTo(server)
-            val key = keyFor(session)
             repository.upsertServerDownload(
                 OfflineDownloadMetadata(
                     serverKey = key.serverKey,
@@ -365,5 +349,4 @@ class OfflineLocalDownloadActionsGatewayTest {
                 )
             )
         }
-    }
 }

@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -33,7 +30,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -68,23 +64,17 @@ class HomeLayoutTest {
             ),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content),
-                        partyInvite = HomeTogetherInvite(
-                            itemId = "resume-1",
-                            title = "Party Pick",
-                            source = HomeTogetherSource.ContinueWatching
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(content),
+                partyInvite = HomeTogetherInvite(
+                    itemId = "resume-1",
+                    title = "Party Pick",
+                    source = HomeTogetherSource.ContinueWatching
                 )
-            }
-        }
+            )
+        )
 
         val spotlightTop = topOf("Resume One")
         val continueTop = topOfHeading(context.getString(R.string.home_continueWatching))
@@ -108,25 +98,19 @@ class HomeLayoutTest {
 
     @Test
     fun `featured spotlight leads before invite and libraries when continue watching is absent`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            homeContent(featured = listOf(itemCard("Featured One", "f1")))
-                        ),
-                        partyInvite = HomeTogetherInvite(
-                            itemId = "f1",
-                            title = "Party Pick",
-                            source = HomeTogetherSource.Featured
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    homeContent(featured = listOf(itemCard("Featured One", "f1")))
+                ),
+                partyInvite = HomeTogetherInvite(
+                    itemId = "f1",
+                    title = "Party Pick",
+                    source = HomeTogetherSource.Featured
                 )
-            }
-        }
+            )
+        )
         assertTrue(topOf("Featured One") < topOf("Party Pick"))
         assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
         composeRule.onNodeWithText(context.getString(R.string.home_moreToDiscover))
@@ -135,25 +119,19 @@ class HomeLayoutTest {
 
     @Test
     fun `next available media spotlight leads when continue watching and featured are absent`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            homeContent(upNext = listOf(itemCard("Next One", "n1")))
-                        ),
-                        partyInvite = HomeTogetherInvite(
-                            itemId = "n1",
-                            title = "Party Pick",
-                            source = HomeTogetherSource.UpNext
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    homeContent(upNext = listOf(itemCard("Next One", "n1")))
+                ),
+                partyInvite = HomeTogetherInvite(
+                    itemId = "n1",
+                    title = "Party Pick",
+                    source = HomeTogetherSource.UpNext
                 )
-            }
-        }
+            )
+        )
         assertTrue(topOf("Next One") < topOf("Party Pick"))
         assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
     }
@@ -179,24 +157,13 @@ class HomeLayoutTest {
             continueWatching = listOf(resumeCard("Resume Wide", progress = 0.42f)),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = longName,
-                        state = HomeState.Loaded(content)
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onStartParty = {},
-                    onOpenLibrary = {},
-                    onOpenItem = { openedItem = it },
-                    onOpenShow = {},
-                    onOpenParty = {},
-                    onDismissMaintenanceNotice = {}
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = longName,
+                state = HomeState.Loaded(content)
+            ),
+            onOpenItem = { openedItem = it }
+        )
 
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val spotlight = composeRule.onNodeWithTag("home-spotlight")
@@ -237,18 +204,7 @@ class HomeLayoutTest {
     @Test
     @Config(qualifiers = "w1200dp-h1600dp")
     fun `tablet layout centers masthead and refresh action within max content width`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(homeContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(homeContent()))
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val maxContentPx = MarinerSpacing.maxContentWidth.value * density
@@ -270,25 +226,20 @@ class HomeLayoutTest {
     fun `landscape arabic large type keeps hero media and section reachable`() {
         var dismissed = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
-        composeRule.setContent {
-            ComposeRtl {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            homeContent(
-                                continueWatching = listOf(resumeCard("Resume One")),
-                                featured = listOf(itemCard("Featured One", "f1"))
-                            )
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    maintenanceNotice = notice,
-                    onDismissMaintenanceNotice = { dismissed += 1 }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    homeContent(
+                        continueWatching = listOf(resumeCard("Resume One")),
+                        featured = listOf(itemCard("Featured One", "f1"))
+                    )
                 )
-            }
-        }
+            ),
+            maintenanceNotice = notice,
+            onDismissMaintenanceNotice = { dismissed += 1 },
+            rtl = true
+        )
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val list = composeRule.onNodeWithTag("home-feed")
         list.performScrollToNode(
@@ -324,21 +275,17 @@ class HomeLayoutTest {
         var downloads = 0
         var dismissed = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
-        composeRule.setContent {
-            ComposeRtl {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Error(context.getString(R.string.errors_offline))
-                    ),
-                    onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onOpenDownloads = { downloads += 1 },
-                    maintenanceNotice = notice,
-                    onDismissMaintenanceNotice = { dismissed += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Error(context.getString(R.string.errors_offline))
+            ),
+            onRetry = { retries += 1 },
+            onOpenDownloads = { downloads += 1 },
+            maintenanceNotice = notice,
+            onDismissMaintenanceNotice = { dismissed += 1 },
+            rtl = true
+        )
         composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
             .performScrollTo()
@@ -419,23 +366,17 @@ class HomeLayoutTest {
                 entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
             )
         }
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = false,
-                                recentlyAdded = rows
-                            )
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = false,
+                        recentlyAdded = rows
+                    )
                 )
-            }
-        }
+            )
+        )
         val recentTitle = context.getString(R.string.home_recentlyAdded)
         composeRule.onAllNodesWithText(recentTitle).assertCountEquals(1)
         val recentHeadings = composeRule.onAllNodes(
@@ -519,24 +460,18 @@ class HomeLayoutTest {
                 entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
             )
         }
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                libraries = homeContent().libraries,
-                                recentlyAdded = rows
-                            )
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        libraries = homeContent().libraries,
+                        recentlyAdded = rows
+                    )
                 )
-            }
-        }
+            )
+        )
         composeRule.onAllNodesWithText(context.getString(R.string.home_recentlyAdded))[0]
             .assertIsDisplayed()
         composeRule.onNodeWithText("Recent Library 0").assertIsDisplayed()
@@ -557,29 +492,23 @@ class HomeLayoutTest {
                 entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
             )
         }
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                libraries = homeContent().libraries,
-                                recentlyAdded = rows
-                            )
-                        ),
-                        partyInvite = HomeTogetherInvite(
-                            itemId = "recent-entry-0",
-                            title = "Party Pick",
-                            source = HomeTogetherSource.ContinueWatching
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        libraries = homeContent().libraries,
+                        recentlyAdded = rows
+                    )
+                ),
+                partyInvite = HomeTogetherInvite(
+                    itemId = "recent-entry-0",
+                    title = "Party Pick",
+                    source = HomeTogetherSource.ContinueWatching
                 )
-            }
-        }
+            )
+        )
         val recentTitle = context.getString(R.string.home_recentlyAdded)
         val recentHeadings = composeRule.onAllNodes(
             hasText(recentTitle) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
@@ -607,21 +536,16 @@ class HomeLayoutTest {
     fun `compact empty home surfaces refresh failure with accessible retry`() {
         var refreshes = 0
         val message = context.getString(R.string.home_refreshFailed)
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            content = HomeContent(hasLibraries = true),
-                            refreshError = message
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    content = HomeContent(hasLibraries = true),
+                    refreshError = message
                 )
-            }
-        }
+            ),
+            onRefresh = { refreshes += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle))
             .assertIsDisplayed()
         composeRule.onNode(
@@ -740,24 +664,19 @@ class HomeLayoutTest {
             continueWatching = listOf(resumeCard("Resume One")),
             featured = listOf(itemCard("Featured One", "f1"))
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            content = content,
-                            isRefreshing = true,
-                            refreshError = failure
-                        )
-                    ),
-                    onRetry = { refreshes += 1 },
-                    onRefresh = { refreshes += 1 },
-                    maintenanceNotice = notice,
-                    onDismissMaintenanceNotice = {}
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    content = content,
+                    isRefreshing = true,
+                    refreshError = failure
                 )
-            }
-        }
+            ),
+            onRetry = { refreshes += 1 },
+            onRefresh = { refreshes += 1 },
+            maintenanceNotice = notice
+        )
         val progress = composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_loadingAccessibility)
         ).performScrollTo().assertIsDisplayed()
@@ -783,37 +702,31 @@ class HomeLayoutTest {
     @Config(qualifiers = "w360dp-h640dp")
     fun `compact library chip bounds width and wraps long names`() {
         val longName = "Very Long Documentary Film Archive Collection"
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(
-                                hasLibraries = true,
-                                libraries = listOf(
-                                    HomeLibraryUi(
-                                        id = "long-library",
-                                        name = longName,
-                                        type = "movie",
-                                        typeLabel = context.getString(
-                                            R.string.home_libraryTypeMovie
-                                        ),
-                                        itemCount = 2,
-                                        itemCountLabel = context.getString(
-                                            R.string.common_itemCount,
-                                            2
-                                        )
-                                    )
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(
+                        hasLibraries = true,
+                        libraries = listOf(
+                            HomeLibraryUi(
+                                id = "long-library",
+                                name = longName,
+                                type = "movie",
+                                typeLabel = context.getString(
+                                    R.string.home_libraryTypeMovie
+                                ),
+                                itemCount = 2,
+                                itemCountLabel = context.getString(
+                                    R.string.common_itemCount,
+                                    2
                                 )
                             )
                         )
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
+                    )
                 )
-            }
-        }
+            )
+        )
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val nameBounds = composeRule.onNodeWithText(longName, useUnmergedTree = true)
@@ -840,15 +753,6 @@ class HomeLayoutTest {
             2,
             homeItemKeys("row", listOf("duplicate", "duplicate")).toSet().size
         )
-    }
-
-    @Composable
-    private fun ComposeRtl(content: @Composable () -> Unit) {
-        MarinerTheme {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                content()
-            }
-        }
     }
 
     private fun topOf(text: String): Float = composeRule.onNodeWithText(text)

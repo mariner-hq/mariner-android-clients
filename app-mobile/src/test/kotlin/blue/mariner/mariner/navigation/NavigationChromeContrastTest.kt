@@ -3,30 +3,15 @@ package blue.mariner.mariner.navigation
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.visual.contrastRatio
@@ -65,11 +50,11 @@ class NavigationChromeContrastTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `rendered full label navigation meets contrast across production themes`() {
-        setShell()
+        composeRule.setChrome()
         for ((name, snapshot) in productionThemes()) {
             applyTheme(snapshot)
             val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-            val bitmap = captureRootBitmap()
+            val bitmap = composeRule.captureRootBitmap()
             PrimaryDestination.entries.forEach { destination ->
                 val item = composeRule.onNodeWithTag("nav-tab-${destination.name}")
                     .fetchSemanticsNode().boundsInRoot
@@ -78,14 +63,14 @@ class NavigationChromeContrastTest {
                 } else {
                     MarinerPalette.SurfaceContainer
                 }
-                val background = dominantColorInTopBand(bitmap, root, item)
+                val background = dominantColorInTopBand(density, bitmap, root, item)
                 assertColorClose(
                     "$name ${destination.name} background",
                     expectedBackground,
                     background
                 )
                 val label = composeRule.onNodeWithText(
-                    labelFor(destination),
+                    context.labelFor(destination),
                     useUnmergedTree = true
                 ).fetchSemanticsNode().boundsInRoot
                 val text = regionContrast(bitmap, root, label, background, MIN_TEXT_CONTRAST)
@@ -114,11 +99,11 @@ class NavigationChromeContrastTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp", fontScale = 2f)
     fun `rendered RTL icon only title and icons meet contrast across production themes`() {
-        setShell(rtl = true, fontScale = 2f)
+        composeRule.setChrome(rtl = true, fontScale = 2f)
         for ((name, snapshot) in productionThemes()) {
             applyTheme(snapshot)
             val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-            val bitmap = captureRootBitmap()
+            val bitmap = composeRule.captureRootBitmap()
             val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
                 .fetchSemanticsNode().boundsInRoot
             val titleContrast = regionContrast(
@@ -142,7 +127,7 @@ class NavigationChromeContrastTest {
                 } else {
                     MarinerPalette.SurfaceContainer
                 }
-                val background = dominantColorInTopBand(bitmap, root, item)
+                val background = dominantColorInTopBand(density, bitmap, root, item)
                 assertColorClose(
                     "$name ${destination.name} background",
                     expectedBackground,
@@ -164,55 +149,6 @@ class NavigationChromeContrastTest {
         }
     }
 
-    private fun setShell(rtl: Boolean = false, fontScale: Float = 1f) {
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    DiscoveryShell(
-                        state = DiscoveryNavigationState(selected = PrimaryDestination.Home),
-                        onSelectTab = {}
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Text("destination content")
-                        }
-                    }
-                }
-            }
-            CompositionLocalProvider(
-                LocalDensity provides Density(currentDensity.density, fontScale)
-            ) {
-                if (rtl) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        content()
-                    }
-                } else {
-                    content()
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            composeRule.activity.window.decorView.requestLayout()
-            composeRule.activity.window.decorView.invalidate()
-        }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
-    }
-
-    private fun labelFor(destination: PrimaryDestination): String = context.getString(
-        when (destination) {
-            PrimaryDestination.Home -> R.string.home_title
-            PrimaryDestination.Search -> R.string.search_title
-            PrimaryDestination.Library -> R.string.navigation_library
-            PrimaryDestination.Downloads -> R.string.downloads_title
-            PrimaryDestination.Account -> R.string.account_title
-        }
-    )
-
     private fun applyTheme(snapshot: MarinerThemeSnapshot) {
         composeRule.runOnUiThread {
             MarinerThemeRuntime.apply(snapshot, cache = false)
@@ -220,37 +156,6 @@ class NavigationChromeContrastTest {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
-    }
-
-    private fun captureRootBitmap(): Bitmap {
-        composeRule.waitForIdle()
-        return composeRule.onRoot().captureToImage().asAndroidBitmap()
-    }
-
-    private fun dominantColorInTopBand(bitmap: Bitmap, root: Rect, bounds: Rect): Color {
-        val scaleX = bitmap.width / root.width
-        val scaleY = bitmap.height / root.height
-        val inset = MarinerSpacing.lg.value * density
-        val bandTop = 5f * density
-        val bandBottom = 7f * density
-        val left = ((bounds.left + inset - root.left) * scaleX).roundToInt()
-            .coerceIn(0, bitmap.width - 1)
-        val right = ((bounds.right - inset - root.left) * scaleX).roundToInt()
-            .coerceIn(left + 1, bitmap.width)
-        val top = ((bounds.top + bandTop - root.top) * scaleY).roundToInt()
-            .coerceIn(0, bitmap.height - 1)
-        val bottom = ((bounds.top + bandBottom - root.top) * scaleY).roundToInt()
-            .coerceIn(top + 1, bitmap.height)
-        val counts = HashMap<Int, Int>()
-        for (y in top until bottom) {
-            for (x in left until right) {
-                val pixel = bitmap.getPixel(x, y)
-                counts[pixel] = (counts[pixel] ?: 0) + 1
-            }
-        }
-        val dominant = counts.maxByOrNull { it.value }?.key
-            ?: error("navigation item has no rendered pixels")
-        return Color(dominant)
     }
 
     private fun regionContrast(

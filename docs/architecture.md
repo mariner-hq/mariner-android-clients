@@ -601,7 +601,10 @@ The app mobile offline runtime (`OfflineModule`, `SessionOfflineDownloadsGateway
 `ScopedDownloadFileTransport`, `OfflineSessionHooks`) streams download artifacts
 through the core:api scoped Media3/download transport, mirrors server metadata,
 polls active preparations for the Downloads UI, confirms session ownership
-around commits, and verifies response user IDs. Downloads UI exposes list
+around commits, and verifies response user IDs. `DownloadsRequests` runs
+refresh, item actions and local playback checks for a captured session.
+`DownloadsViewModel` owns polling and publishes results only if the account
+and session generation still match. Downloads UI exposes list
 states/progress/expiry/metadata, server-vs-local cancel/retry actions, pending
 purge messaging and options selection (prepared copy tiers/codecs; original
 direct save/share and subtitle/HDR burn-in controls are explicitly deferred for
@@ -721,7 +724,10 @@ relaunch. `core:session` adds additive profile fields with backward-compatible
 serialized defaults and an atomic `SessionProfileFence` (server, user, profile)
 for profile application; retained session notices are surfaced as a
 dismissible signed-in banner and cleared after successful persistence or
-sign-out. The Account screen owns independent profile, edit-profile,
+sign-out. `AccountRequests` cancels work when the account or session generation
+changes, including a new sign-in by the same user. `AccountEditor` owns form
+updates and `AccountSections` replaces superseded inventory reads.
+The Account screen owns independent profile, edit-profile,
 change-password, stats, devices, sessions and Help sections with per-operation
 concurrent mutation fences, current-session revoke protection, password-change
 reload of devices/sessions, rename/merge session refresh, 30-second ticking
@@ -824,8 +830,8 @@ composed cards retain requesters. Returning from a library uses
 the saved index when the identity still matches, otherwise it locates the
 library by ID and scrolls it into view before requesting focus.
 
-Home shelves, Search and Browse library/entry grids share one
-artwork-first `TvMediaCard`: the 16:9 artwork leads, titles reserve two bounded
+Home shelves use `TvHomeCard`. Search and Browse entries use `TvMediaCard`.
+Both share `allocateMetadataWidths` and lead with 16:9 artwork. Titles reserve two bounded
 lines with ellipsis, subtitle and metadata share a single readable row, and
 progress overlays the artwork edge so short and long titles keep identical
 card heights. Text line slots are measured from the actual styles and content
@@ -838,6 +844,8 @@ and progress semantics, and retain the four-dp Port Light focus ring without
 scaling or reflowing cards. Geometry and preview tests cover short and long
 titles at normal, 150% and 200% text, plus RTL Arabic bounds and metadata
 allocation at 150% and 200%.
+`TvHomeFocusState` saves only the target identity. Lazy row states, focus
+handles and pending requests belong to the current composition.
 Focus is restored by shelf/card identity across content reorder, Back and
 Activity recreation, falling back to the first card of the same shelf, then
 the same card in another shelf, then the first card. Focus ownership preserves

@@ -114,11 +114,6 @@ class TvHomeLazyScreenTest {
         composeRule.waitForIdle()
     }
 
-    private fun pressFocusedKey(key: Key) {
-        composeRule.onNode(isFocused()).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
     @Test
     fun `initial feed composes only viewport shelves and cards`() {
         composeRule.setContent {
@@ -188,10 +183,10 @@ class TvHomeLazyScreenTest {
         pressKeyOn("Shelf 2 Card 8", Key.DirectionUp)
         composeRule.onNodeWithText("Shelf 1 Card 8").assertIsFocused()
 
-        pressFocusedKey(Key.DirectionUp)
+        composeRule.pressFocused(Key.DirectionUp)
         composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .assertIsFocused()
-        pressFocusedKey(Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionDown)
         composeRule.onNode(isFocused()).assertIsDisplayed()
         composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .assertIsNotFocused()

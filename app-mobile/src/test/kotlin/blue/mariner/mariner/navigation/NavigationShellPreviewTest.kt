@@ -2,32 +2,20 @@ package blue.mariner.mariner.navigation
 
 import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.account.AccountScreen
 import blue.mariner.mariner.account.AccountUiState
 import blue.mariner.mariner.account.loadedAccountState
-import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.discovery.DiscoveryEntryKind
@@ -127,51 +115,14 @@ class NavigationShellPreviewTest {
         var selected by mutableStateOf(PrimaryDestination.Home)
         composeRule.setContent {
             val downloadsState = previewDownloadsPopulatedState(arabic = arabic)
-            val currentDensity = LocalDensity.current
-            val shell: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = DiscoveryNavigationState(selected = selected),
-                                onSelectTab = {}
-                            ) {
-                                DestinationContent(
-                                    destination = selected,
-                                    homeState = homeState,
-                                    searchState = searchState,
-                                    accountState = accountState,
-                                    downloadsState = downloadsState
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    shell()
-                }
-            } else {
-                shell()
+            PreviewShell(selected, fontScale, rtl) {
+                DestinationContent(
+                    destination = selected,
+                    homeState = homeState,
+                    searchState = searchState,
+                    accountState = accountState,
+                    downloadsState = downloadsState
+                )
             }
         }
         composeRule.waitForIdle()
@@ -238,30 +189,6 @@ class NavigationShellPreviewTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
     }
-
-    private fun productionDarkTheme(): MarinerThemeSnapshot = MarinerThemeSnapshot.from(
-        ResolvedTheme(
-            id = "production-server-dark",
-            name = "Production Server Dark",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
-    )
-
-    private fun productionLightTheme(): MarinerThemeSnapshot = MarinerThemeSnapshot.from(
-        ResolvedTheme(
-            id = "production-server-light",
-            name = "Production Server Light",
-            tokens = mapOf(
-                "color-scheme" to "light",
-                "background" to "#f8fafc",
-                "on-primary" to "#ffffff"
-            )
-        )
-    )
 
     @Composable
     private fun DestinationContent(

@@ -3,9 +3,6 @@ package blue.mariner.mariner.offline
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.offline.OfflineDatabase
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
@@ -17,6 +14,16 @@ import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockWebServer
+
+internal fun connectedGatewayTest(
+    block: suspend OfflineGatewayFixture.(MockWebServer, Session, OfflineAccountKey) -> Unit
+) = gatewayTest {
+    MockWebServer().use { server ->
+        server.start()
+        val session = connectTo(server)
+        block(server, session, keyFor(session))
+    }
+}
 
 /** Each case owns a fresh database and file store until all its child operations finish. */
 internal fun gatewayTest(block: suspend OfflineGatewayFixture.() -> Unit) {
@@ -61,21 +68,8 @@ internal class OfflineGatewayFixture(scope: CoroutineScope, database: OfflineDat
     )
     val lifecycle = OfflineSessionLifecycle(sessionGateway, gateway, coordinator, queue, repository)
 
-    fun connectTo(server: MockWebServer, userId: String = "user-1"): Session {
-        val base = server.url("/").toString().trimEnd('/')
-        val session = offlineTestSession(serverUrl = base, userId = userId)
-        sessionGateway.sessionState.value = session
-        sessionGateway.client = MarinerApiClient(
-            baseUrl = base,
-            credentials = AuthCredentialsProvider {
-                sessionGateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return session
-    }
+    fun connectTo(server: MockWebServer, userId: String = "user-1"): Session =
+        sessionGateway.connectTo(server.url("/").toString().trimEnd('/'), userId)
 
     fun keyFor(session: Session): OfflineAccountKey =
         requireNotNull(OfflineAccountIdentity.from(session))

@@ -21,7 +21,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -41,15 +40,7 @@ class HomeScreenTest {
 
     @Test
     fun `loading state exposes accessible progress and masthead without profile name`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(HomeUiState(displayName = "Alex", state = HomeState.Loading))
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex").assertDoesNotExist()
@@ -71,16 +62,11 @@ class HomeScreenTest {
         var retries = 0
         var downloads = 0
         val message = context.getString(R.string.errors_offline)
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Error(message)),
-                    onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onOpenDownloads = { downloads += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(displayName = "Alex", state = HomeState.Error(message)),
+            onRetry = { retries += 1 },
+            onOpenDownloads = { downloads += 1 }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_couldNotLoad))
             .assertIsDisplayed()
@@ -101,18 +87,10 @@ class HomeScreenTest {
     @Test
     fun `loaded state renders content sections visible refresh and placeholders`() {
         var refreshes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(sampleContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(sampleContent()),
+            onRefresh = { refreshes += 1 }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex").assertDoesNotExist()
@@ -176,18 +154,12 @@ class HomeScreenTest {
                 )
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenLibrary = { openedLibrary = it },
-                    onOpenItem = { openedItem = it },
-                    onOpenShow = { openedShow = it }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(content),
+            onOpenLibrary = { openedLibrary = it },
+            onOpenItem = { openedItem = it },
+            onOpenShow = { openedShow = it }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_libraries))
             .assertIsDisplayed()
@@ -237,15 +209,7 @@ class HomeScreenTest {
                 )
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(content))
 
         composeRule.onNodeWithText(
             context.getString(R.string.home_seasonEpisode, 2, 3)
@@ -271,22 +235,18 @@ class HomeScreenTest {
         var refreshes = 0
         var retries = 0
         val content = sampleContent()
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            content = content,
-                            isRefreshing = false,
-                            refreshError = context.getString(R.string.home_refreshFailed)
-                        )
-                    ),
-                    onRetry = { retries += 1 },
-                    onRefresh = { refreshes += 1 }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    content = content,
+                    isRefreshing = false,
+                    refreshError = context.getString(R.string.home_refreshFailed)
                 )
-            }
-        }
+            ),
+            onRetry = { retries += 1 },
+            onRefresh = { refreshes += 1 }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_refreshFailed))
             .assertIsDisplayed()
@@ -306,18 +266,12 @@ class HomeScreenTest {
 
     @Test
     fun `refreshing state exposes loading content description and disables refresh action`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content = sampleContent(), isRefreshing = true)
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(content = sampleContent(), isRefreshing = true)
+            )
+        )
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_loadingAccessibility)
@@ -331,18 +285,7 @@ class HomeScreenTest {
 
     @Test
     fun `loaded state exposes heading and progress semantics`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(sampleContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(sampleContent()))
 
         composeRule.onNodeWithText(context.getString(R.string.home_featured))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
@@ -362,15 +305,7 @@ class HomeScreenTest {
                 HomeCard(id = "m2", title = "No Art", hasArtwork = false)
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(content))
 
         composeRule.onNodeWithText("With Art").assertIsDisplayed()
         composeRule.onNodeWithText("No Art").assertIsDisplayed()
@@ -387,15 +322,7 @@ class HomeScreenTest {
                 HomeCard(id = "s1", title = "Series", episodeCount = 12)
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content)),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(content))
 
         composeRule.onNodeWithText(context.getString(R.string.home_episodeCount, 12))
             .assertIsDisplayed()
@@ -404,20 +331,15 @@ class HomeScreenTest {
     @Test
     fun `empty state explains no libraries separately from empty libraries`() {
         var refreshes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(
-                            HomeContent(hasLibraries = false)
-                        )
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(
+                    HomeContent(hasLibraries = false)
                 )
-            }
-        }
+            ),
+            onRefresh = { refreshes += 1 }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyNoLibraries))
@@ -434,18 +356,10 @@ class HomeScreenTest {
     @Test
     fun `empty state for a server with libraries explains how to add media`() {
         var refreshes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true))
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)),
+            onRefresh = { refreshes += 1 }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyNoItems))
@@ -461,18 +375,7 @@ class HomeScreenTest {
     @Test
     @Config(qualifiers = "w600dp-h1600dp", fontScale = 1.3f)
     fun `large font scale keeps home loaded content and refresh reachable`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(sampleContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(sampleContent()))
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_featured)).assertIsDisplayed()
@@ -486,18 +389,7 @@ class HomeScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h1600dp", fontScale = 1.3f)
     fun `arabic locale renders localized home strings instead of hardcoded text`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(sampleContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(sampleContent()))
 
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_featured)).assertIsDisplayed()
@@ -515,17 +407,11 @@ class HomeScreenTest {
     fun `maintenance notice shows safe localized text and dismiss action`() {
         var dismissed = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
-                    onRetry = {},
-                    onRefresh = {},
-                    maintenanceNotice = notice,
-                    onDismissMaintenanceNotice = { dismissed += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(displayName = "Alex", state = HomeState.Loading),
+            maintenanceNotice = notice,
+            onDismissMaintenanceNotice = { dismissed += 1 }
+        )
 
         composeRule.onNode(
             hasText(notice) and SemanticsMatcher.expectValue(

@@ -1,14 +1,7 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,16 +11,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.visual.applyInsets
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.After
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,16 +78,14 @@ class HomeIosFidelityPreviewTest {
     private fun renderAndCapture(baseName: String, expectedWidth: Int, expectedHeight: Int) {
         val artwork = configureArtwork()
         val state = fullFeedState()
-        setHome(state)
+        composeRule.setHomePreview(state)
         artwork.awaitVisibleHomeArtwork(composeRule, state)
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
-        val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        assertTrue("$baseName width ${image.width}", image.width == expectedWidth)
-        assertTrue("$baseName height ${image.height}", image.height == expectedHeight)
-        writePreview("$baseName.png", image)
-        writeMeasurements("$baseName.json", measurements())
+        composeRule.capturePreview(
+            "$baseName.png",
+            expectedWidth = expectedWidth,
+            expectedHeight = expectedHeight
+        )
+        writeHomeMeasurements("$baseName.json", measurements())
     }
 
     private fun measurements(): Map<String, Any> {
@@ -169,62 +152,6 @@ class HomeIosFidelityPreviewTest {
 
     private fun configureArtwork(): PreviewArtworkBarrier =
         PreviewArtworkBarrier(sharedLoader).configure("home-ios-fidelity-preview")
-
-    private fun setHome(state: HomeUiState) {
-        composeRule.setContent {
-            MarinerTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MarinerPalette.Background)
-                ) {
-                    DiscoveryShell(
-                        state = DiscoveryNavigationState(),
-                        onSelectTab = {}
-                    ) {
-                        HomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {}
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.applyInsets()
-    }
-
-    private fun writePreview(name: String, image: Bitmap) {
-        val directory = File("build/outputs/home-previews").apply { mkdirs() }
-        val file = File(directory, name)
-        FileOutputStream(file).use { output ->
-            assertTrue(
-                "preview $name must encode",
-                image.compress(Bitmap.CompressFormat.PNG, 100, output)
-            )
-        }
-        assertTrue("preview $name must exist", file.length() > 0L)
-    }
-
-    private fun writeMeasurements(name: String, values: Map<String, Any?>) {
-        val directory = File("build/outputs/home-previews").apply { mkdirs() }
-        val body = values.entries.joinToString(",\n") { (key, value) ->
-            "  \"$key\": ${encode(value)}"
-        }
-        File(directory, name).writeText("{\n$body\n}\n")
-    }
-
-    private fun encode(value: Any?): String = when (value) {
-        null -> "null"
-        is String -> "\"${value.replace("\"", "\\\"")}\""
-        is Number, is Boolean -> value.toString()
-        is List<*> -> value.joinToString(prefix = "[", postfix = "]") { encode(it) }
-        is Map<*, *> -> value.entries.joinToString(prefix = "{", postfix = "}") { (key, item) ->
-            "\"$key\": ${encode(item)}"
-        }
-        else -> "\"$value\""
-    }
 
     private fun art(path: String): String = "/preview/$path"
 

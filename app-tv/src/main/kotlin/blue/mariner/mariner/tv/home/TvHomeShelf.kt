@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,19 +38,15 @@ internal fun TvHomeShelf(
     modifier: Modifier = Modifier,
     onContentHeightChanged: (Int) -> Unit,
     onHeadingMetrics: (Int, Int) -> Unit,
-    onRowState: (String, LazyListState, Boolean) -> Unit,
-    onCardRequester: (TvHomeFocusTarget, TvHomeFocusHandle, Boolean) -> Unit,
-    onFocusGained: (TvHomeFocusTarget) -> Unit,
-    onFocusLost: (TvHomeFocusTarget) -> Unit,
-    onDirectionKey: (TvHomeDirection) -> Boolean,
+    focus: TvHomeFocus,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit
 ) {
     val listState = rememberLazyListState()
     var rowClip by remember(shelf.key) { mutableStateOf<TvHomeRowClip?>(null) }
     DisposableEffect(shelf.key, listState) {
-        onRowState(shelf.key, listState, true)
-        onDispose { onRowState(shelf.key, listState, false) }
+        focus.state.rows[shelf.key] = listState
+        onDispose { focus.state.rows.remove(shelf.key, listState) }
     }
     Column(
         modifier = modifier
@@ -120,10 +115,7 @@ internal fun TvHomeShelf(
                         width = metrics.spacing.shelfCardWidth,
                         titleStyle = metrics.typography.cardTitle,
                         horizontalClip = rowClip,
-                        onFocusRequester = onCardRequester,
-                        onFocusGained = onFocusGained,
-                        onFocusLost = onFocusLost,
-                        onDirectionKey = onDirectionKey,
+                        focus = focus,
                         onClick = {
                             when (entry.card.kind) {
                                 TvEntryKind.Show -> onOpenShow(entry.card.id)

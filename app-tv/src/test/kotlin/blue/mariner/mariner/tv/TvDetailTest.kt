@@ -1,10 +1,8 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
@@ -266,12 +264,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvItemDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onPlay = { _, _ -> }
-                )
+                DetailTestScreen(state)
             }
         }
         composeRule.waitForIdle()
@@ -318,12 +311,7 @@ class TvDetailScreenTest {
     fun `item detail loading focuses back`() {
         composeRule.setContent {
             MarinerTheme {
-                TvItemDetailScreen(
-                    state = TvItemDetailState.Loading,
-                    onBack = {},
-                    onRetry = {},
-                    onPlay = { _, _ -> }
-                )
+                DetailTestScreen(TvItemDetailState.Loading)
             }
         }
         composeRule.waitForIdle()
@@ -375,12 +363,7 @@ class TvDetailScreenTest {
         val detail = mapper.showDetail(sampleTvShowDetail()).copy(seasons = emptyList())
         composeRule.setContent {
             MarinerTheme {
-                TvShowDetailScreen(
-                    state = TvShowDetailState.Loaded(detail),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
+                DetailTestScreen(TvShowDetailState.Loaded(detail))
             }
         }
         composeRule.waitForIdle()
@@ -395,18 +378,8 @@ class TvDetailScreenTest {
         var showing by mutableStateOf(true)
         composeRule.setContent {
             MarinerTheme {
-                val holder = rememberSaveableStateHolder()
-                if (showing) {
-                    holder.SaveableStateProvider("show") {
-                        TvShowDetailScreen(
-                            state = TvShowDetailState.Loaded(detail),
-                            onBack = {},
-                            onRetry = {},
-                            onOpenSeason = {}
-                        )
-                    }
-                } else {
-                    Text("Elsewhere")
+                RestorableDetail(showing, "show", "Elsewhere") {
+                    DetailTestScreen(TvShowDetailState.Loaded(detail))
                 }
             }
         }
@@ -504,14 +477,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSeasonDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
+                DetailTestScreen(state)
             }
         }
         composeRule.waitForIdle()
@@ -535,20 +501,8 @@ class TvDetailScreenTest {
         var showing by mutableStateOf(true)
         composeRule.setContent {
             MarinerTheme {
-                val holder = rememberSaveableStateHolder()
-                if (showing) {
-                    holder.SaveableStateProvider("season") {
-                        TvSeasonDetailScreen(
-                            state = state,
-                            onBack = {},
-                            onRetry = {},
-                            onRetryEpisodes = {},
-                            onLoadMore = {},
-                            onOpenEpisode = {}
-                        )
-                    }
-                } else {
-                    Text("Elsewhere")
+                RestorableDetail(showing, "season", "Elsewhere") {
+                    DetailTestScreen(state)
                 }
             }
         }
@@ -582,12 +536,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvShowDetailScreen(
-                    state = TvShowDetailState.Loaded(detail),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
+                DetailTestScreen(TvShowDetailState.Loaded(detail))
             }
         }
         composeRule.waitForIdle()
@@ -634,12 +583,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvShowDetailScreen(
-                    state = TvShowDetailState.Loaded(detail),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
+                DetailTestScreen(TvShowDetailState.Loaded(detail))
             }
         }
         composeRule.waitForIdle()
@@ -680,14 +624,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSeasonDetailScreen(
-                    state = TvSeasonDetailState.Loaded(detail = detail),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
+                DetailTestScreen(TvSeasonDetailState.Loaded(detail = detail))
             }
         }
         composeRule.waitForIdle()
@@ -731,14 +668,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSeasonDetailScreen(
-                    state = TvSeasonDetailState.Loaded(detail = detail),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
+                DetailTestScreen(TvSeasonDetailState.Loaded(detail = detail))
             }
         }
         composeRule.waitForIdle()
@@ -780,14 +710,7 @@ class TvDetailScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSeasonDetailScreen(
-                    state = TvSeasonDetailState.Loaded(detail = detail),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
+                DetailTestScreen(TvSeasonDetailState.Loaded(detail = detail))
             }
         }
         composeRule.waitForIdle()
@@ -825,19 +748,9 @@ class TvDetailScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 if (showingItem) {
-                    TvItemDetailScreen(
-                        state = TvItemDetailState.Loaded(item),
-                        onBack = {},
-                        onRetry = {},
-                        onPlay = { _, _ -> }
-                    )
+                    DetailTestScreen(TvItemDetailState.Loaded(item))
                 } else {
-                    TvShowDetailScreen(
-                        state = TvShowDetailState.Loaded(show),
-                        onBack = {},
-                        onRetry = {},
-                        onOpenSeason = {}
-                    )
+                    DetailTestScreen(TvShowDetailState.Loaded(show))
                 }
             }
         }

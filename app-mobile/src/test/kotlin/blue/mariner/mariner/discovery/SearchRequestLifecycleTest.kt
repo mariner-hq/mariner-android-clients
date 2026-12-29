@@ -1,16 +1,10 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.LibraryEntry
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
-import blue.mariner.mariner.core.api.SearchResponse
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.error.MarinerErrorMessages
 import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -19,47 +13,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class SearchRequestLifecycleTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
+internal class SearchRequestLifecycleTest : SearchRequestFixture() {
     private fun musicEntry(id: String): LibraryEntry = LibraryEntry(
         kind = "music",
         item = MediaItem(id = id, title = "Track $id")
     )
 
-    private fun createViewModel(
-        discovery: FakeDiscoveryGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): SearchViewModel = SearchViewModel(
-        discoveryGateway = discovery,
-        sessionGateway = session,
-        contentMapper = DiscoveryContentMapper(context),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
-
     @Test
     fun `typed queries debounce to the final query and cancel earlier pending search`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry(title = query)),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry(title = query)))
         }
-        val viewModel = createViewModel(discovery)
 
         viewModel.onQueryChange("a")
         advanceTimeBy(100)
@@ -83,16 +53,9 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `explicit submit bypasses the debounce and does not schedule a duplicate`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry(title = query)),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry(title = query)))
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("arrival")
 
         viewModel.submit()
@@ -106,63 +69,38 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `duplicate submit and trailing whitespace during loading issue one request`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { _, _, _, _ ->
-            started.complete(Unit)
-            release.await()
-            SearchResponse(
-                items = listOf(sampleMediaEntry()),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            gate.pause()
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
-        started.await()
+        submit("arrival")
+        gate.awaitStart()
 
         viewModel.submit()
-        viewModel.onQueryChange(" arrival ")
-        viewModel.submit()
+        submit(" arrival ")
         advanceTimeBy(SEARCH_DEBOUNCE_MILLIS)
         runCurrent()
         assertEquals(SearchResultState.Loading("arrival"), viewModel.uiState.value.result)
         assertEquals(1, discovery.searchRequests.size)
 
-        release.complete(Unit)
+        gate.resume()
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         assertEquals(1, discovery.searchRequests.size)
     }
 
     @Test
     fun `scope changes send server types and replace pending debounce immediately`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, type, _, _ ->
             when (type) {
-                "tv" -> SearchResponse(
-                    items = listOf(sampleShowEntry()),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
-                null -> SearchResponse(
+                "tv" -> searchPage(listOf(sampleShowEntry()))
+                null -> searchPage(
                     people = listOf(samplePerson()),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
+                    total = 1
                 )
-                else -> SearchResponse(
-                    items = listOf(sampleMediaEntry()),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                else -> searchPage(listOf(sampleMediaEntry()))
             }
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("arrival")
 
         viewModel.onScopeChange(SearchScope.Movies)
@@ -207,11 +145,9 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `scope change cancels pending debounce without a second request`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("arrival")
         advanceTimeBy(100)
 
@@ -226,24 +162,20 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `clear query cancels pending and in-flight work while keeping scope`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { _, _, _, _ ->
-            started.complete(Unit)
-            release.await()
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            gate.pause()
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("arrival")
         viewModel.onScopeChange(SearchScope.Movies)
-        started.await()
+        gate.awaitStart()
 
         viewModel.clearQuery()
         assertEquals("", viewModel.uiState.value.query)
         assertEquals(SearchScope.Movies, viewModel.uiState.value.scope)
         assertEquals(SearchResultState.Idle, viewModel.uiState.value.result)
-        release.complete(Unit)
+        gate.resume()
         runCurrent()
         assertEquals(SearchResultState.Idle, viewModel.uiState.value.result)
         assertEquals(1, discovery.searchRequests.size)
@@ -260,39 +192,24 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `stale in-flight response cannot publish after a scope change`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { _, type, _, _ ->
             if (type == null) {
-                started.complete(Unit)
-                release.await()
-                SearchResponse(
-                    items = listOf(sampleMediaEntry(id = "old", title = "Old")),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                gate.pause()
+                searchPage(listOf(sampleMediaEntry(id = "old", title = "Old")))
             } else {
-                SearchResponse(
-                    items = listOf(sampleShowEntry(id = "new", title = "New Show")),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
+                searchPage(listOf(sampleShowEntry(id = "new", title = "New Show")))
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("old")
-        viewModel.submit()
-        started.await()
+        submit("old")
+        gate.awaitStart()
 
         viewModel.onScopeChange(SearchScope.Tv)
         viewModel.uiState.awaitState {
             val result = it.result as? SearchResultState.Success
             it.scope == SearchScope.Tv && result?.items?.singleOrNull()?.id == "new"
         }
-        release.complete(Unit)
+        gate.resume()
         runCurrent()
 
         val settled = viewModel.uiState.value
@@ -309,41 +226,28 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `stale load more cannot append after a scope change`() = runTest {
-        val discovery = FakeDiscoveryGateway()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
+        val gate = SearchRequestGate()
         discovery.searchHandler = { _, type, offset, _ ->
             when {
-                type == "tv" -> SearchResponse(
-                    items = listOf(sampleShowEntry()),
-                    total = 1,
-                    offset = 0,
-                    limit = 20
-                )
-                offset == 0 -> SearchResponse(
+                type == "tv" -> searchPage(listOf(sampleShowEntry()))
+                offset == 0 -> searchPage(
                     items = listOf(sampleMediaEntry(id = "m1", title = "One")),
-                    total = 40,
-                    offset = 0,
-                    limit = 20
+                    total = 40
                 )
                 else -> {
-                    started.complete(Unit)
-                    release.await()
-                    SearchResponse(
+                    gate.pause()
+                    searchPage(
                         items = listOf(sampleMediaEntry(id = "m2", title = "Stale")),
                         total = 40,
-                        offset = 20,
-                        limit = 20
+                        offset = 20
                     )
                 }
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("arrival")
-        viewModel.submit()
+        submit("arrival")
         viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         viewModel.loadMore()
-        started.await()
+        gate.awaitStart()
 
         viewModel.onScopeChange(SearchScope.Tv)
         viewModel.uiState.awaitState {
@@ -352,7 +256,7 @@ class SearchRequestLifecycleTest {
                 result?.items?.singleOrNull()?.kind ==
                 DiscoveryEntryKind.Show
         }
-        release.complete(Unit)
+        gate.resume()
         runCurrent()
 
         val result = viewModel.uiState.value.result as SearchResultState.Success
@@ -362,34 +266,27 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `music is filtered and hidden pages keep paging honest`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, offset, _ ->
             when (offset) {
-                0 -> SearchResponse(
+                0 -> searchPage(
                     items = listOf(musicEntry("mu1")),
                     suggestion = "arrival",
-                    total = 60,
-                    offset = 0,
-                    limit = 20
+                    total = 60
                 )
-                20 -> SearchResponse(
+                20 -> searchPage(
                     items = listOf(musicEntry("mu2"), sampleMediaEntry(id = "m2", title = "Two")),
                     suggestion = "arrival",
                     total = 60,
-                    offset = 20,
-                    limit = 20
+                    offset = 20
                 )
-                else -> SearchResponse(
+                else -> searchPage(
                     items = listOf(sampleMediaEntry(id = "m3", title = "Three")),
                     total = 60,
-                    offset = 40,
-                    limit = 20
+                    offset = 40
                 )
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("track")
-        viewModel.submit()
+        submit("track")
 
         val filtered = viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         val first = filtered.result as SearchResultState.Success
@@ -411,28 +308,22 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `all scope shows people on a filtered first media page and keeps paging media`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, offset, _ ->
             when (offset) {
-                0 -> SearchResponse(
+                0 -> searchPage(
                     items = listOf(musicEntry("mu1")),
                     people = listOf(samplePerson()),
-                    total = 60,
-                    offset = 0,
-                    limit = 20
+                    total = 60
                 )
-                else -> SearchResponse(
+                else -> searchPage(
                     items = listOf(sampleMediaEntry(id = "m2", title = "Two")),
                     people = listOf(samplePerson()),
                     total = 60,
-                    offset = 20,
-                    limit = 20
+                    offset = 20
                 )
             }
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("track")
-        viewModel.submit()
+        submit("track")
 
         val firstState = viewModel.uiState.awaitState { it.result is SearchResultState.Success }
         val first = firstState.result as SearchResultState.Success
@@ -461,25 +352,16 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `new settled search gets a new opaque result identity`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry(title = query)),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry(title = query)))
         }
-        val viewModel = createViewModel(discovery)
-        viewModel.onQueryChange("old")
-        viewModel.submit()
+        submit("old")
         val firstState = viewModel.uiState.awaitState {
             it.result is SearchResultState.Success
         }
         val first = firstState.result as SearchResultState.Success
         viewModel.clearQuery()
-        viewModel.onQueryChange("new")
-        viewModel.submit()
+        submit("new")
         val secondState = viewModel.uiState.awaitState {
             val result = it.result as? SearchResultState.Success
             result != null && result.query == "new"
@@ -493,20 +375,16 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `music and other media are filtered out of movie scope`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(
+            searchPage(
                 items = listOf(
                     sampleMediaEntry(id = "m1", title = "Movie"),
                     sampleShowEntry(id = "s1", title = "Show"),
                     musicEntry("mu1")
                 ),
-                total = 3,
-                offset = 0,
-                limit = 20
+                total = 3
             )
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("all")
         viewModel.onScopeChange(SearchScope.Movies)
         val result = viewModel.uiState.awaitState {
@@ -518,16 +396,9 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `suggestion click cancels pending debounce and searches immediately`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { query, _, _, _ ->
-            SearchResponse(
-                items = listOf(sampleMediaEntry(title = "Result for $query")),
-                total = 1,
-                offset = 0,
-                limit = 20
-            )
+            searchPage(listOf(sampleMediaEntry(title = "Result for $query")))
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("ariv")
         advanceTimeBy(100)
 
@@ -545,13 +416,11 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `retry preserves scope and sends its server type`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         var fail = true
         discovery.searchHandler = { _, _, _, _ ->
             if (fail) throw MarinerError.Network(IOException("offline"))
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val viewModel = createViewModel(discovery)
         viewModel.onQueryChange("arrival")
         viewModel.onScopeChange(SearchScope.Movies)
         val failed = viewModel.uiState.awaitState { it.result is SearchResultState.Error }
@@ -573,12 +442,9 @@ class SearchRequestLifecycleTest {
 
     @Test
     fun `blank edits cancel pending search and account switch clears scope and query`() = runTest {
-        val discovery = FakeDiscoveryGateway()
         discovery.searchHandler = { _, _, _, _ ->
-            SearchResponse(items = listOf(sampleMediaEntry()), total = 1, offset = 0, limit = 20)
+            searchPage(listOf(sampleMediaEntry()))
         }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(discovery, session)
 
         viewModel.onQueryChange("arrival")
         advanceTimeBy(100)

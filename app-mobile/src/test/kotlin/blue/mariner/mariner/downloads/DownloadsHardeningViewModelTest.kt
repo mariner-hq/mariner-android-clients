@@ -9,9 +9,7 @@ import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
-import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -22,7 +20,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,7 +50,7 @@ class DownloadsHardeningViewModelTest {
                     error = "network"
                 )
             )
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
             val item = (loaded.content as DownloadsContentState.Loaded).items.single()
             assertEquals(DownloadRetryAction.LocalTransfer, item.retryAction)
@@ -80,7 +77,7 @@ class DownloadsHardeningViewModelTest {
                     serverStatus = DownloadServerStatus.READY
                 )
             )
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
             val item = (loaded.content as DownloadsContentState.Loaded).items.single()
             assertEquals(DownloadCancelAction.LocalTransfer, item.cancelAction)
@@ -118,7 +115,7 @@ class DownloadsHardeningViewModelTest {
                 serverStatus = DownloadServerStatus.CANCELLED
             )
         )
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
         val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
         val items = (loaded.content as DownloadsContentState.Loaded).items
         assertEquals(
@@ -186,7 +183,7 @@ class DownloadsHardeningViewModelTest {
             cancelGate.await()
             OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
         }
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState {
             (it.content as? DownloadsContentState.Loaded)?.items?.size == 2
         }
@@ -220,7 +217,7 @@ class DownloadsHardeningViewModelTest {
         }
         gateway.pendingPurgeHandler = { pending }
         gateway.rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
 
         val state = viewModel.uiState.awaitState {
             it.content == DownloadsContentState.PendingDeletion
@@ -255,7 +252,7 @@ class DownloadsHardeningViewModelTest {
             pendingChecks >= 2
         }
         gateway.rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
 
         viewModel.uiState.awaitState { it.content == DownloadsContentState.PendingDeletion }
 
@@ -302,7 +299,7 @@ class DownloadsHardeningViewModelTest {
             }
         }
         val publisher = Executors.newSingleThreadExecutor()
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
         val viewModelJob = viewModel.viewModelScope.coroutineContext[Job]
         try {
             restoreStarted.await()
@@ -342,7 +339,7 @@ class DownloadsHardeningViewModelTest {
             gateway.localCopyHandler = { _, itemId ->
                 sampleLocalCopy(file = file, itemId = itemId, expiresAt = 1L)
             }
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
             viewModel.playLocal("item-1")
@@ -452,15 +449,4 @@ class DownloadsHardeningViewModelTest {
         )
         assertEquals(DownloadRetryAction.ServerPreparation, serverFailed.retryAction)
     }
-
-    private fun createViewModel(gateway: FakeOfflineDownloadsGateway): DownloadsViewModel =
-        DownloadsViewModel(
-            sessionGateway = FakeSessionGateway(),
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
-        )
 }

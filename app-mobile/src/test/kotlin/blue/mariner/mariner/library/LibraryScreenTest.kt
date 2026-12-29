@@ -30,18 +30,16 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeLibraryUi
 import blue.mariner.mariner.home.HomeState
 import blue.mariner.mariner.home.HomeUiState
-import blue.mariner.mariner.home.SyntheticMediaArt
-import java.util.concurrent.CopyOnWriteArrayList
+import blue.mariner.mariner.visual.recordArtwork
+import blue.mariner.mariner.visual.resetSearchLibraryArtwork
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,64 +61,14 @@ class LibraryScreenTest {
     private val sharedLoader = MarinerImageLoader.Shared
 
     @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
-
-    private fun library(
-        id: String,
-        name: String,
-        type: String = "movie",
-        count: Int = 12,
-        coverPath: String? = null
-    ): HomeLibraryUi = HomeLibraryUi(
-        id = id,
-        name = name,
-        type = type,
-        typeLabel = when (type) {
-            "tv" -> context.getString(R.string.home_libraryTypeTv)
-            "music" -> context.getString(R.string.home_libraryTypeMusic)
-            else -> context.getString(R.string.home_libraryTypeMovie)
-        },
-        itemCount = count,
-        itemCountLabel = if (type == "tv") {
-            context.getString(R.string.browse_showCount, count)
-        } else {
-            context.getString(R.string.common_itemCount, count)
-        },
-        coverPath = coverPath
-    )
-
-    private fun loadedState(libraries: List<HomeLibraryUi>): HomeUiState = HomeUiState(
-        state = HomeState.Loaded(
-            HomeContent(hasLibraries = libraries.isNotEmpty(), libraries = libraries)
-        )
-    )
-
-    private fun configureArtwork(requests: MutableList<String>) {
-        sharedLoader.configure("library-screen-test") { path, _ ->
-            requests += path
-            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
-        }
-    }
+    fun reset() = resetSearchLibraryArtwork()
 
     private fun setLibrary(state: HomeUiState, onRefresh: () -> Unit = {}) {
         composeRule.setContent {
             MarinerTheme {
-                LibraryScreen(
+                TestLibrary(
                     state = state,
-                    onRetry = {},
-                    onRefresh = onRefresh,
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
+                    onRefresh = onRefresh
                 )
             }
         }
@@ -132,17 +80,9 @@ class LibraryScreenTest {
         var state by mutableStateOf(HomeUiState(state = HomeState.Loading))
         composeRule.setContent {
             MarinerTheme {
-                LibraryScreen(
+                TestLibrary(
                     state = state,
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 },
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
+                    onRefresh = { refreshes += 1 }
                 )
             }
         }
@@ -175,8 +115,6 @@ class LibraryScreenTest {
 
     @Test
     fun `header refresh surfaces progress then failure at top without losing loaded content`() {
-        var refreshes = 0
-        var retries = 0
         val content = HomeContent(
             hasLibraries = true,
             libraries = listOf(library("lib-1", "Movies"))
@@ -184,38 +122,15 @@ class LibraryScreenTest {
         val failure = context.getString(R.string.home_refreshFailed)
         val loadingDescription = context.getString(R.string.home_loadingAccessibility)
         val refreshDescription = context.getString(R.string.home_refreshDescription)
-        var state by mutableStateOf(HomeUiState(state = HomeState.Loaded(content)))
-        composeRule.setContent {
-            MarinerTheme {
-                LibraryScreen(
-                    state = state,
-                    onRetry = { retries += 1 },
-                    onRefresh = {
-                        refreshes += 1
-                        state = state.copy(
-                            state = HomeState.Loaded(
-                                content = content,
-                                isRefreshing = true
-                            )
-                        )
-                    },
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
-                )
-            }
-        }
+        val refresh = LibraryRefreshFixture(content)
+        composeRule.setContent { MarinerTheme { refresh.Screen() } }
         composeRule.onNodeWithText("Movies").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(refreshDescription)
             .assertIsDisplayed()
             .assertIsEnabled()
             .performClick()
         composeRule.waitForIdle()
-        assertEquals(1, refreshes)
+        assertEquals(1, refresh.refreshes)
         composeRule.onNodeWithContentDescription(loadingDescription)
             .assertIsDisplayed()
             .assert(
@@ -235,15 +150,7 @@ class LibraryScreenTest {
                 hasAnyAncestor(hasTestTag("library-hub"))
         ).assertDoesNotExist()
 
-        composeRule.runOnIdle {
-            state = state.copy(
-                state = HomeState.Loaded(
-                    content = content,
-                    isRefreshing = false,
-                    refreshError = failure
-                )
-            )
-        }
+        composeRule.runOnIdle { refresh.fail(failure) }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(loadingDescription).assertDoesNotExist()
         val error = composeRule.onNode(
@@ -270,18 +177,16 @@ class LibraryScreenTest {
         )
         retry.performClick()
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
-        assertEquals(0, retries)
+        assertEquals(2, refresh.refreshes)
+        assertEquals(0, refresh.retries)
         composeRule.onNodeWithText(failure).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(loadingDescription).assertIsDisplayed()
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
+        assertEquals(2, refresh.refreshes)
     }
 
     @Test
     fun `header refresh keeps failure and retry visible while retaining scrolled grid anchor`() {
-        var refreshes = 0
-        var retries = 0
         val libraries = (1..40).map { index ->
             library("lib-$index", "Library $index")
         }
@@ -289,31 +194,8 @@ class LibraryScreenTest {
         val failure = context.getString(R.string.home_refreshFailed)
         val loadingDescription = context.getString(R.string.home_loadingAccessibility)
         val refreshDescription = context.getString(R.string.home_refreshDescription)
-        var state by mutableStateOf(HomeUiState(state = HomeState.Loaded(content)))
-        composeRule.setContent {
-            MarinerTheme {
-                LibraryScreen(
-                    state = state,
-                    onRetry = { retries += 1 },
-                    onRefresh = {
-                        refreshes += 1
-                        state = state.copy(
-                            state = HomeState.Loaded(
-                                content = content,
-                                isRefreshing = true
-                            )
-                        )
-                    },
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
-                )
-            }
-        }
+        val refresh = LibraryRefreshFixture(content)
+        composeRule.setContent { MarinerTheme { refresh.Screen() } }
         val hub = composeRule.onNodeWithTag("library-hub")
         hub.performScrollToIndex(20)
         composeRule.waitForIdle()
@@ -325,7 +207,7 @@ class LibraryScreenTest {
 
         composeRule.onNodeWithContentDescription(refreshDescription).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, refreshes)
+        assertEquals(1, refresh.refreshes)
         val progress = composeRule.onNodeWithContentDescription(loadingDescription)
             .assertIsDisplayed()
         composeRule.onNodeWithText("Library 21").assertIsDisplayed()
@@ -343,15 +225,7 @@ class LibraryScreenTest {
         ).assertDoesNotExist()
         assertTrue(progress.fetchSemanticsNode().boundsInRoot.top < refreshingGridTop)
 
-        composeRule.runOnIdle {
-            state = state.copy(
-                state = HomeState.Loaded(
-                    content = content,
-                    isRefreshing = false,
-                    refreshError = failure
-                )
-            )
-        }
+        composeRule.runOnIdle { refresh.fail(failure) }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(loadingDescription).assertDoesNotExist()
         composeRule.onNode(
@@ -380,8 +254,8 @@ class LibraryScreenTest {
         )
         retry.performClick()
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
-        assertEquals(0, retries)
+        assertEquals(2, refresh.refreshes)
+        assertEquals(0, refresh.retries)
         composeRule.onNodeWithText(failure).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(loadingDescription).assertIsDisplayed()
         composeRule.onNodeWithText("Library 21").assertIsDisplayed()
@@ -394,13 +268,12 @@ class LibraryScreenTest {
             1f
         )
         composeRule.waitForIdle()
-        assertEquals(2, refreshes)
+        assertEquals(2, refresh.refreshes)
     }
 
     @Test
     fun `library hub bounds artwork requests to visible covers instead of loading all`() {
-        val requests = CopyOnWriteArrayList<String>()
-        configureArtwork(requests)
+        val requests = sharedLoader.recordArtwork("library-screen-test")
         val libraries = (1..40).map { index ->
             library(
                 id = "lib-$index",
@@ -434,8 +307,7 @@ class LibraryScreenTest {
 
     @Test
     fun `missing artwork keeps fallback cards without requesting artwork`() {
-        val requests = CopyOnWriteArrayList<String>()
-        configureArtwork(requests)
+        val requests = sharedLoader.recordArtwork("library-screen-test")
         setLibrary(loadedState(listOf(library("lib-1", "Movies"))))
         composeRule.waitForIdle()
         assertTrue(requests.isEmpty())
@@ -447,8 +319,7 @@ class LibraryScreenTest {
 
     @Test
     fun `cover artwork requests each mapped path once as backdrop`() {
-        val requests = CopyOnWriteArrayList<String>()
-        configureArtwork(requests)
+        val requests = sharedLoader.recordArtwork("library-screen-test")
         setLibrary(
             loadedState(
                 listOf(
@@ -478,17 +349,8 @@ class LibraryScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                LibraryScreen(
+                TestLibrary(
                     state = state,
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {},
                     reselectToken = reselectToken
                 )
             }
@@ -593,19 +455,12 @@ class LibraryScreenTest {
         var favorites = 0
         composeRule.setContent {
             MarinerTheme {
-                LibraryScreen(
+                TestLibrary(
                     state = HomeUiState(
                         state = HomeState.Error(context.getString(R.string.errors_offline))
                     ),
                     onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onOpenLibrary = {},
-                    onOpenFavorites = { favorites += 1 },
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
+                    onOpenFavorites = { favorites += 1 }
                 )
             }
         }
@@ -631,19 +486,11 @@ class LibraryScreenTest {
         var refreshes = 0
         composeRule.setContent {
             MarinerTheme {
-                LibraryScreen(
+                TestLibrary(
                     state = HomeUiState(
                         state = HomeState.Loaded(HomeContent(hasLibraries = false))
                     ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 },
-                    onOpenLibrary = {},
-                    onOpenFavorites = {},
-                    onOpenCollections = {},
-                    onOpenSmartPlaylists = {},
-                    onOpenGenres = {},
-                    onOpenPeople = {},
-                    onOpenParties = {}
+                    onRefresh = { refreshes += 1 }
                 )
             }
         }
@@ -670,38 +517,9 @@ class LibraryScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    LibraryScreen(
-                        state = HomeUiState(
-                            state = HomeState.Loaded(
-                                HomeContent(
-                                    hasLibraries = true,
-                                    libraries = listOf(
-                                        HomeLibraryUi(
-                                            id = "lib-1",
-                                            name = "أفلام",
-                                            type = "movie",
-                                            typeLabel = context.getString(
-                                                R.string.home_libraryTypeMovie
-                                            ),
-                                            itemCount = 2,
-                                            itemCountLabel = context.getString(
-                                                R.string.common_itemCount,
-                                                2
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        ),
-                        onRetry = {},
-                        onRefresh = {},
-                        onOpenLibrary = {},
-                        onOpenFavorites = { opened += 1 },
-                        onOpenCollections = {},
-                        onOpenSmartPlaylists = {},
-                        onOpenGenres = {},
-                        onOpenPeople = {},
-                        onOpenParties = {}
+                    TestLibrary(
+                        state = loadedState(listOf(library("lib-1", "أفلام", count = 2))),
+                        onOpenFavorites = { opened += 1 }
                     )
                 }
             }

@@ -19,21 +19,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerContrast
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerTypography
-import blue.mariner.mariner.home.HomeContent
-import blue.mariner.mariner.home.HomeLibraryUi
-import blue.mariner.mariner.home.HomeState
-import blue.mariner.mariner.home.HomeUiState
-import blue.mariner.mariner.home.SyntheticMediaArt
-import java.util.concurrent.CopyOnWriteArrayList
+import blue.mariner.mariner.visual.recordArtwork
+import blue.mariner.mariner.visual.resetSearchLibraryArtwork
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,12 +49,7 @@ class LibraryContrastTest {
     private val density: Float = context.resources.displayMetrics.density
 
     @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
+    fun reset() = resetSearchLibraryArtwork()
 
     @Test
     fun `cover scrim protects text over white and black in both embedded themes`() {
@@ -152,31 +141,15 @@ class LibraryContrastTest {
     }
 
     private fun assertRenderedCoverContrast(fontScale: Float) {
-        val requested = CopyOnWriteArrayList<String>()
-        sharedLoader.configure("library-contrast-test") { path, _ ->
-            requested += path
-            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
-        }
+        val requested = sharedLoader.recordArtwork("library-contrast-test")
         val name = "The Extraordinary Chronicle of the Northern Lighthouse Keepers"
         val typeLabel = context.getString(R.string.home_libraryTypeMovie)
         val metadata = context.getString(R.string.common_itemCount, 128)
         val combinedMetadata = listOf(typeLabel, metadata)
             .joinToString(context.getString(R.string.common_listSeparator))
         val coverPath = "/preview/cover-bright-white.png"
-        val library = HomeLibraryUi(
-            id = "lib-bright",
-            name = name,
-            type = "movie",
-            typeLabel = typeLabel,
-            itemCount = 128,
-            itemCountLabel = metadata,
-            coverPath = coverPath
-        )
-        val state = HomeUiState(
-            state = HomeState.Loaded(
-                HomeContent(hasLibraries = true, libraries = listOf(library))
-            )
-        )
+        val library = library("lib-bright", name, count = 128, coverPath = coverPath)
+        val state = loadedState(listOf(library))
         composeRule.setContent {
             val currentDensity = LocalDensity.current
             val content: @Composable () -> Unit = {
@@ -186,18 +159,7 @@ class LibraryContrastTest {
                             .fillMaxSize()
                             .background(MarinerPalette.Background)
                     ) {
-                        LibraryScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenLibrary = {},
-                            onOpenFavorites = {},
-                            onOpenCollections = {},
-                            onOpenSmartPlaylists = {},
-                            onOpenGenres = {},
-                            onOpenPeople = {},
-                            onOpenParties = {}
-                        )
+                        TestLibrary(state = state)
                     }
                 }
             }

@@ -1,8 +1,6 @@
 package blue.mariner.mariner.tv
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -12,7 +10,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.LayoutDirection
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -25,13 +22,9 @@ import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeFocusTarget
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeCardArtTag
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -99,29 +92,7 @@ class TvHomeCardFocusRingTest {
             )
         )
         composeRule.setContent {
-            val content: @androidx.compose.runtime.Composable () -> Unit = {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Home,
-                    showRail = true,
-                    onSelectTab = {},
-                    contentFrame = TvContentFrame.Bleed
-                ) {
-                    TvHomeScreen(
-                        state = state,
-                        onRetry = {},
-                        onRefresh = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
-            if (rtl) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MarinerTheme { content() }
-                }
-            } else {
-                MarinerTheme { content() }
-            }
+            TvTestDirection(rtl) { MarinerTheme { HomeTestShell { HomeTestScreen(state) } } }
         }
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) {

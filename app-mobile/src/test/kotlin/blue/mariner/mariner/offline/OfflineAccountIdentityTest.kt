@@ -1,54 +1,24 @@
 package blue.mariner.mariner.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.offline.DownloadFileTransport
 import blue.mariner.mariner.core.offline.DownloadSessionOwnership
 import blue.mariner.mariner.core.offline.DownloadWorkRuntime
 import blue.mariner.mariner.core.offline.DownloadWorkRuntimeRegistry
-import blue.mariner.mariner.core.offline.OfflineDatabase
-import blue.mariner.mariner.core.offline.OfflineDownloadRepository
-import blue.mariner.mariner.core.offline.OfflineFileStore
 import blue.mariner.mariner.core.offline.OfflineStoragePaths
-import java.io.File
-import java.nio.file.Files
 import javax.inject.Provider
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineAccountIdentityTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var repository: OfflineDownloadRepository
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-identity").toFile()
-        repository = OfflineDownloadRepository(database, OfflineFileStore(root))
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
     @Test
     fun `server key hashes normalized server url and account id uses user id`() {
         val first = OfflineAccountIdentity.serverKey("https://Media.Example.com/mariner/")
@@ -101,7 +71,7 @@ class OfflineAccountIdentityTest {
     }
 
     @Test
-    fun `runtime installer registers a lazy runtime before work executes`() = runTest {
+    fun `runtime installer registers a lazy runtime before work executes`() = gatewayTest {
         val previous = DownloadWorkRuntimeRegistry.current()
         try {
             DownloadWorkRuntimeRegistry.clear()
@@ -131,7 +101,7 @@ class OfflineAccountIdentityTest {
     }
 
     @Test
-    fun `runtime installer installs without touching delegate until accessed`() {
+    fun `runtime installer installs without touching delegate until accessed`() = gatewayTest {
         val previous = DownloadWorkRuntimeRegistry.current()
         try {
             DownloadWorkRuntimeRegistry.clear()

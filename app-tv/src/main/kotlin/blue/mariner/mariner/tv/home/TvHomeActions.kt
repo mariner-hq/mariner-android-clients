@@ -12,14 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,13 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,25 +92,10 @@ internal fun TvHomeHeroAction(
     @DrawableRes iconRes: Int,
     target: TvHomeFocusTarget,
     metrics: TvHomeLayoutMetrics,
-    onFocusRequester: (TvHomeFocusTarget, TvHomeFocusHandle, Boolean) -> Unit,
-    onFocusGained: (TvHomeFocusTarget) -> Unit,
-    onFocusLost: (TvHomeFocusTarget) -> Unit,
-    onDirectionKey: (TvHomeDirection) -> Boolean,
+    focus: TvHomeFocus,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val focus = remember {
-        TvHomeFocusHandle(
-            requester = FocusRequester(),
-            bringIntoView = BringIntoViewRequester()
-        )
-    }
-    DisposableEffect(target, focus) {
-        onDispose {
-            onFocusRequester(target, focus, false)
-            onFocusLost(target)
-        }
-    }
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(percent = 50)
@@ -153,18 +130,7 @@ internal fun TvHomeHeroAction(
     )
     Box(
         modifier = modifier
-            .onGloballyPositioned { onFocusRequester(target, focus, true) }
-            .focusRequester(focus.requester)
-            .bringIntoViewRequester(focus.bringIntoView)
-            .onFocusChanged { focusState ->
-                focused = focusState.isFocused
-                if (focusState.isFocused) {
-                    onFocusGained(target)
-                } else if (!focusState.hasFocus) {
-                    onFocusLost(target)
-                }
-            }
-            .onKeyEvent { event -> handleHomeDirectionKey(event, onDirectionKey) }
+            .tvHomeFocusTarget(target, focus) { focused = it }
             .heightIn(min = metrics.spacing.heroActionMinHeight)
             .clip(shape)
             .background(container, shape)

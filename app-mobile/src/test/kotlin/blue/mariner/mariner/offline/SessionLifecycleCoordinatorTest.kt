@@ -1,15 +1,12 @@
 package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
-import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
-import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionStorageException
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -22,106 +19,85 @@ import org.junit.Test
 class SessionLifecycleCoordinatorTest {
     @Test
     fun `cancelled restore propagates without reporting a maintenance failure`() = runTest {
-        val gateway = OfflineFakeSessionGateway(offlineTestSession())
+        val fixture = OfflineLifecycleFixture(this, offlineTestSession())
         val cancelled = CancellationException()
-        val hooks = RecordingHooks().apply { onRestoreHandler = { throw cancelled } }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+        fixture.hooks.onRestoreHandler = { throw cancelled }
 
-        val result = runCatching { coordinator.onRestoreCompleted() }
+        val result = runCatching { fixture.coordinator.onRestoreCompleted() }
 
         assertEquals(cancelled, result.exceptionOrNull())
-        assertFalse(coordinator.maintenanceNotice.value)
+        assertFalse(fixture.coordinator.maintenanceNotice.value)
     }
 
     @Test
     fun `restore completes once with the current session and ignores duplicate emissions`() =
         runTest {
             val session = offlineTestSession(userId = "user-1")
-            val gateway = OfflineFakeSessionGateway(session)
-            val hooks = RecordingHooks()
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+            val fixture = OfflineLifecycleFixture(this, session)
 
-            coordinator.onRestoreCompleted()
-            coordinator.onSessionChanged(session)
+            fixture.coordinator.onRestoreCompleted()
+            fixture.coordinator.onSessionChanged(session)
 
-            assertEquals(listOf("restore:user-1"), hooks.events)
-            assertEquals(1, hooks.restoreCalls)
-            assertFalse(coordinator.maintenanceNotice.value)
+            assertEquals(listOf("restore:user-1"), fixture.hooks.events)
+            assertEquals(1, fixture.hooks.restoreCalls)
+            assertFalse(fixture.coordinator.maintenanceNotice.value)
         }
 
     @Test
     fun `restore without a session calls on restore null and foreground retries maintenance`() =
         runTest {
-            val gateway = OfflineFakeSessionGateway(null)
-            val hooks = RecordingHooks()
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+            val fixture = OfflineLifecycleFixture(this, null)
 
-            coordinator.onRestoreCompleted()
-            coordinator.onForeground()
+            fixture.coordinator.onRestoreCompleted()
+            fixture.coordinator.onForeground()
 
-            assertEquals(listOf("restore:null", "maintenance:null"), hooks.events)
-            assertEquals(0, gateway.restoreCalls)
+            assertEquals(listOf("restore:null", "maintenance:null"), fixture.hooks.events)
+            assertEquals(0, fixture.gateway.restoreCalls)
         }
 
     @Test
     fun `session signs in and account switch releases playback before switching`() = runTest {
-        val gateway = OfflineFakeSessionGateway(null)
-        val hooks = RecordingHooks()
-        val playback = LocalPlaybackAccess()
-        val events = CopyOnWriteArrayList<String>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            playback.releaseSignals.collect { events += "release" }
-        }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-        coordinator.onRestoreCompleted()
-        hooks.events.clear()
+        val fixture = OfflineLifecycleFixture(this, null)
+        fixture.restore()
 
         val first = offlineTestSession(userId = "user-1")
-        gateway.sessionState.value = first
-        coordinator.onSessionChanged(first)
+        fixture.gateway.sessionState.value = first
+        fixture.coordinator.onSessionChanged(first)
 
-        assertEquals(listOf("signedIn:user-1"), hooks.events)
+        assertEquals(listOf("signedIn:user-1"), fixture.hooks.events)
         testScheduler.runCurrent()
-        assertTrue(events.isEmpty())
+        assertTrue(fixture.releases.isEmpty())
 
         val second = offlineTestSession(userId = "user-2", username = "other")
-        gateway.sessionState.value = second
-        coordinator.onSessionChanged(second)
+        fixture.gateway.sessionState.value = second
+        fixture.coordinator.onSessionChanged(second)
         testScheduler.runCurrent()
 
-        assertEquals(listOf("signedIn:user-1", "switched:user-2"), hooks.events)
-        assertEquals(listOf("release"), events)
+        assertEquals(listOf("signedIn:user-1", "switched:user-2"), fixture.hooks.events)
+        assertEquals(listOf("release"), fixture.releases)
     }
 
     @Test
     fun `sign out clears credentials first then purges captured account locally`() = runTest {
         val session = offlineTestSession(userId = "user-1")
-        val gateway = OfflineFakeSessionGateway(session)
-        val hooks = RecordingHooks()
-        val playback = LocalPlaybackAccess()
-        val releases = CopyOnWriteArrayList<String>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            playback.releaseSignals.collect { releases += "release" }
-        }
+        val fixture = OfflineLifecycleFixture(this, session)
         val order = CopyOnWriteArrayList<String>()
-        hooks.onSignOutHandler = { captured ->
-            assertNull(gateway.sessionState.value)
+        fixture.hooks.onSignOutHandler = { captured ->
+            assertNull(fixture.gateway.sessionState.value)
             assertEquals("user-1", captured?.userId)
             order += "hook:${captured?.userId}"
         }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-        coordinator.onRestoreCompleted()
-        hooks.events.clear()
+        fixture.restore()
 
-        gateway.onSignOut = { order += "gateway" }
-        coordinator.signOut()
+        fixture.gateway.onSignOut = { order += "gateway" }
+        fixture.coordinator.signOut()
         testScheduler.runCurrent()
 
         assertEquals(listOf("hook:user-1", "gateway"), order)
-        assertNull(gateway.sessionState.value)
-        assertEquals(1, gateway.signOutCalls)
-        assertEquals(listOf("release"), releases)
-        assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+        assertNull(fixture.gateway.sessionState.value)
+        assertEquals(1, fixture.gateway.signOutCalls)
+        assertEquals(listOf("release"), fixture.releases)
+        assertEquals(listOf("signOut:user-1", "restore:null"), fixture.hooks.events)
     }
 
     @Test
@@ -129,43 +105,35 @@ class SessionLifecycleCoordinatorTest {
         runTest {
             val first = offlineTestSession(userId = "user-1")
             val second = offlineTestSession(userId = "user-2", username = "other")
-            val gateway = OfflineFakeSessionGateway(first)
-            val hooks = RecordingHooks()
-            val playback = LocalPlaybackAccess()
-            val releases = CopyOnWriteArrayList<String>()
-            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                playback.releaseSignals.collect { releases += "release" }
-            }
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-            coordinator.onRestoreCompleted()
-            hooks.events.clear()
-            val staleFence = checkNotNull(gateway.currentSignOutFence())
+            val fixture = OfflineLifecycleFixture(this, first)
+            fixture.restore()
+            val staleFence = checkNotNull(fixture.gateway.currentSignOutFence())
             val maintenanceStarted = CompletableDeferred<Unit>()
             val releaseMaintenance = CompletableDeferred<Unit>()
-            hooks.onRetryHandler = {
+            fixture.hooks.onRetryHandler = {
                 maintenanceStarted.complete(Unit)
                 releaseMaintenance.await()
             }
 
-            val gating = async { coordinator.onForeground() }
+            val gating = async { fixture.coordinator.onForeground() }
             maintenanceStarted.await()
-            gateway.sessionState.value = second
-            val staleSignOut = async { coordinator.signOut(staleFence) }
+            fixture.gateway.sessionState.value = second
+            val staleSignOut = async { fixture.coordinator.signOut(staleFence) }
             releaseMaintenance.complete(Unit)
             gating.await()
             val accepted = staleSignOut.await()
 
             assertFalse(accepted)
-            assertEquals(0, gateway.signOutCalls)
+            assertEquals(0, fixture.gateway.signOutCalls)
             assertTrue(
-                hooks.events.none {
+                fixture.hooks.events.none {
                     it.startsWith("signOut:") || it == "restore:null"
                 }
             )
-            assertEquals(second, gateway.sessionState.value)
+            assertEquals(second, fixture.gateway.sessionState.value)
             testScheduler.runCurrent()
-            assertTrue(releases.isEmpty())
-            assertFalse(coordinator.maintenanceNotice.value)
+            assertTrue(fixture.releases.isEmpty())
+            assertFalse(fixture.coordinator.maintenanceNotice.value)
         }
 
     @Test
@@ -173,242 +141,202 @@ class SessionLifecycleCoordinatorTest {
         runTest {
             val first = offlineTestSession(userId = "user-1")
             val second = offlineTestSession(userId = "user-2", username = "other")
-            val gateway = OfflineFakeSessionGateway(first)
-            val hooks = RecordingHooks()
-            val playback = LocalPlaybackAccess()
-            val releases = CopyOnWriteArrayList<String>()
-            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                playback.releaseSignals.collect { releases += "release" }
-            }
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-            coordinator.onRestoreCompleted()
-            hooks.events.clear()
-            val staleFence = checkNotNull(gateway.currentSignOutFence())
+            val fixture = OfflineLifecycleFixture(this, first)
+            fixture.restore()
+            val staleFence = checkNotNull(fixture.gateway.currentSignOutFence())
             val signOutStarted = CompletableDeferred<Unit>()
             val releaseSignOut = CompletableDeferred<Unit>()
-            gateway.beforeAcceptSignOut = {
+            fixture.gateway.beforeAcceptSignOut = {
                 signOutStarted.complete(Unit)
                 releaseSignOut.await()
             }
 
-            val signOutResult = async { coordinator.signOut(staleFence) }
+            val signOutResult = async { fixture.coordinator.signOut(staleFence) }
             signOutStarted.await()
-            gateway.sessionState.value = second
+            fixture.gateway.sessionState.value = second
             releaseSignOut.complete(Unit)
             val accepted = signOutResult.await()
 
             assertFalse(accepted)
-            assertEquals(second, gateway.sessionState.value)
+            assertEquals(second, fixture.gateway.sessionState.value)
             assertTrue(
-                hooks.events.none {
+                fixture.hooks.events.none {
                     it.startsWith("signOut:") || it == "restore:null"
                 }
             )
             testScheduler.runCurrent()
-            assertTrue(releases.isEmpty())
-            assertFalse(coordinator.maintenanceNotice.value)
+            assertTrue(fixture.releases.isEmpty())
+            assertFalse(fixture.coordinator.maintenanceNotice.value)
         }
 
     @Test
     fun `cancelled pre-acceptance sign out stays retryable without stuck guard`() = runTest {
         val session = offlineTestSession(userId = "user-1")
-        val gateway = OfflineFakeSessionGateway(session)
-        val hooks = RecordingHooks()
-        val playback = LocalPlaybackAccess()
-        val releases = CopyOnWriteArrayList<String>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            playback.releaseSignals.collect { releases += "release" }
-        }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-        coordinator.onRestoreCompleted()
-        hooks.events.clear()
-        val fence = checkNotNull(gateway.currentSignOutFence())
+        val fixture = OfflineLifecycleFixture(this, session)
+        fixture.restore()
+        val fence = checkNotNull(fixture.gateway.currentSignOutFence())
         val acceptStarted = CompletableDeferred<Unit>()
         val acceptGate = CompletableDeferred<Unit>()
-        gateway.beforeAcceptSignOut = {
+        fixture.gateway.beforeAcceptSignOut = {
             acceptStarted.complete(Unit)
             acceptGate.await()
         }
 
-        val cancelled = async { coordinator.signOut(fence) }
+        val cancelled = async { fixture.coordinator.signOut(fence) }
         acceptStarted.await()
         cancelled.cancel()
         cancelled.join()
 
-        assertEquals(session, gateway.sessionState.value)
-        assertEquals(0, gateway.signOutCalls)
+        assertEquals(session, fixture.gateway.sessionState.value)
+        assertEquals(0, fixture.gateway.signOutCalls)
         assertTrue(
-            hooks.events.none {
+            fixture.hooks.events.none {
                 it.startsWith("signOut:") || it == "restore:null"
             }
         )
         testScheduler.runCurrent()
-        assertTrue(releases.isEmpty())
+        assertTrue(fixture.releases.isEmpty())
 
-        gateway.beforeAcceptSignOut = {}
-        assertTrue(coordinator.signOut(fence))
+        fixture.gateway.beforeAcceptSignOut = {}
+        assertTrue(fixture.coordinator.signOut(fence))
 
-        assertNull(gateway.sessionState.value)
-        assertEquals(1, gateway.signOutCalls)
-        assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+        assertNull(fixture.gateway.sessionState.value)
+        assertEquals(1, fixture.gateway.signOutCalls)
+        assertEquals(listOf("signOut:user-1", "restore:null"), fixture.hooks.events)
         testScheduler.runCurrent()
-        assertEquals(listOf("release"), releases)
+        assertEquals(listOf("release"), fixture.releases)
     }
 
     @Test
     fun `accepted sign out completes local purge and null restore after caller cancellation`() =
         runTest {
             val session = offlineTestSession(userId = "user-1")
-            val gateway = OfflineFakeSessionGateway(session)
-            val hooks = RecordingHooks()
-            val playback = LocalPlaybackAccess()
-            val releases = CopyOnWriteArrayList<String>()
-            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                playback.releaseSignals.collect { releases += "release" }
-            }
+            val fixture = OfflineLifecycleFixture(this, session)
             val hookStarted = CompletableDeferred<Unit>()
             val releaseHook = CompletableDeferred<Unit>()
-            hooks.onSignOutHandler = {
+            fixture.hooks.onSignOutHandler = {
                 hookStarted.complete(Unit)
                 releaseHook.await()
             }
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-            coordinator.onRestoreCompleted()
-            hooks.events.clear()
+            fixture.restore()
 
-            val signOutJob = launch { coordinator.signOut() }
+            val signOutJob = launch { fixture.coordinator.signOut() }
             hookStarted.await()
             signOutJob.cancel()
             releaseHook.complete(Unit)
             signOutJob.join()
 
-            assertNull(gateway.sessionState.value)
-            assertEquals(0, gateway.signOutCalls)
-            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            assertNull(fixture.gateway.sessionState.value)
+            assertEquals(0, fixture.gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), fixture.hooks.events)
             testScheduler.runCurrent()
-            assertEquals(listOf("release"), releases)
+            assertEquals(listOf("release"), fixture.releases)
         }
 
     @Test
     fun `hook failure never crashes or leaks exception text and still signs out`() = runTest {
         val session = offlineTestSession(userId = "user-1")
-        val gateway = OfflineFakeSessionGateway(session)
-        val hooks = RecordingHooks()
-        hooks.onRestoreHandler = { throw IllegalStateException("session-token secret") }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
+        val fixture = OfflineLifecycleFixture(this, session)
+        fixture.hooks.onRestoreHandler = { throw IllegalStateException("session-token secret") }
 
-        coordinator.onRestoreCompleted()
+        fixture.coordinator.onRestoreCompleted()
 
-        assertTrue(coordinator.maintenanceNotice.value)
+        assertTrue(fixture.coordinator.maintenanceNotice.value)
 
-        hooks.onSignOutHandler = { throw IllegalStateException("session-token secret") }
-        coordinator.signOut()
+        fixture.hooks.onSignOutHandler = { throw IllegalStateException("session-token secret") }
+        fixture.coordinator.signOut()
 
-        assertNull(gateway.sessionState.value)
-        assertEquals(1, gateway.signOutCalls)
-        assertTrue(coordinator.maintenanceNotice.value)
-        coordinator.clearMaintenanceNotice()
-        assertFalse(coordinator.maintenanceNotice.value)
+        assertNull(fixture.gateway.sessionState.value)
+        assertEquals(1, fixture.gateway.signOutCalls)
+        assertTrue(fixture.coordinator.maintenanceNotice.value)
+        fixture.coordinator.clearMaintenanceNotice()
+        assertFalse(fixture.coordinator.maintenanceNotice.value)
     }
 
     @Test
     fun `failed local clear still releases purges and surfaces storage error after acceptance`() =
         runTest {
             val session = offlineTestSession(userId = "user-1")
-            val gateway = OfflineFakeSessionGateway(session)
-            gateway.acceptCompletionFailure = SessionStorageException(IOException("storage"))
-            val hooks = RecordingHooks()
-            val playback = LocalPlaybackAccess()
-            val releases = CopyOnWriteArrayList<String>()
-            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                playback.releaseSignals.collect { releases += "release" }
-            }
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-            coordinator.onRestoreCompleted()
-            hooks.events.clear()
+            val fixture = OfflineLifecycleFixture(this, session)
+            fixture.gateway.acceptCompletionFailure =
+                SessionStorageException(IOException("storage"))
+            fixture.restore()
 
-            val error = runCatching { coordinator.signOut() }.exceptionOrNull()
+            val error = runCatching { fixture.coordinator.signOut() }.exceptionOrNull()
 
             assertTrue(error is SessionStorageException)
-            assertNull(gateway.sessionState.value)
-            assertEquals(1, gateway.signOutCalls)
-            assertEquals(listOf("signOut:user-1", "restore:null"), hooks.events.toList())
+            assertNull(fixture.gateway.sessionState.value)
+            assertEquals(1, fixture.gateway.signOutCalls)
+            assertEquals(listOf("signOut:user-1", "restore:null"), fixture.hooks.events)
             testScheduler.runCurrent()
-            assertEquals(listOf("release"), releases)
+            assertEquals(listOf("release"), fixture.releases)
         }
 
     @Test
     fun `incomplete local purge and pending foreground cleanup surface maintenance notice`() =
         runTest {
             val session = offlineTestSession(userId = "user-1")
-            val gateway = OfflineFakeSessionGateway(session)
-            val hooks = RecordingHooks()
-            hooks.onSignOutOutcome = OfflinePurgeOutcome(
+            val fixture = OfflineLifecycleFixture(this, session)
+            fixture.hooks.onSignOutOutcome = OfflinePurgeOutcome(
                 complete = false,
                 localCleanupPending = true
             )
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
-            coordinator.onRestoreCompleted()
+            fixture.coordinator.onRestoreCompleted()
 
-            coordinator.signOut()
+            fixture.coordinator.signOut()
 
-            assertTrue(coordinator.maintenanceNotice.value)
-            hooks.maintenanceSummary = OfflineRetrySummary(pendingPurges = 1, pendingItems = 0)
-            coordinator.onForeground()
-            assertTrue(coordinator.maintenanceNotice.value)
-            hooks.maintenanceSummary = OfflineRetrySummary(0, 0)
-            coordinator.onForeground()
-            assertFalse(coordinator.maintenanceNotice.value)
+            assertTrue(fixture.coordinator.maintenanceNotice.value)
+            fixture.hooks.maintenanceSummary =
+                OfflineRetrySummary(pendingPurges = 1, pendingItems = 0)
+            fixture.coordinator.onForeground()
+            assertTrue(fixture.coordinator.maintenanceNotice.value)
+            fixture.hooks.maintenanceSummary = OfflineRetrySummary(0, 0)
+            fixture.coordinator.onForeground()
+            assertFalse(fixture.coordinator.maintenanceNotice.value)
         }
 
     @Test
     fun `slow hook and slow logout do not block credential clear or local purge`() = runTest {
         val session = offlineTestSession(userId = "user-1")
-        val gateway = OfflineFakeSessionGateway(session)
-        val hooks = RecordingHooks()
+        val fixture = OfflineLifecycleFixture(this, session)
         val logoutStarted = CompletableDeferred<Unit>()
         val releaseLogout = CompletableDeferred<Unit>()
-        gateway.onSignOut = {
+        fixture.gateway.onSignOut = {
             logoutStarted.complete(Unit)
             releaseLogout.await()
         }
         val hookStarted = CompletableDeferred<Unit>()
         val releaseHook = CompletableDeferred<Unit>()
-        hooks.onSignOutHandler = { captured ->
+        fixture.hooks.onSignOutHandler = { captured ->
             assertEquals("user-1", captured?.userId)
-            assertNull(gateway.sessionState.value)
+            assertNull(fixture.gateway.sessionState.value)
             hookStarted.complete(Unit)
             releaseHook.await()
         }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
-        coordinator.onRestoreCompleted()
-        hooks.events.clear()
+        fixture.restore()
 
-        val signOutJob = async { coordinator.signOut() }
+        val signOutJob = async { fixture.coordinator.signOut() }
         hookStarted.await()
-        assertNull(gateway.sessionState.value)
-        assertEquals(0, gateway.signOutCalls)
+        assertNull(fixture.gateway.sessionState.value)
+        assertEquals(0, fixture.gateway.signOutCalls)
         releaseHook.complete(Unit)
         logoutStarted.await()
-        assertEquals(1, gateway.signOutCalls)
+        assertEquals(1, fixture.gateway.signOutCalls)
         releaseLogout.complete(Unit)
         signOutJob.await()
 
-        assertNull(gateway.sessionState.value)
-        assertFalse(coordinator.maintenanceNotice.value)
+        assertNull(fixture.gateway.sessionState.value)
+        assertFalse(fixture.coordinator.maintenanceNotice.value)
     }
 
     @Test
     fun `stale hook failure after account change does not publish notice for new account`() =
         runTest {
-            val gateway = OfflineFakeSessionGateway(null)
-            val hooks = RecordingHooks()
-            val coordinator = SessionLifecycleCoordinator(gateway, hooks, LocalPlaybackAccess())
-            coordinator.onRestoreCompleted()
-            hooks.events.clear()
+            val fixture = OfflineLifecycleFixture(this, null)
+            fixture.restore()
             val firstStarted = CompletableDeferred<Unit>()
             val releaseFirst = CompletableDeferred<Unit>()
-            hooks.onSignedInHandler = { session ->
+            fixture.hooks.onSignedInHandler = { session ->
                 if (session.userId == "user-1") {
                     firstStarted.complete(Unit)
                     releaseFirst.await()
@@ -417,86 +345,31 @@ class SessionLifecycleCoordinatorTest {
             }
 
             val first = offlineTestSession(userId = "user-1")
-            gateway.sessionState.value = first
-            val firstCall = async { coordinator.onSessionChanged(first) }
+            fixture.gateway.sessionState.value = first
+            val firstCall = async { fixture.coordinator.onSessionChanged(first) }
             firstStarted.await()
             val second = offlineTestSession(userId = "user-2", username = "other")
-            gateway.sessionState.value = second
-            val secondCall = async { coordinator.onSessionChanged(second) }
+            fixture.gateway.sessionState.value = second
+            val secondCall = async { fixture.coordinator.onSessionChanged(second) }
             releaseFirst.complete(Unit)
             firstCall.await()
             secondCall.await()
 
-            assertFalse(coordinator.maintenanceNotice.value)
-            assertEquals(listOf("signedIn:user-1", "switched:user-2"), hooks.events.toList())
+            assertFalse(fixture.coordinator.maintenanceNotice.value)
+            assertEquals(listOf("signedIn:user-1", "switched:user-2"), fixture.hooks.events)
         }
 
     @Test
     fun `signed out emission releases playback and purges through restore null hook`() = runTest {
         val session = offlineTestSession(userId = "user-1")
-        val gateway = OfflineFakeSessionGateway(session)
-        val hooks = RecordingHooks()
-        val playback = LocalPlaybackAccess()
-        val releases = CopyOnWriteArrayList<String>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            playback.releaseSignals.collect { releases += "release" }
-        }
-        val coordinator = SessionLifecycleCoordinator(gateway, hooks, playback)
-        coordinator.onRestoreCompleted()
-        hooks.events.clear()
+        val fixture = OfflineLifecycleFixture(this, session)
+        fixture.restore()
 
-        gateway.sessionState.value = null
-        coordinator.onSessionChanged(null)
+        fixture.gateway.sessionState.value = null
+        fixture.coordinator.onSessionChanged(null)
         testScheduler.runCurrent()
 
-        assertEquals(listOf("restore:null"), hooks.events)
-        assertEquals(listOf("release"), releases)
-    }
-
-    private class RecordingHooks : OfflineSessionHooks {
-        val events = CopyOnWriteArrayList<String>()
-        var restoreCalls = 0
-        var onRestoreHandler: suspend (Session?) -> Unit = {}
-        var onSignedInHandler: suspend (Session) -> Unit = {}
-        var onSignOutHandler: suspend (Session?) -> Unit = {}
-        var onRetryHandler: suspend (Session?) -> Unit = {}
-        var onSignOutOutcome: OfflinePurgeOutcome = OfflinePurgeOutcome(complete = true)
-        var maintenanceSummary: OfflineRetrySummary = OfflineRetrySummary(0, 0)
-
-        override suspend fun onRestore(session: Session?): OfflineSessionActivationOutcome {
-            restoreCalls += 1
-            onRestoreHandler(session)
-            events += "restore:${session?.userId}"
-            return activation()
-        }
-
-        override suspend fun onSignedIn(session: Session): OfflineSessionActivationOutcome {
-            events += "signedIn:${session.userId}"
-            onSignedInHandler(session)
-            return activation()
-        }
-
-        override suspend fun onAccountSwitched(session: Session): OfflineSessionActivationOutcome {
-            events += "switched:${session.userId}"
-            return activation()
-        }
-
-        override suspend fun onSignOut(session: Session?): OfflineSessionSignOutOutcome {
-            onSignOutHandler(session)
-            events += "signOut:${session?.userId}"
-            return OfflineSessionSignOutOutcome(onSignOutOutcome)
-        }
-
-        override suspend fun retryPendingMaintenance(session: Session?): OfflineRetrySummary {
-            onRetryHandler(session)
-            events += "maintenance:${session?.userId}"
-            return maintenanceSummary
-        }
-
-        private fun activation(): OfflineSessionActivationOutcome = OfflineSessionActivationOutcome(
-            restore = OfflineRestoreResult(emptyList(), emptyList(), emptyList(), false),
-            retry = OfflineRetrySummary(0, 0),
-            sync = null
-        )
+        assertEquals(listOf("restore:null"), fixture.hooks.events)
+        assertEquals(listOf("release"), fixture.releases)
     }
 }

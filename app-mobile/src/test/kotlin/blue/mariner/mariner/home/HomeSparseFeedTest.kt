@@ -14,7 +14,6 @@ import blue.mariner.mariner.core.api.HomeLibraryRow
 import blue.mariner.mariner.core.api.HomeResponse
 import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.party.samplePartySummary
 import org.junit.Assert.assertEquals
@@ -43,21 +42,13 @@ class HomeSparseFeedTest {
         var refreshes = 0
         var dismissals = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content)
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 },
-                    onOpenLibrary = { openedLibrary = it },
-                    maintenanceNotice = notice,
-                    onDismissMaintenanceNotice = { dismissals += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(content),
+            onRefresh = { refreshes += 1 },
+            onOpenLibrary = { openedLibrary = it },
+            maintenanceNotice = notice,
+            onDismissMaintenanceNotice = { dismissals += 1 }
+        )
 
         assertTrue(content.isEmpty)
         assertTrue(content.hasLibraries)
@@ -104,18 +95,7 @@ class HomeSparseFeedTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h1600dp")
     fun `libraries only guidance is localized in Arabic`() {
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(librariesOnlyContent())
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(loadedHome(librariesOnlyContent()))
 
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
             .assertIsDisplayed()
@@ -136,20 +116,14 @@ class HomeSparseFeedTest {
         )
         var openedParty: String? = null
         val content = mapper.map(HomeResponse())
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content),
-                        partySpotlight = room
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenParty = { openedParty = it }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(content),
+                partySpotlight = room
+            ),
+            onOpenParty = { openedParty = it }
+        )
 
         assertTrue(content.isEmpty)
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
@@ -175,21 +149,15 @@ class HomeSparseFeedTest {
         val content = librariesOnlyContent()
         var openedLibrary: HomeLibraryUi? = null
         var openedParty: String? = null
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content),
-                        partySpotlight = room
-                    ),
-                    onRetry = {},
-                    onRefresh = {},
-                    onOpenLibrary = { openedLibrary = it },
-                    onOpenParty = { openedParty = it }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(content),
+                partySpotlight = room
+            ),
+            onOpenLibrary = { openedLibrary = it },
+            onOpenParty = { openedParty = it }
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
             .assertIsDisplayed()
@@ -219,19 +187,13 @@ class HomeSparseFeedTest {
             creatorName = "Alex"
         )
         val content = librariesOnlyContent()
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(content),
-                        partySpotlight = room
-                    ),
-                    onRetry = {},
-                    onRefresh = {}
-                )
-            }
-        }
+        composeRule.setHome(
+            state = HomeUiState(
+                displayName = "Alex",
+                state = HomeState.Loaded(content),
+                partySpotlight = room
+            )
+        )
 
         assertTrue(content.isEmpty)
         assertTrue(content.libraries.all { it.itemCount > 0 })

@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,18 +31,10 @@ class HomeAccountEntryTest {
     @Test
     fun `home masthead exposes title and visible refresh without duplicate shell controls`() {
         var refreshes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true))
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)),
+            onRefresh = { refreshes += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.search_title)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.account_title)).assertDoesNotExist()
@@ -67,18 +58,10 @@ class HomeAccountEntryTest {
     @Config(qualifiers = "ar-w600dp-h1600dp", fontScale = 1.3f)
     fun `arabic large font keeps home title and refresh reachable`() {
         var refreshes = 0
-        composeRule.setContent {
-            MarinerTheme {
-                HomeScreen(
-                    state = HomeUiState(
-                        displayName = "Alex",
-                        state = HomeState.Loaded(HomeContent(hasLibraries = true))
-                    ),
-                    onRetry = {},
-                    onRefresh = { refreshes += 1 }
-                )
-            }
-        }
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true)),
+            onRefresh = { refreshes += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)

@@ -1,8 +1,5 @@
 package blue.mariner.mariner.offline
 
-import blue.mariner.mariner.core.api.AuthCredentials
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -22,7 +19,7 @@ class SessionRemoteDownloadCleanerTest {
                 server.enqueue(MockResponse.Builder().code(204).build())
                 server.start()
                 val base = server.url("/").toString().trimEnd('/')
-                val gateway = gatewayFor(base)
+                val gateway = offlineGatewayFor(base)
                 val cleaner = SessionRemoteDownloadCleaner(gateway)
                 val key =
                     requireNotNull(
@@ -53,7 +50,7 @@ class SessionRemoteDownloadCleanerTest {
         MockWebServer().use { server ->
             server.start()
             val base = server.url("/").toString().trimEnd('/')
-            val gateway = gatewayFor(base)
+            val gateway = offlineGatewayFor(base)
             gateway.sessionState.value = null
             val cleaner = SessionRemoteDownloadCleaner(gateway)
             assertFalse(cleaner.cleanup("server-key", "user-1", listOf(download("download-1"))))
@@ -79,7 +76,7 @@ class SessionRemoteDownloadCleanerTest {
             server.enqueue(MockResponse.Builder().code(500).build())
             server.start()
             val base = server.url("/").toString().trimEnd('/')
-            val gateway = gatewayFor(base)
+            val gateway = offlineGatewayFor(base)
             val cleaner = SessionRemoteDownloadCleaner(gateway)
             val key =
                 requireNotNull(OfflineAccountIdentity.from(requireNotNull(gateway.session.value)))
@@ -110,7 +107,7 @@ class SessionRemoteDownloadCleanerTest {
             server.enqueue(MockResponse.Builder().code(410).build())
             server.start()
             val base = server.url("/").toString().trimEnd('/')
-            val gateway = gatewayFor(base)
+            val gateway = offlineGatewayFor(base)
             val cleaner = SessionRemoteDownloadCleaner(gateway)
             val key =
                 requireNotNull(OfflineAccountIdentity.from(requireNotNull(gateway.session.value)))
@@ -134,7 +131,7 @@ class SessionRemoteDownloadCleanerTest {
             server.enqueue(MockResponse.Builder().code(204).build())
             server.start()
             val base = server.url("/").toString().trimEnd('/')
-            val gateway = gatewayFor(base)
+            val gateway = offlineGatewayFor(base)
             val cleaner = SessionRemoteDownloadCleaner(gateway)
             val key =
                 requireNotNull(OfflineAccountIdentity.from(requireNotNull(gateway.session.value)))
@@ -150,20 +147,6 @@ class SessionRemoteDownloadCleanerTest {
             assertNull(gateway.sessionState.value)
             assertEquals(1, server.requestCount)
         }
-    }
-
-    private fun gatewayFor(baseUrl: String): OfflineFakeSessionGateway {
-        val gateway = OfflineFakeSessionGateway(offlineTestSession(serverUrl = baseUrl))
-        gateway.client = MarinerApiClient(
-            baseUrl = baseUrl,
-            credentials = AuthCredentialsProvider {
-                gateway.sessionState.value?.let { active ->
-                    AuthCredentials(active.sessionToken, active.deviceToken)
-                }
-            },
-            languageProvider = { "fr-CA" }
-        )
-        return gateway
     }
 
     private fun download(downloadId: String): OfflineDownloadEntity = OfflineDownloadEntity(

@@ -2,52 +2,44 @@ package blue.mariner.mariner.home
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.account.AccountScreen
 import blue.mariner.mariner.account.loadedAccountState
 import blue.mariner.mariner.core.api.HomeResponse
 import blue.mariner.mariner.core.api.MediaLibrary
-import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.discovery.SearchScreen
 import blue.mariner.mariner.discovery.SearchUiState
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
-import blue.mariner.mariner.visual.distinctColors
-import java.io.File
-import java.io.FileOutputStream
+import blue.mariner.mariner.navigation.productionDarkTheme
+import blue.mariner.mariner.navigation.productionLightTheme
+import blue.mariner.mariner.navigation.tooltipBounds
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,80 +69,61 @@ class HomePreviewTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders compact phone portrait home with resume hero and poster shelf`() {
-        val artwork = configureArtwork()
-        val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_phone_compact_normal.png")
+        renderHome()
+        composeRule.capturePreview("home_phone_compact_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w320dp-h568dp")
     fun `renders small compact phone home preview`() {
-        val artwork = configureArtwork()
-        val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_phone_small_normal.png")
+        renderHome()
+        composeRule.capturePreview("home_phone_small_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w891dp-h411dp")
     fun `renders compact landscape home preview`() {
-        val artwork = configureArtwork()
-        val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_phone_landscape_normal.png")
+        renderHome()
+        composeRule.capturePreview("home_phone_landscape_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w600dp-h960dp")
     fun `renders tablet portrait home preview`() {
-        val artwork = configureArtwork()
-        val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_tablet_portrait_normal.png")
+        renderHome()
+        composeRule.capturePreview("home_tablet_portrait_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `renders tablet landscape home preview`() {
-        val artwork = configureArtwork()
-        val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_tablet_landscape_normal.png")
+        renderHome()
+        composeRule.capturePreview("home_tablet_landscape_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders scrolled home shelves and library covers preview`() {
-        val artwork = configureArtwork()
         val state = previewState()
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        val artwork = renderHome(state)
         composeRule.onNodeWithTag("home-feed").performScrollToIndex(2)
         artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_phone_shelves_normal.png")
+        composeRule.capturePreview("home_phone_shelves_normal.png")
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp", fontScale = 2f)
     fun `renders Arabic RTL full shell home preview at 200 percent text`() {
-        val artwork = configureArtwork()
         val state = previewState(arabic = true)
-        setHome(state, fontScale = 2f, rtl = true)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, fontScale = 2f, rtl = true)
         composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
-        capturePreview("home_phone_rtl_text_200.png")
+        composeRule.capturePreview("home_phone_rtl_text_200.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
     fun `renders compact phone full shell preview with Search destination`() {
-        setShell(
+        composeRule.setPreviewShell(
             fontScale = 2f,
             selected = PrimaryDestination.Search
         ) {
@@ -168,13 +141,26 @@ class HomePreviewTest {
         }
         composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
         composeRule.onNodeWithTag("search-discovery").assertIsDisplayed()
-        capturePreview("home_phone_compact_full_shell_non_home.png", minDistinctColors = 6)
+        composeRule.capturePreview(
+            "home_phone_compact_full_shell_non_home.png",
+            minDistinctColors = 6
+        )
     }
 
     @Test
     @Config(qualifiers = "fr-w411dp-h891dp")
     fun `renders tall phone full shell preview with Account destination and long labels`() {
-        setShell(
+        // Keep the preview's system bars when a later decor traversal dispatches
+        // Robolectric's empty insets. The listener lives with this test activity.
+        val inset = (24f * density).toInt()
+        val host = composeRule.activity.findViewById<View>(android.R.id.content)
+        var bars: WindowInsets? = null
+        host.setOnApplyWindowInsetsListener { _, insets ->
+            val system = insets.getInsets(WindowInsets.Type.systemBars())
+            if (system.top == inset && system.bottom == inset) bars = insets
+            bars ?: insets
+        }
+        composeRule.setPreviewShell(
             fontScale = 1f,
             selected = PrimaryDestination.Account
         ) {
@@ -185,13 +171,37 @@ class HomePreviewTest {
         }
         composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
-        capturePreview("home_phone_tall_full_shell_non_home.png")
+        composeRule.runOnUiThread { composeRule.activity.window.decorView.requestApplyInsets() }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNode(
+            hasText(context.getString(R.string.account_title)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val surface = composeRule.onNodeWithTag("primary-navigation-surface")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Account title inside status bar: $title", title.top >= root.top + inset)
+        assertEquals(
+            "Account navigation inset",
+            inset + MarinerSpacing.sm.value * density,
+            root.bottom - surface.bottom,
+            1f
+        )
+        composeRule.runOnUiThread { composeRule.activity.window.decorView.invalidate() }
+        val image = composeRule.capturePreview("home_phone_tall_full_shell_non_home.png")
+        // A stale pre-inset frame can lag the semantics by a traversal.
+        val background = image.getPixel(0, 0)
+        for (y in 0 until inset) {
+            assertTrue(
+                "Account content drawn under the status bar at y=$y",
+                (0 until image.width).all { x -> image.getPixel(x, y) == background }
+            )
+        }
     }
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders episode hero with remaining time and long title preview`() {
-        val artwork = configureArtwork()
         val loaded = previewState().state as HomeState.Loaded
         val episode = loaded.content.continueWatching.single().copy(
             title = "The Extraordinary Chronicle of the Last Lighthouse Keeper " +
@@ -207,35 +217,31 @@ class HomePreviewTest {
                 content = loaded.content.copy(continueWatching = listOf(episode))
             )
         )
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state)
         composeRule.onNodeWithText(context.getString(R.string.home_minutesLeft, 45))
             .assertIsDisplayed()
-        capturePreview("home_phone_episode_hero_remaining_long_title.png")
+        composeRule.capturePreview("home_phone_episode_hero_remaining_long_title.png")
     }
 
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h600dp", fontScale = 2f)
     fun `renders tablet landscape RTL home preview at 200 percent text`() {
-        val artwork = configureArtwork()
         val state = previewState(arabic = true)
-        setHome(state, fontScale = 2f, rtl = true)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
-        capturePreview("home_tablet_rtl_landscape_text_200.png")
+        renderHome(state, fontScale = 2f, rtl = true)
+        composeRule.capturePreview("home_tablet_rtl_landscape_text_200.png")
     }
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders missing artwork fallback home preview`() {
-        setHome(previewState(withArtwork = false), fontScale = 1f)
+        composeRule.setHomePreview(previewState(withArtwork = false), fontScale = 1f)
         composeRule.waitForIdle()
-        capturePreview("home_phone_fallback_normal.png")
+        composeRule.capturePreview("home_phone_fallback_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
     fun `renders libraries only guidance preview`() {
-        val artwork = configureArtwork()
         val mapped = HomeContentMapper(context).map(
             HomeResponse(
                 libraries = listOf(
@@ -260,8 +266,7 @@ class HomePreviewTest {
             displayName = "Alex",
             state = HomeState.Loaded(content)
         )
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state)
         composeRule.onNodeWithTag("home-empty-guidance").assertIsDisplayed()
         composeRule.onNodeWithTag("home-feed").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
@@ -280,13 +285,12 @@ class HomePreviewTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyNoItems))
             .assertDoesNotExist()
-        capturePreview("home_phone_libraries_only_normal.png")
+        composeRule.capturePreview("home_phone_libraries_only_normal.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
     fun `renders active party with empty media guidance preview`() {
-        val artwork = configureArtwork()
         val content = HomeContentMapper(context).map(HomeResponse())
         val state = HomeUiState(
             displayName = "Alex",
@@ -301,28 +305,24 @@ class HomePreviewTest {
                 createdByName = "Alex"
             )
         )
-        setHome(state, fontScale = 1f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state)
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyNoLibraries))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle))
             .assertDoesNotExist()
-        capturePreview("home_phone_party_empty_normal.png", minDistinctColors = 8)
+        composeRule.capturePreview("home_phone_party_empty_normal.png", minDistinctColors = 8)
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-320dpi")
     fun `renders production server dark contrast-safe resume preview`() {
-        val artwork = configureArtwork()
         val state = previewState()
-        setHome(state, fontScale = 1f)
-        applyTheme(productionDarkTheme())
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, theme = productionDarkTheme())
         composeRule.onNodeWithTag("home-spotlight-play").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-details").assertIsDisplayed()
-        capturePreview(
+        composeRule.capturePreview(
             "home_phone_360x640_production_dark_resume.png",
             expectedWidth = 720,
             expectedHeight = 1280
@@ -332,14 +332,11 @@ class HomePreviewTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-320dpi")
     fun `renders production server light contrast-safe resume preview`() {
-        val artwork = configureArtwork()
         val state = previewState()
-        setHome(state, fontScale = 1f)
-        applyTheme(productionLightTheme())
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, theme = productionLightTheme())
         composeRule.onNodeWithTag("home-spotlight-play").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-details").assertIsDisplayed()
-        capturePreview(
+        composeRule.capturePreview(
             "home_phone_360x640_production_light_resume.png",
             expectedWidth = 720,
             expectedHeight = 1280
@@ -349,7 +346,6 @@ class HomePreviewTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-320dpi")
     fun `renders long title normal scale hero with full title and actions preview`() {
-        val artwork = configureArtwork()
         val loaded = previewState().state as HomeState.Loaded
         val longTitle = "Soft Light on the Eastern Harbor and the Long Road Beyond the Salt Gardens"
         val hero = loaded.content.continueWatching.single().copy(
@@ -366,9 +362,7 @@ class HomePreviewTest {
                 content = loaded.content.copy(continueWatching = listOf(hero))
             )
         )
-        setHome(state, fontScale = 1f)
-        applyTheme(productionDarkTheme())
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, theme = productionDarkTheme())
         composeRule.onNodeWithText(longTitle).assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-play").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-details").assertIsDisplayed()
@@ -384,7 +378,7 @@ class HomePreviewTest {
         val details = composeRule.onNodeWithTag("home-spotlight-details")
             .fetchSemanticsNode()
             .boundsInRoot
-        writeMeasurements(
+        writeHomeMeasurements(
             "measurements-long-title.json",
             mapOf(
                 "screen_px" to listOf(root.width, root.height),
@@ -400,7 +394,7 @@ class HomePreviewTest {
                 "title_overlap_actions" to (title.bottom > play.top + 1f)
             )
         )
-        capturePreview(
+        composeRule.capturePreview(
             "home_phone_360x640_long_title_normal.png",
             expectedWidth = 720,
             expectedHeight = 1280
@@ -410,16 +404,13 @@ class HomePreviewTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp-320dpi", fontScale = 2f)
     fun `renders Arabic 200 percent contrast-safe actions preview`() {
-        val artwork = configureArtwork()
         val state = previewState(arabic = true)
-        setHome(state, fontScale = 2f, rtl = true)
-        applyTheme(productionDarkTheme())
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, fontScale = 2f, rtl = true, theme = productionDarkTheme())
         composeRule.onNodeWithTag("home-spotlight-details").performScrollTo()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home-spotlight-play").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-details").assertIsDisplayed()
-        capturePreview(
+        composeRule.capturePreview(
             "home_phone_360x640_arabic_200_actions.png",
             expectedWidth = 720,
             expectedHeight = 1280
@@ -429,76 +420,78 @@ class HomePreviewTest {
     @Test
     @Config(qualifiers = "en-w360dp-h640dp-320dpi", fontScale = 2f)
     fun `renders adaptive 200 percent selected title and downloads tooltip preview`() {
-        val artwork = configureArtwork()
         val state = previewState()
-        setHome(state, fontScale = 2f)
-        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        renderHome(state, fontScale = 2f)
         composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val titleBounds = composeRule.onNodeWithTag("primary-navigation-selected-title")
             .fetchSemanticsNode()
             .boundsInRoot
         val downloads = context.getString(R.string.downloads_title)
-        composeRule.onNodeWithTag("nav-tab-Downloads").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        val tooltipNode = composeRule.onNodeWithText(downloads)
-        tooltipNode.assertIsDisplayed()
-        val tooltipSemantics = tooltipNode.fetchSemanticsNode()
-        val tooltipPosition = tooltipSemantics.positionOnScreen
-        val tooltipBounds = androidx.compose.ui.geometry.Rect(
-            left = tooltipPosition.x,
-            top = tooltipPosition.y,
-            right = tooltipPosition.x + tooltipSemantics.size.width,
-            bottom = tooltipPosition.y + tooltipSemantics.size.height
-        )
-        writeMeasurements(
-            "measurements-tooltip.json",
-            mapOf(
-                "screen_px" to listOf(root.width, root.height),
-                "selected_title_bounds_px" to boundsList(titleBounds),
-                "tooltip_bounds_px" to boundsList(tooltipBounds),
-                "overlaps_selected_title" to (tooltipBounds.bottom > titleBounds.top + 1f),
-                "gap_above_selected_title_px" to (titleBounds.top - tooltipBounds.bottom)
+        val tab = composeRule.onNodeWithTag("nav-tab-Downloads")
+        val idle = tab.captureToImage().asAndroidBitmap()
+        // Capture the sustained press, not a random frame of the release fade.
+        tab.performTouchInput { down(center) }
+        try {
+            composeRule.mainClock.advanceTimeBy(
+                ViewConfiguration.getLongPressTimeout().toLong() + 1
             )
-        )
-        capturePreview(
-            "home_phone_360x640_adaptive_200_selected_title.png",
-            expectedWidth = 720,
-            expectedHeight = 1280
-        )
-        captureNodePreview(
-            tag = null,
-            text = downloads,
-            name = "home_phone_360x640_tooltip_downloads_popup.png"
-        )
+            composeRule.waitForIdle()
+            awaitPressedTab(tab, idle)
+            val tooltipBounds = composeRule.tooltipBounds(downloads)
+            writeHomeMeasurements(
+                "measurements-tooltip.json",
+                mapOf(
+                    "screen_px" to listOf(root.width, root.height),
+                    "selected_title_bounds_px" to boundsList(titleBounds),
+                    "tooltip_bounds_px" to boundsList(tooltipBounds),
+                    "overlaps_selected_title" to (tooltipBounds.bottom > titleBounds.top + 1f),
+                    "gap_above_selected_title_px" to (titleBounds.top - tooltipBounds.bottom)
+                )
+            )
+            composeRule.capturePreview(
+                "home_phone_360x640_adaptive_200_selected_title.png",
+                expectedWidth = 720,
+                expectedHeight = 1280
+            )
+            composeRule.captureTooltipPreview(
+                text = downloads,
+                name = "home_phone_360x640_tooltip_downloads_popup.png"
+            )
+        } finally {
+            tab.performTouchInput { up() }
+        }
     }
 
-    private fun configureArtwork(): PreviewArtworkBarrier =
-        PreviewArtworkBarrier(sharedLoader).configure("home-preview")
+    private fun awaitPressedTab(tab: SemanticsNodeInteraction, idle: Bitmap) {
+        // The native ripple runs on RenderThread, outside the Compose test clock.
+        // Invalidate before each sample or PixelCopy can return the same stale frame.
+        var previous = idle
+        var stableFrames = 0
+        composeRule.waitUntil("Downloads ripple visible and stable", 5_000) {
+            composeRule.runOnUiThread { composeRule.activity.window.decorView.invalidate() }
+            val frame = tab.captureToImage().asAndroidBitmap()
+            val x = frame.width / 2
+            val y = frame.height / 6
+            val pressed = frame.getPixel(x, y) != idle.getPixel(x, y)
+            stableFrames = if (pressed && frame.sameAs(previous)) stableFrames + 1 else 0
+            previous = frame
+            stableFrames >= 3
+        }
+    }
 
-    private fun productionDarkTheme(): MarinerThemeSnapshot = MarinerThemeSnapshot.from(
-        ResolvedTheme(
-            id = "production-server-dark",
-            name = "Production Server Dark",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
-    )
-
-    private fun productionLightTheme(): MarinerThemeSnapshot = MarinerThemeSnapshot.from(
-        ResolvedTheme(
-            id = "production-server-light",
-            name = "Production Server Light",
-            tokens = mapOf(
-                "color-scheme" to "light",
-                "background" to "#f8fafc",
-                "on-primary" to "#ffffff"
-            )
-        )
-    )
+    private fun renderHome(
+        state: HomeUiState = previewState(),
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+        theme: MarinerThemeSnapshot? = null
+    ): PreviewArtworkBarrier {
+        val artwork = PreviewArtworkBarrier(sharedLoader).configure("home-preview")
+        composeRule.setHomePreview(state, fontScale, rtl)
+        if (theme != null) applyTheme(theme)
+        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        return artwork
+    }
 
     private fun applyTheme(snapshot: MarinerThemeSnapshot) {
         composeRule.runOnUiThread {
@@ -507,156 +500,12 @@ class HomePreviewTest {
         composeRule.waitForIdle()
     }
 
-    private fun capturePreview(
-        name: String,
-        minDistinctColors: Int = 12,
-        expectedWidth: Int? = null,
-        expectedHeight: Int? = null
-    ) {
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
-        val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        writePreview(name, image)
-        expectedWidth?.let { width ->
-            assertTrue(
-                "preview $name width ${image.width}",
-                image.width == width
-            )
-        }
-        expectedHeight?.let { height ->
-            assertTrue(
-                "preview $name height ${image.height}",
-                image.height == height
-            )
-        }
-        assertTrue(
-            "preview $name must contain rendered artwork",
-            distinctColors(image) >= minDistinctColors
-        )
-    }
-
-    private fun captureNodePreview(tag: String?, text: String, name: String) {
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
-        val node = if (tag != null) {
-            composeRule.onNodeWithTag(tag)
-        } else {
-            composeRule.onNodeWithText(text)
-        }
-        val image = node.captureToImage().asAndroidBitmap()
-        writePreview(name, image)
-    }
-
     private fun boundsList(bounds: androidx.compose.ui.geometry.Rect): List<Float> = listOf(
         bounds.left,
         bounds.top,
         bounds.right,
         bounds.bottom
     )
-
-    private fun writeMeasurements(name: String, values: Map<String, Any>) {
-        val directory = File("build/outputs/home-previews").apply { mkdirs() }
-        val body = values.entries.joinToString(",\n") { (key, value) ->
-            val encoded = when (value) {
-                is String -> "\"$value\""
-                is List<*> -> value.joinToString(prefix = "[", postfix = "]") { item ->
-                    when (item) {
-                        is String -> "\"$item\""
-                        else -> item.toString()
-                    }
-                }
-                else -> value.toString()
-            }
-            "  \"$key\": $encoded"
-        }
-        File(directory, name).writeText("{\n$body\n}\n")
-    }
-
-    private fun writePreview(name: String, image: Bitmap) {
-        val directory = File("build/outputs/home-previews").apply { mkdirs() }
-        val file = File(directory, name)
-        FileOutputStream(file).use { output ->
-            assertTrue(
-                "preview $name must encode",
-                image.compress(Bitmap.CompressFormat.PNG, 100, output)
-            )
-        }
-        assertTrue("preview $name must be populated", image.width > 0 && image.height > 0)
-        assertTrue("preview $name must exist", file.length() > 0L)
-    }
-
-    private fun setHome(
-        state: HomeUiState,
-        fontScale: Float,
-        rtl: Boolean = false,
-        selected: PrimaryDestination = PrimaryDestination.Home
-    ) {
-        setShell(
-            fontScale = fontScale,
-            rtl = rtl,
-            selected = selected
-        ) {
-            HomeScreen(
-                state = state,
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
-    }
-
-    private fun setShell(
-        fontScale: Float,
-        rtl: Boolean = false,
-        selected: PrimaryDestination = PrimaryDestination.Home,
-        content: @Composable () -> Unit
-    ) {
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val themedContent: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = DiscoveryNavigationState(selected = selected),
-                                onSelectTab = {}
-                            ) {
-                                content()
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    themedContent()
-                }
-            } else {
-                themedContent()
-            }
-        }
-        composeRule.applyInsets()
-        composeRule.waitForIdle()
-    }
 
     private fun previewState(arabic: Boolean = false, withArtwork: Boolean = true): HomeUiState {
         fun art(path: String): String? = if (withArtwork) "/preview/$path" else null

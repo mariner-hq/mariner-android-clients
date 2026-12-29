@@ -1,12 +1,9 @@
 package blue.mariner.mariner.downloads
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,14 +23,15 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class DownloadsPollingTest {
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private fun createViewModel(gateway: FakeOfflineDownloadsGateway, session: FakeSessionGateway) =
+        downloadsViewModel(gateway, session, CoroutineDownloadsRefreshTicker(2_000L))
 
     @Test
     fun `active preparation polls on virtual interval and stops on background`() = pollingTest {
         val gateway = FakeOfflineDownloadsGateway()
         gateway.rows.value = listOf(activePreparing())
         val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session, CoroutineDownloadsRefreshTicker(2_000L))
+        val viewModel = createViewModel(gateway, session)
         runCurrent()
         assertEquals(1, gateway.syncRequests.size)
 
@@ -148,20 +146,6 @@ class DownloadsPollingTest {
     private fun activePreparing() = sampleDownloadEntity(
         localState = DownloadLocalState.QUEUED,
         serverStatus = DownloadServerStatus.PREPARING
-    )
-
-    private fun createViewModel(
-        gateway: FakeOfflineDownloadsGateway,
-        session: FakeSessionGateway,
-        ticker: DownloadsRefreshTicker = CoroutineDownloadsRefreshTicker(2_000L)
-    ): DownloadsViewModel = DownloadsViewModel(
-        sessionGateway = session,
-        downloadsGateway = gateway,
-        contentMapper = DownloadsContentMapper(context),
-        errorMessages = MarinerErrorMessages(context),
-        refreshTicker = ticker,
-        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-        context = context
     )
 
     private fun pollingTest(block: suspend TestScope.() -> Unit) = runTest {

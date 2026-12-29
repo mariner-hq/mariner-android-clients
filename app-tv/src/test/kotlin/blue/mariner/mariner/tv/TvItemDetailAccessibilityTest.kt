@@ -7,17 +7,12 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
-import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
-import blue.mariner.mariner.tv.discovery.TvMetadataUi
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,30 +57,16 @@ class TvItemDetailAccessibilityTest {
 
     private fun loadedState(
         missing: Boolean = false,
-        title: String = "Arrival",
-        overview: String? = "A linguist meets visitors.",
-        metadata: List<TvMetadataUi>? = null
+        overview: String = "A linguist meets visitors."
     ): TvItemDetailState.Loaded {
-        val mapper = TvDiscoveryMapper(context)
-        val detail = sampleTvItemDetail(missing = missing).copy(
-            title = title,
-            overview = overview
-        )
-        val mapped = mapper.itemDetail(detail)
-        return TvItemDetailState.Loaded(
-            mapped.copy(metadata = metadata ?: mapped.metadata)
-        )
+        val detail = sampleTvItemDetail(missing = missing).copy(overview = overview)
+        return TvItemDetailState.Loaded(TvDiscoveryMapper(context).itemDetail(detail))
     }
 
     private fun setDetail(state: TvItemDetailState) {
         composeRule.setContent {
             MarinerTheme {
-                TvItemDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onPlay = { _, _ -> }
-                )
+                DetailTestScreen(state)
             }
         }
         composeRule.waitForIdle()
@@ -193,8 +174,7 @@ class TvItemDetailAccessibilityTest {
         )
         setDetail(state)
 
-        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionDown)
 
         val nodes = platformNodes(composeRule.activity.window.decorView)
         val readingLabel = context.getString(R.string.tvDetail_readingArea)
@@ -204,8 +184,7 @@ class TvItemDetailAccessibilityTest {
         assertFalse(reading.clickable)
         assertTrue(nodes.any { it.text == state.detail.overview })
 
-        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
+        composeRule.pressFocused(Key.DirectionUp)
         val restoredNodes = platformNodes(composeRule.activity.window.decorView)
         assertTrue(restoredNodes.any { it.text == state.detail.title })
         val playText = restoredNodes.first { it.text == context.getString(R.string.tvDetail_play) }

@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +24,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -40,15 +37,11 @@ import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeShelfTitleTag
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -173,36 +166,11 @@ class TvHomeInstalledFixesTest {
     }
 
     private fun setShellHome(homeState: TvHomeUiState, rtl: Boolean = false) {
-        composeRule.setContent {
-            val content: @Composable () -> Unit = {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Home,
-                    showRail = true,
-                    onSelectTab = {},
-                    contentFrame = TvContentFrame.Bleed
-                ) {
-                    TvHomeScreen(
-                        state = homeState,
-                        onRetry = {},
-                        onRefresh = {},
-                        onOpenItem = {},
-                        onOpenShow = {}
-                    )
-                }
-            }
+        composeRule.setSettledHome {
             MarinerTheme {
-                if (rtl) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        content()
-                    }
-                } else {
-                    content()
-                }
+                TvTestDirection(rtl) { HomeTestShell { HomeTestScreen(homeState) } }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
     }
 
     private fun assertShelfHeadingWholeInsideSafeOrBelowFold(shelfKey: String, label: String) {
@@ -227,44 +195,6 @@ class TvHomeInstalledFixesTest {
                 insideSafe || belowFold
             )
         }
-    }
-
-    private fun assertShelfHeadingInsideSafe(shelfKey: String, label: String) {
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val safe = fivePercentSafeCrop(root)
-        val nodes = composeRule.onAllNodesWithTag(
-            tvHomeShelfTitleTag(shelfKey),
-            useUnmergedTree = true
-        ).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
-        assertTrue("shelf heading '$label' must be visible after landing", nodes.isNotEmpty())
-        val density = composeRule.density.density
-        nodes.forEach { node ->
-            val bounds = node.boundsInRoot
-            val topDp = bounds.top / density
-            val bottomDp = bounds.bottom / density
-            assertTrue(
-                "shelf heading '$label' must be whole inside 5% after landing: " +
-                    "top=$topDp bottom=$bottomDp safe=$safe",
-                topDp >= safe.top - 1f && bottomDp <= safe.bottom + 1f
-            )
-        }
-    }
-
-    private fun press(tag: String, key: Key) {
-        composeRule.onNodeWithTag(tag).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun pressText(text: String, key: Key) {
-        composeRule.onNodeWithText(text).performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun navigateToContinueShelf() {
-        press(TV_HOME_PLAY_TEST_TAG, Key.DirectionDown)
-        composeRule.onNodeWithText("Arrival").assertIsFocused()
-        pressText("Arrival", Key.DirectionDown)
-        composeRule.onNodeWithText("The Last Lighthouse").assertIsFocused()
     }
 
     @Test
@@ -299,8 +229,8 @@ class TvHomeInstalledFixesTest {
         composeRule.onNodeWithText(notice).assertIsDisplayed()
         assertShelfHeadingWholeInsideSafeOrBelowFold("featured", "Featured")
         assertShelfHeadingWholeInsideSafeOrBelowFold("continue", "Continue watching")
-        navigateToContinueShelf()
-        assertShelfHeadingInsideSafe("continue", "Continue watching")
+        composeRule.navigateToContinueShelf("The Last Lighthouse")
+        composeRule.assertShelfHeadingInsideSafe("continue", "Continue watching")
         composeRule.onNodeWithText("The Last Lighthouse").assertIsDisplayed()
     }
 
@@ -312,8 +242,8 @@ class TvHomeInstalledFixesTest {
         composeRule.onNodeWithText(longTitle).assertIsDisplayed()
         assertShelfHeadingWholeInsideSafeOrBelowFold("featured", "Featured")
         assertShelfHeadingWholeInsideSafeOrBelowFold("continue", "Continue watching")
-        navigateToContinueShelf()
-        assertShelfHeadingInsideSafe("continue", "Continue watching")
+        composeRule.navigateToContinueShelf("The Last Lighthouse")
+        composeRule.assertShelfHeadingInsideSafe("continue", "Continue watching")
         composeRule.onNodeWithText("The Last Lighthouse").assertIsDisplayed()
     }
 
@@ -326,8 +256,8 @@ class TvHomeInstalledFixesTest {
         composeRule.onNodeWithText(notice).assertIsDisplayed()
         assertShelfHeadingWholeInsideSafeOrBelowFold("featured", "Featured")
         assertShelfHeadingWholeInsideSafeOrBelowFold("continue", "Continue watching")
-        navigateToContinueShelf()
-        assertShelfHeadingInsideSafe("continue", "Continue watching")
+        composeRule.navigateToContinueShelf("The Last Lighthouse")
+        composeRule.assertShelfHeadingInsideSafe("continue", "Continue watching")
     }
 
     @Test
@@ -521,34 +451,18 @@ class TvHomeInstalledFixesTest {
             )
         )
         val requested = configureBrightArtwork()
-        composeRule.setContent {
+        composeRule.setSettledHome {
             MarinerTheme {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                 ) {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        TvHomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
+                    HomeTestShell { HomeTestScreen(state) }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
         composeRule.waitForArtwork(requested)
-        press(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
+        composeRule.pressHomeTag(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
         composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         val loading = context.getString(R.string.tvCommon_loadingAccessibility)
         composeRule.onNodeWithText(loading, useUnmergedTree = true).assertIsDisplayed()
@@ -684,31 +598,15 @@ class TvHomeInstalledFixesTest {
             )
         )
         val requested = configureBrightArtwork()
-        composeRule.setContent {
+        composeRule.setSettledHome {
             MarinerTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        TvHomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
+                    HomeTestShell { HomeTestScreen(state) }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
         composeRule.waitForArtwork(requested)
-        press(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
+        composeRule.pressHomeTag(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
         composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         val idleBounds = composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG)
             .getUnclippedBoundsInRoot()
@@ -769,31 +667,15 @@ class TvHomeInstalledFixesTest {
                 isRefreshing = true
             )
         )
-        composeRule.setContent {
+        composeRule.setSettledHome {
             MarinerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {},
-                        contentFrame = TvContentFrame.Bleed
-                    ) {
-                        TvHomeScreen(
-                            state = state,
-                            onRetry = {},
-                            onRefresh = {},
-                            onOpenItem = {},
-                            onOpenShow = {}
-                        )
-                    }
+                    HomeTestShell { HomeTestScreen(state) }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
         composeRule.waitForArtwork(requested)
-        press(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
+        composeRule.pressHomeTag(TV_HOME_PLAY_TEST_TAG, Key.DirectionUp)
         composeRule.onNodeWithTag(TV_HOME_REFRESH_TEST_TAG).assertIsFocused()
         val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
         assertTitleBackgroundContrast(image, longTitle, minimum = 4.5f)

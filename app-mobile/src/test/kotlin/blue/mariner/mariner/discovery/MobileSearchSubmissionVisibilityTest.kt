@@ -1,7 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +9,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,7 +17,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,7 +26,6 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -41,7 +36,6 @@ import blue.mariner.mariner.visual.applyInsets
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,13 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class MobileSearchSubmissionVisibilityTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val density: Float = context.resources.displayMetrics.density
-
+internal class MobileSearchSubmissionVisibilityTest : SearchImeFixture() {
     private enum class SubmitPath { Button, Ime }
 
     private class RecordingKeyboardController : SoftwareKeyboardController {
@@ -139,34 +127,18 @@ class MobileSearchSubmissionVisibilityTest {
                             navState.value = navState.value.copy(selected = tab)
                         }
                     ) {
-                        SearchScreen(
+                        TestSearch(
                             state = harness.uiState,
                             onQueryChange = harness::onQueryChange,
                             onSubmit = harness::submit,
-                            onRetry = {},
-                            onLoadMore = {},
-                            onSuggestionClick = {},
                             onBack = null,
-                            onOpenItem = { harness.openedItems += it },
-                            onOpenShow = {}
+                            onOpenItem = { harness.openedItems += it }
                         )
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-    }
-
-    private fun selectionOf(tag: String): TextRange {
-        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-        return node.config.getOrNull(SemanticsProperties.TextSelectionRange)
-            ?: throw AssertionError("Text selection range missing on $tag")
-    }
-
-    private fun editableTextOf(tag: String): String {
-        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-        return node.config.getOrNull(SemanticsProperties.EditableText)?.text
-            ?: throw AssertionError("Editable text missing on $tag")
     }
 
     private fun contentViewport(statusDp: Int, navigationDp: Int, useRail: Boolean): Rect {
@@ -217,11 +189,11 @@ class MobileSearchSubmissionVisibilityTest {
         field.performTextInput("the")
         composeRule.waitForIdle()
         assertEquals("$trace query while typing", "the", harness.uiState.query)
-        assertEquals("$trace editable text while typing", "the", editableTextOf("search-field"))
+        assertEquals("$trace editable text while typing", "the", searchText)
         assertEquals(
             "$trace selection while typing",
             TextRange(3, 3),
-            selectionOf("search-field")
+            searchSelection
         )
         field.assertIsFocused()
     }
@@ -257,12 +229,12 @@ class MobileSearchSubmissionVisibilityTest {
             assertEquals(
                 "$frameTrace editable text retained",
                 "the",
-                editableTextOf("search-field")
+                searchText
             )
             assertEquals(
                 "$frameTrace selection retained",
                 TextRange(3, 3),
-                selectionOf("search-field")
+                searchSelection
             )
             assertEquals("$frameTrace single submit", 1, harness.submits)
             assertEquals("$frameTrace keyboard hidden once", 1, keyboard.hideCalls)
@@ -340,7 +312,7 @@ class MobileSearchSubmissionVisibilityTest {
         assertEquals(
             "$trace editable text retained after submit",
             "the",
-            editableTextOf("search-field")
+            searchText
         )
         assertEquals(
             "$trace loading state submitted",
@@ -399,12 +371,12 @@ class MobileSearchSubmissionVisibilityTest {
         assertEquals(
             "$trace immediate re-edit updates text",
             "them",
-            editableTextOf("search-field")
+            searchText
         )
         assertEquals(
             "$trace immediate re-edit selection",
             TextRange(4, 4),
-            selectionOf("search-field")
+            searchSelection
         )
         assertEquals(
             "$trace re-edit clears stale results",
@@ -525,8 +497,8 @@ class MobileSearchSubmissionVisibilityTest {
         composeRule.applyInsets(statusDp = 24, navigationDp = 0, imeDp = 299)
         field.performTextInput("   ")
         composeRule.waitForIdle()
-        assertEquals("   ", editableTextOf("search-field"))
-        assertEquals(TextRange(3, 3), selectionOf("search-field"))
+        assertEquals("   ", searchText)
+        assertEquals(TextRange(3, 3), searchSelection)
 
         field.performImeAction()
         composeRule.waitForIdle()
@@ -534,8 +506,8 @@ class MobileSearchSubmissionVisibilityTest {
         assertEquals(0, harness.submits)
         field.assertIsFocused()
         assertEquals("   ", harness.uiState.query)
-        assertEquals("   ", editableTextOf("search-field"))
-        assertEquals(TextRange(3, 3), selectionOf("search-field"))
+        assertEquals("   ", searchText)
+        assertEquals(TextRange(3, 3), searchSelection)
 
         composeRule.onNodeWithTag("search-submit")
             .assertIsEnabled()
@@ -545,8 +517,8 @@ class MobileSearchSubmissionVisibilityTest {
         assertEquals(0, harness.submits)
         field.assertIsFocused()
         assertEquals("   ", harness.uiState.query)
-        assertEquals("   ", editableTextOf("search-field"))
-        assertEquals(TextRange(3, 3), selectionOf("search-field"))
+        assertEquals("   ", searchText)
+        assertEquals(TextRange(3, 3), searchSelection)
         assertEquals(SearchResultState.Idle, harness.uiState.result)
     }
 

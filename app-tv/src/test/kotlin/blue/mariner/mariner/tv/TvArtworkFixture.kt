@@ -30,16 +30,20 @@ internal fun tvReferencePhotos(): List<File> = File(
     it.isFile && it.extension.lowercase() in setOf("jpg", "jpeg", "png")
 }.sortedBy { it.name }
 
+// Fetches run concurrently. Bind each scene to the same photo across previews and stores.
+private val previewScenes = listOf(
+    "harbor", "desert", "city", "alpine", "forest", "ocean", "aurora",
+    "harbor-show", "harbor-season"
+)
+
 internal fun configureTvPreview(namespace: String, bright: ByteArray? = null): List<String> {
-    val photos = tvReferencePhotos().take(12).map { it.readBytes() }
+    val photos = previewScenes.zip(tvReferencePhotos()) { scene, file -> scene to file.readBytes() }
+        .toMap()
     val requested = CopyOnWriteArrayList<String>()
     shared.configure(namespace) { path, _ ->
         requested += path
-        val photo = if (path.contains("bright") || path.contains("long")) {
-            bright ?: photos.getOrNull(9)
-        } else {
-            photos.getOrNull((requested.size - 1) % photos.size.coerceAtLeast(1))
-        }
+        val scene = path.substringAfterLast('/').substringAfter('-').substringBefore('.')
+        val photo = if (scene == "bright") bright else photos[scene]
         if (photo != null) {
             ArtworkFetchResult.Success(photo, "image/jpeg")
         } else {

@@ -1,9 +1,6 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -15,11 +12,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerTypography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,14 +37,11 @@ class HomeSpotlightGeometryTest {
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `compact portrait hero spans width and keeps actions reachable with 48dp targets`() {
         var played: Pair<String, String>? = null
-        setContent(fontScale = 1f) {
-            HomeScreen(
-                state = loadedState(),
-                onRetry = {},
-                onRefresh = {},
-                onPlay = { itemId, title -> played = itemId to title }
-            )
-        }
+        composeRule.setHome(
+            state = loadedState(),
+            onPlay = { itemId, title -> played = itemId to title }
+        )
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val spotlight = composeRule.onNodeWithTag("home-spotlight")
@@ -62,14 +54,7 @@ class HomeSpotlightGeometryTest {
         assertTrue(backdrop.height <= MarinerSpacing.minTouchTarget.value * 8f * density + 1f)
         val title = composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val (play, details) = composeRule.spotlightActionBounds()
         listOf(title, play, details).forEach { bounds ->
             assertTrue(bounds.left >= root.left - 1f && bounds.right <= root.right + 1f)
         }
@@ -82,13 +67,8 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "en-w320dp-h568dp")
     fun `small compact phone keeps hero copy and controls inside viewport bounds`() {
-        setContent(fontScale = 1f) {
-            HomeScreen(
-                state = loadedState(),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(loadedState())
+        composeRule.waitForIdle()
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val title = composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -109,13 +89,8 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `wide tablet bounds hero reading column and widens poster and library rails`() {
-        setContent(fontScale = 1f) {
-            HomeScreen(
-                state = loadedState(),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(loadedState())
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val backdrop = composeRule.onNodeWithTag("home-spotlight-backdrop")
@@ -146,13 +121,8 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `compact portrait uses compact poster card width`() {
-        setContent(fontScale = 1f) {
-            HomeScreen(
-                state = loadedState(),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(loadedState())
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val list = composeRule.onNodeWithTag("home-feed")
         list.performScrollToNode(hasText("Second Feature"))
@@ -168,13 +138,8 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "en-w891dp-h411dp")
     fun `compact landscape keeps deliberate hero height and scrollable controls`() {
-        setContent(fontScale = 1f) {
-            HomeScreen(
-                state = loadedState(),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(loadedState())
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val backdrop = composeRule.onNodeWithTag("home-spotlight-backdrop")
@@ -198,16 +163,15 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp", fontScale = 2f)
     fun `arabic RTL at 200 percent text stays inside bounds and stacks actions`() {
-        setContent(rtl = true, fontScale = 2f) {
-            HomeScreen(
-                state = loadedState(
-                    title = "العبور الطويل إلى الحاجز الخارجي",
-                    subtitle = "أضواء الميناء"
-                ),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(
+            state = loadedState(
+                title = "العبور الطويل إلى الحاجز الخارجي",
+                subtitle = "أضواء الميناء"
+            ),
+            rtl = true,
+            fontScale = 2f
+        )
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val title = composeRule.onNodeWithText("العبور الطويل إلى الحاجز الخارجي")
@@ -239,16 +203,15 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h600dp", fontScale = 2f)
     fun `wide tablet RTL at 200 percent keeps stacked actions within bounded column`() {
-        setContent(rtl = true, fontScale = 2f) {
-            HomeScreen(
-                state = loadedState(
-                    title = "العبور الطويل إلى الحاجز الخارجي",
-                    subtitle = "أضواء الميناء"
-                ),
-                onRetry = {},
-                onRefresh = {}
-            )
-        }
+        composeRule.setHome(
+            state = loadedState(
+                title = "العبور الطويل إلى الحاجز الخارجي",
+                subtitle = "أضواء الميناء"
+            ),
+            rtl = true,
+            fontScale = 2f
+        )
+        composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val content = composeRule.onNodeWithTag("home-spotlight-content")
@@ -258,14 +221,7 @@ class HomeSpotlightGeometryTest {
         )
         assertTrue(content.left >= root.left && content.right <= root.right + 1f)
         composeRule.onNodeWithTag("home-spotlight-details").performScrollTo()
-        val play = composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val details = composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val (play, details) = composeRule.spotlightActionBounds()
         assertTrue("details=$details play=$play", details.top >= play.bottom - 1f)
         assertTrue(play.left >= root.left && play.right <= root.right + 1f)
         assertTrue(details.left >= root.left && details.right <= root.right + 1f)
@@ -329,41 +285,4 @@ class HomeSpotlightGeometryTest {
             )
         )
     )
-
-    private fun setContent(
-        rtl: Boolean = false,
-        fontScale: Float,
-        content: @Composable () -> Unit
-    ) {
-        composeRule.setContent {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val provided: @Composable () -> Unit = {
-                MarinerTheme {
-                    if (rtl) {
-                        CompositionLocalProvider(
-                            LocalLayoutDirection provides LayoutDirection.Rtl
-                        ) {
-                            content()
-                        }
-                    } else {
-                        content()
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalDensity provides
-                        androidx.compose.ui.unit.Density(
-                            density = density.density,
-                            fontScale = fontScale
-                        )
-                ) {
-                    provided()
-                }
-            } else {
-                provided()
-            }
-        }
-        composeRule.waitForIdle()
-    }
 }

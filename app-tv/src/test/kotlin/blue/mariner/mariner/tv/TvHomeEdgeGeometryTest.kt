@@ -26,15 +26,11 @@ import blue.mariner.mariner.tv.home.TvHomeCardVisibleBounds
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowClip
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.home.tvHomeCardVisibleBounds
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
-import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,31 +152,15 @@ class TvHomeEdgeGeometryTest {
     )
 
     private fun setHome(onOpenItem: (String) -> Unit = {}) {
-        composeRule.setContent {
+        composeRule.setSettledHome {
             MarinerTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        TvNavigationShell(
-                            selected = TvPrimaryDestination.Home,
-                            showRail = true,
-                            onSelectTab = {},
-                            contentFrame = TvContentFrame.Bleed
-                        ) {
-                            TvHomeScreen(
-                                state = state(),
-                                onRetry = {},
-                                onRefresh = {},
-                                onOpenItem = onOpenItem,
-                                onOpenShow = {}
-                            )
-                        }
+                        HomeTestShell { HomeTestScreen(state(), onOpenItem) }
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
     }
 
     private fun safeHorizontalRange(nodes: List<PlatformNodeFixture>): Pair<Int, Int> {

@@ -1,7 +1,6 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,11 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -33,7 +29,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -44,17 +39,13 @@ import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
-import blue.mariner.mariner.tv.home.TvHomeScreen
 import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import blue.mariner.mariner.tv.navigation.RAIL_TEST_TAG
-import blue.mariner.mariner.tv.navigation.TvContentFrame
-import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
 import blue.mariner.mariner.tv.navigation.railItemTag
-import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,22 +55,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-
-/**
- * Mirrors the TV platform's 30% bring-into-view pivot. Home's own spec must
- * override the outer pivot for every focused shelf card.
- */
-private object ShelfSafePivotBringIntoViewSpec : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val itemSize = abs(size)
-        val pivot = if (itemSize <= containerSize && containerSize * 0.7f >= itemSize) {
-            containerSize * 0.7f
-        } else {
-            containerSize * 0.3f
-        }
-        return offset - pivot
-    }
-}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -158,84 +133,33 @@ class TvHomeShelfSafeGeometryTest {
         )
     )
 
-    private val remoteInputMode = object : InputModeManager {
-        override val inputMode: InputMode = InputMode.Keyboard
-        override fun requestInputMode(inputMode: InputMode): Boolean = true
-    }
-
     private fun setShellHome(
         homeState: TvHomeUiState = state(),
         rtl: Boolean = false,
         showHome: (() -> Boolean)? = null
     ) {
-        composeRule.setContent {
+        composeRule.setSettledHome {
             val holder = rememberSaveableStateHolder()
             val content: @Composable () -> Unit = {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Home,
-                    showRail = true,
-                    onSelectTab = {},
-                    contentFrame = TvContentFrame.Bleed
-                ) {
+                HomeTestShell {
                     if (showHome != null && !showHome()) {
                         Text("Detail route")
                     } else {
                         holder.SaveableStateProvider("home") {
-                            TvHomeScreen(
-                                state = homeState,
-                                onRetry = {},
-                                onRefresh = {},
-                                onOpenItem = {},
-                                onOpenShow = {}
-                            )
+                            HomeTestScreen(homeState)
                         }
                     }
                 }
             }
             CompositionLocalProvider(
-                LocalBringIntoViewSpec provides ShelfSafePivotBringIntoViewSpec,
-                LocalInputModeManager provides remoteInputMode
+                LocalBringIntoViewSpec provides HomePivotBringIntoViewSpec,
+                LocalInputModeManager provides TvRemoteInputMode
             ) {
                 MarinerTheme {
-                    if (rtl) {
-                        CompositionLocalProvider(
-                            LocalLayoutDirection provides LayoutDirection.Rtl
-                        ) {
-                            content()
-                        }
-                    } else {
-                        content()
-                    }
+                    TvTestDirection(rtl) { content() }
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1500)
-        composeRule.waitForIdle()
-    }
-
-    private fun assertInsideSafe(
-        name: String,
-        bounds: DpRect,
-        safe: SafeCrop,
-        tolerance: Float = 1f
-    ) {
-        assertTrue(
-            "$name left must stay inside 5% safe edge: bounds=$bounds safe=$safe",
-            bounds.left.value >= safe.left - tolerance
-        )
-        assertTrue(
-            "$name right must stay inside 5% safe edge: bounds=$bounds safe=$safe",
-            bounds.right.value <= safe.right + tolerance
-        )
-        assertTrue(
-            "$name top must stay inside 5% safe edge: bounds=$bounds safe=$safe",
-            bounds.top.value >= safe.top - tolerance
-        )
-        assertTrue(
-            "$name bottom must stay inside 5% safe edge: bounds=$bounds safe=$safe",
-            bounds.bottom.value <= safe.bottom + tolerance
-        )
     }
 
     private fun cardNode(title: String) = composeRule.onNodeWithText(title).assertIsFocused()
@@ -279,11 +203,11 @@ class TvHomeShelfSafeGeometryTest {
         val title = cardTitle(shelfIndex, cardIndex)
         val metadata = cardMetadata(shelfIndex, cardIndex)
         val cardBounds = cardNode(title).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertInsideSafe("focused card '$title'", cardBounds, safe)
+        assertInsideTvSafeCrop("focused card '$title'", cardBounds, safe)
         val titleBounds = textNode(title).getUnclippedBoundsInRoot()
-        assertInsideSafe("focused card title '$title'", titleBounds, safe)
+        assertInsideTvSafeCrop("focused card title '$title'", titleBounds, safe)
         val metadataBounds = textNode(metadata).getUnclippedBoundsInRoot()
-        assertInsideSafe("focused card metadata '$metadata'", metadataBounds, safe)
+        assertInsideTvSafeCrop("focused card metadata '$metadata'", metadataBounds, safe)
         assertTrue(
             "focused card title '$title' must stay inside its card: title=$titleBounds card=$cardBounds",
             titleBounds.left.value >= cardBounds.left.value - 1f &&
@@ -301,7 +225,7 @@ class TvHomeShelfSafeGeometryTest {
         )
         if (shelfTitle != null) {
             val heading = textNode(shelfTitle).getUnclippedBoundsInRoot()
-            assertInsideSafe("focused shelf heading '$shelfTitle'", heading, safe)
+            assertInsideTvSafeCrop("focused shelf heading '$shelfTitle'", heading, safe)
         }
         return cardBounds
     }
@@ -381,7 +305,7 @@ class TvHomeShelfSafeGeometryTest {
                 )
             }
         val heading = textNode(shelves[1].title).getUnclippedBoundsInRoot()
-        assertInsideSafe("second shelf heading", heading, safe)
+        assertInsideTvSafeCrop("second shelf heading", heading, safe)
         assertTrue(
             "second shelf heading must stay above its focused card",
             heading.bottom <= cardNode(cardTitle(1, 0)).getUnclippedBoundsInRoot().top
@@ -465,7 +389,7 @@ class TvHomeShelfSafeGeometryTest {
         val initialHeroTitle = textNode("The Long Crossing").getUnclippedBoundsInRoot()
         val initialShelfCard = composeRule.onNodeWithText(cardTitle(0, 0))
             .getUnclippedBoundsInRoot()
-        assertInsideSafe("initial first shelf card", initialShelfCard, safe)
+        assertInsideTvSafeCrop("initial first shelf card", initialShelfCard, safe)
 
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionDown) }
@@ -516,7 +440,7 @@ class TvHomeShelfSafeGeometryTest {
         val play = composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .assertIsFocused()
             .getUnclippedBoundsInRoot()
-        assertInsideSafe("hero play after up traversal", play, safe)
+        assertInsideTvSafeCrop("hero play after up traversal", play, safe)
     }
 
     @Test
@@ -631,13 +555,13 @@ class TvHomeShelfSafeGeometryTest {
 
         scrollVerticalListToAbsoluteEnd()
 
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "hero play after no-shelf absolute end",
             composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsDisplayed()
                 .getUnclippedBoundsInRoot(),
             safe
         )
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "hero title after no-shelf absolute end",
             textNode("The Long Crossing").assertIsDisplayed().getUnclippedBoundsInRoot(),
             safe
@@ -658,7 +582,7 @@ class TvHomeShelfSafeGeometryTest {
         scrollVerticalListToAbsoluteEnd()
 
         assertFocusedCardSafe(safe, 0, 0, shelves[0].title)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "single shelf heading after absolute end",
             textNode(shelves[0].title).getUnclippedBoundsInRoot(),
             safe
@@ -685,7 +609,7 @@ class TvHomeShelfSafeGeometryTest {
         scrollVerticalListToAbsoluteEnd()
 
         assertFocusedCardSafe(safe, 1, 0, shelves[1].title)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "sparse final shelf heading",
             textNode(shelves[1].title).getUnclippedBoundsInRoot(),
             safe
@@ -752,7 +676,7 @@ class TvHomeShelfSafeGeometryTest {
                 composeRule.onNodeWithText(cardTitle(lastIndex, 0)).assertIsDisplayed()
                     .getUnclippedBoundsInRoot().top.value >= safe.top
         )
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "multi final shelf heading",
             textNode(shelves[lastIndex].title).getUnclippedBoundsInRoot(),
             safe
@@ -805,12 +729,12 @@ class TvHomeShelfSafeGeometryTest {
         scrollVerticalListToAbsoluteEnd()
 
         assertFocusedCardSafe(safe, lastIndex, 0, tallFinal.title)
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "taller final shelf heading",
             textNode(tallFinal.title).getUnclippedBoundsInRoot(),
             safe
         )
-        assertInsideSafe(
+        assertInsideTvSafeCrop(
             "taller final shelf eyebrow",
             textNode("Recently added").getUnclippedBoundsInRoot(),
             safe
@@ -960,7 +884,7 @@ class TvHomeShelfSafeGeometryTest {
             .getUnclippedBoundsInRoot()
         shelves[0].let { shelf ->
             val heading = textNode(shelf.title).getUnclippedBoundsInRoot()
-            assertInsideSafe("notice shelf heading", heading, safe)
+            assertInsideTvSafeCrop("notice shelf heading", heading, safe)
             assertTrue(
                 "notice must stay above the first shelf heading",
                 noticeBounds.bottom.value <= heading.top.value
@@ -978,8 +902,8 @@ class TvHomeShelfSafeGeometryTest {
                     cardBounds.bottom.value <= safe.bottom + 1f &&
                         cardBounds.bottom.value <= rootHeight - 0.5f
                 )
-                assertInsideSafe("first shelf title '$title'", titleBounds, safe)
-                assertInsideSafe("first shelf metadata '$metadata'", metadataBounds, safe)
+                assertInsideTvSafeCrop("first shelf title '$title'", titleBounds, safe)
+                assertInsideTvSafeCrop("first shelf metadata '$metadata'", metadataBounds, safe)
             }
         }
     }
