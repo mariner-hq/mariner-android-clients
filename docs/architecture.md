@@ -712,6 +712,9 @@ dispatch, between dependent calls, before publishing and before handling
 expiry. Replacing a collection page read does not cancel independent writes.
 Favorites removals survive page refreshes. Person records and credits load
 independently within the same session.
+Mobile item, show and season screens use `DetailRequests` to cancel work
+when the destination or sign-in changes. Episode paging, favorite changes
+and party actions each replace only their own request.
 The collections membership probe enforces XOR
 between `contains_item_id` and `contains_show_id` before any request. Mobile
 feature packages are `favorites` (paged list, per-item unfavorite, ItemDetail

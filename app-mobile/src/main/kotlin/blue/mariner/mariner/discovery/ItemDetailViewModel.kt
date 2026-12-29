@@ -3,21 +3,17 @@ package blue.mariner.mariner.discovery
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.discovery.DetailRequests.Action
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.party.PartyGateway
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.theme.shouldShowRatingText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Loads item detail with request fencing and session-aware reset. */
@@ -32,256 +28,133 @@ class ItemDetailViewModel @Inject constructor(
     private val discoveryBreadthGateway: DiscoveryBreadthGateway =
         DiscoveryBreadthGateway.Unavailable
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ItemDetailUiState())
-    val uiState: StateFlow<ItemDetailUiState> = mutableState.asStateFlow()
-
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-    private var generation: Long = 0L
-    private var currentId: String? = null
-    private var loadJob: Job? = null
-    private var partyJob: Job? = null
-    private var favoriteJob: Job? = null
-    private var unauthorizedHandled = false
+    private val requests = DetailRequests(viewModelScope, sessionGateway, ItemDetailUiState()) {
+        it.state is ItemDetailState.Error
+    }
+    val uiState: StateFlow<ItemDetailUiState> = requests.uiState
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
-            }
-        }
-        viewModelScope.launch {
             partyDiscovery.state.collect { discovery ->
-                val itemId = currentId ?: return@collect
+                val itemId = requests.currentId ?: return@collect
                 val existing = discovery.partyForItem(itemId)?.id
-                mutableState.update { state ->
+                requests.state.update { state ->
                     state.copy(party = state.party.copy(existingPartyId = existing))
                 }
             }
         }
     }
 
-    fun load(itemId: String) {
-        if (itemId == currentId && mutableState.value.state !is ItemDetailState.Error) return
-        currentId = itemId
-        loadDetail(itemId)
-    }
+    fun load(itemId: String) = loadDetail(itemId, force = false)
 
     fun retry() {
-        val itemId = currentId ?: return
-        loadDetail(itemId)
+        loadDetail(requests.currentId ?: return, force = true)
+    }
+
+    private fun loadDetail(itemId: String, force: Boolean) {
+        requests.load(
+            itemId,
+            force,
+            fetch = discoveryGateway::item,
+            failure = {
+                ItemDetailUiState(ItemDetailState.Error(errorMessages.discoveryMessage(it)))
+            }
+        ) { detail ->
+            val mapped = contentMapper.itemDetail(
+                detail,
+                showRatingText = shouldShowRatingText(sessionGateway.session.value?.profileKind)
+            )
+            val existing = partyDiscovery.state.value.partyForItem(itemId)?.id
+            requests.state.value = ItemDetailUiState(
+                state = ItemDetailState.Loaded(mapped),
+                party = ItemDetailPartyUi(existingPartyId = existing)
+            )
+            if (isActive && requests.currentId == itemId) refreshParties()
+        }
+    }
+
+    private suspend fun refreshParties() {
+        try {
+            if (partyDiscovery.state.value.hasLoaded) {
+                partyDiscovery.refreshIfLoaded()
+            } else {
+                partyDiscovery.refresh()
+            }
+        } catch (_: MarinerError) {
+            // Party discovery owns its errors and never blocks the item detail.
+        }
     }
 
     fun openExistingParty() {
-        val existing = mutableState.value.party.existingPartyId ?: return
-        mutableState.update { it.copy(party = it.party.copy(openPartyId = existing)) }
+        val existing = uiState.value.party.existingPartyId ?: return
+        requests.state.update { it.copy(party = it.party.copy(openPartyId = existing)) }
+    }
+
+    fun consumeOpenParty() {
+        requests.state.update { it.copy(party = it.party.copy(openPartyId = null)) }
     }
 
     fun startParty() {
-        val loaded = mutableState.value.state as? ItemDetailState.Loaded ?: return
+        val state = uiState.value
+        val loaded = state.state as? ItemDetailState.Loaded ?: return
         if (!loaded.detail.canStartParty) return
-        val state = mutableState.value
         if (state.party.isBusy || state.party.existingPartyId != null) return
-        val itemId = currentId ?: return
-        val operation = ++generation
-        mutableState.update {
-            it.copy(party = it.party.copy(isBusy = true, errorMessage = null))
-        }
-        partyJob?.cancel()
-        partyJob = viewModelScope.launch {
-            try {
-                val created = partyGateway.createParty(itemId)
-                if (operation != generation || currentId != itemId) return@launch
-                partyDiscovery.apply(created)
-                mutableState.update {
+        val itemId = requests.currentId ?: return
+        requests.request(
+            Action.Party,
+            start = { it.copy(party = it.party.copy(isBusy = true, errorMessage = null)) },
+            fetch = partyGateway::createParty,
+            failure = { error ->
+                requests.state.update {
                     it.copy(
                         party = it.party.copy(
                             isBusy = false,
-                            existingPartyId = created.id,
-                            errorMessage = null,
-                            openPartyId = created.id
+                            errorMessage = errorMessages.partyMessage(error)
                         )
                     )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation || currentId != itemId) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.update {
-                        it.copy(party = it.party.copy(isBusy = false))
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            party = it.party.copy(
-                                isBusy = false,
-                                errorMessage = errorMessages.partyMessage(error)
-                            )
+            }
+        ) { created ->
+            partyDiscovery.apply(created)
+            if (isActive && requests.currentId == itemId) {
+                requests.state.update {
+                    it.copy(
+                        party = ItemDetailPartyUi(
+                            existingPartyId = created.id,
+                            openPartyId = created.id
                         )
-                    }
+                    )
                 }
             }
         }
     }
 
-    fun consumeOpenParty() {
-        mutableState.update { it.copy(party = it.party.copy(openPartyId = null)) }
-    }
-
     /** Adds or removes the favorite; UI state changes only on confirmed success. */
     fun toggleFavorite() {
-        val loaded = mutableState.value.state as? ItemDetailState.Loaded ?: return
-        val itemId = currentId ?: return
-        if (loaded.detail.id.isBlank() || mutableState.value.favorite.isBusy) return
-        val operation = generation
-        val account = sessionGateway.session.value?.let(AccountIdentity::from)
+        val loaded = uiState.value.state as? ItemDetailState.Loaded ?: return
+        if (loaded.detail.id.isBlank() || uiState.value.favorite.isBusy) return
         val wasFavorited = loaded.detail.favorited
-        mutableState.update {
-            it.copy(favorite = ItemFavoriteUi(isBusy = true, errorMessage = null))
-        }
-        favoriteJob?.cancel()
-        favoriteJob = viewModelScope.launch {
-            try {
+        requests.request(
+            Action.Favorite,
+            start = { it.copy(favorite = ItemFavoriteUi(isBusy = true)) },
+            fetch = { itemId ->
                 if (wasFavorited) {
                     discoveryBreadthGateway.removeFavorite(itemId)
                 } else {
                     discoveryBreadthGateway.addFavorite(itemId)
                 }
-                if (!isCurrentFavorite(operation, itemId, account)) return@launch
-                mutableState.update { state ->
-                    val current = state.state as? ItemDetailState.Loaded ?: return@update state
-                    state.copy(
-                        state = ItemDetailState.Loaded(
-                            current.detail.copy(favorited = !wasFavorited)
-                        ),
-                        favorite = ItemFavoriteUi(isBusy = false, errorMessage = null)
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (!isCurrentFavorite(operation, itemId, account)) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
-                    mutableState.update {
-                        it.copy(favorite = ItemFavoriteUi(isBusy = false, errorMessage = null))
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            favorite = ItemFavoriteUi(
-                                isBusy = false,
-                                errorMessage = errorMessages.favoriteMessage(error)
-                            )
-                        )
-                    }
-                }
+            },
+            failure = { error ->
+                val message = errorMessages.favoriteMessage(error)
+                requests.state.update { it.copy(favorite = ItemFavoriteUi(errorMessage = message)) }
             }
-        }
-    }
-
-    private fun isCurrentFavorite(
-        operation: Long,
-        itemId: String,
-        account: AccountIdentity?
-    ): Boolean = operation == generation &&
-        currentId == itemId &&
-        sessionGateway.session.value?.let(AccountIdentity::from) == account
-
-    private fun loadDetail(itemId: String) {
-        val operation = ++generation
-        loadJob?.cancel()
-        partyJob?.cancel()
-        favoriteJob?.cancel()
-        mutableState.value = ItemDetailUiState(
-            state = ItemDetailState.Loading,
-            party = ItemDetailPartyUi(existingPartyId = null)
-        )
-        loadJob = viewModelScope.launch {
-            try {
-                val detail = discoveryGateway.item(itemId)
-                if (operation != generation) return@launch
-                val mapped = contentMapper.itemDetail(
-                    detail,
-                    showRatingText = shouldShowRatingText(
-                        sessionGateway.session.value?.profileKind
-                    )
+        ) {
+            requests.state.update {
+                it.copy(
+                    state = ItemDetailState.Loaded(loaded.detail.copy(favorited = !wasFavorited)),
+                    favorite = ItemFavoriteUi()
                 )
-                mutableState.value = ItemDetailUiState(
-                    state = ItemDetailState.Loaded(mapped),
-                    party = ItemDetailPartyUi(
-                        existingPartyId = partyDiscovery.state.value.partyForItem(itemId)?.id
-                    )
-                )
-                resolveParty(itemId, operation)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (operation != generation) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.value = ItemDetailUiState(ItemDetailState.Loading)
-                } else {
-                    mutableState.value = ItemDetailUiState(
-                        ItemDetailState.Error(errorMessages.discoveryMessage(error))
-                    )
-                }
             }
         }
-    }
-
-    private suspend fun resolveParty(itemId: String, operation: Long) {
-        try {
-            val discovery = partyDiscovery.state.value
-            if (discovery.hasLoaded) {
-                partyDiscovery.refreshIfLoaded()
-            } else {
-                partyDiscovery.refresh()
-            }
-            if (operation != generation || currentId != itemId) return
-            val existing = partyDiscovery.state.value.partyForItem(itemId)?.id
-            mutableState.update { state ->
-                state.copy(party = state.party.copy(existingPartyId = existing))
-            }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: MarinerError) {
-            // Party resolution never blocks item detail load or error states.
-        }
-    }
-
-    private fun resetForSessionChange() {
-        generation += 1
-        loadJob?.cancel()
-        loadJob = null
-        partyJob?.cancel()
-        partyJob = null
-        favoriteJob?.cancel()
-        favoriteJob = null
-        currentId = null
-        unauthorizedHandled = false
-        mutableState.value = ItemDetailUiState()
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
-
-    private fun handleUnauthorizedOnce() {
-        if (unauthorizedHandled) return
-        unauthorizedHandled = true
-        viewModelScope.launch { handleUnauthorized() }
     }
 }

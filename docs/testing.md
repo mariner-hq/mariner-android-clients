@@ -58,6 +58,8 @@ that crosses the cap.
   interactions and `LoginSessionFixture` for sign-in and restore behavior.
   Item, show and season tests share `DetailScreenFixture` and
   `DetailVisualFixture` for navigation, geometry and artwork captures.
+  `DetailRequestTest` covers overlapping favorite and party actions, paging
+  retries and late results after navigation or a same-user sign-in.
 - Mobile Account tests use `AccountViewModelFixture` to exercise queued
   writes, superseded reads and late expiry after a new sign-in.
 - Session fixtures share HTTP gates, immediate collectors and real DataStore
