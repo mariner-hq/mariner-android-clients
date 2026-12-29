@@ -59,6 +59,9 @@ that crosses the cap.
 - Session fixtures share HTTP gates, immediate collectors and real DataStore
   setup. Tests interleave profile edits with successful and unauthorized
   restore responses and cancel sign-in after the encrypted write commits.
+  A gated write queues expiry behind a replacement login to verify the
+  generation check under the session lock. TV tests cover retained owners,
+  deliberate rail focus and same-user sign-in during discovery.
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response

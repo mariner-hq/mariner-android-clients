@@ -34,7 +34,6 @@ import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
 import blue.mariner.mariner.tv.discovery.TvPersonUi
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
-import blue.mariner.mariner.tv.discovery.TvSearchScreen
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
 import blue.mariner.mariner.tv.discovery.TvSearchViewModel
 import blue.mariner.mariner.tv.error.TvErrorMessages
@@ -69,6 +68,49 @@ class TvSearchViewModelTest {
         errorMessages = TvErrorMessages(context),
         context = context
     )
+
+    @Test
+    fun `old search expiry cannot sign out a replacement sign in for the same user`() = runTest {
+        val gateway = FakeTvGateway()
+        val session = FakeTvSessionGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.searchHandler = { _, _, _, _ ->
+            withContext(NonCancellable) { release.await() }
+            throw MarinerError.Unauthorized()
+        }
+        val viewModel = createViewModel(gateway, session)
+        viewModel.onQueryChange("Arrival")
+        viewModel.submit()
+        assertTrue(viewModel.uiState.value.result is TvSearchResultState.Loading)
+        session.replaceSignIn()
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(TvSearchUiState(), viewModel.uiState.value)
+        gateway.searchHandler = { _, _, _, _ -> sampleTvSearchResponse() }
+        viewModel.onSuggestionClick("Arrival")
+        assertTrue(viewModel.uiState.value.result is TvSearchResultState.Success)
+    }
+
+    @Test
+    fun `search rejects late success when the client changes without a session emission`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val session = FakeTvSessionGateway()
+            session.replaceSignIn()
+            val release = CompletableDeferred<Unit>()
+            gateway.searchHandler = { _, _, _, _ ->
+                release.await()
+                sampleTvSearchResponse()
+            }
+            val viewModel = createViewModel(gateway, session)
+            viewModel.onSuggestionClick("Arrival")
+            assertTrue(viewModel.uiState.value.result is TvSearchResultState.Loading)
+            session.replaceSignIn()
+            release.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            assertEquals(TvSearchUiState(), viewModel.uiState.value)
+        }
 
     @Test
     fun `blank query stays idle without a request`() = runTest {
@@ -308,16 +350,10 @@ class TvSearchScreenTest {
         val opened = mutableListOf<String>()
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = TvSearchUiState(query = result.query, result = result),
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
                     onLoadMore = { result = result.copy(isLoadingMore = true) },
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = { opened += it },
-                    onOpenShow = {}
+                    onOpenItem = { opened += it }
                 )
             }
         }
@@ -349,16 +385,9 @@ class TvSearchScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    TvSearchScreen(
+                    SearchScreenFixture(
                         state = TvSearchUiState(query = "الميناء"),
-                        onQueryChange = {},
-                        onSubmit = {},
-                        onRetry = {},
-                        onLoadMore = {},
-                        onSuggestionClick = {},
-                        onBack = { backs += 1 },
-                        onOpenItem = {},
-                        onOpenShow = {}
+                        onBack = { backs += 1 }
                     )
                 }
             }
@@ -388,16 +417,10 @@ class TvSearchScreenTest {
         var submits = 0
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = query,
                     onQueryChange = { query = query.copy(query = it) },
-                    onSubmit = { submits += 1 },
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onSubmit = { submits += 1 }
                 )
             }
         }
@@ -428,17 +451,13 @@ class TvSearchScreenTest {
         val openedItems = mutableListOf<String>()
         val openedShows = mutableListOf<String>()
         var loadMore = 0
-        var suggested = mutableListOf<String>()
+        val suggested = mutableListOf<String>()
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = TvSearchUiState(query = "Arr", result = success),
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
                     onLoadMore = { loadMore += 1 },
                     onSuggestionClick = { suggested += it },
-                    onBack = {},
                     onOpenItem = { openedItems += it },
                     onOpenShow = { openedShows += it }
                 )
@@ -475,16 +494,9 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = { retries += 1 },
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onRetry = { retries += 1 }
                 )
             }
         }
@@ -525,16 +537,8 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
-                    state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                SearchScreenFixture(
+                    state = state
                 )
             }
         }
@@ -609,22 +613,15 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
                     onLoadMore = {
                         state = state.copy(
                             result = (state.result as TvSearchResultState.Success).copy(
                                 isLoadingMore = true
                             )
                         )
-                    },
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    }
                 )
             }
         }

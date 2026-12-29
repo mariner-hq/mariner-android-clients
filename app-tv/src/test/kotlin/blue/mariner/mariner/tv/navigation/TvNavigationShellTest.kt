@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.tv.R
-import blue.mariner.mariner.tv.SafeCrop
+import blue.mariner.mariner.tv.assertInsideTvSafeCrop
 import blue.mariner.mariner.tv.components.TvFocusableSurface
 import blue.mariner.mariner.tv.fivePercentSafeCrop
 import blue.mariner.mariner.tv.portLightPixelCount
@@ -115,6 +116,8 @@ class TvNavigationShellTest {
         )
     }
 
+    private fun railItem(tab: TvPrimaryDestination) = composeRule.onNodeWithTag(railItemTag(tab))
+
     private fun labelFor(destination: TvPrimaryDestination): String = context.getString(
         when (destination) {
             TvPrimaryDestination.Home -> R.string.tvShell_home
@@ -124,47 +127,37 @@ class TvNavigationShellTest {
         }
     )
 
-    private fun assertInsideSafeCrop(name: String, bounds: DpRect, safe: SafeCrop) {
-        assertTrue(
-            "$name must stay inside the 5% overscan crop: bounds=$bounds safe=$safe",
-            bounds.left.value >= safe.left - 1f &&
-                bounds.top.value >= safe.top - 1f &&
-                bounds.right.value <= safe.right + 1f &&
-                bounds.bottom.value <= safe.bottom + 1f
-        )
-    }
-
     private fun assertRailInsideSafeCrop(selected: TvPrimaryDestination, expanded: Boolean) {
         val safe = fivePercentSafeCrop(composeRule.onRoot().getUnclippedBoundsInRoot())
-        assertInsideSafeCrop(
+        assertInsideTvSafeCrop(
             "rail",
             composeRule.onNodeWithTag(RAIL_TEST_TAG).getUnclippedBoundsInRoot(),
             safe
         )
-        assertInsideSafeCrop(
+        assertInsideTvSafeCrop(
             "brand",
             composeRule.onNodeWithTag(RAIL_BRAND_TEST_TAG).getUnclippedBoundsInRoot(),
             safe
         )
-        assertInsideSafeCrop(
+        assertInsideTvSafeCrop(
             "selected marker",
             composeRule.onNodeWithTag(railMarkerTag(selected), useUnmergedTree = true)
                 .getUnclippedBoundsInRoot(),
             safe
         )
         TvPrimaryDestination.entries.forEach { destination ->
-            val item = composeRule.onNodeWithTag(railItemTag(destination))
+            val item = railItem(destination)
                 .getUnclippedBoundsInRoot()
-            assertInsideSafeCrop("${destination.name} rail item", item, safe)
+            assertInsideTvSafeCrop("${destination.name} rail item", item, safe)
             val icon = composeRule.onNodeWithTag(railIconTag(destination), useUnmergedTree = true)
                 .getUnclippedBoundsInRoot()
-            assertInsideSafeCrop("${destination.name} rail icon", icon, safe)
+            assertInsideTvSafeCrop("${destination.name} rail icon", icon, safe)
             if (expanded) {
                 val label = composeRule
                     .onNodeWithText(labelFor(destination), useUnmergedTree = true)
                     .assertIsDisplayed()
                     .getUnclippedBoundsInRoot()
-                assertInsideSafeCrop("${destination.name} rail label", label, safe)
+                assertInsideTvSafeCrop("${destination.name} rail label", label, safe)
                 assertTrue(
                     "${destination.name} label must stay inside its rail item: " +
                         "label=$label item=$item",
@@ -178,32 +171,17 @@ class TvNavigationShellTest {
     }
 
     private fun assertLargeLabels(rtl: Boolean) {
-        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         val target = if (rtl) TvPrimaryDestination.Library else TvPrimaryDestination.Account
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides direction,
-                LocalDensity provides Density(density = 1f, fontScale = 1.5f)
-            ) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Text(if (rtl) "محتوى" else "Contenu")
-                        }
-                    }
-                }
+        setRail(rtl, fontScale = 1.5f) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Text(if (rtl) "محتوى" else "Contenu")
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(target))
+        railItem(target)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag(railItemTag(target)).assertIsFocused()
+        railItem(target).assertIsFocused()
         assertRailInsideSafeCrop(TvPrimaryDestination.Home, expanded = true)
         val rail = composeRule.onNodeWithTag(RAIL_TEST_TAG).getUnclippedBoundsInRoot()
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
@@ -218,29 +196,13 @@ class TvNavigationShellTest {
 
     private fun assertOverscan(rtl: Boolean) {
         val contentFocus = FocusRequester()
-        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .focusRequester(contentFocus)
-                                .focusable()
-                                .testTag(CONTENT_TAG)
-                        ) {
-                            Text(if (rtl) "محتوى" else "Content target")
-                        }
-                    }
-                }
+        setRail(rtl) {
+            Box(
+                Modifier.fillMaxSize().focusRequester(contentFocus).focusable().testTag(CONTENT_TAG)
+            ) {
+                Text(if (rtl) "محتوى" else "Content target")
             }
         }
-        composeRule.waitForIdle()
         assertRailInsideSafeCrop(TvPrimaryDestination.Home, expanded = true)
 
         composeRule.runOnIdle { contentFocus.requestFocus() }
@@ -285,7 +247,7 @@ class TvNavigationShellTest {
         assertEquals(root.bottom.value, compactContent.bottom.value, 1f)
 
         val target = if (rtl) TvPrimaryDestination.Library else TvPrimaryDestination.Search
-        composeRule.onNodeWithTag(railItemTag(target))
+        railItem(target)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         assertRailInsideSafeCrop(TvPrimaryDestination.Home, expanded = true)
@@ -321,25 +283,9 @@ class TvNavigationShellTest {
     }
 
     private fun assertBackdrop(rtl: Boolean) {
-        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = TvPrimaryDestination.Home,
-                        showRail = true,
-                        onSelectTab = {}
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MarinerPalette.SurfaceContainerHigh)
-                        )
-                    }
-                }
-            }
+        setRail(rtl) {
+            Box(Modifier.fillMaxSize().background(MarinerPalette.SurfaceContainerHigh))
         }
-        composeRule.waitForIdle()
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
         val rail = composeRule.onNodeWithTag(RAIL_TEST_TAG)
             .assertIsDisplayed()
@@ -396,25 +342,46 @@ class TvNavigationShellTest {
         )
     }
 
-    private fun setFocusableContent(contentFocus: FocusRequester) {
-        var selected by mutableStateOf(TvPrimaryDestination.Home)
+    private val selections = mutableListOf<TvPrimaryDestination>()
+    private var selectedTab by mutableStateOf(TvPrimaryDestination.Home)
+
+    private fun setRail(
+        rtl: Boolean = false,
+        fontScale: Float? = null,
+        content: @Composable () -> Unit
+    ) {
         composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = selected,
-                    showRail = true,
-                    onSelectTab = { selected = it }
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides (fontScale?.let { Density(1f, it) } ?: LocalDensity.current)
+            ) {
+                MarinerTheme {
+                    TvNavigationShell(
+                        selected = selectedTab,
+                        showRail = true,
+                        onSelectTab = {
+                            selections += it
+                            selectedTab = it
+                        },
+                        content = content
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun setFocusableContent(
+        contentFocus: FocusRequester = FocusRequester(),
+        rtl: Boolean = false
+    ) {
+        setRail(rtl) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                TvFocusableSurface(
+                    onClick = {},
+                    modifier = Modifier.focusRequester(contentFocus).testTag(CONTENT_TAG)
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        TvFocusableSurface(
-                            onClick = {},
-                            modifier = Modifier
-                                .focusRequester(contentFocus)
-                                .testTag(CONTENT_TAG)
-                        ) {
-                            Text("Content target")
-                        }
-                    }
+                    Text(if (rtl) "محتوى" else "Content target")
                 }
             }
         }
@@ -424,16 +391,15 @@ class TvNavigationShellTest {
     fun `rail persists four destinations with selected and focused states without content jump`() {
         val contentFocus = FocusRequester()
         setFocusableContent(contentFocus)
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(RAIL_TEST_TAG).assertIsDisplayed()
         TvPrimaryDestination.entries.forEach { destination ->
-            composeRule.onNodeWithTag(railItemTag(destination)).assertIsDisplayed()
+            railItem(destination).assertIsDisplayed()
         }
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsSelected()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Home).assertIsSelected()
+        railItem(TvPrimaryDestination.Search)
             .assertIsNotSelected()
         // Focus starts on the selected rail item and expands its label.
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        railItem(TvPrimaryDestination.Home).assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvShell_home)).assertIsDisplayed()
 
         composeRule.runOnIdle { contentFocus.requestFocus() }
@@ -444,10 +410,10 @@ class TvNavigationShellTest {
         val compactContentBounds = composeRule.onNodeWithTag(CONTENT_TAG)
             .fetchSemanticsNode().boundsInRoot
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Search)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        railItem(TvPrimaryDestination.Search).assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvShell_search)).assertIsDisplayed()
 
         val expandedContentBounds = composeRule.onNodeWithTag(CONTENT_TAG)
@@ -458,7 +424,7 @@ class TvNavigationShellTest {
             expandedContentBounds
         )
         val portLightPixels =
-            portLightPixelCount(composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)))
+            portLightPixelCount(railItem(TvPrimaryDestination.Home))
         assertTrue(
             "selected destination keeps Port Light identity ($portLightPixels pixels)",
             portLightPixels > 50
@@ -469,14 +435,13 @@ class TvNavigationShellTest {
     fun `only focused tab draws a focus ring while selected tab keeps quiet tint and marker`() {
         val contentFocus = FocusRequester()
         setFocusableContent(contentFocus)
-        composeRule.waitForIdle()
         composeRule.runOnIdle { contentFocus.requestFocus() }
         composeRule.waitForIdle()
 
-        val home = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
-        val search = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
-        val library = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library))
-        val account = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Account))
+        val home = railItem(TvPrimaryDestination.Home)
+        val search = railItem(TvPrimaryDestination.Search)
+        val library = railItem(TvPrimaryDestination.Library)
+        val account = railItem(TvPrimaryDestination.Account)
 
         assertTrue(
             "selected unfocused tab avoids a boxed filled panel",
@@ -489,7 +454,7 @@ class TvNavigationShellTest {
         assertTrue("selected unfocused tab keeps its slim mark", portLightPixelCount(home) > 0)
         assertEquals(0, portLightPixelCount(library))
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Search)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         search.assertIsFocused()
@@ -520,7 +485,6 @@ class TvNavigationShellTest {
     fun `expanded rail reveals every label together with stable brand and icon column`() {
         val contentFocus = FocusRequester()
         setFocusableContent(contentFocus)
-        composeRule.waitForIdle()
         composeRule.runOnIdle { contentFocus.requestFocus() }
         composeRule.waitForIdle()
 
@@ -539,7 +503,7 @@ class TvNavigationShellTest {
             composeRule.onNodeWithText(labelFor(destination)).assertDoesNotExist()
         }
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Search)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
 
@@ -571,27 +535,17 @@ class TvNavigationShellTest {
     @Test
     fun `expanded rail scrim dims content without moving it`() {
         val contentFocus = FocusRequester()
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = TvPrimaryDestination.Home,
-                    showRail = true,
-                    onSelectTab = {}
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.SurfaceContainerHigh)
-                            .focusRequester(contentFocus)
-                            .focusable()
-                            .testTag(CONTENT_TAG)
-                    ) {
-                        Text("Content target")
-                    }
-                }
+        setRail {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(MarinerPalette.SurfaceContainerHigh)
+                    .focusRequester(contentFocus)
+                    .focusable()
+                    .testTag(CONTENT_TAG)
+            ) {
+                Text("Content target")
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { contentFocus.requestFocus() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(CONTENT_TAG).assertIsFocused()
@@ -603,7 +557,7 @@ class TvNavigationShellTest {
             colorsClose(brightContent, MarinerPalette.SurfaceContainerHigh)
         )
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Search)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
 
@@ -658,74 +612,30 @@ class TvNavigationShellTest {
 
     @Test
     fun `remote dpad moves predictably between rail and content and activates destination`() {
-        var selected by mutableStateOf(TvPrimaryDestination.Home)
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = selected,
-                    showRail = true,
-                    onSelectTab = { selected = it }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        TvFocusableSurface(
-                            onClick = {},
-                            modifier = Modifier.testTag(CONTENT_TAG)
-                        ) {
-                            Text("Content target")
-                        }
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        setFocusableContent()
+        railItem(TvPrimaryDestination.Home).assertIsFocused()
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+        railItem(TvPrimaryDestination.Home)
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        railItem(TvPrimaryDestination.Search).assertIsFocused()
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Search)
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
-        assertEquals(TvPrimaryDestination.Search, selected)
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsSelected()
+        assertEquals(TvPrimaryDestination.Search, selectedTab)
+        railItem(TvPrimaryDestination.Search).assertIsSelected()
 
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(CONTENT_TAG).assertIsFocused()
-
-        composeRule.onNodeWithTag(CONTENT_TAG)
-            .performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
-
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        assertContentRoundTrip(TvPrimaryDestination.Search, Key.DirectionRight, Key.DirectionLeft)
+        railItem(TvPrimaryDestination.Search)
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        railItem(TvPrimaryDestination.Home).assertIsFocused()
     }
 
-    private val selections = mutableListOf<TvPrimaryDestination>()
-    private var selectedTab by mutableStateOf(TvPrimaryDestination.Home)
-
     private fun setSelectionShell() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = selectedTab,
-                    showRail = true,
-                    onSelectTab = { destination ->
-                        selections += destination
-                        selectedTab = destination
-                    }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) { Text("content") }
-                }
-            }
-        }
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        setRail { Box(Modifier.fillMaxSize()) { Text("content") } }
+        railItem(TvPrimaryDestination.Home).assertIsFocused()
     }
 
     @Test
@@ -734,7 +644,7 @@ class TvNavigationShellTest {
         val expected = mutableListOf<TvPrimaryDestination>()
         fun assertSelected(destination: TvPrimaryDestination) {
             expected += destination
-            composeRule.onNodeWithTag(railItemTag(destination)).assertIsSelected()
+            railItem(destination).assertIsSelected()
             assertEquals(destination, selectedTab)
             assertEquals(expected, selections)
         }
@@ -744,14 +654,14 @@ class TvNavigationShellTest {
             TvPrimaryDestination.Account to Key.NumPadEnter
         )
         for ((target, key) in steps) {
-            composeRule.onNodeWithTag(railItemTag(selectedTab))
+            railItem(selectedTab)
                 .performKeyInput { pressKey(Key.DirectionDown) }
-            composeRule.onNodeWithTag(railItemTag(target))
+            railItem(target)
                 .assertIsFocused()
                 .performKeyInput { pressKey(key) }
             assertSelected(target)
         }
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+        railItem(TvPrimaryDestination.Home)
             .performSemanticsAction(SemanticsActions.OnClick)
         assertSelected(TvPrimaryDestination.Home)
     }
@@ -759,7 +669,7 @@ class TvNavigationShellTest {
     @Test
     fun `unpaired center key up after focus transfer does not activate destination`() {
         setSelectionShell()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+        railItem(TvPrimaryDestination.Home)
             .performKeyInput {
                 keyDown(Key.DirectionCenter)
                 keyDown(Key.DirectionDown)
@@ -767,8 +677,8 @@ class TvNavigationShellTest {
                 keyUp(Key.DirectionDown)
             }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsSelected()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        railItem(TvPrimaryDestination.Home).assertIsSelected()
+        railItem(TvPrimaryDestination.Search)
             .assertIsFocused()
             .assertIsNotSelected()
         assertEquals(TvPrimaryDestination.Home, selectedTab)
@@ -783,37 +693,18 @@ class TvNavigationShellTest {
 
     @Test
     fun `rtl remote dpad uses mirrored rail and content directions`() {
-        var selected by mutableStateOf(TvPrimaryDestination.Home)
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MarinerTheme {
-                    TvNavigationShell(
-                        selected = selected,
-                        showRail = true,
-                        onSelectTab = { selected = it }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            TvFocusableSurface(
-                                onClick = {},
-                                modifier = Modifier.testTag(CONTENT_TAG)
-                            ) {
-                                Text("محتوى")
-                            }
-                        }
-                    }
-                }
-            }
+        setFocusableContent(rtl = true)
+        assertContentRoundTrip(TvPrimaryDestination.Home, Key.DirectionLeft, Key.DirectionRight)
+    }
+
+    private fun assertContentRoundTrip(tab: TvPrimaryDestination, away: Key, toward: Key) {
+        railItem(tab).assertIsFocused().performKeyInput { pressKey(away) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CONTENT_TAG).assertIsFocused().performKeyInput {
+            pressKey(toward)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
-            .performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(CONTENT_TAG).assertIsFocused()
-        composeRule.onNodeWithTag(CONTENT_TAG)
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home)).assertIsFocused()
+        railItem(tab).assertIsFocused()
     }
 
     @Test
@@ -847,23 +738,11 @@ class TvNavigationShellTest {
     @Test
     fun `reduced motion keeps rail focus expansion visible and snapped`() {
         setAnimatorScale(0f)
-        var selected by mutableStateOf(TvPrimaryDestination.Home)
-        composeRule.setContent {
-            MarinerTheme {
-                TvNavigationShell(
-                    selected = selected,
-                    showRail = true,
-                    onSelectTab = { selected = it }
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) { Text("content") }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Home))
+        setSelectionShell()
+        railItem(TvPrimaryDestination.Home)
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        railItem(TvPrimaryDestination.Search).assertIsFocused()
         val rail = composeRule.onNodeWithTag(RAIL_TEST_TAG).getUnclippedBoundsInRoot()
         assertEquals(
             MarinerSpacing.tvNavigationRailExpandedWidth.value,

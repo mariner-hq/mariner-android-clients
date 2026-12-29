@@ -332,15 +332,28 @@ class SessionStore(
         return true
     }
 
-    /** Clears persisted and active state after a session-scoped 401 response. */
+    /** Legacy callers can only identify the generation active at dispatch. */
     suspend fun handleUnauthorized() {
-        mutation.withLock {
-            generation += 1
-            clearActive()
-            noticeState.value = SessionNotice.SessionExpired
-            clearPersistenceLocked()
-        }
+        expireIfCurrent(currentSignOutFence())
     }
+
+    /** Reject a late 401 using the generation captured before the request. */
+    suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean = expireIfCurrent(fence)
+
+    private suspend fun expireIfCurrent(expected: SessionSignOutFence?): Boolean =
+        mutation.withLock {
+            currentCoroutineContext().ensureActive()
+            if (currentSignOutFence() != expected) return@withLock false
+            // A newer sign-in may already be fetching while this owner is still published.
+            // Expire only this owner, without invalidating the pending sign-in's operation.
+            if (generation == expected?.generation) generation += 1
+            withContext(NonCancellable) {
+                clearActive()
+                noticeState.value = SessionNotice.SessionExpired
+                clearPersistenceLocked()
+            }
+            true
+        }
 
     private fun createClient(session: Session, identity: Long): MarinerApiClient =
         apiClientFactory.create(session.serverUrl, credentialsFor(identity))

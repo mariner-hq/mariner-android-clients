@@ -841,7 +841,11 @@ M10 Android TV Shell adds the `app-tv` foundation over the shared core modules
 posture remain). Encrypted session persistence/restore, remembered server
 address, sign-out and typed session/storage notices match mobile, with a
 dismissible signed-in notice banner above every signed-in TV route rather than
-Account-only. Activity-scoped `TvNavigationViewModel` retains the back stack
+Account-only. TV discovery captures the sign-in generation before a request.
+`SessionStore` checks it under the mutation lock before expiring a session.
+Legacy callers without a request fence capture the generation at dispatch.
+A new sign-in clears retained destinations and queued focus even for the same
+user. Profile edits preserve navigation. Activity-scoped `TvNavigationViewModel` retains the back stack
 with shared saved-state-aware per-destination owners (`DestinationScopeStore`)
 and SaveableStateHolder; TV surfaces
 cover Login, Home shelves (Featured/Continue Watching/Up Next/Favorites/

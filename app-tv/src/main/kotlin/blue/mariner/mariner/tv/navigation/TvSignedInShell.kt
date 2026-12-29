@@ -10,10 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,12 +39,33 @@ fun TvSignedInShell(
     navigationViewModel: TvNavigationViewModel = hiltViewModel()
 ) {
     val navigationState by navigationViewModel.uiState.collectAsStateWithLifecycle()
+    // Drop queued focus work and saved content together, even when Home stays visible.
+    key(navigationState.sessionEpoch) {
+        SignedInDestinations(
+            profile,
+            noticeMessage,
+            onDismissNotice,
+            onSignOut,
+            navigationViewModel,
+            navigationState
+        )
+    }
+}
+
+@Composable
+private fun SignedInDestinations(
+    profile: TvSignedInProfile,
+    noticeMessage: String?,
+    onDismissNotice: () -> Unit,
+    onSignOut: () -> Unit,
+    navigationViewModel: TvNavigationViewModel,
+    navigationState: TvNavigationState
+) {
     val destination = navigationState.current
     val destinationScopeKey = navigationState.currentScopeKey
     val saveableStateHolder = rememberSaveableStateHolder()
     val focusState = remember { TvNavigationFocusState() }
     val trackedKeys = remember { mutableSetOf<String>() }
-    var handledEpoch by remember { mutableLongStateOf(navigationState.sessionEpoch) }
     val destinationKeys = navigationState.allDestinationKeys
     val navigateBack: () -> Unit = {
         val currentState = navigationViewModel.uiState.value
@@ -66,15 +86,7 @@ fun TvSignedInShell(
         navigationViewModel.back()
     }
     SideEffect {
-        if (handledEpoch != navigationState.sessionEpoch) {
-            trackedKeys.forEach(saveableStateHolder::removeState)
-            trackedKeys.clear()
-            handledEpoch = navigationState.sessionEpoch
-            focusState.clearDeliberateFocus()
-            focusState.clearPendingContentRestore()
-        } else {
-            (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)
-        }
+        (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)
         navigationViewModel.retainDestinations(destinationKeys)
         trackedKeys.clear()
         trackedKeys.addAll(destinationKeys)
@@ -83,6 +95,11 @@ fun TvSignedInShell(
         enabled = navigationState.canGoBack && destination !is TvDestination.Playback
     ) {
         navigateBack()
+    }
+    val openItem: (String) -> Unit = { navigationViewModel.navigate(TvDestination.ItemDetail(it)) }
+    val openShow: (String) -> Unit = { navigationViewModel.navigate(TvDestination.ShowDetail(it)) }
+    val play: (String, String) -> Unit = { id, title ->
+        navigationViewModel.navigate(TvDestination.Playback(id, title))
     }
     TvSignedInShellFrame(
         noticeMessage = noticeMessage,
@@ -102,33 +119,19 @@ fun TvSignedInShell(
                 saveableStateHolder.SaveableStateProvider(destinationScopeKey) {
                     when (val current = destination) {
                         TvDestination.Home -> TvHomeRoute(
-                            onOpenItem = { itemId ->
-                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                            },
-                            onOpenShow = { showId ->
-                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                            },
-                            onPlay = { itemId, title ->
-                                navigationViewModel.navigate(
-                                    TvDestination.Playback(itemId, title)
-                                )
-                            }
+                            onOpenItem = openItem,
+                            onOpenShow = openShow,
+                            onPlay = play
                         )
                         TvDestination.Browse -> TvBrowseRoute(
                             onBack = navigateBack,
-                            onOpenItem = { itemId ->
-                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                            },
-                            onOpenShow = { showId ->
-                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                            }
+                            onOpenItem = openItem,
+                            onOpenShow = openShow
                         )
                         is TvDestination.ItemDetail -> TvItemDetailRoute(
                             itemId = current.itemId,
                             onBack = navigateBack,
-                            onPlay = { itemId, title ->
-                                navigationViewModel.navigate(TvDestination.Playback(itemId, title))
-                            }
+                            onPlay = play
                         )
                         is TvDestination.ShowDetail -> TvShowDetailRoute(
                             showId = current.showId,
@@ -140,18 +143,12 @@ fun TvSignedInShell(
                         is TvDestination.SeasonDetail -> TvSeasonDetailRoute(
                             seasonId = current.seasonId,
                             onBack = navigateBack,
-                            onOpenEpisode = { itemId ->
-                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                            }
+                            onOpenEpisode = openItem
                         )
                         TvDestination.Search -> TvSearchRoute(
                             onBack = navigateBack,
-                            onOpenItem = { itemId ->
-                                navigationViewModel.navigate(TvDestination.ItemDetail(itemId))
-                            },
-                            onOpenShow = { showId ->
-                                navigationViewModel.navigate(TvDestination.ShowDetail(showId))
-                            }
+                            onOpenItem = openItem,
+                            onOpenShow = openShow
                         )
                         TvDestination.Account -> TvAccountRoute(
                             profile = profile,

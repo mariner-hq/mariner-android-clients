@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.FakeTvSessionGateway
 import blue.mariner.mariner.tv.awaitTvState
+import blue.mariner.mariner.tv.replaceSignIn
 import blue.mariner.mariner.tv.testTvSession
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -125,6 +126,41 @@ class TvDestinationOwnerTest {
     }
 
     @Test
+    fun `profile edits retain stacks but a new sign in for the same user clears owners`() =
+        runTest {
+            val session = FakeTvSessionGateway()
+            val navigation = TvNavigationViewModel(session, SavedStateHandle())
+            navigation.navigate(TvDestination.Search)
+            val owner = navigation.ownerFor(navigation.uiState.value.currentScopeKey)
+            val search = createViewModel(owner)
+            navigation.navigate(TvDestination.ItemDetail("item-1"))
+            val before = navigation.uiState.value
+            session.sessionState.value = testTvSession(displayName = "Updated")
+            testScheduler.advanceUntilIdle()
+            assertEquals(before, navigation.uiState.value)
+            assertTrue(!search.cleared)
+            session.replaceSignIn()
+            testScheduler.advanceUntilIdle()
+            assertEquals(TvNavigationState(sessionEpoch = 1), navigation.uiState.value)
+            assertTrue(search.cleared)
+        }
+
+    @Test
+    fun `navigation rejects queued detail after silent client replacement`() = runTest {
+        val session = FakeTvSessionGateway()
+        session.replaceSignIn()
+        val navigation = TvNavigationViewModel(session, SavedStateHandle())
+        navigation.navigate(TvDestination.Search)
+        val search = createViewModel(navigation.ownerFor(navigation.uiState.value.currentScopeKey))
+        session.replaceSignIn()
+        navigation.navigate(TvDestination.ItemDetail("stale"))
+        assertTrue(search.cleared)
+        assertEquals(TvNavigationState(sessionEpoch = 1), navigation.uiState.value)
+        navigation.selectTab(TvPrimaryDestination.Library)
+        assertEquals(TvDestination.Browse, navigation.uiState.value.current)
+    }
+
+    @Test
     fun `account change clears every destination scope and saved state`() = runTest {
         val session = FakeTvSessionGateway()
         val navigation = TvNavigationViewModel(session, SavedStateHandle())
@@ -154,9 +190,7 @@ class TvDestinationOwnerTest {
         val search = TvDestination.Search
         val item = TvDestination.ItemDetail("item/1")
         first.selectTab(TvPrimaryDestination.Search)
-        first.navigate(item)
-        createViewModel(first.ownerFor(TvPrimaryDestination.Search, search)).value = "search-state"
-        createViewModel(first.ownerFor(TvPrimaryDestination.Search, item)).value = "item-state"
+        first.seedSearchDetail(item)
 
         val saved = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = TvNavigationViewModel(FakeTvSessionGateway(), saved)
@@ -180,9 +214,7 @@ class TvDestinationOwnerTest {
         val search = TvDestination.Search
         val item = TvDestination.ItemDetail("item/1")
         first.navigate(search)
-        first.navigate(item)
-        createViewModel(first.ownerFor(TvPrimaryDestination.Search, search)).value = "search-state"
-        createViewModel(first.ownerFor(TvPrimaryDestination.Search, item)).value = "item-state"
+        first.seedSearchDetail(item)
 
         val restoredHandle = restoreHandle(firstHandle.savedStateProvider().saveState())
         val restored = TvNavigationViewModel(FakeTvSessionGateway(), restoredHandle)
@@ -218,6 +250,7 @@ class TvDestinationOwnerTest {
 
         val afterResetHandle = restoreHandle(restoredHandle.savedStateProvider().saveState())
         val afterReset = TvNavigationViewModel(FakeTvSessionGateway(), afterResetHandle)
+        assertEquals(1L, afterReset.uiState.value.sessionEpoch)
         assertEquals(listOf(TvDestination.Home), afterReset.uiState.value.backStack)
         assertNull(createViewModel(afterReset.ownerFor(TvPrimaryDestination.Search, search)).value)
     }
@@ -289,6 +322,13 @@ class TvDestinationOwnerTest {
         navigation.back()
         assertTrue(navigation.uiState.value.showRail)
         assertEquals(TvDestination.ItemDetail("item-1"), navigation.uiState.value.current)
+    }
+
+    private fun TvNavigationViewModel.seedSearchDetail(item: TvDestination.ItemDetail) {
+        navigate(item)
+        val tab = TvPrimaryDestination.Search
+        createViewModel(ownerFor(tab, TvDestination.Search)).value = "search-state"
+        createViewModel(ownerFor(tab, item)).value = "item-state"
     }
 
     private fun restoreHandle(saved: Bundle): SavedStateHandle =

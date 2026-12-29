@@ -48,6 +48,7 @@ import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvMediaCard
 import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.components.tvActionFocusRing
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
 internal fun TvSearchResults(
@@ -75,6 +76,7 @@ internal fun TvSearchResults(
         result.items.isNotEmpty() -> itemFocus
         else -> fallbackFocus
     }
+    val navigation = LocalTvNavigationFocusScope.current
     LaunchedEffect(
         firstResultFocus,
         result.isLoadingMore,
@@ -86,6 +88,7 @@ internal fun TvSearchResults(
             result.hasMore &&
             (loadMoreRequested || result.loadMoreError != null)
         if (!result.isLoadingMore) loadMoreRequested = false
+        if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
         if (returningToPager) {
             loadMoreFocus.requestFocus()
         } else {

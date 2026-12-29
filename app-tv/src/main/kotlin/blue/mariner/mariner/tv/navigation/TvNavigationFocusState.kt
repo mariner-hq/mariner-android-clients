@@ -1,10 +1,13 @@
 package blue.mariner.mariner.tv.navigation
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 
 /**
  * Tracks whether focus is deliberately parked on the TV rail rather than in
@@ -102,3 +105,15 @@ internal class TvNavigationFocusScope(
 
 internal val LocalTvNavigationFocusScope =
     staticCompositionLocalOf<TvNavigationFocusScope?> { null }
+
+/** Delayed list, retry and empty-state effects must respect a viewer parked on the rail. */
+internal fun Modifier.discoveryFocusGroup(scope: TvNavigationFocusScope?): Modifier =
+    if (scope == null) {
+        this
+    } else {
+        focusProperties {
+            onEnter = {
+                if (scope.railOwnsDeliberateFocus) cancelFocusChange()
+            }
+        }.focusGroup()
+    }

@@ -288,6 +288,7 @@ private fun handleShellDirectionKey(
             }
             if (isRtl) Key.DirectionLeft else Key.DirectionRight -> {
                 if (focusState.requestContentFocus()) return true
+                focusState.clearDeliberateFocus()
                 val moved = focusManager.moveFocus(
                     if (isRtl) FocusDirection.Left else FocusDirection.Right
                 )

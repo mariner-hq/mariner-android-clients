@@ -37,9 +37,9 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.RecordingKeyboardController
+import blue.mariner.mariner.tv.SearchScreenFixture
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
-import blue.mariner.mariner.tv.discovery.TvSearchScreen
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
 import blue.mariner.mariner.tv.sampleTvMediaEntry
 import org.junit.After
@@ -88,22 +88,41 @@ class TvSearchNavigationTest {
                         onSelectTab = {}
                     ) {
                         BackHandler { parentBacks += 1 }
-                        TvSearchScreen(
+                        SearchScreenFixture(
                             state = state,
                             onQueryChange = { state = state.copy(query = it) },
-                            onSubmit = {},
-                            onRetry = {},
-                            onLoadMore = {},
-                            onSuggestionClick = {},
-                            onBack = { parentBacks += 1 },
-                            onOpenItem = {},
-                            onOpenShow = {}
+                            onBack = { parentBacks += 1 }
                         )
                     }
                 }
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `late results leave deliberate rail focus in place`() {
+        setSearchShell("Arrival")
+        composeRule.runOnIdle {
+            state = state.copy(result = TvSearchResultState.Loading("Arrival"))
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        val rail = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
+        rail.assertIsFocused()
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(query = "Arrival", suggestion = "Arrivals")
+            )
+        }
+        rail.assertIsFocused()
+        composeRule.runOnIdle {
+            state = state.copy(result = TvSearchResultState.Error("Arrival", "Offline"))
+        }
+        rail.assertIsFocused()
+        rail.performKeyInput { pressKey(Key.DirectionRight) }
+        rail.assertIsNotFocused()
     }
 
     @Test
@@ -138,6 +157,12 @@ class TvSearchNavigationTest {
         composeRule.waitForIdle()
         assertEquals(text, state.query)
 
+        assertCursorWalk(text, toward)
+    }
+
+    private fun assertCursorWalk(text: String, toward: Key) {
+        val field = composeRule.onAllNodes(hasSetTextAction())[0]
+        val railSearch = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
         field.performKeyInput { pressKey(toward) }
         composeRule.waitForIdle()
         field.assertIsFocused()
@@ -166,7 +191,6 @@ class TvSearchNavigationTest {
     fun `search dpad moves through mixed arabic latin and trailing whitespace before escaping`() {
         setSearchShell(query = "abc فيلم ")
         val field = composeRule.onAllNodes(hasSetTextAction())[0]
-        val railSearch = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search))
         field.assertIsFocused()
         field.performTextInputSelection(TextRange(9))
         composeRule.waitForIdle()
@@ -175,28 +199,7 @@ class TvSearchNavigationTest {
             field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
         )
 
-        field.performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        field.assertIsFocused()
-        assertEquals(
-            TextRange(8),
-            field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
-        )
-        repeat(8) {
-            field.performKeyInput { pressKey(Key.DirectionLeft) }
-            composeRule.waitForIdle()
-        }
-        field.assertIsFocused()
-        assertEquals(
-            TextRange(0),
-            field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
-        )
-
-        field.performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitForIdle()
-        railSearch.assertIsFocused()
-        field.assertIsNotFocused()
-        assertEquals("abc فيلم ", state.query)
+        assertCursorWalk("abc فيلم ", Key.DirectionLeft)
     }
 
     @Test

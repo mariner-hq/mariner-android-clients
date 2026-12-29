@@ -22,6 +22,8 @@ import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvErrorState
 import blue.mariner.mariner.tv.components.TvLoadingState
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
+import blue.mariner.mariner.tv.navigation.discoveryFocusGroup
 
 @Composable
 fun TvSearchRoute(
@@ -58,18 +60,14 @@ fun TvSearchScreen(
     modifier: Modifier = Modifier
 ) {
     val queryFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { queryFocus.requestFocus() }
-    LaunchedEffect(state.result) {
-        when (state.result) {
-            TvSearchResultState.Idle,
-            is TvSearchResultState.Loading -> queryFocus.requestFocus()
-            is TvSearchResultState.Error,
-            is TvSearchResultState.Success -> Unit
-        }
+    val navigation = LocalTvNavigationFocusScope.current
+    if (state.result == TvSearchResultState.Idle || state.result is TvSearchResultState.Loading) {
+        LaunchedEffect(state.result) { queryFocus.requestFocus() }
     }
     val title = stringResource(R.string.tvSearch_title)
     Column(
         modifier = modifier
+            .discoveryFocusGroup(navigation)
             .fillMaxSize()
             .semantics { paneTitle = title }
             .background(MarinerPalette.Background)

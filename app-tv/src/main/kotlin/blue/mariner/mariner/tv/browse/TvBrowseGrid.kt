@@ -35,6 +35,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvNoticeBanner
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
 internal fun <T> TvBrowseGrid(
@@ -83,7 +84,9 @@ internal fun <T> TvBrowseGrid(
         val focus = remember(grid) { TvGridRowFocus(grid) }
         var selected by rememberSaveable { mutableStateOf<String?>(null) }
         var lastIndex by rememberSaveable { mutableIntStateOf(0) }
+        val navigation = LocalTvNavigationFocusScope.current
         LaunchedEffect(cards) {
+            if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
             // Appends leave the index intact. Search by identity only after a reorder.
             val key = selected
             val target = when {

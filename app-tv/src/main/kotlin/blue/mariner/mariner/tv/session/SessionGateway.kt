@@ -5,9 +5,12 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.core.session.theme.ThemeSession
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 /** Identifies the signed-in account so TV screens and gateways can fence stale work. */
 data class TvAccountIdentity(val serverUrl: String, val userId: String, val username: String) {
@@ -23,6 +26,13 @@ data class TvAccountIdentity(val serverUrl: String, val userId: String, val user
 /** App-facing view of the core session store, so TV screens can be tested with fakes. */
 interface SessionGateway : ThemeSession {
     override val session: StateFlow<Session?>
+
+    /** Simple gateways follow session updates; the store observes every owner replacement. */
+    val signOutFence: Flow<SessionSignOutFence?>
+        get() = session.map { currentSignOutFence() }
+
+    fun currentSignOutFence(): SessionSignOutFence? =
+        session.value?.let { SessionSignOutFence.from(it, generation = 0L) }
 
     val notice: StateFlow<SessionNotice?>
 
@@ -49,6 +59,13 @@ interface SessionGateway : ThemeSession {
 
     override suspend fun handleUnauthorized()
 
+    /** Production checks the request's fence inside the store's mutation lock. */
+    suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        if (currentSignOutFence() != fence) return false
+        handleUnauthorized()
+        return true
+    }
+
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean = false
 
     suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
@@ -60,6 +77,9 @@ interface SessionGateway : ThemeSession {
 /** Production TV session gateway delegating every call to the core session store. */
 class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override val session: StateFlow<Session?> = store.session
+    override val signOutFence: Flow<SessionSignOutFence?> = store.signOutFence
+
+    override fun currentSignOutFence(): SessionSignOutFence? = store.currentSignOutFence()
 
     override val notice: StateFlow<SessionNotice?> = store.notice
 
@@ -86,6 +106,9 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()
     }
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean =
+        store.handleUnauthorized(fence)
 
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         store.applyProfile(profile, expectedProfileId)

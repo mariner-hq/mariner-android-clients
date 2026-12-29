@@ -3,8 +3,8 @@ package blue.mariner.mariner.tv.discovery
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import blue.mariner.mariner.tv.navigation.TvDestinationSession
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -20,21 +20,7 @@ internal class TvDiscoveryRequests(
     private val reset: () -> Unit
 ) {
     private val slots = mutableListOf<Slot>()
-    private var account = activeAccount()
-
-    init {
-        scope.launch {
-            session.session.collect { value ->
-                val next = value?.let(TvAccountIdentity::from)
-                if (account != next) {
-                    account = next
-                    resetScreen()
-                }
-            }
-        }
-    }
-
-    private fun activeAccount() = session.session.value?.let(TvAccountIdentity::from)
+    private val owner = TvDestinationSession(scope, session, ::resetScreen)
 
     fun slot(): Slot = Slot().also(slots::add)
 
@@ -58,18 +44,23 @@ internal class TvDiscoveryRequests(
         ) {
             cancel()
             val job = scope.launch(start = CoroutineStart.LAZY) {
-                if (account != activeAccount()) return@launch
+                if (!owner.checkCurrent()) return@launch
+                val fence = owner.fence
+                if (fence == null) {
+                    resetScreen()
+                    return@launch
+                }
                 val result = try {
                     fetch()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (cause: MarinerError) {
-                    if (!isActive || account != activeAccount()) return@launch
+                    if (!isActive || !owner.checkCurrent()) return@launch
+                    request = null
                     if (cause is MarinerError.Unauthorized) {
-                        request = null
                         resetScreen()
                         try {
-                            session.handleUnauthorized()
+                            session.handleUnauthorized(fence)
                         } catch (_: SessionStorageException) {
                             // The session gateway has already exposed the expiry notice.
                         }
@@ -80,7 +71,7 @@ internal class TvDiscoveryRequests(
                 } catch (_: RuntimeException) {
                     null
                 }
-                if (!isActive || account != activeAccount()) return@launch
+                if (!isActive || !owner.checkCurrent()) return@launch
                 request = null
                 if (result == null) failure(messages.unexpectedMessage()) else success(result)
             }

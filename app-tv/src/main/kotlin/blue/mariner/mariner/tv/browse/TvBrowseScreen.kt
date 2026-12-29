@@ -26,6 +26,8 @@ import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvErrorState
 import blue.mariner.mariner.tv.components.TvLoadingState
 import blue.mariner.mariner.tv.components.TvTopBar
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
+import blue.mariner.mariner.tv.navigation.discoveryFocusGroup
 
 @Composable
 fun TvBrowseRoute(
@@ -70,18 +72,18 @@ fun TvBrowseScreen(
     val libraryState = rememberSaveableStateHolder()
     val selected = state.selectedLibrary
     val backFocus = remember { FocusRequester() }
-    LaunchedEffect(selected, state.libraries, state.entries) {
-        val needsBackFocus = if (selected == null) {
-            state.libraries == TvLibrariesState.Loading
-        } else {
-            state.entries == TvEntriesState.Loading || state.entries == TvEntriesState.None
-        }
-        if (needsBackFocus) {
-            backFocus.requestFocus()
-        }
+    val navigation = LocalTvNavigationFocusScope.current
+    val needsBackFocus = if (selected == null) {
+        state.libraries == TvLibrariesState.Loading
+    } else {
+        state.entries == TvEntriesState.Loading || state.entries == TvEntriesState.None
+    }
+    if (needsBackFocus) {
+        LaunchedEffect(selected?.id) { backFocus.requestFocus() }
     }
     Column(
         modifier = modifier
+            .discoveryFocusGroup(navigation)
             .fillMaxSize()
             .background(MarinerPalette.Background)
             .safeDrawingPadding()

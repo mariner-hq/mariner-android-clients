@@ -2,6 +2,7 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +45,10 @@ import blue.mariner.mariner.tv.navigation.contentFrame
 import blue.mariner.mariner.tv.navigation.railItemTag
 import java.net.ConnectException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,6 +76,41 @@ class TvBrowseViewModelTest {
         errorMessages = TvErrorMessages(context),
         context = context
     )
+
+    private suspend fun TvBrowseViewModel.openFirstLibrary() {
+        loadLibraries()
+        val state = uiState.awaitTvState { it.libraries is TvLibrariesState.Loaded }
+        openLibrary((state.libraries as TvLibrariesState.Loaded).libraries.first())
+    }
+
+    @Test
+    fun `same user sign in discards both pending browse lists and allows a fresh load`() = runTest {
+        val session = FakeTvSessionGateway()
+        val gateway = FakeTvGateway()
+        val viewModel = createViewModel(gateway, session)
+        viewModel.loadLibraries()
+        val initial = viewModel.uiState.value.libraries as TvLibrariesState.Loaded
+        val release = CompletableDeferred<Unit>()
+        gateway.homeHandler = {
+            withContext(NonCancellable) { release.await() }
+            sampleTvHome()
+        }
+        gateway.browseHandler = {
+            withContext(NonCancellable) { release.await() }
+            throw MarinerError.Unauthorized()
+        }
+        viewModel.refreshLibraries()
+        viewModel.openLibrary(initial.libraries.first())
+        assertTrue((viewModel.uiState.value.libraries as TvLibrariesState.Loaded).isRefreshing)
+        assertEquals(TvEntriesState.Loading, viewModel.uiState.value.entries)
+        session.replaceSignIn()
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(TvBrowseUiState(), viewModel.uiState.value)
+        viewModel.loadLibraries()
+        assertEquals(initial, viewModel.uiState.value.libraries)
+    }
 
     @Test
     fun `lists libraries from home and browses selected library with scope kind and id`() =
@@ -157,9 +195,7 @@ class TvBrowseViewModelTest {
                 }
             }
             val viewModel = createViewModel(gateway)
-            viewModel.loadLibraries()
-            val libraries = viewModel.uiState.value.libraries as TvLibrariesState.Loaded
-            viewModel.openLibrary(libraries.libraries.first())
+            viewModel.openFirstLibrary()
             viewModel.loadMore()
             viewModel.refreshEntries()
             val failed = viewModel.uiState.value.entries as TvEntriesState.Loaded
@@ -210,13 +246,7 @@ class TvBrowseViewModelTest {
             }
         }
         val viewModel = createViewModel(gateway)
-        viewModel.loadLibraries()
-        val libraries = (
-            viewModel.uiState.awaitTvState {
-                it.libraries is TvLibrariesState.Loaded
-            }.libraries as TvLibrariesState.Loaded
-            ).libraries
-        viewModel.openLibrary(libraries.first())
+        viewModel.openFirstLibrary()
         val first = viewModel.uiState.awaitTvState {
             (it.entries as? TvEntriesState.Loaded)?.entries?.size == 2
         }.entries as TvEntriesState.Loaded
@@ -273,13 +303,7 @@ class TvBrowseViewModelTest {
         gateway.browseHandler = { throw MarinerError.Server(500) }
         val sessionGateway = FakeTvSessionGateway()
         val viewModel = createViewModel(gateway, sessionGateway)
-        viewModel.loadLibraries()
-        val libraries = (
-            viewModel.uiState.awaitTvState {
-                it.libraries is TvLibrariesState.Loaded
-            }.libraries as TvLibrariesState.Loaded
-            ).libraries
-        viewModel.openLibrary(libraries.first())
+        viewModel.openFirstLibrary()
         val error = viewModel.uiState.awaitTvState { it.entries is TvEntriesState.Error }
         assertEquals(
             context.getString(R.string.tvErrors_requestFailed),
@@ -401,22 +425,7 @@ class TvBrowseScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 BrowseScreenFixture(
-                    state = TvBrowseUiState(
-                        libraries = TvLibrariesState.Loaded(emptyList()),
-                        selectedLibrary = TvLibraryUi(
-                            "lib-1",
-                            "Movies",
-                            "movie",
-                            "Movies",
-                            "Items: 0"
-                        ),
-                        entries = TvEntriesState.Loaded(
-                            entries = emptyList(),
-                            total = 0,
-                            nextOffset = 0,
-                            hasMore = false
-                        )
-                    ),
+                    state = cardGrid(emptyList(), countLabel = "Items: 0"),
                     onBack = { backs += 1 },
                     onRefreshEntries = { refresh += 1 }
                 )
@@ -461,35 +470,15 @@ class TvBrowseScreenTest {
         val second = TvLibraryUi("lib-2", "Series", "tv", "TV shows", "Shows: 2")
         var selected by mutableStateOf<TvLibraryUi?>(null)
         var libraries by mutableStateOf(listOf(first, second))
-        var showing by mutableStateOf(true)
-        composeRule.setContent {
-            MarinerTheme {
-                val holder = rememberSaveableStateHolder()
-                if (showing) {
-                    holder.SaveableStateProvider("browse-libraries") {
-                        BrowseScreenFixture(
-                            state = TvBrowseUiState(
-                                libraries = TvLibrariesState.Loaded(libraries),
-                                selectedLibrary = selected
-                            ),
-                            onOpenLibrary = { selected = it }
-                        )
-                    }
-                } else {
-                    Text("Elsewhere")
-                }
-            }
+        assertBrowseReentry("Movies", "Series") {
+            BrowseScreenFixture(
+                state = TvBrowseUiState(
+                    libraries = TvLibrariesState.Loaded(libraries),
+                    selectedLibrary = selected
+                ),
+                onOpenLibrary = { selected = it }
+            )
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Movies").assertIsFocused()
-        composeRule.onNodeWithText("Series")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Series").assertIsFocused()
-        composeRule.runOnIdle { showing = false }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { showing = true }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Series").assertIsFocused().performClick()
         composeRule.runOnIdle {
             assertEquals(second, selected)
@@ -499,6 +488,34 @@ class TvBrowseScreenTest {
         composeRule.onNodeWithText("Series").assertIsDisplayed().assertIsFocused()
         composeRule.runOnIdle { libraries = listOf(first) }
         composeRule.onNodeWithText("Movies").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun `library refresh preserves deliberate rail focus`() {
+        var state by mutableStateOf(libraryRow())
+        composeRule.setContent {
+            MarinerTheme {
+                TvNavigationShell(TvPrimaryDestination.Library, true, {}) {
+                    BrowseScreenFixture(state)
+                }
+            }
+        }
+        composeRule.onNodeWithText("First").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        val rail = composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library))
+        rail.assertIsFocused()
+        composeRule.runOnIdle {
+            val rows = state.libraries as TvLibrariesState.Loaded
+            state = state.copy(libraries = rows.copy(libraries = rows.libraries.reversed()))
+        }
+        rail.assertIsFocused()
+        composeRule.runOnIdle {
+            state = state.copy(libraries = TvLibrariesState.Loaded(emptyList()))
+        }
+        rail.assertIsFocused()
+        rail.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh)).assertIsFocused()
     }
 
     @Test
@@ -523,17 +540,7 @@ class TvBrowseScreenTest {
         val entries = listOf("First", "Second", "Third", "Fourth").mapIndexed { index, title ->
             TvEntryUi("entry-$index", TvEntryKind.Item, title)
         }
-        val state = TvBrowseUiState(
-            libraries = TvLibrariesState.Loaded(emptyList()),
-            selectedLibrary = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 4"),
-            entries = TvEntriesState.Loaded(
-                entries = entries,
-                total = entries.size.toLong(),
-                nextOffset = entries.size.toLong(),
-                hasMore = false
-            )
-        )
-        assertRowNavigation(state, LayoutDirection.Rtl)
+        assertRowNavigation(cardGrid(entries, countLabel = "Items: 4"), LayoutDirection.Rtl)
     }
 
     private fun assertRowNavigation(state: TvBrowseUiState, direction: LayoutDirection) {
@@ -566,41 +573,35 @@ class TvBrowseScreenTest {
     fun `browse restores last focused entry on re-entry`() {
         val entryItem = TvEntryUi("item-1", TvEntryKind.Item, "Arrival")
         val entryShow = TvEntryUi("show-1", TvEntryKind.Show, "The Show")
-        val state = TvBrowseUiState(
-            libraries = TvLibrariesState.Loaded(emptyList()),
-            selectedLibrary = TvLibraryUi("lib-1", "Movies", "movie", "Movies", "Items: 2"),
-            entries = TvEntriesState.Loaded(
-                entries = listOf(entryItem, entryShow),
-                total = 2,
-                nextOffset = 2,
-                hasMore = false
-            )
-        )
+        val state = cardGrid(listOf(entryItem, entryShow), countLabel = "Items: 2")
+        assertBrowseReentry("Arrival", "The Show") { BrowseScreenFixture(state) }
+    }
+
+    private fun assertBrowseReentry(
+        first: String,
+        second: String,
+        content: @Composable () -> Unit
+    ) {
         var showing by mutableStateOf(true)
         composeRule.setContent {
             MarinerTheme {
                 val holder = rememberSaveableStateHolder()
                 if (showing) {
-                    holder.SaveableStateProvider("browse-entries") {
-                        BrowseScreenFixture(
-                            state = state
-                        )
-                    }
+                    holder.SaveableStateProvider("browse", content)
                 } else {
                     Text("Elsewhere")
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Arrival").assertIsFocused()
-        composeRule.onNodeWithText("The Show")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithText(first).assertIsFocused()
+        composeRule.onNodeWithText(second).performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("The Show").assertIsFocused()
+        composeRule.onNodeWithText(second).assertIsFocused()
         composeRule.runOnIdle { showing = false }
         composeRule.waitForIdle()
         composeRule.runOnIdle { showing = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("The Show").assertIsFocused()
+        composeRule.onNodeWithText(second).assertIsFocused()
     }
 }
