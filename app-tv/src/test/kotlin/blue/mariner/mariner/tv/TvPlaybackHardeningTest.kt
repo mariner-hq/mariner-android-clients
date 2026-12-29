@@ -15,8 +15,8 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackRoute
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
@@ -45,6 +45,41 @@ class TvPlaybackActivityLifecycleTest {
         var changingConfigurations = false
 
         override fun isChangingConfigurations(): Boolean = changingConfigurations
+    }
+
+    @Test
+    fun `replacement while stopped waits for foreground before starting its reader`() = runTest {
+        val gateway = pendingHlsGateway().apply {
+            technicalInfoHandler = { sampleTvTechnicalInfo(itemId = it, probeState = "pending") }
+            playbackStateHandler = { sampleTvPlaybackState(itemId = it, positionSeconds = 15.0) }
+        }
+        val engine = FakeTvPlaybackEngine()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        try {
+            viewModel.loadAndAwaitPrepare(engine, "First")
+            viewModel.emitReadyAndAwaitState(engine)
+            activity.pause().stop()
+            awaitTvCondition { gateway.endHlsRequests.size == 1 }
+            viewModel.load("item-2", "Second")
+            assertEquals(1, gateway.startHlsRequests.size)
+            assertEquals(1, engine.prepares.size)
+            assertEquals(1, engine.releaseCount)
+            assertEquals("item-2", viewModel.uiState.value.itemId)
+            assertFalse(viewModel.uiState.value.isPlaying)
+
+            activity.start().resume()
+            awaitTvCondition { engine.prepares.size == 2 }
+            assertEquals(2, gateway.startHlsRequests.size)
+            assertEquals(15.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
+            assertTrue(engine.prepares.last().playWhenReady)
+            assertEquals("item-2", viewModel.emitReadyAndAwaitState(engine).itemId)
+        } finally {
+            viewModel.close()
+            activity.destroy()
+        }
+        awaitTvCondition { gateway.endHlsRequests.size == 2 }
+        assertEquals(2, engine.releaseCount)
     }
 
     @Test

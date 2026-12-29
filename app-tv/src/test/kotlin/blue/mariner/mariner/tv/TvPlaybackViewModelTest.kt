@@ -6,17 +6,18 @@ import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
-import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -351,6 +352,37 @@ class TvPlaybackViewModelTest {
             assertEquals(20.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
             assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
         }
+
+    @Test
+    fun `replacement requested by cancellation owns the player and reader`() = runTest {
+        val gateway = pendingHlsGateway()
+        val engine = FakeTvPlaybackEngine()
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        gateway.technicalInfoHandler = { id ->
+            if (id == "item-1") {
+                try {
+                    awaitCancellation()
+                } finally {
+                    viewModel.load("item-3", "Third")
+                }
+            }
+            sampleTvTechnicalInfo(itemId = id, probeState = "pending")
+        }
+        try {
+            viewModel.load("item-1", "First")
+            viewModel.load("item-2", "Second")
+            awaitTvCondition { engine.prepares.isNotEmpty() }
+            assertEquals(listOf("item-1", "item-3"), gateway.technicalInfoRequests)
+            assertEquals(1, engine.prepares.size)
+            assertEquals(0, engine.releaseCount)
+            assertTrue(gateway.endHlsRequests.isEmpty())
+            assertEquals("item-3", viewModel.emitReadyAndAwaitState(engine).itemId)
+        } finally {
+            viewModel.close()
+        }
+        awaitTvCondition { gateway.endHlsRequests.size == 1 }
+        assertEquals(1, engine.releaseCount)
+    }
 
     @Test
     fun `late direct resume cannot replace the next item or its collectors`() = runTest {

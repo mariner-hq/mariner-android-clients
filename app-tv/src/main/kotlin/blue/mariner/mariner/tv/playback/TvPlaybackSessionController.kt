@@ -3,6 +3,7 @@ package blue.mariner.mariner.tv.playback
 import android.content.Context
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
@@ -60,6 +61,7 @@ internal class TvPlaybackSessionController(
     private var closed = false
     private var unauthorizedRouted = false
     private var attempt: Job? = null
+    private var generation = 0L
     private var reader: TvPlaybackHlsReader? = null
     private var playerActive = false
     private var buffering = false
@@ -185,7 +187,7 @@ internal class TvPlaybackSessionController(
             PlaybackPhase.Idle, is PlaybackPhase.Failed -> return
         }
         val resumePlaying = playIntent
-        stopAttempt(pause = true)
+        if (!stopAttempt(pause = true)) return
         parkedPlayIntent = resumePlaying
         machine.apply(PlaybackPhaseEvent.BeginLoading)
         publishState()
@@ -201,7 +203,8 @@ internal class TvPlaybackSessionController(
         if (closed) return
         val account = observedAccount
         val fixedStart = cached?.resumeMs ?: chosenStartPositionMs
-        stopAttempt()
+        if (!stopAttempt()) return
+        val id = generation
         unauthorizedRouted = false
         playIntent = playWhenReady && !backgrounded
         mode = null
@@ -210,10 +213,14 @@ internal class TvPlaybackSessionController(
         plan = cached?.plan
         probe = cached?.probe
         machine.apply(PlaybackPhaseEvent.BeginLoading)
+        if (backgrounded) {
+            parkedPlayIntent = playWhenReady
+            return publishState()
+        }
 
         // Install the job before starting: Main.immediate can deliver events during prepare.
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            val current = { isActive && !closed && activeAccount() == account }
+            val current = { id == generation && isActive && !closed && activeAccount() == account }
             try {
                 if (!current()) return@launch
                 val resolved = cached ?: resolver.resolveFresh(itemId, fixedStart, current)
@@ -309,19 +316,28 @@ internal class TvPlaybackSessionController(
             throw MarinerError.Decoding(error)
         }
 
-    private fun stopAttempt(pause: Boolean = false) {
-        attempt?.cancel()
+    // Cancellation may synchronously load another item. Detach first, and let
+    // callers know when a newer operation has already taken ownership.
+    private fun stopAttempt(pause: Boolean = false): Boolean {
+        val operation = ++generation
+        val previous = attempt
+        val previousReader = reader
         attempt = null
-        reader?.close()
         reader = null
-        if (playerActive) {
-            playerActive = false
-            if (pause) engine.pause()
-            engine.release()
-        }
         buffering = false
         playIntent = false
         parkedPlayIntent = null
+        try {
+            if (playerActive) {
+                playerActive = false
+                if (pause) engine.pause()
+                engine.release()
+            }
+        } finally {
+            previous?.cancel()
+            previousReader?.close()
+        }
+        return operation == generation
     }
 
     private fun resetSession() {
@@ -349,7 +365,7 @@ internal class TvPlaybackSessionController(
 
     private fun failPlayback(message: String) {
         saveReadyPosition()
-        stopAttempt()
+        if (!stopAttempt()) return
         machine.apply(PlaybackPhaseEvent.Fail(message))
         publishState()
     }
@@ -395,8 +411,10 @@ internal class TvPlaybackSessionController(
                 val endPosition = durationMs().takeIf { it > 0L } ?: absolutePositionMs()
                 chosenStartPositionMs = endPosition
                 requestProgressSave(cleanupScope, PlaybackProgressTrigger.Final, endPosition)
+                val endedReader = reader
+                reader = null
                 attempt?.cancel()
-                reader?.close()
+                endedReader?.close()
             }
             is TvPlaybackEngineEvent.Failed -> return handleEngineFailure(event)
         }

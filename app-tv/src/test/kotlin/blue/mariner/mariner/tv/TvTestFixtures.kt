@@ -30,6 +30,7 @@ import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
@@ -40,7 +41,6 @@ import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackEngine
-import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackTicker
 import blue.mariner.mariner.tv.playback.TvPlaybackTiming
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel

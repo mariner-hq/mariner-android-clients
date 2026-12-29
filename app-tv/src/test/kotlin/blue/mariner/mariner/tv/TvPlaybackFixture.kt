@@ -1,7 +1,7 @@
 package blue.mariner.mariner.tv
 
 import blue.mariner.mariner.core.api.HlsSessionResponse
-import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackUiState
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel

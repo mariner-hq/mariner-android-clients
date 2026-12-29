@@ -558,7 +558,7 @@ server may reuse a session ID. `PlaybackSessionResources` keeps the session
 ID, client ID and cleanup operation together in an immutable `HlsReader`.
 Only the attached reader can release its preparation, so a late callback
 cannot detach a replacement with the same server ID.
-Media3 listeners belong to one player. Release detaches its surface
+On mobile and TV, Media3 listeners belong to one player. Release detaches its surface
 and clears queued callbacks. `PlaybackEngineEvents` in `core:playback`
 exposes a coroutine Flow. Each active collector buffers up to 64 events
 in order. On overflow, the oldest transient state yields to newer events.
@@ -566,6 +566,9 @@ If only terminal events remain, transient updates are ignored and a new
 terminal event replaces a duplicate by folding it into the first event of
 its kind (ended, unauthorized, missing or other failure). The first error
 payload and the number of combined failures are retained.
+TV defers reader startup while the Activity is stopped. It detaches the
+previous reader before canceling its attempt so a synchronous replacement
+keeps its own player and reader.
 The controller captures the timeline and releases the failed attempt before
 publishing failure, because an observer can retry immediately.
 Reader cleanup is bound to the exact start-generation client and only runs

@@ -1014,7 +1014,10 @@ that crosses the cap.
   field operators, serialized rules and delayed preview responses.
 - `TvPlaybackFixture` shares playback setup, readiness events and remote
   key actions between both stores. TV playback tests cover late playlist cleanup,
-  account changes and engine release after failed preparation.
+  account changes and engine release after failed preparation. Both TV
+  flavors exercise surface replacement, cancellation during a new load,
+  stopped Activity startup and an HTTP 401 behind a burst of 128 player
+  transitions with a stalled collector.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,
   interaction extending it, ineligible reveal and persistent visibility, 6
