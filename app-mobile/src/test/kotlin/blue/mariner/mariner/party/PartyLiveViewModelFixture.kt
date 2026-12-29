@@ -10,9 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.SseStreamEvent
 import blue.mariner.mariner.core.playback.party.PartyMember
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
-import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.FakePlaybackEngine
 import blue.mariner.mariner.playback.FakePlaybackPreferencesSource
@@ -32,7 +30,7 @@ internal abstract class PartyLiveViewModelFixture : ViewModelStoreOwner {
 
     override val viewModelStore = ViewModelStore()
     protected val context: Context = ApplicationProvider.getApplicationContext()
-    protected val session = FakeSessionGateway(testSession())
+    protected val session = PartySessionFixture()
     protected val stream = MutableSharedFlow<SseStreamEvent>(extraBufferCapacity = 16)
     protected val gateway = FakePartyGateway().apply { partyEventsHandler = { stream } }
     protected val engine = FakePlaybackEngine()

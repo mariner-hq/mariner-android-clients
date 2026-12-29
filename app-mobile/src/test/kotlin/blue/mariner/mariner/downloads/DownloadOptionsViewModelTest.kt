@@ -14,7 +14,9 @@ import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadOptionsOutcome
+import blue.mariner.mariner.offline.OfflineFakeSessionGateway
 import blue.mariner.mariner.offline.OfflineRequestDownloadOutcome
+import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -203,6 +205,41 @@ class DownloadOptionsViewModelTest {
             viewModel.uiState.awaitState { it.queued != null }
             assertEquals(1, gateway.requestCalls.size)
         }
+
+    @Test
+    fun `replacement during options expiry resets the sheet without clearing login`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        val original = checkNotNull(session.currentSignOutFence())
+        session.beforeExpiry = { session.replaceLogin() }
+        gateway.optionsHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        val sheet = createViewModel(gateway, session)
+        sheet.load("item-1", "Arrival")
+        testScheduler.runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertTrue(original != session.currentSignOutFence())
+        assertEquals(testSession(), session.session.value)
+        assertEquals(DownloadOptionsUiState(), sheet.uiState.value)
+    }
+
+    @Test
+    fun `submit 401 before same user replacement is observed cannot clear new session`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        gateway.requestHandler = { _, _, _ ->
+            session.replaceLogin()
+            throw MarinerError.Unauthorized()
+        }
+        val sheet = createViewModel(gateway, session)
+        sheet.load("item-1", "Arrival")
+        sheet.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        sheet.submit()
+        testScheduler.runCurrent()
+        assertEquals(1, gateway.requestCalls.size)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertEquals(DownloadOptionsUiState(), sheet.uiState.value)
+    }
 
     @Test
     fun `unauthorized options and submit failures route session expiry`() = runTest {
@@ -396,7 +433,7 @@ class DownloadOptionsViewModelTest {
 
     private fun createViewModel(
         gateway: FakeOfflineDownloadsGateway,
-        session: FakeSessionGateway
+        session: SessionGateway
     ): DownloadOptionsViewModel = DownloadOptionsViewModel(
         sessionGateway = session,
         downloadsGateway = gateway,

@@ -438,6 +438,30 @@ class ScopedDownloadFileTransportTest {
         }
 
     @Test
+    fun `late transfer 401 removes staging bytes and preserves same user replacement`() =
+        runBlocking {
+            MockWebServer().use { server ->
+                server.start()
+                val gateway = gatewayFor(server)
+                val session = requireNotNull(gateway.session.value)
+                server.replaceLoginOnRequest(gateway)
+                val destination = File(root, "late.bin").apply { writeText("partial") }
+                val error = expectFailure {
+                    ScopedDownloadFileTransport(gateway).download(
+                        transportRequest(session, expected = 4),
+                        destination,
+                        {}
+                    )
+                }
+                assertEquals(OfflineDownloadErrorCodes.SESSION_INACTIVE, error.errorCode)
+                assertFalse(error.retryable)
+                assertFalse(destination.exists())
+                assertEquals(0, gateway.unauthorizedCalls)
+                assertEquals(session, gateway.session.value)
+            }
+        }
+
+    @Test
     fun `unauthorized response expires session and records session inactive`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(

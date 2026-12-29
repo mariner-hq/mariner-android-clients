@@ -123,6 +123,26 @@ class SessionRemoteDownloadCleanerTest {
     }
 
     @Test
+    fun `late cleanup 401 stops the batch without expiring same user replacement`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val gateway = offlineGatewayFor(server.url("/").toString().trimEnd('/'))
+            val session = checkNotNull(gateway.session.value)
+            val key = checkNotNull(OfflineAccountIdentity.from(session))
+            server.replaceLoginOnRequest(gateway)
+            val result = SessionRemoteDownloadCleaner(gateway).cleanup(
+                key.serverKey,
+                key.accountId,
+                listOf(download("first"), download("second"))
+            )
+            assertFalse(result)
+            assertEquals(1, server.requestCount)
+            assertEquals(0, gateway.unauthorizedCalls)
+            assertEquals(session, gateway.session.value)
+        }
+    }
+
+    @Test
     fun `unauthorized cleanup routes session expiry and stops`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(

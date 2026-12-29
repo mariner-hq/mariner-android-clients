@@ -23,8 +23,13 @@ import blue.mariner.mariner.session.SessionGateway
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.builtins.ListSerializer
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -46,6 +51,24 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     val noticeState = MutableStateFlow<SessionNotice?>(null)
     override val session: StateFlow<Session?> = sessionState
     override val notice: StateFlow<SessionNotice?> = noticeState
+    private val generation = MutableStateFlow(0L)
+    override val signOutFence = session.combine(generation) { active, id ->
+        active?.let { SessionSignOutFence.from(it, id) }
+    }.distinctUntilChanged()
+
+    override fun currentSignOutFence() =
+        session.value?.let { SessionSignOutFence.from(it, generation.value) }
+
+    fun replaceLogin() {
+        generation.value += 1
+    }
+
+    var beforeExpiry: suspend () -> Unit = {}
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        beforeExpiry()
+        return super.handleUnauthorized(fence)
+    }
 
     var client: MarinerApiClient? = null
     var restoreCalls = 0
@@ -117,6 +140,15 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
 internal fun offlineGatewayFor(baseUrl: String): OfflineFakeSessionGateway =
     OfflineFakeSessionGateway(null).apply { connectTo(baseUrl) }
 
+internal fun MockWebServer.replaceLoginOnRequest(gateway: OfflineFakeSessionGateway) {
+    dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            gateway.replaceLogin()
+            return offlineJsonResponse(401, """{"code":"unauthorized"}""")
+        }
+    }
+}
+
 internal class RecordingScheduler : DownloadWorkScheduler {
     data class Enqueued(
         val name: String,
@@ -138,7 +170,10 @@ internal class RecordingScheduler : DownloadWorkScheduler {
         return request.id
     }
 
+    var onCancelUnique: () -> Unit = {}
+
     override fun cancelUnique(name: String) {
+        onCancelUnique()
         cancelledNames.add(name)
     }
 

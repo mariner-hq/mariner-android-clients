@@ -16,6 +16,19 @@ class DownloadsRequestsTest {
     private val requests = DownloadsRequests(gateway)
 
     @Test
+    fun `replacement during restore prevents old refresh starting a new sync`() = runTest {
+        var current = true
+        val restore = gateway.restoreHandler
+        gateway.restoreHandler = {
+            current = false
+            restore(it)
+        }
+        requests.refresh(session, wasPending = false) { current }
+        assertEquals(listOf(session), gateway.restoreRequests)
+        assertTrue(gateway.syncRequests.isEmpty())
+    }
+
+    @Test
     fun `failed restore keeps purge blocking sync until cleanup is confirmed`() = runTest {
         val restore = gateway.restoreHandler
         gateway.restoreHandler = { throw IOException() }

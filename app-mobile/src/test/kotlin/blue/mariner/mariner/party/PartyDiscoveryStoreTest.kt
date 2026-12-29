@@ -283,8 +283,47 @@ class PartyDiscoveryStoreTest {
         assertEquals(3, calls)
     }
 
+    @Test
+    fun `same-user login releases refresh waiters and rejects a late discovery 401`() = runTest {
+        val session = PartySessionFixture()
+        val gateway = FakePartyGateway()
+        val late = LatePartyExpiry()
+        gateway.listHandler = { late.fail() }
+        val store = createStore(session, gateway)
+        val first = launch { store.refresh() }
+        val second = launch { store.refresh() }
+        runCurrent()
+        assertEquals(1, gateway.listRequests.size)
+        session.relogin()
+        runCurrent()
+        val released = first.isCompleted && second.isCompleted
+        late.resume()
+        runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertTrue(released)
+        assertEquals(PartyDiscoveryState(), store.state.value)
+        gateway.listHandler = { listOf(samplePartySummary(id = "fresh")) }
+        store.refresh()
+        assertEquals("fresh", store.state.value.activeRoom?.id)
+    }
+
+    @Test
+    fun `discovery expiry carries its original generation to the mutation lock`() = runTest {
+        val session = PartySessionFixture()
+        val owner = session.currentSignOutFence()
+        session.beforeMutation = { session.relogin() }
+        val gateway = FakePartyGateway()
+        gateway.listHandler = { throw MarinerError.Unauthorized() }
+        val store = createStore(session, gateway)
+        store.refresh()
+        runCurrent()
+        assertEquals(listOf(owner), session.expiries)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(PartyDiscoveryState(), store.state.value)
+    }
+
     private fun TestScope.createStore(
-        session: FakeSessionGateway,
+        session: SessionGateway,
         gateway: FakePartyGateway,
         invalidations: ViewerInvalidationBus = ViewerInvalidationBus(),
         sleeper: PartySleeper = FakePartySleeper()
@@ -294,19 +333,6 @@ class PartyDiscoveryStoreTest {
         errorMessages = errorMessages,
         invalidations = invalidations,
         sleeper = sleeper,
-        timing = PartyTiming(),
-        scope = backgroundScope
-    )
-
-    private fun TestScope.createStore(
-        session: NonClearingSessionGateway,
-        gateway: FakePartyGateway
-    ): PartyDiscoveryStore = PartyDiscoveryStore(
-        sessionGateway = session,
-        partyGateway = gateway,
-        errorMessages = errorMessages,
-        invalidations = ViewerInvalidationBus(),
-        sleeper = FakePartySleeper(),
         timing = PartyTiming(),
         scope = backgroundScope
     )

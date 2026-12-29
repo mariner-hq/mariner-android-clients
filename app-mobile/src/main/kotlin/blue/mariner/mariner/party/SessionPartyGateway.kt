@@ -11,7 +11,6 @@ import blue.mariner.mariner.core.playback.party.PartyControlAction
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartySummary
 import blue.mariner.mariner.playback.PlaybackGateway
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -19,9 +18,9 @@ import kotlinx.serialization.SerializationException
 
 /**
  * Production party gateway over the live authenticated API client plus the
- * scoped playback transport. Every unary operation captures the account
- * identity before the call and rejects a result that arrives after sign-out
- * or an account switch. Tokens stay inside `core:api`.
+ * scoped playback transport. Every unary operation captures the sign-in
+ * generation before the call and rejects a result that arrives after sign-out
+ * or a replacement login. Tokens stay inside `core:api`.
  */
 class SessionPartyGateway(
     private val sessionGateway: SessionGateway,
@@ -92,9 +91,9 @@ class SessionPartyGateway(
     )
 
     private suspend fun <T> fenced(block: suspend (MarinerApiClient) -> T): T {
-        val session = sessionGateway.session.value ?: throw MarinerError.Unauthorized()
-        val account = AccountIdentity.from(session)
-        val client = sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
+        val owner = sessionGateway.partyOwner() ?: throw MarinerError.Unauthorized()
+        val client = authenticatedClient()
+        if (owner != sessionGateway.partyOwner()) throw MarinerError.Unauthorized()
         val result = try {
             block(client)
         } catch (cancellation: CancellationException) {
@@ -106,8 +105,7 @@ class SessionPartyGateway(
         } catch (error: IllegalArgumentException) {
             throw MarinerError.Decoding(error)
         }
-        val current = sessionGateway.session.value?.let(AccountIdentity::from)
-        if (current != account) throw MarinerError.Unauthorized()
+        if (owner != sessionGateway.partyOwner()) throw MarinerError.Unauthorized()
         return result
     }
 

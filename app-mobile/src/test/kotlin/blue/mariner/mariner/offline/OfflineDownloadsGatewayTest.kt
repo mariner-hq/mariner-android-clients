@@ -37,6 +37,38 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OfflineDownloadsGatewayTest {
     @Test
+    fun `late sync options and server action failures cannot expire identical login`() =
+        gatewayTest {
+            MockWebServer().use { server ->
+                server.start()
+                val session = connectTo(server)
+                server.replaceLoginOnRequest(sessionGateway)
+                val sync = gateway.syncServerDownloads(session)
+                val options = gateway.downloadOptions(session, "item")
+                val request = gateway.requestDownload(session, "item")
+                val cancel = gateway.cancelDownload(session, "item", "id")
+                val retry = gateway.retryDownload(session, "item", "id")
+                val failures = listOf(
+                    (sync as OfflineSyncOutcome.Failure).failure,
+                    (options as OfflineDownloadOptionsOutcome.Failure).failure,
+                    (request as OfflineRequestDownloadOutcome.Failure).failure,
+                    (cancel as OfflineDownloadActionOutcome.Failure).failure,
+                    (retry as OfflineDownloadActionOutcome.Failure).failure
+                )
+                assertTrue(
+                    failures.all {
+                        (it as OfflineDownloadFailure.Api).error is MarinerError.Unauthorized
+                    }
+                )
+                assertEquals(5, server.requestCount)
+                assertEquals(0, sessionGateway.unauthorizedCalls)
+                assertEquals(session, sessionGateway.session.value)
+                assertNull(sessionGateway.notice.value)
+                assertTrue(scheduler.enqueued.isEmpty())
+            }
+        }
+
+    @Test
     fun `cancelling an in-flight sync propagates cancellation without invalidating the session`() =
         connectedGatewayTest { server, session, _ ->
             server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
@@ -564,6 +596,33 @@ class OfflineDownloadsGatewayTest {
                 OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED),
                 missingId.failure
             )
+        }
+
+    @Test
+    fun `replacement between work cancellation and remote delete leaves retriable marker`() =
+        gatewayTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse.Builder().code(204).build())
+                server.start()
+                val session = connectTo(server)
+                val key = keyFor(session)
+                repository.seedReadyCopy(
+                    key.serverKey,
+                    key.accountId,
+                    "item",
+                    "download",
+                    byteArrayOf(1, 2)
+                )
+                scheduler.onCancelUnique = sessionGateway::replaceLogin
+                val result = gateway.deleteDownload(session, "item")
+                    as OfflineDeleteDownloadOutcome.Success
+                assertTrue(result.outcome.pending)
+                assertEquals(0, server.requestCount)
+                assertNull(repository.lookupLocalCopy(key.serverKey, key.accountId, "item"))
+                assertEquals(0, gateway.retryPendingDeletions(session).pendingItems)
+                assertEquals(1, server.requestCount)
+                assertNull(repository.findItem(key.serverKey, key.accountId, "item"))
+            }
         }
 
     @Test

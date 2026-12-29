@@ -15,6 +15,7 @@ import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
+import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -576,8 +578,41 @@ class PartyLobbyViewModelTest {
         awaitCancellation()
     }
 
+    @Test
+    fun `same-user login drops the old lobby action without expiring the new login`() = runTest {
+        val session = PartySessionFixture()
+        val gateway = FakePartyGateway()
+        val late = LatePartyExpiry()
+        gateway.leaveHandler = { late.fail() }
+        val model = createViewModel(session, gateway, ManualPartySleeper())
+        model.load("old")
+        model.leave()
+        assertEquals(listOf("old"), gateway.leaveRequests)
+        session.relogin()
+        late.resume()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals("", model.uiState.value.partyId)
+        assertNull(model.uiState.value.detail)
+        assertFalse(model.uiState.value.isBusy)
+        model.onBackground()
+    }
+
+    @Test
+    fun `lobby expiry carries the original generation to the mutation lock`() = runTest {
+        val session = PartySessionFixture()
+        val owner = session.currentSignOutFence()
+        session.beforeMutation = { session.relogin() }
+        val gateway = FakePartyGateway()
+        gateway.partyHandler = { throw MarinerError.Unauthorized() }
+        val model = createViewModel(session, gateway)
+        model.load("old")
+        assertEquals(listOf(owner), session.expiries)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals("", model.uiState.value.partyId)
+    }
+
     private fun createViewModel(
-        session: FakeSessionGateway,
+        session: SessionGateway,
         gateway: FakePartyGateway,
         sleeper: PartySleeper = FakePartySleeper(),
         invalidations: ViewerInvalidationBus = ViewerInvalidationBus()

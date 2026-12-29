@@ -1,7 +1,6 @@
 package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.api.DownloadRequest
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
@@ -12,7 +11,7 @@ import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.SessionGateway
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -34,17 +33,20 @@ internal class ServerDownloadActions(
             ?: return OfflineRequestDownloadOutcome.Failure(
                 OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
             )
-        gate(key)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
-        val client = client(key)
+        val fence = sessionGateway.downloadFence(key) ?: return requestUnauthorized()
+        gate(key, fence)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
+        val client = sessionGateway.downloadClient(fence)
             ?: return requestUnauthorized()
         val response = try {
             client.requestDownload(itemId, request)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            return OfflineRequestDownloadOutcome.Failure(handleApiFailure(error))
+            return OfflineRequestDownloadOutcome.Failure(
+                sessionGateway.downloadFailure(fence, error)
+            )
         }
-        gate(key)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
+        gate(key, fence)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
         if (response.userId != key.accountId) {
             return requestFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
         }
@@ -84,16 +86,19 @@ internal class ServerDownloadActions(
         if (downloadId.isBlank()) {
             return actionFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED)
         }
-        gate(key)?.let { return OfflineDownloadActionOutcome.Failure(it) }
-        val client = client(key) ?: return actionUnauthorized()
+        val fence = sessionGateway.downloadFence(key) ?: return actionUnauthorized()
+        gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        val client = sessionGateway.downloadClient(fence) ?: return actionUnauthorized()
         val response = try {
             client.cancelDownload(downloadId)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            return OfflineDownloadActionOutcome.Failure(handleApiFailure(error))
+            return OfflineDownloadActionOutcome.Failure(
+                sessionGateway.downloadFailure(fence, error)
+            )
         }
-        gate(key)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
         if (response.userId != key.accountId) {
             return actionFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
         }
@@ -117,16 +122,19 @@ internal class ServerDownloadActions(
         if (downloadId.isBlank()) {
             return actionFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_ID_REQUIRED)
         }
-        gate(key)?.let { return OfflineDownloadActionOutcome.Failure(it) }
-        val client = client(key) ?: return actionUnauthorized()
+        val fence = sessionGateway.downloadFence(key) ?: return actionUnauthorized()
+        gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        val client = sessionGateway.downloadClient(fence) ?: return actionUnauthorized()
         val response = try {
             client.retryDownload(downloadId)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            return OfflineDownloadActionOutcome.Failure(handleApiFailure(error))
+            return OfflineDownloadActionOutcome.Failure(
+                sessionGateway.downloadFailure(fence, error)
+            )
         }
-        gate(key)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
         if (response.userId != key.accountId) {
             return actionFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
         }
@@ -322,34 +330,18 @@ internal class ServerDownloadActions(
         }
     }
 
-    private suspend fun gate(key: OfflineAccountKey): OfflineDownloadFailure? {
-        if (!isActive(key)) return OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-        if (repository.isPurgePending(key.serverKey, key.accountId)) {
+    private suspend fun gate(
+        key: OfflineAccountKey,
+        fence: SessionSignOutFence
+    ): OfflineDownloadFailure? {
+        val pending = repository.isPurgePending(key.serverKey, key.accountId)
+        if (sessionGateway.currentSignOutFence() != fence) {
+            return OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+        }
+        if (pending) {
             return OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         }
         return null
-    }
-
-    private fun client(key: OfflineAccountKey): MarinerApiClient? =
-        if (isActive(key)) sessionGateway.authenticatedClient() else null
-
-    private fun isActive(key: OfflineAccountKey): Boolean = OfflineAccountIdentity.matches(
-        sessionGateway.session.value,
-        key.serverKey,
-        key.accountId
-    )
-
-    private suspend fun handleApiFailure(error: MarinerError): OfflineDownloadFailure {
-        if (error is MarinerError.Unauthorized) {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The store clears in-memory state before surfacing this error.
-            }
-        }
-        return OfflineDownloadFailure.Api(error)
     }
 
     private fun requestUnauthorized(): OfflineRequestDownloadOutcome =

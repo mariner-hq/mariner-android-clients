@@ -253,6 +253,9 @@ that crosses the cap.
   credentials summaries that never echo invalid input, redacted state
   diagnostics, local-host warning exemption, non-repeating first-step heading,
   and muted prompt contrast in dark and light themes.
+- Mobile tests replace a sign-in during download restore, transfer, cleanup,
+  options and actions, and during Party discovery, lobby, live and leave
+  requests. A late authorization failure must preserve the new session.
 - Mobile Downloads tests cover the compact offline library from actual mapped
   rows while preserving loading, empty, error/retry, loaded summary, concise
   summary rows, progress percent and accessible labels, one status indicator,

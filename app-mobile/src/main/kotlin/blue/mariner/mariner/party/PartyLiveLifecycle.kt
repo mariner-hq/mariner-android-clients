@@ -56,10 +56,11 @@ internal fun PartyLiveViewModel.closeAfterEnd() {
 
 private fun PartyLiveViewModel.closeRoom(leave: Boolean) {
     val leavingPartyId = partyId
+    val leavingOwner = owner
     closed = true
     teardownResources()
     mutableState.update { it.copy(isClosed = true) }
-    if (leave) leaveDispatcher.leave(leavingPartyId)
+    if (leave) leaveDispatcher.leave(leavingPartyId, leavingOwner)
 }
 
 internal fun PartyLiveViewModel.teardownResources() {

@@ -3,9 +3,9 @@ package blue.mariner.mariner.offline
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * Best-effort server cleanup for explicit user-initiated deleteDownload calls.
@@ -21,20 +21,23 @@ class SessionRemoteDownloadCleaner(private val sessionGateway: SessionGateway) :
         downloads: List<OfflineDownloadEntity>
     ): Boolean {
         if (downloads.isEmpty()) return true
-        val active = sessionGateway.session.value ?: return false
-        if (!OfflineAccountIdentity.matches(active, serverKey, accountId)) return false
-        val client = sessionGateway.authenticatedClient() ?: return false
+        val fence = sessionGateway.downloadFence(OfflineAccountKey(serverKey, accountId))
+            ?: return false
+        val owner = currentCoroutineContext()[DownloadCleanupOwner]
+        if (owner != null && owner.fence != fence) return false
+        val client = sessionGateway.downloadClient(fence) ?: return false
         var allSucceeded = true
         for (download in downloads) {
             val downloadId = download.downloadId
             if (downloadId.isBlank()) continue
+            if (sessionGateway.currentSignOutFence() != fence) return false
             try {
                 client.deleteDownload(downloadId)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
+                    sessionGateway.expireDownloadSession(fence)
                     return false
                 }
                 if (!isAlreadyGone(error)) {
@@ -47,16 +50,6 @@ class SessionRemoteDownloadCleaner(private val sessionGateway: SessionGateway) :
 
     private fun isAlreadyGone(error: MarinerError): Boolean =
         error is MarinerError.Server && error.statusCode in ALREADY_GONE_STATUSES
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The store clears in-memory session state before surfacing this error.
-        }
-    }
 
     private companion object {
         val ALREADY_GONE_STATUSES = setOf(404, 410)

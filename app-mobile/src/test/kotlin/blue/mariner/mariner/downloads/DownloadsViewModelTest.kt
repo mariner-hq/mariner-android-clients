@@ -14,6 +14,7 @@ import blue.mariner.mariner.offline.OfflineDeleteDownloadOutcome
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
+import blue.mariner.mariner.offline.OfflineFakeSessionGateway
 import blue.mariner.mariner.offline.OfflineSyncOutcome
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
@@ -191,6 +192,48 @@ class DownloadsViewModelTest {
         gate.complete(Unit)
         viewModel.uiState.awaitState { it.busyItemIds.isEmpty() }
         assertTrue(viewModel.uiState.value.busyItemIds.isEmpty())
+    }
+
+    @Test
+    fun `replacement during sync expiry preserves login and refreshes the new owner`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        session.beforeExpiry = { session.replaceLogin() }
+        var calls = 0
+        gateway.syncHandler = {
+            if (++calls == 1) throw MarinerError.Unauthorized()
+            syncSuccess()
+        }
+        val downloads = downloadsViewModel(gateway, session)
+        testScheduler.runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertEquals(2, calls)
+        assertFalse(downloads.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `cancel 401 before replacement is observed cannot clear the new owner`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        gateway.rows.value = listOf(
+            sampleDownloadEntity(
+                localState = DownloadLocalState.QUEUED,
+                serverStatus = DownloadServerStatus.PREPARING
+            )
+        )
+        gateway.cancelHandler = { _, _, _ ->
+            session.replaceLogin()
+            throw MarinerError.Unauthorized()
+        }
+        val downloads = downloadsViewModel(gateway, session)
+        downloads.uiState.awaitState { it.content is DownloadsContentState.Loaded }
+        downloads.cancel("item-1")
+        testScheduler.runCurrent()
+        assertEquals(1, gateway.cancelCalls.size)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertTrue(downloads.uiState.value.busyItemIds.isEmpty())
     }
 
     @Test

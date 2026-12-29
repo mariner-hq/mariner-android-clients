@@ -16,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal suspend fun PartyLobbyViewModel.fetchInitial(operation: Long) {
+    if (!isCurrent(operation)) return
     try {
         val detail = partyGateway.party(partyId)
         if (!isCurrent(operation)) return
@@ -63,7 +64,7 @@ internal fun PartyLobbyViewModel.applyInitialDetail(detail: PartyDetail) {
 }
 
 internal suspend fun PartyLobbyViewModel.refreshDetail() {
-    if (closed || !foreground || partyId.isBlank()) return
+    if (!isCurrent(generation) || !foreground || partyId.isBlank()) return
     val operation = generation
     val state = mutableState.value
     if (state.ended || state.detail == null || state.isBusy) return
@@ -146,6 +147,7 @@ internal fun PartyLobbyViewModel.startRoomStreamIfNeeded(detail: PartyDetail) {
     if (detail.state == PartyState.Live) return
     val viewer = currentViewerId()
     if (viewer.isBlank() || detail.seatFor(viewer) == null) return
+    val operation = generation
     val stream = PartyRoomStream(
         partyGateway = partyGateway,
         partyId = partyId,
@@ -154,7 +156,7 @@ internal fun PartyLobbyViewModel.startRoomStreamIfNeeded(detail: PartyDetail) {
         beginGeneration = { roomState.beginStream() },
         onEvent = { event, generation -> onRoomEvent(event, generation) },
         onResync = { fresh, generation -> onRoomResync(fresh, generation) },
-        onUnauthorized = { viewModelScope.launch { routeUnauthorized(generation) } },
+        onUnauthorized = { viewModelScope.launch { routeUnauthorized(operation) } },
         onAccessLost = { fresh -> onAccessLost(fresh) },
         onRoomRemoved = { finishRoomEnded() },
         onStreamingChanged = { streaming ->

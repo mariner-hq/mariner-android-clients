@@ -616,7 +616,10 @@ polls active preparations for the Downloads UI, confirms session ownership
 around commits, and verifies response user IDs. `DownloadsRequests` runs
 refresh, item actions and local playback checks for a captured session.
 `DownloadsViewModel` owns polling and publishes results only if the account
-and session generation still match. Cancelling the download reader interrupts
+and session generation still match. Persisted work stays account-scoped.
+Each transfer captures the sign-in at execution time, and remote cleanup
+retains the initiating sign-in across the repository lock. Expiry checks
+that generation under the session store lock. Cancelling the download reader interrupts
 only its own HTTP call. The reader closes the stream after the blocking call
 unwinds, so cancellation cannot drain a response concurrently with a read.
 Downloads UI exposes list
@@ -677,7 +680,9 @@ through a coalesced trailing invalidation bus to Home, Downloads and party
 discovery while visible, refresh on reconnect, and stop on background/sign-out/
 account switch. Party discovery has a session-fenced shared store with visible
 5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
-Start/Join party actions for eligible items only. The lobby renders seat/presence
+Start/Join party actions for eligible items only. Discovery, lobby, live
+and leave requests retain the originating sign-in through expiry handling.
+The lobby renders seat/presence
 and ready gate rules (two present seats, all ready), confirms Live joins, fences
 stale REST snapshots against newer SSE revisions and handles ended/gone/access
 loss. The live player attaches to the server-owned shared HLS session through

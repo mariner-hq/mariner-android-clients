@@ -11,12 +11,10 @@ import blue.mariner.mariner.core.playback.party.PartyRoomEvent
 import blue.mariner.mariner.core.playback.party.PartyRoomState
 import blue.mariner.mariner.core.playback.party.PartyRoomUpdate
 import blue.mariner.mariner.core.playback.party.PartySeekHold
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackTicker
 import blue.mariner.mariner.preferences.PlaybackPreferencesSource
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -49,8 +47,8 @@ class PartyLiveViewModel @Inject constructor(
 
     internal val playbackEngine: PlaybackEngine get() = engine
 
-    internal var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    internal var owner = sessionGateway.partyOwner()
+        private set
     internal var partyId: String = ""
     internal var generation: Long = 0L
     internal var closed = false
@@ -76,13 +74,10 @@ class PartyLiveViewModel @Inject constructor(
     internal var observation: PartyTransportObservation? = null
 
     init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
+        sessionGateway.observePartyOwner(viewModelScope) { current ->
+            if (owner != current) {
+                owner = current
+                resetForSessionChange()
             }
         }
         viewModelScope.launch {
@@ -105,7 +100,7 @@ class PartyLiveViewModel @Inject constructor(
     }
 
     fun load(newPartyId: String) {
-        if (newPartyId.isBlank() || closed) return
+        if (newPartyId.isBlank() || !isCurrent(generation)) return
         val operation = ++generation
         teardownResources()
         unauthorizedRouted = false
@@ -119,6 +114,7 @@ class PartyLiveViewModel @Inject constructor(
             phase = PartyLivePhase.Loading
         )
         loadJob = viewModelScope.launch {
+            if (!isCurrent(operation)) return@launch
             try {
                 val detail = partyGateway.party(newPartyId)
                 if (!isCurrent(operation)) return@launch
@@ -352,27 +348,16 @@ class PartyLiveViewModel @Inject constructor(
 
     internal fun routeUnauthorized(operation: Long) {
         if (unauthorizedRouted || !isCurrent(operation)) return
+        val origin = owner ?: return
         unauthorizedRouted = true
         failWith(errorMessages.partyMessage(MarinerError.Unauthorized()), retryable = false)
-        viewModelScope.launch {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
+        viewModelScope.launch { sessionGateway.expirePartyOwner(origin) }
     }
 
     internal fun isCurrent(operation: Long): Boolean =
         operation == generation && !closed && isCurrentAccount()
 
-    private fun isCurrentAccount(): Boolean {
-        val account = observedAccount ?: return false
-        val active = sessionGateway.session.value?.let(AccountIdentity::from) ?: return false
-        return active == account
-    }
+    private fun isCurrentAccount(): Boolean = owner != null && owner == sessionGateway.partyOwner()
 
     internal fun setPhase(phase: PartyLivePhase) {
         mutableState.update { it.copy(phase = phase) }

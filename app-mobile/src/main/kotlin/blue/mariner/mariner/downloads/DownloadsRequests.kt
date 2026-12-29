@@ -15,17 +15,25 @@ import kotlinx.coroutines.CancellationException
 internal class DownloadsRequests(private val gateway: OfflineDownloadsGateway) {
     data class RefreshResult(val pendingPurge: Boolean, val failure: OfflineDownloadFailure?)
 
-    suspend fun refresh(session: Session, wasPending: Boolean): RefreshResult {
+    suspend fun refresh(
+        session: Session,
+        wasPending: Boolean,
+        isCurrent: () -> Boolean = { true }
+    ): RefreshResult {
         // Keep the last known purge state even if the next restore or sync fails.
         var pending = wasPending
         val failure = requestFailure {
+            if (!isCurrent()) return@requestFailure null
             if (wasPending) gateway.retryPendingDeletions(session)
+            if (!isCurrent()) return@requestFailure null
             pending = restore(session)
             if (pending && wasPending) {
+                if (!isCurrent()) return@requestFailure null
                 gateway.retryPendingDeletions(session)
+                if (!isCurrent()) return@requestFailure null
                 pending = restore(session)
             }
-            if (pending) return@requestFailure null
+            if (pending || !isCurrent()) return@requestFailure null
             val outcome = gateway.syncServerDownloads(session)
             pending = gateway.pendingPurge(session)
             when (outcome) {
