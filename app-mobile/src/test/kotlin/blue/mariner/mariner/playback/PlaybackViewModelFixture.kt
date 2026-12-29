@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.session.SessionGateway

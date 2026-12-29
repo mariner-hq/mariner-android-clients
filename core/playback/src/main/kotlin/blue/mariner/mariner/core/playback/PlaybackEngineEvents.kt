@@ -1,7 +1,7 @@
-package blue.mariner.mariner.playback
+package blue.mariner.mariner.core.playback
 
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Ended
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Failed
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Ended
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Failed
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
  * only wakeups are conflated. Queue all copies before waking a collector, since
  * it may synchronously release or replace the player.
  */
-internal class PlaybackEngineEvents {
+class PlaybackEngineEvents {
     private val subscribers = mutableSetOf<Pending>()
     private val wakeups = MutableSharedFlow<Unit>(
         replay = 1,

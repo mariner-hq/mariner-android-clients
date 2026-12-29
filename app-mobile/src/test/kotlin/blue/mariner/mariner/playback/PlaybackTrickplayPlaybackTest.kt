@@ -7,6 +7,7 @@ import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
 import blue.mariner.mariner.core.playback.PlaybackTrickplayTile
 import blue.mariner.mariner.discovery.FakeSessionGateway

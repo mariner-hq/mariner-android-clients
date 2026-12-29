@@ -3,12 +3,12 @@ package blue.mariner.mariner.party
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.party.PartySessionInfo
 import blue.mariner.mariner.core.playback.party.PartyTimebase
 import blue.mariner.mariner.core.playback.party.PartyTransport
 import blue.mariner.mariner.core.playback.party.PartyTransportDirective
 import blue.mariner.mariner.core.playback.party.PartyTransportSyncPlanner
-import blue.mariner.mariner.playback.PlaybackEngineEvent
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
@@ -249,11 +249,9 @@ internal fun PartyLiveViewModel.handleEngineFailure(event: PlaybackEngineEvent.F
         recoverFromSessionNotFound()
         return
     }
-    val message = if (event.statusCode != null) {
-        errorMessages.partyMessage(MarinerError.Server(event.statusCode, code = event.code))
-    } else {
-        context.getString(R.string.playback_errorMessage)
-    }
+    val message = event.statusCode?.let { status ->
+        errorMessages.partyMessage(MarinerError.Server(status, code = event.code))
+    } ?: context.getString(R.string.playback_errorMessage)
     failWith(message, retryable = true)
 }
 

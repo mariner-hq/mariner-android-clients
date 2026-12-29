@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 

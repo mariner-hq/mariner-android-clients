@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import org.junit.Rule
 

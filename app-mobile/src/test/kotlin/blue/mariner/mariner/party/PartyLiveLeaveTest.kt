@@ -1,7 +1,7 @@
 package blue.mariner.mariner.party
 
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.discovery.awaitState
-import blue.mariner.mariner.playback.PlaybackEngineEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

@@ -1,11 +1,11 @@
-package blue.mariner.mariner.playback
+package blue.mariner.mariner.core.playback
 
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Buffering
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Ended
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Failed
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Paused
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Playing
-import blue.mariner.mariner.playback.PlaybackEngineEvent.Ready
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Buffering
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Ended
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Failed
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Paused
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Playing
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent.Ready
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.SseStreamEvent
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.party.PartyMember
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -16,7 +17,6 @@ import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.FakePlaybackEngine
 import blue.mariner.mariner.playback.FakePlaybackPreferencesSource
 import blue.mariner.mariner.playback.FakePlaybackTicker
-import blue.mariner.mariner.playback.PlaybackEngineEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

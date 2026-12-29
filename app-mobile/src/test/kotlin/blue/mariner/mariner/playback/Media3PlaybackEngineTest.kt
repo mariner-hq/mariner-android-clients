@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource

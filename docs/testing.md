@@ -629,7 +629,8 @@ that crosses the cap.
   applies state transitions for controls, settings and extras tests.
 - Mobile engine tests exercise ExoPlayer and Activity lifecycle boundaries
   under Robolectric, including surface replacement and a stop during source
-  resolution. Stalled collectors exercise overflow, terminal failure counts,
+  resolution. Shared `core:playback` tests stall collectors to check
+  overflow, terminal failure counts,
   independent delivery and queue clearing on release.
 - Mobile HLS tests deliver a late reader after account replacement with the
   same server session ID. An immediate retry from a failure observer checks

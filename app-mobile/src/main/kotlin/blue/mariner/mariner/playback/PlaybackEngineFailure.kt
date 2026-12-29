@@ -4,6 +4,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
 import blue.mariner.mariner.core.api.ErrorBody
 import blue.mariner.mariner.core.api.MarinerJson
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import kotlinx.serialization.SerializationException
 
 /** Extracts typed HTTP status and server error code from a Media3 failure. */

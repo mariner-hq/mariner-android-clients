@@ -1,7 +1,7 @@
 package blue.mariner.mariner.party
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.playback.PlaybackEngineEvent
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runCurrent
