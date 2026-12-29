@@ -624,6 +624,9 @@ committed ready local copy. Sign-out/expiry purge is local-only per ADR-010
 (no server record deletion), scoped to the signed-out or expired account, and
 durable pending markers prevent resurrection until local cleanup completes;
 explicit download deletion remains the only remote-cleanup path.
+Downloads waits for the cleanup check before observing the local catalogue.
+Download Options stops observing rows while a purge is pending. A foreground
+transition during a sync schedules one follow-up refresh.
 
 `OfflineDownloadTransfers` ties worker progress, publication and rollback to
 the staging attempt, even when a retry uses the same download ID. The index

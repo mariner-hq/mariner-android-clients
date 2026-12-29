@@ -22,6 +22,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -127,6 +129,7 @@ class DownloadOptionsViewModel @Inject constructor(
 
     fun submit() {
         val state = mutableState.value
+        if (state.pendingPurge) return
         if (state.isSubmitting || state.existingLocked || state.queued != null) return
         val itemId = currentItemId ?: return
         val loaded = state.state as? DownloadOptionsState.Loaded ?: return
@@ -193,21 +196,33 @@ class DownloadOptionsViewModel @Inject constructor(
 
     private fun startObservation(session: Session, itemId: String, accountOperation: Long) {
         observeJob = viewModelScope.launch {
-            downloadsGateway.observeDownloads(session).collect { rows ->
-                if (!isCurrentOwner(accountOperation)) {
-                    return@collect
-                }
-                val existing = rows.firstOrNull { it.itemId == itemId }?.let(contentMapper::map)
-                if (existing != null) rowObservedAfterSubmit = true
-                mutableState.update { current ->
-                    val queued = when {
-                        current.queued == null -> null
-                        existing == null -> if (rowObservedAfterSubmit) null else current.queued
-                        isLockedDownloadStatus(existing.status) -> existing
-                        else -> null
+            val purge = downloadsGateway.observePendingPurge(session).distinctUntilChanged()
+            purge.collectLatest { pending ->
+                if (!isCurrentOwner(accountOperation)) return@collectLatest
+                if (pending) {
+                    mutableState.update {
+                        it.copy(pendingPurge = true, existing = null, queued = null)
                     }
-                    current.copy(existing = existing, queued = queued)
+                } else {
+                    observeItem(session, itemId, accountOperation)
                 }
+            }
+        }
+    }
+
+    private suspend fun observeItem(session: Session, itemId: String, accountOperation: Long) {
+        downloadsGateway.observeDownloads(session).collect { rows ->
+            if (!isCurrentOwner(accountOperation)) return@collect
+            val existing = rows.firstOrNull { it.itemId == itemId }?.let(contentMapper::map)
+            if (existing != null) rowObservedAfterSubmit = true
+            mutableState.update { current ->
+                val queued = when {
+                    current.queued == null -> null
+                    existing == null -> if (rowObservedAfterSubmit) null else current.queued
+                    isLockedDownloadStatus(existing.status) -> existing
+                    else -> null
+                }
+                current.copy(existing = existing, queued = queued, pendingPurge = false)
             }
         }
     }

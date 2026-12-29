@@ -15,10 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +63,22 @@ internal class DownloadsScreenTest : DownloadsScreenFixture() {
                 composeRule.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty()
             }
         )
+    }
+
+    @Test
+    fun `first route start uses the completed initial sync exactly once`() {
+        val gateway = FakeOfflineDownloadsGateway()
+        val model = composeRule.runOnIdle { downloadsViewModel(gateway) }
+        try {
+            composeRule.runOnIdle { assertEquals(1, gateway.syncRequests.size) }
+            show { DownloadsRoute(onPlayLocal = { _, _ -> }, viewModel = model) }
+            composeRule.runOnIdle {
+                assertEquals(1, gateway.restoreRequests.size)
+                assertEquals(1, gateway.syncRequests.size)
+            }
+        } finally {
+            model.viewModelScope.cancel()
+        }
     }
 
     @Test

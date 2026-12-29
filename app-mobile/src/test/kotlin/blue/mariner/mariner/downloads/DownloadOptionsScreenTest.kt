@@ -50,6 +50,15 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
+    fun `pending purge offers Downloads instead of a new request`() {
+        showOptions(loaded().copy(pendingPurge = true))
+        text(R.string.downloads_errorCleanupPending).assertIsDisplayed()
+        description(R.string.downloads_optionsSubmitDescription, "Arrival").assertDoesNotExist()
+        description(R.string.downloads_optionsOpenDownloadsDescription).clickTouchTarget()
+        assertEquals(1, opens)
+    }
+
+    @Test
     fun `loading state exposes localized text and progress`() {
         showOptions(arrival.copy(state = DownloadOptionsState.Loading))
         text(R.string.downloads_optionsTitle).assertIsDisplayed()

@@ -18,6 +18,7 @@ internal class DownloadsRequests(private val gateway: OfflineDownloadsGateway) {
     suspend fun refresh(
         session: Session,
         wasPending: Boolean,
+        onCatalogueReady: () -> Unit = {},
         isCurrent: () -> Boolean = { true }
     ): RefreshResult {
         // Keep the last known purge state even if the next restore or sync fails.
@@ -34,6 +35,7 @@ internal class DownloadsRequests(private val gateway: OfflineDownloadsGateway) {
                 pending = restore(session)
             }
             if (pending || !isCurrent()) return@requestFailure null
+            onCatalogueReady()
             val outcome = gateway.syncServerDownloads(session)
             pending = gateway.pendingPurge(session)
             when (outcome) {

@@ -33,6 +33,9 @@ a title.
 
 On mobile, switching from burned-in subtitles to Off or a text track rebuilds
 the video stream at your current position so the old subtitles disappear.
+If you sign back in while local download cleanup is pending, Downloads
+and Download Options hide the previous session's copies until cleanup finishes.
+
 If you leave the app while a video is loading, playback stays paused
 when you return. Press Play to continue.
 

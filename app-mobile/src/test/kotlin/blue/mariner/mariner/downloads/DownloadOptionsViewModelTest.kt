@@ -40,6 +40,33 @@ class DownloadOptionsViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun `same user replacement hides existing copy while its catalogue awaits purge`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        val pending = MutableStateFlow(false)
+        gateway.observePendingPurgeProvider = { pending }
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "Old"))
+        val model = createViewModel(gateway, session)
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.existing?.title == "Old" }
+        session.replaceLogin()
+        model.uiState.awaitState { it.itemId.isEmpty() }
+        pending.value = true
+        model.load("item-1", "Arrival")
+        val current = model.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        assertTrue(current.pendingPurge)
+        assertNull(current.existing)
+        assertNull(current.queued)
+        model.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "New"))
+        pending.value = false
+        val restored = model.uiState.awaitState { it.existing?.title == "New" }
+        assertFalse(restored.pendingPurge)
+        assertEquals(2, gateway.optionsRequests.size)
+    }
+
+    @Test
     fun `loads options with sensible tier and codec defaults`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         val session = FakeSessionGateway()

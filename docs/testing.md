@@ -288,6 +288,9 @@ that crosses the cap.
 - `DownloadsScreenFixture` hosts mobile Downloads and options controls.
   `DownloadsShellFixture` shares navigation, font scaling and accessible
   action labels across layout and preview tests.
+- Downloads lifecycle tests check that a repeat sign-in hides old rows
+  during cleanup, initial display starts one sync and a restart during
+  that sync schedules another refresh.
 - Mobile Downloads tests cover the compact offline library from actual mapped
   rows while preserving loading, empty, error/retry, loaded summary, concise
   summary rows, progress percent and accessible labels, one status indicator,

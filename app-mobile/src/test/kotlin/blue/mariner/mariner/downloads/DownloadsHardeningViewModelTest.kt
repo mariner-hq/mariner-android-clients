@@ -267,6 +267,10 @@ class DownloadsHardeningViewModelTest {
         val restoreGate = CompletableDeferred<Unit>()
         val observedRows = MutableSharedFlow<List<OfflineDownloadEntity>>()
         gateway.observeProvider = { observedRows }
+        // Establish a verified catalogue before a refresh discovers the purge marker.
+        val viewModel = downloadsViewModel(gateway)
+        viewModel.uiState.awaitState { it.content == DownloadsContentState.Empty }
+        assertEquals(1, gateway.syncRequests.size)
         gateway.restoreHandler = {
             restoreStarted.complete(Unit)
             restoreGate.await()
@@ -299,9 +303,9 @@ class DownloadsHardeningViewModelTest {
             }
         }
         val publisher = Executors.newSingleThreadExecutor()
-        val viewModel = downloadsViewModel(gateway)
         val viewModelJob = viewModel.viewModelScope.coroutineContext[Job]
         try {
+            viewModel.refresh()
             restoreStarted.await()
             val publish = publisher.submit {
                 runBlocking {
@@ -319,7 +323,7 @@ class DownloadsHardeningViewModelTest {
                 DownloadsContentState.PendingDeletion,
                 viewModel.uiState.value.content
             )
-            assertTrue(gateway.syncRequests.isEmpty())
+            assertEquals(1, gateway.syncRequests.size)
         } finally {
             releaseRowRead.countDown()
             restoreGate.complete(Unit)

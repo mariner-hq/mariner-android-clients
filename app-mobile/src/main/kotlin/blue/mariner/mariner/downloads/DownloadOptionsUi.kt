@@ -35,7 +35,8 @@ data class DownloadOptionsUiState(
     val isSubmitting: Boolean = false,
     val submitError: String? = null,
     val queued: DownloadItemUi? = null,
-    val existing: DownloadItemUi? = null
+    val existing: DownloadItemUi? = null,
+    val pendingPurge: Boolean = false
 ) {
     val existingLocked: Boolean
         get() = existing?.let { isLockedDownloadStatus(it.status) } == true

@@ -131,6 +131,13 @@ private fun DownloadOptionsLoaded(
         val queued = state.queued
         val existing = state.existing
         when {
+            state.pendingPurge -> {
+                MarinerMessage(
+                    title = stringResource(R.string.downloads_pendingDeletionTitle),
+                    message = stringResource(R.string.downloads_errorCleanupPending)
+                )
+                OpenDownloadsButton(onOpenDownloads)
+            }
             queued != null -> QueuedDownloadCard(
                 item = queued,
                 title = displayTitle,

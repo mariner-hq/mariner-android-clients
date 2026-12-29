@@ -52,6 +52,8 @@ class DownloadsViewModel @Inject constructor(
     private var initialSyncDone = false
     private var foreground = true
     private var pendingPurge = false
+    private val revision = invalidations.revision(ViewerInvalidationTarget.Downloads)
+    private var requestedRevision = revision.value
     private val viewerRefresh = ViewerTrailingRefresh(
         scope = viewModelScope,
         isBusy = { loadJob?.isActive == true }
@@ -70,17 +72,19 @@ class DownloadsViewModel @Inject constructor(
             target = ViewerInvalidationTarget.Downloads,
             scope = viewModelScope,
             refresher = viewerRefresh,
-            enabled = { foreground && currentSession != null }
+            enabled = {
+                foreground && currentSession != null && revision.value != requestedRevision
+            }
         ) {
             refresh()
         }
     }
 
     fun onForeground() {
+        if (foreground) return
         foreground = true
-        viewerRefresh.onIdle()
-        val session = currentSession ?: return
-        loadRemote(session, accountGeneration, isRefresh = true)
+        if (currentSession == null) return
+        viewerRefresh.request { refresh() }
         updatePolling(accountGeneration)
     }
 
@@ -200,6 +204,12 @@ class DownloadsViewModel @Inject constructor(
             content = DownloadsContentState.Loading,
             isRefreshing = true
         )
+        loadRemote(session, operation, isRefresh = false)
+    }
+
+    // A repeat login can still see the previous catalogue until local cleanup finishes.
+    private fun observeCatalogue(session: Session, operation: Long) {
+        if (observeJob != null) return
         observeJob = viewModelScope.launch {
             downloadsGateway.observeDownloads(session).collect { observed ->
                 if (!isCurrentOwner(operation)) return@collect
@@ -207,7 +217,6 @@ class DownloadsViewModel @Inject constructor(
                 publishRows(operation)
             }
         }
-        loadRemote(session, operation, isRefresh = false)
     }
 
     private fun loadRemote(
@@ -218,15 +227,19 @@ class DownloadsViewModel @Inject constructor(
     ) {
         val fence = observedFence ?: return
         if (loadJob?.isActive == true || !isCurrentOwner()) return
+        requestedRevision = revision.value
         if (!silent) {
             mutableState.update { state ->
                 state.copy(isRefreshing = true, refreshError = null, actionError = null)
             }
         }
         val job = viewModelScope.launch {
-            val (pending, failure) = requests.refresh(session, pendingPurge) {
-                isCurrentOwner(operation)
-            }
+            val (pending, failure) = requests.refresh(
+                session,
+                pendingPurge,
+                onCatalogueReady = { observeCatalogue(session, operation) },
+                isCurrent = { isCurrentOwner(operation) }
+            )
             if (!isCurrentOwner(operation)) return@launch
             initialSyncDone = true
             pendingPurge = pending
@@ -235,6 +248,11 @@ class DownloadsViewModel @Inject constructor(
                 return@launch
             }
             val message = failure?.let(errorMessages::downloadFailureMessage)
+            if (pending) {
+                observeJob?.cancel()
+                observeJob = null
+                rows = emptyList()
+            }
             val items = rows.map(contentMapper::map)
             mutableState.update { state ->
                 if (pendingPurge) {
@@ -280,6 +298,7 @@ class DownloadsViewModel @Inject constructor(
             val content = when {
                 items.isNotEmpty() -> DownloadsContentState.Loaded(items)
                 !initialSyncDone -> DownloadsContentState.Loading
+                state.content is DownloadsContentState.Error -> state.content
                 else -> DownloadsContentState.Empty
             }
             state.copy(content = content)

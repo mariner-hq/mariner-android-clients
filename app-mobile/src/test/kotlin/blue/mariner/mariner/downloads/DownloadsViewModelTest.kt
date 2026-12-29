@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
@@ -39,6 +40,32 @@ class DownloadsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `repeat login hides old catalogue until local purge check finishes`() = runTest {
+        val session = DiscoveryBreadthSessionFixture()
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "Old"))
+        val model = downloadsViewModel(gateway, session)
+        model.uiState.awaitState { it.content is DownloadsContentState.Loaded }
+        model.requestDelete("item-1")
+        val restoring = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val restore = gateway.restoreHandler
+        gateway.restoreHandler = {
+            restoring.complete(Unit)
+            release.await()
+            restore(it)
+        }
+        gateway.pendingPurgeHandler = { true }
+        session.relogin()
+        restoring.await()
+        assertNull(model.uiState.value.pendingDelete)
+        assertEquals(DownloadsContentState.Loading, model.uiState.value.content)
+        release.complete(Unit)
+        model.uiState.awaitState { it.content == DownloadsContentState.PendingDeletion }
+        assertEquals(1, gateway.syncRequests.size)
+    }
 
     @Test
     fun `shows loading then loaded rows after local reconcile and server sync`() = runTest {
