@@ -2,6 +2,7 @@ package blue.mariner.mariner.navigation
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -46,6 +47,45 @@ class DiscoveryHostTest {
     fun close() {
         navigation.viewModelScope.cancel()
         events.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `popping and reopening in one frame creates fresh content and keeps inactive state`() {
+        val item = DiscoveryDestination.ItemDetail("same")
+        var creations = 0
+        var visible = 0
+        val restoration = StateRestorationTester(rule)
+        rule.runOnIdle { navigation.navigate(item) }
+        restoration.setContent {
+            ShellTestTheme {
+                DiscoveryHost(navigation, events) {
+                    val marker = rememberSaveable { ++creations }
+                    SideEffect { visible = marker }
+                }
+            }
+        }
+        rule.runOnIdle {
+            assertEquals(1, visible)
+            navigation.selectTab(PrimaryDestination.Search)
+            navigation.navigate(item)
+        }
+        rule.runOnIdle {
+            assertEquals(2, visible)
+            navigation.back()
+            navigation.navigate(item)
+        }
+        rule.runOnIdle { assertEquals(3, visible) }
+        restoration.emulateSavedInstanceStateRestore()
+        rule.runOnIdle {
+            assertEquals(3, visible)
+            navigation.replaceCurrent(DiscoveryDestination.ItemDetail("other"))
+            navigation.replaceCurrent(item)
+        }
+        rule.runOnIdle {
+            assertEquals(4, visible)
+            navigation.selectTab(PrimaryDestination.Home)
+        }
+        rule.runOnIdle { assertEquals(1, visible) }
     }
 
     @Test

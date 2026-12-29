@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -29,6 +30,69 @@ import org.robolectric.RobolectricTestRunner
 class DiscoveryDestinationOwnerTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `immediate reopen drops pending detail state and retains inactive tab and feed`() {
+        val handle = SavedStateHandle()
+        val session = FakeSessionGateway()
+        val first = DiscoveryNavigationViewModel(session, handle)
+        val item = DiscoveryDestination.ItemDetail("same")
+        first.navigate(item)
+        createViewModel(first.ownerFor(PrimaryDestination.Home, item)).value = "home"
+        createViewModel(first.ownerFor(SHARED_HOME_SCOPE_KEY)).value = "feed"
+        first.selectTab(PrimaryDestination.Search)
+        first.navigate(item)
+        createViewModel(first.ownerFor(PrimaryDestination.Search, item)).value = "old"
+
+        val restored = DiscoveryNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        val original = first.uiState.value
+        assertEquals(original.saveableKeys, restored.uiState.value.saveableKeys)
+        assertTrue(restored.back())
+        restored.navigate(item)
+        val reopened = restored.uiState.value
+        assertNotEquals(
+            original.saveableKey(original.currentScopeKey),
+            reopened.saveableKey(reopened.currentScopeKey)
+        )
+        assertNull(createViewModel(restored.ownerFor(PrimaryDestination.Search, item)).value)
+        val home = restored.ownerFor(PrimaryDestination.Home, item)
+        assertEquals("home", createViewModel(home).value)
+        assertEquals("feed", createViewModel(restored.ownerFor(SHARED_HOME_SCOPE_KEY)).value)
+    }
+
+    @Test
+    fun `same depth replacement clears only the removed scope before saving`() {
+        val handle = SavedStateHandle()
+        val session = FakeSessionGateway()
+        val navigation = DiscoveryNavigationViewModel(session, handle)
+        val feed = createViewModel(navigation.ownerFor(SHARED_HOME_SCOPE_KEY))
+        val item = DiscoveryDestination.ItemDetail("one")
+        navigation.navigate(item)
+        val detail = createViewModel(navigation.ownerFor(PrimaryDestination.Home, item))
+        val first = DiscoveryDestination.Playback("one", "First")
+        val next = DiscoveryDestination.Playback("two", "Second")
+        navigation.navigate(first)
+        val player = createViewModel(navigation.ownerFor(PrimaryDestination.Home, first))
+        player.value = "old"
+
+        navigation.replaceCurrent(next)
+        assertTrue(player.cleared)
+        assertFalse(feed.cleared)
+        assertFalse(detail.cleared)
+        val restored = DiscoveryNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertEquals(
+            listOf(DiscoveryDestination.Home, item, next),
+            restored.uiState.value.backStack
+        )
+        restored.replaceCurrent(first)
+        assertNull(createViewModel(restored.ownerFor(PrimaryDestination.Home, first)).value)
+    }
 
     @Test
     fun `same user login clears every stack and shared Home but profile edits retain them`() =

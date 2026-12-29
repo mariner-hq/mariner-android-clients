@@ -134,7 +134,8 @@ data class DiscoveryNavigationState(
     val selected: PrimaryDestination = PrimaryDestination.Home,
     val tabStacks: Map<PrimaryDestination, List<DiscoveryDestination>> = defaultTabStacks(),
     val reselectTokens: Map<PrimaryDestination, Long> = emptyMap(),
-    val sessionEpoch: Long = 0
+    val sessionEpoch: Long = 0,
+    internal val saveableKeys: Map<String, String> = emptyMap()
 ) {
     val backStack: List<DiscoveryDestination>
         get() = stackFor(selected)
@@ -154,6 +155,9 @@ data class DiscoveryNavigationState(
     /** Scope key for the active destination in the selected tab. */
     val currentScopeKey: String
         get() = selected.scopeKeyFor(current)
+
+    // Roots and stacks saved before entry keys were introduced use the original scope key.
+    internal fun saveableKey(scopeKey: String): String = saveableKeys[scopeKey] ?: scopeKey
 
     fun stackFor(tab: PrimaryDestination): List<DiscoveryDestination> =
         tabStacks[tab]?.takeIf { it.isNotEmpty() } ?: listOf(tab.root)

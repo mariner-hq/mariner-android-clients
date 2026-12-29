@@ -444,12 +444,11 @@ internal fun DiscoveryHost(
     key(navigationState.sessionEpoch) {
         val holder = rememberSaveableStateHolder()
         val trackedKeys = remember { mutableSetOf<String>() }
-        val destinationKeys = remember(navigationState.tabStacks) {
-            navigationState.allDestinationKeys + SHARED_HOME_SCOPE_KEY
+        val destinationKeys = remember(navigationState.tabStacks, navigationState.saveableKeys) {
+            navigationState.allDestinationKeys.mapTo(mutableSetOf(), navigationState::saveableKey)
         }
         SideEffect {
             (trackedKeys - destinationKeys).forEach(holder::removeState)
-            navigationViewModel.retainDestinations(destinationKeys)
             trackedKeys.clear()
             trackedKeys.addAll(destinationKeys)
         }
@@ -461,7 +460,7 @@ internal fun DiscoveryHost(
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides navigationViewModel.ownerFor(scopeKey)
             ) {
-                holder.SaveableStateProvider(scopeKey) {
+                holder.SaveableStateProvider(navigationState.saveableKey(scopeKey)) {
                     content(navigationState)
                 }
             }
