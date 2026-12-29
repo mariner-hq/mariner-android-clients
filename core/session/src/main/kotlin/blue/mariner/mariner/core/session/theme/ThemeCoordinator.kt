@@ -2,7 +2,7 @@ package blue.mariner.mariner.core.session.theme
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ThemeBootPayload
-import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.session.ThemeCachePreferences
 import kotlinx.coroutines.CancellationException
@@ -46,15 +46,12 @@ class ThemeCoordinator(
     private var started = false
     private var restoreCompleted = false
     private var foreground = true
-    private var observedAccount: ThemeAccount? =
-        sessionGateway.session.value?.let(ThemeAccount::from)
-    private var accountGeneration = 0L
+    private var observedFence = sessionGateway.currentSignOutFence()
     private var bootRequest = 0L
     private var catalogRequest = 0L
     private var selectRequest = 0L
-    private val cache = AccountThemeCache(cachePreferences, scope) {
-        sessionGateway.session.value?.let(ThemeAccount::from)
-    }
+    private val cache =
+        AccountThemeCache(cachePreferences, scope, sessionGateway::currentSignOutFence)
     val hasCachedOwner: Boolean get() = cache.hasOwner
     private var unauthorizedRouted = false
     private var pendingCatalog = false
@@ -73,7 +70,7 @@ class ThemeCoordinator(
         }
         scope.launch {
             ready.first { it }
-            sessionGateway.session.collect(::onSessionObserved)
+            sessionGateway.signOutFence.collect(::onSessionObserved)
         }
     }
 
@@ -110,16 +107,14 @@ class ThemeCoordinator(
     override fun onRestoreCompleted(signedIn: Boolean) {
         if (restoreCompleted) return
         restoreCompleted = true
-        val session = sessionGateway.session.value
-        val account = session?.let(ThemeAccount::from)
-        observedAccount = account
-        if (!signedIn || session == null) {
-            accountGeneration += 1L
+        val fence = sessionGateway.currentSignOutFence()
+        observedFence = fence
+        if (!signedIn || fence == null) {
             clearCacheAndResetRuntime()
             if (foreground) launchBoot()
             return
         }
-        if (cache.belongsToAnotherAccount(session)) {
+        if (cache.belongsToAnotherAccount(fence)) {
             clearCacheAndResetRuntime()
         }
         if (foreground) launchBoot()
@@ -137,7 +132,6 @@ class ThemeCoordinator(
         restoreCompleted = false
         foreground = true
         unauthorizedRouted = false
-        accountGeneration += 1L
         clearCacheAndResetRuntime()
     }
 
@@ -153,17 +147,30 @@ class ThemeCoordinator(
         selectJob = null
     }
 
-    private fun onSessionObserved(session: Session?) {
-        val account = session?.let(ThemeAccount::from)
-        if (!restoreCompleted) {
-            observedAccount = account
-            return
-        }
-        if (account == observedAccount) return
-        observedAccount = account
-        accountGeneration += 1L
+    private fun onSessionObserved(fence: SessionSignOutFence?) {
+        val previous = observedFence
+        if (previous == fence || fence != sessionGateway.currentSignOutFence()) return
+        observedFence = fence
+        if (!restoreCompleted) return
         unauthorizedRouted = false
-        clearCacheAndResetRuntime()
+        if (previous != null &&
+            fence != null &&
+            previous.serverUrl == fence.serverUrl &&
+            previous.userId == fence.userId
+        ) {
+            // Same account, new login: retain the last palette while boot revalidates.
+            cancelRequests()
+            pendingCatalog = false
+            updateState {
+                ThemeState(
+                    engineEnabled = it.engineEnabled,
+                    resolvedThemeId = it.resolvedThemeId,
+                    resolvedThemeName = it.resolvedThemeName
+                )
+            }
+        } else {
+            clearCacheAndResetRuntime()
+        }
         if (foreground) launchBoot()
     }
 
@@ -206,34 +213,30 @@ class ThemeCoordinator(
         if (!foreground) return
         bootJob?.cancel()
         val request = ++bootRequest
-        val session = sessionGateway.session.value
-        val account = session?.let(ThemeAccount::from)
+        val fence = observedFence
         updateState { it.copy(bootLoading = true) }
         bootJob = scope.launch {
-            fetchBoot(request, account)
+            fetchBoot(request, fence)
         }
     }
 
     private suspend fun fetchBoot(
         request: Long,
-        account: ThemeAccount?,
+        fence: SessionSignOutFence?,
         verifySession: Boolean = true
     ) {
+        fun current() = request == bootRequest && isCurrentOwner(fence)
         try {
-            if (request != bootRequest) return
-            if (account != null && verifySession) {
+            if (!current()) return
+            if (fence != null && verifySession) {
                 sessionGateway.validateSession()
-                if (request != bootRequest) return
-                val current = sessionGateway.session.value?.let(ThemeAccount::from)
-                if (current != account) return
+                if (!current()) return
             }
             val payload = themeGateway.themeBoot()
-            if (request != bootRequest) return
-            val currentAccount = sessionGateway.session.value?.let(ThemeAccount::from)
-            if (currentAccount != account) return
+            if (!current()) return
             if (payload != null) {
                 applyPayload(payload)
-                if (account != null && request == bootRequest) cache.store(account, payload)
+                if (fence != null && request == bootRequest) cache.store(fence, payload)
             } else {
                 settleBoot()
             }
@@ -242,19 +245,19 @@ class ThemeCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            if (request != bootRequest) return
-            if (error is MarinerError.Unauthorized && account != null) {
+            if (!current()) return
+            if (error is MarinerError.Unauthorized && fence != null) {
                 // Defensive only: the boot script is OptionalAuthUser and
                 // returns 200 anonymous for expired credentials. Session
                 // validation above is the auth/me expiry signal.
                 updateState { it.copy(bootLoading = false) }
-                routeUnauthorized(account, accountGeneration)
+                routeUnauthorized(fence)
                 return
             }
             lastBootFailed = true
             settleBoot()
         } catch (_: Exception) {
-            if (request != bootRequest) return
+            if (!current()) return
             lastBootFailed = true
             settleBoot()
         }
@@ -270,9 +273,9 @@ class ThemeCoordinator(
         }
     }
 
-    private suspend fun routeUnauthorized(account: ThemeAccount, generation: Long) {
+    private suspend fun routeUnauthorized(fence: SessionSignOutFence) {
         if (unauthorizedRouted) return
-        if (!isCurrentAccount(account, generation)) return
+        if (!isCurrentOwner(fence)) return
         unauthorizedRouted = true
         updateState {
             it.copy(
@@ -284,7 +287,7 @@ class ThemeCoordinator(
             )
         }
         try {
-            sessionGateway.handleUnauthorized()
+            sessionGateway.handleUnauthorized(fence)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: SessionStorageException) {
@@ -292,10 +295,8 @@ class ThemeCoordinator(
         }
     }
 
-    private fun isCurrentAccount(account: ThemeAccount, generation: Long): Boolean {
-        if (observedAccount != account || accountGeneration != generation) return false
-        return sessionGateway.session.value?.let(ThemeAccount::from) == account
-    }
+    private fun isCurrentOwner(fence: SessionSignOutFence?): Boolean =
+        observedFence == fence && sessionGateway.currentSignOutFence() == fence
 
     private fun updateState(transform: (ThemeState) -> ThemeState) {
         mutableState.value = transform(mutableState.value)
@@ -303,12 +304,11 @@ class ThemeCoordinator(
 
     override fun selectTheme(themeId: String?) {
         val current = mutableState.value
-        val session = sessionGateway.session.value ?: return
+        val fence = observedFence ?: return
+        if (!isCurrentOwner(fence)) return
         if (!restoreCompleted || !foreground) return
         if (!current.bootSettled || !current.engineEnabled || current.selectingTheme) return
         if (themeId != null && current.catalog.none { it.id == themeId }) return
-        val account = ThemeAccount.from(session)
-        val generation = accountGeneration
         val request = ++selectRequest
         selectJob?.cancel()
         updateState {
@@ -319,20 +319,14 @@ class ThemeCoordinator(
             )
         }
         selectJob = scope.launch {
+            fun current() = request == selectRequest && isCurrentOwner(fence)
+            if (!current()) return@launch
             try {
                 themeGateway.setTheme(themeId)
-                if (isCurrentAccount(account, generation)) bootStale = true
-                if (!isCurrentAccount(account, generation) ||
-                    request != selectRequest
-                ) {
-                    return@launch
-                }
-                refreshBootForSelection(account, generation, request)
-                if (!isCurrentAccount(account, generation) ||
-                    request != selectRequest
-                ) {
-                    return@launch
-                }
+                if (isCurrentOwner(fence)) bootStale = true
+                if (!current()) return@launch
+                refreshBootForSelection(fence, request)
+                if (!current()) return@launch
                 updateState {
                     it.copy(
                         selectingTheme = false,
@@ -343,25 +337,17 @@ class ThemeCoordinator(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrentAccount(account, generation) ||
-                    request != selectRequest
-                ) {
-                    return@launch
-                }
+                if (!current()) return@launch
                 updateState { it.copy(selectingTheme = false, selectingThemeId = null) }
                 if (error is MarinerError.Unauthorized) {
-                    routeUnauthorized(account, generation)
+                    routeUnauthorized(fence)
                 } else {
                     updateState {
                         it.copy(selectionError = errorMessages.themeSelectionMessage(error))
                     }
                 }
             } catch (_: Exception) {
-                if (!isCurrentAccount(account, generation) ||
-                    request != selectRequest
-                ) {
-                    return@launch
-                }
+                if (!current()) return@launch
                 updateState {
                     it.copy(
                         selectingTheme = false,
@@ -373,20 +359,16 @@ class ThemeCoordinator(
         }
     }
 
-    private suspend fun refreshBootForSelection(
-        account: ThemeAccount,
-        generation: Long,
-        selectToken: Long
-    ) {
+    private suspend fun refreshBootForSelection(fence: SessionSignOutFence, selectToken: Long) {
         val request = ++bootRequest
         bootJob?.cancel()
         updateState { it.copy(bootLoading = true) }
         fetchBoot(
             request = request,
-            account = account,
+            fence = fence,
             verifySession = false
         )
-        if (!isCurrentAccount(account, generation) || selectToken != selectRequest) return
+        if (!isCurrentOwner(fence) || selectToken != selectRequest) return
         updateState { it.copy(bootLoading = false) }
     }
 
@@ -399,20 +381,17 @@ class ThemeCoordinator(
         if (!restoreCompleted || !current.bootSettled || !current.engineEnabled) return
         if (current.catalogLoading) return
         if (!force && (current.catalogLoaded || current.catalogError != null)) return
-        val session = sessionGateway.session.value ?: return
-        val account = ThemeAccount.from(session)
-        val generation = accountGeneration
+        val fence = observedFence ?: return
+        if (!isCurrentOwner(fence)) return
         val request = ++catalogRequest
         catalogJob?.cancel()
         updateState { it.copy(catalogLoading = true, catalogError = null) }
         catalogJob = scope.launch {
+            fun current() = request == catalogRequest && isCurrentOwner(fence)
+            if (!current()) return@launch
             try {
                 val catalog = themeGateway.themes()
-                if (request != catalogRequest ||
-                    !isCurrentAccount(account, generation)
-                ) {
-                    return@launch
-                }
+                if (!current()) return@launch
                 if (!mutableState.value.engineEnabled) return@launch
                 updateState {
                     it.copy(
@@ -425,13 +404,9 @@ class ThemeCoordinator(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (request != catalogRequest ||
-                    !isCurrentAccount(account, generation)
-                ) {
-                    return@launch
-                }
+                if (!current()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    routeUnauthorized(account, generation)
+                    routeUnauthorized(fence)
                 } else {
                     updateState {
                         it.copy(
@@ -441,11 +416,7 @@ class ThemeCoordinator(
                     }
                 }
             } catch (_: Exception) {
-                if (request != catalogRequest ||
-                    !isCurrentAccount(account, generation)
-                ) {
-                    return@launch
-                }
+                if (!current()) return@launch
                 updateState {
                     it.copy(
                         catalogLoading = false,

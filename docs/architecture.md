@@ -1215,6 +1215,10 @@ clears on sign-out/account switch; signed-out remembered-server public boot is
 uncached. Both shells delegate boot, catalog, selection, expiry and lifecycle
 decisions to `ThemeCoordinator` in `core:session`. Its `AccountThemeCache`
 serializes writes and discards late startup reads after an account reset.
+Theme requests and queued cache writes belong to the sign-in that started
+them. Both shells pass that generation to the session store for an atomic
+expiry check. Signing back into the same account preserves the cached
+palette while the coordinator revalidates it.
 The shells supply localized errors, session and account access, and palette
 callbacks. `core:design` owns token parsing/alias-cycle resolution, embedded
 dark/light baselines, state-backed `MarinerThemeRuntime` driving all existing

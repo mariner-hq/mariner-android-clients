@@ -981,6 +981,8 @@ that crosses the cap.
   supplies the theme gateway fake and verifies the active design palette.
   Core cache tests suspend reads and writes across account changes
   to verify that an old snapshot cannot replace a newer theme.
+  Same-account sign-in tests cover delayed expiry and queued theme work
+  across session generations in the coordinator and both shells.
 - M12 theme/artwork tests cover the 0.4.3 manifest (90 endpoints / 91 DTOs),
   theme boot script parsing/bounds/content-type/optional-auth expiry via
   auth/me, no wrong-account cache on anonymous boot, cached snapshot restore/

@@ -12,26 +12,10 @@ import blue.mariner.mariner.core.session.theme.ThemeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /** App-facing view of the core session store, so screens can be tested with fakes. */
 interface SessionGateway : ThemeSession {
     override val session: StateFlow<Session?>
-
-    /**
-     * Nonsecret fence flow of the active session generation. Test fakes default
-     * to one identity fence derived from [session]; production uses the store's
-     * generation-aware flow.
-     */
-    val signOutFence: Flow<SessionSignOutFence?>
-        get() = session
-            .map { current -> current?.let { SessionSignOutFence.from(it, DEFAULT_GENERATION) } }
-            .distinctUntilChanged()
-
-    /** Current nonsecret fence of the active session generation, or null. */
-    fun currentSignOutFence(): SessionSignOutFence? =
-        session.value?.let { SessionSignOutFence.from(it, DEFAULT_GENERATION) }
 
     val notice: StateFlow<SessionNotice?>
 
@@ -135,6 +119,9 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
         store.handleUnauthorized()
     }
 
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean =
+        store.handleUnauthorized(fence)
+
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         store.applyProfile(profile, expectedProfileId)
 
@@ -145,5 +132,3 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
         store.clearNotice()
     }
 }
-
-private const val DEFAULT_GENERATION = 0L

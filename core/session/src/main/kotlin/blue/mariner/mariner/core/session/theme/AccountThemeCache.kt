@@ -2,7 +2,7 @@ package blue.mariner.mariner.core.session.theme
 
 import blue.mariner.mariner.core.api.ThemeBootPayload
 import blue.mariner.mariner.core.session.CachedTheme
-import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.ThemeCachePreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -10,18 +10,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal data class ThemeAccount(val serverUrl: String, val userId: String, val username: String) {
-    companion object {
-        fun from(session: Session) =
-            ThemeAccount(session.serverUrl, session.userId, session.username)
-    }
-}
-
 /** Main-scope ownership changes take effect immediately, even during a suspended disk write. */
 internal class AccountThemeCache(
     private val preferences: ThemeCachePreferences,
     private val scope: CoroutineScope,
-    private val currentAccount: () -> ThemeAccount?
+    private val currentAccount: () -> SessionSignOutFence?
 ) {
     private data class Owner(val serverUrl: String, val userId: String)
 
@@ -30,8 +23,8 @@ internal class AccountThemeCache(
     private var owner: Owner? = null
     val hasOwner: Boolean get() = owner != null
 
-    fun belongsToAnotherAccount(session: Session): Boolean =
-        owner != null && owner != Owner(session.serverUrl, session.userId)
+    fun belongsToAnotherAccount(fence: SessionSignOutFence): Boolean =
+        owner != null && owner != Owner(fence.serverUrl, fence.userId)
 
     suspend fun restoreAtStartup(): ThemeBootPayload? {
         val cached = try {
@@ -47,7 +40,7 @@ internal class AccountThemeCache(
         return ThemeBootPayload(cached.theme, cached.engineEnabled)
     }
 
-    fun store(account: ThemeAccount, payload: ThemeBootPayload) {
+    fun store(account: SessionSignOutFence, payload: ThemeBootPayload) {
         if (currentAccount() != account) return
         owner = Owner(account.serverUrl, account.userId)
         val request = ++generation

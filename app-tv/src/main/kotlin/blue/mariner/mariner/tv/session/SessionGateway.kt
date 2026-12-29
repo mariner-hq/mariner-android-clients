@@ -48,12 +48,9 @@ data class TvAccountIdentity(val serverUrl: String, val userId: String, val user
 interface SessionGateway : ThemeSession {
     override val session: StateFlow<Session?>
 
-    /** Simple gateways follow session updates; the store observes every owner replacement. */
-    val signOutFence: Flow<SessionSignOutFence?>
+    // Let simple TV gateways recheck client identity on each session update.
+    override val signOutFence: Flow<SessionSignOutFence?>
         get() = session.map { currentSignOutFence() }
-
-    fun currentSignOutFence(): SessionSignOutFence? =
-        session.value?.let { SessionSignOutFence.from(it, generation = 0L) }
 
     val notice: StateFlow<SessionNotice?>
 
@@ -79,13 +76,6 @@ interface SessionGateway : ThemeSession {
     suspend fun signOut()
 
     override suspend fun handleUnauthorized()
-
-    /** Production checks the request's fence inside the store's mutation lock. */
-    suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
-        if (currentSignOutFence() != fence) return false
-        handleUnauthorized()
-        return true
-    }
 
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean = false
 

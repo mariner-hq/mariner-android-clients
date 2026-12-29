@@ -5,7 +5,11 @@ import blue.mariner.mariner.core.api.ThemeBootPayload
 import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Theme boundary over the optional-auth boot script and authenticated profile theme APIs. */
 interface ThemeGateway {
@@ -19,8 +23,23 @@ interface ThemeGateway {
 
 interface ThemeSession {
     val session: StateFlow<Session?>
+
+    /** Account-only fallback for simple gateways. Store adapters expose live generations. */
+    val signOutFence: Flow<SessionSignOutFence?>
+        get() = session.map { currentSignOutFence() }.distinctUntilChanged()
+
+    fun currentSignOutFence(): SessionSignOutFence? =
+        session.value?.let { SessionSignOutFence.from(it, generation = 0L) }
+
     suspend fun validateSession()
     suspend fun handleUnauthorized()
+
+    /** Store adapters compare the original request fence under the mutation lock. */
+    suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        if (currentSignOutFence() != fence) return false
+        handleUnauthorized()
+        return true
+    }
 }
 
 interface ThemeMessages {

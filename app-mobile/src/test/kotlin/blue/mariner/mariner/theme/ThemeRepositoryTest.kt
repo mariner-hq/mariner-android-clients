@@ -9,7 +9,11 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
+import blue.mariner.mariner.core.session.InMemorySessionPersistence
 import blue.mariner.mariner.core.session.InMemoryThemeCachePreferences
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.core.testing.FakeThemeGateway
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.core.testing.ThemeContractFixture
@@ -17,12 +21,18 @@ import blue.mariner.mariner.core.testing.sampleTheme
 import blue.mariner.mariner.core.testing.sampleThemePayload
 import blue.mariner.mariner.core.testing.sampleThemeSummary
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.SessionStoreGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +60,7 @@ class ThemeRepositoryTest {
     }
 
     private fun repository(
-        session: AccountFakeSessionGateway = AccountFakeSessionGateway(accountSession())
+        session: SessionGateway = AccountFakeSessionGateway(accountSession())
     ): ThemeRepository = ThemeRepository(
         themeGateway = gateway,
         sessionGateway = session,
@@ -307,6 +317,55 @@ class ThemeRepositoryTest {
     fun `background between selection save and boot refresh re-fetches on foreground`() = runTest {
         contract().backgroundDuringSelection()
     }
+
+    @Test
+    fun `dispatched validation expiry cannot clear an identical restored mobile session`() =
+        runTest {
+            MockWebServer().use { server ->
+                // Offline restores publish distinct owners with identical session fields.
+                repeat(2) { server.enqueue(MockResponse.Builder().code(503).build()) }
+                server.start()
+                val initial = accountSession(serverUrl = server.url("/").toString().trimEnd('/'))
+                val disk = InMemorySessionPersistence(initial)
+                val live =
+                    SessionStoreGateway(SessionStore(disk, InMemoryServerAddressPreferences()))
+                live.restore()
+                val original = checkNotNull(live.currentSignOutFence())
+                val dispatched = CompletableDeferred<SessionSignOutFence>()
+                val resume = CompletableDeferred<Unit>()
+                val accepted = CompletableDeferred<Boolean>()
+                val session = object : SessionGateway by live {
+                    override suspend fun validateSession() {
+                        if (!dispatched.isCompleted) throw MarinerError.Unauthorized()
+                    }
+
+                    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean =
+                        withContext(NonCancellable) {
+                            dispatched.complete(fence)
+                            resume.await()
+                            live.handleUnauthorized(fence).also { accepted.complete(it) }
+                        }
+                }
+                val theme = repository(session)
+                theme.start()
+                theme.awaitReady()
+                theme.onRestoreCompleted(signedIn = true)
+                try {
+                    assertEquals(original, dispatched.await())
+                    live.restore()
+                    assertTrue(original != live.currentSignOutFence())
+                } finally {
+                    resume.complete(Unit)
+                }
+                assertFalse(accepted.await())
+                awaitThemeCondition { theme.state.value.bootSettled }
+                assertFalse(theme.state.value.authExpired)
+                assertEquals(initial, live.session.value)
+                assertEquals(initial, disk.read())
+                assertNull(live.notice.value)
+                assertEquals(1, gateway.bootCalls)
+            }
+        }
 
     @Test
     fun `expired session anonymous boot routes auth me expiry and never caches anonymous theme`() =

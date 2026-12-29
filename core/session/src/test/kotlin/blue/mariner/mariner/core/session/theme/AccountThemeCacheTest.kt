@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.api.ResolvedTheme
 import blue.mariner.mariner.core.api.ThemeBootPayload
 import blue.mariner.mariner.core.session.CachedTheme
 import blue.mariner.mariner.core.session.InMemoryThemeCachePreferences
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.ThemeCachePreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -14,7 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AccountThemeCacheTest {
-    private val first = ThemeAccount("https://media.example.com", "1", "alex")
+    private val first = SessionSignOutFence("https://media.example.com", "1", 1L)
     private val theme = ResolvedTheme(id = "light", name = "Light", tokens = emptyMap())
 
     @Test
@@ -35,6 +36,21 @@ class AccountThemeCacheTest {
         resume.complete(Unit)
         assertNull(snapshot.await())
         assertFalse(cache.hasOwner)
+    }
+
+    @Test
+    fun `queued write cannot overwrite cached palette after same user replacement`() = runTest {
+        val disk = InMemoryThemeCachePreferences()
+        val cached = CachedTheme(theme, true, first.serverUrl, first.userId)
+        disk.store(cached)
+        var current = first
+        val cache = AccountThemeCache(disk, this) { current }
+        cache.restoreAtStartup()
+        cache.store(first, ThemeBootPayload(theme.copy(id = "old-request"), false))
+        current = first.copy(generation = first.generation + 1)
+        testScheduler.runCurrent()
+        assertEquals(cached, disk.stored)
+        assertFalse(cache.belongsToAnotherAccount(current))
     }
 
     @Test

@@ -57,17 +57,14 @@ class TvThemeRepositoryTest {
         MarinerThemeRuntime.reset()
     }
 
-    private fun repository(
-        session: FakeTvSessionGateway = FakeTvSessionGateway(
-            initialSession = testTvSession()
+    private fun repository(session: SessionGateway = FakeTvSessionGateway()): TvThemeRepository =
+        TvThemeRepository(
+            themeGateway = gateway,
+            sessionGateway = session,
+            errorMessages = TvErrorMessages(context),
+            cachePreferences = cache,
+            scope = scope
         )
-    ): TvThemeRepository = TvThemeRepository(
-        themeGateway = gateway,
-        sessionGateway = session,
-        errorMessages = TvErrorMessages(context),
-        cachePreferences = cache,
-        scope = scope
-    )
 
     private fun contract() = ThemeContractFixture(repository(), gateway, cache)
 
@@ -346,6 +343,28 @@ class TvThemeRepositoryTest {
     fun `background between selection save and boot refresh re-fetches on foreground`() = runTest {
         contract().backgroundDuringSelection()
     }
+
+    @Test
+    fun `delayed TV catalog expiry keeps replacement login and last palette on boot failure`() =
+        runTest {
+            val session = TvExpiryFixture()
+            val theme = repository(session)
+            gateway.bootHandler = { sampleThemePayload(sampleTheme(id = "paper")) }
+            theme.start()
+            theme.awaitReady()
+            theme.onRestoreCompleted(signedIn = true)
+            awaitTvCondition { cache.stored?.theme?.id == "paper" }
+            gateway.bootHandler = { throw IllegalStateException("Offline") }
+            gateway.themesHandler = { throw MarinerError.Unauthorized() }
+            theme.loadCatalog()
+            session.assertReplacementSurvives()
+            awaitTvCondition { gateway.bootCalls == 2 && theme.state.value.bootSettled }
+            assertFalse(theme.state.value.authExpired)
+            assertFalse(theme.state.value.catalogLoading)
+            assertEquals("paper", theme.state.value.resolvedThemeId)
+            assertEquals("paper", MarinerThemeRuntime.current.id)
+            assertEquals("paper", cache.stored?.theme?.id)
+        }
 
     @Test
     fun `expired session anonymous boot routes auth me expiry and never caches anonymous theme`() =
