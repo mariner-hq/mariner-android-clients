@@ -1,6 +1,7 @@
 package blue.mariner.mariner.login
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
@@ -33,15 +34,14 @@ class LoginViewModelTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private val serverAddress = "https://media.example.com"
     private val gateway = LoginSessionFixture()
     private val viewModel by lazy { gateway.createViewModel() }
 
     @Test
     fun `fresh install starts with empty server address and disabled connect`() = runTest {
         val state = viewModel.uiState.value
-        assertEquals("", state.serverAddress)
-        assertEquals("", state.username)
-        assertEquals("", state.password)
+        assertClearedCredentials(state, address = "")
         assertFalse(state.canSubmit)
         assertFalse(state.isCleartextRemote)
         assertNull(state.errorMessage)
@@ -59,58 +59,46 @@ class LoginViewModelTest {
         viewModel.onServerAddressChange("http://localhost:8096")
         assertFalse(viewModel.uiState.value.isCleartextRemote)
 
-        viewModel.onServerAddressChange("https://media.example.com")
+        viewModel.onServerAddressChange(serverAddress)
         assertFalse(viewModel.uiState.value.isCleartextRemote)
     }
 
     @Test
     fun `editable address stays as entered while summary and diagnostics avoid secrets`() =
         runTest {
-            val preferences = InMemoryServerAddressPreferences()
-            val viewModel = gateway.createViewModel(preferences)
             val raw = "media.example.com:7797/mount/?token=query-secret#fragment-secret"
-            viewModel.onServerAddressChange(raw)
-            viewModel.onUsernameChange("alex-sensitive")
-            viewModel.onPasswordChange("password-secret")
+            fillForm(address = raw, username = "alex-sensitive", password = "password-secret")
 
             val state = viewModel.uiState.value
-            assertEquals(raw, state.serverAddress)
+            assertTrue(state.serverAddress == raw)
             assertTrue(state.isCleartextRemote)
-            assertEquals(
-                "http://media.example.com:7797/mount",
-                LoginFlow.displayServerAddress(state)
+            val sanitized = "http://media.example.com:7797/mount"
+            assertTrue(LoginFlow.displayServerAddress(state) == sanitized)
+            assertTrue(LoginFlow.cleartextWarningAddress(state) == sanitized)
+            state.assertRedacted(
+                "query-secret",
+                "fragment-secret",
+                "media.example.com",
+                "alex-sensitive",
+                "password-secret"
             )
-            assertEquals(
-                "http://media.example.com:7797/mount",
-                LoginFlow.cleartextWarningAddress(state)
-            )
-            val diagnostic = state.toString()
-            assertFalse(diagnostic.contains("query-secret"))
-            assertFalse(diagnostic.contains("fragment-secret"))
-            assertFalse(diagnostic.contains("media.example.com"))
-            assertFalse(diagnostic.contains("alex-sensitive"))
-            assertFalse(diagnostic.contains("password-secret"))
 
             val userInfo = "https://user:secret@media.example.com/mount?token=hidden#fragment"
             viewModel.onServerAddressChange(userInfo)
             val invalid = viewModel.uiState.value
-            assertEquals(userInfo, invalid.serverAddress)
+            assertTrue(invalid.serverAddress == userInfo)
             assertFalse(invalid.isCleartextRemote)
-            assertNull(LoginFlow.displayServerAddress(invalid))
-            assertNull(LoginFlow.cleartextWarningAddress(invalid))
+            assertTrue(LoginFlow.displayServerAddress(invalid) == null)
+            assertTrue(LoginFlow.cleartextWarningAddress(invalid) == null)
         }
 
     @Test
     fun `missing fields show validation message without calling sign in`() = runTest {
-        viewModel.onServerAddressChange("https://media.example.com")
+        viewModel.onServerAddressChange(serverAddress)
 
         viewModel.submit()
 
-        assertEquals(
-            context.getString(R.string.login_missingFields),
-            viewModel.uiState.value.errorMessage
-        )
-        assertEquals(LoginField.Username, viewModel.uiState.value.failureTarget)
+        assertFieldError(R.string.login_missingFields, LoginField.Username)
         assertEquals(0, gateway.signInCalls)
         assertFalse(viewModel.uiState.value.isSubmitting)
     }
@@ -120,16 +108,15 @@ class LoginViewModelTest {
         runTest {
             val preferences = RecordingServerAddressPreferences()
             gateway.signInHandler = { server, username, password ->
-                assertEquals("https://media.example.com", server)
-                assertEquals("alex", username)
+                assertEquals(serverAddress, server)
+                assertTrue(username == "alex")
                 assertTrue(password == "secret")
                 preferences.remember(server)
                 gateway.sessionState.value = session(server, username)
             }
             val viewModel = gateway.createViewModel(preferences)
-            viewModel.onServerAddressChange("  https://media.example.com  ")
-            viewModel.onUsernameChange("  alex  ")
-            viewModel.onPasswordChange("secret")
+            val untrimmed = "  $serverAddress  "
+            fillForm(viewModel, address = untrimmed, username = "  alex  ")
             assertTrue(viewModel.uiState.value.canSubmit)
 
             viewModel.submit()
@@ -138,33 +125,20 @@ class LoginViewModelTest {
             assertTrue(gateway.sessionState.value != null)
             val state = viewModel.uiState.value
             assertFalse(state.isSubmitting)
-            assertEquals("  https://media.example.com  ", state.serverAddress)
-            assertEquals("", state.username)
-            assertEquals("", state.password)
-            assertFalse(state.canSubmit)
-            assertNull(state.errorMessage)
-            assertNull(state.noticeMessage)
-            assertNull(state.failureTarget)
-            assertEquals(listOf("https://media.example.com"), preferences.remembered)
+            assertServerOnly(state, untrimmed)
+            assertEquals(listOf(serverAddress), preferences.remembered)
         }
 
     @Test
     fun `credentials remain while sign in is in flight and clear once it succeeds`() = runTest {
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        gateway.signInHandler = { server, username, _ ->
-            started.complete(Unit)
-            release.await()
+        fillForm()
+        val release = submitAndPause { server, username ->
             gateway.sessionState.value = session(server, username)
         }
-        fillForm()
-
-        viewModel.submit()
-        assertTrue(started.isCompleted)
         val submitting = viewModel.uiState.value
         assertTrue(submitting.isSubmitting)
-        assertEquals("alex", submitting.username)
-        assertEquals("secret", submitting.password)
+        assertTrue(submitting.username == "alex")
+        assertTrue(submitting.password == "secret")
         assertFalse(submitting.canSubmit)
         assertFalse(viewModel.onContinueFromServer())
         viewModel.submit()
@@ -174,29 +148,21 @@ class LoginViewModelTest {
         release.complete(Unit)
         val done = viewModel.uiState.value
         assertFalse(done.isSubmitting)
-        assertEquals("https://media.example.com", done.serverAddress)
-        assertEquals("", done.username)
-        assertEquals("", done.password)
+        assertClearedCredentials(done)
         assertFalse(done.canSubmit)
     }
 
     @Test
     fun `credential failure keeps username and password for retry`() = runTest {
-        gateway.signInHandler = { _, _, _ ->
-            throw MarinerError.Server(401, "invalid username or password")
-        }
+        gateway.signInHandler = { _, _, _ -> throw invalidCredentials() }
         fillForm()
 
         viewModel.submit()
 
         val state = viewModel.uiState.value
-        assertEquals(
-            context.getString(R.string.errors_invalidCredentialsFallback),
-            state.errorMessage
-        )
-        assertEquals(LoginField.Password, state.failureTarget)
-        assertEquals("alex", state.username)
-        assertEquals("secret", state.password)
+        assertFieldError(R.string.errors_invalidCredentialsFallback, LoginField.Password)
+        assertTrue(state.username == "alex")
+        assertTrue(state.password == "secret")
         assertTrue(state.canSubmit)
     }
 
@@ -226,13 +192,8 @@ class LoginViewModelTest {
 
         val fresh = LoginSessionFixture().createViewModel(preferences)
         val restored = fresh.uiState.value
-        assertEquals("https://media.example.com", restored.serverAddress)
-        assertEquals("", restored.username)
-        assertEquals("", restored.password)
-        assertEquals(
-            listOf("https://media.example.com", "https://media.example.com"),
-            preferences.remembered
-        )
+        assertClearedCredentials(restored)
+        assertEquals(listOf(serverAddress, serverAddress), preferences.remembered)
     }
 
     @Test
@@ -240,7 +201,7 @@ class LoginViewModelTest {
         fillForm()
 
         assertFailure(
-            MarinerError.Server(401, "invalid username or password"),
+            invalidCredentials(),
             R.string.errors_invalidCredentialsFallback,
             "invalid username"
         )
@@ -261,11 +222,37 @@ class LoginViewModelTest {
         )
     }
 
-    private fun assertFailure(error: MarinerError, message: Int, privateText: String) {
+    private fun invalidCredentials() = MarinerError.Server(401, "invalid username or password")
+
+    private fun submitAndPause(onRelease: (String, String) -> Unit): CompletableDeferred<Unit> {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        gateway.signInHandler = { server, username, _ ->
+            started.complete(Unit)
+            release.await()
+            onRelease(server, username)
+        }
+        viewModel.submit()
+        assertTrue(started.isCompleted)
+        return release
+    }
+
+    private fun assertFieldError(@StringRes message: Int, target: LoginField) {
+        val state = viewModel.uiState.value
+        assertTrue(state.errorMessage == context.getString(message))
+        assertEquals(target, state.failureTarget)
+    }
+
+    private fun assertNoFieldError(state: LoginUiState) {
+        assertNull(state.errorMessage)
+        assertNull(state.failureTarget)
+    }
+
+    private fun assertFailure(error: MarinerError, @StringRes message: Int, privateText: String) {
         gateway.signInHandler = { _, _, _ -> throw error }
         viewModel.submit()
         val state = viewModel.uiState.value
-        assertEquals(context.getString(message), state.errorMessage)
+        assertTrue(state.errorMessage == context.getString(message))
         assertFalse(state.errorMessage.orEmpty().contains(privateText))
         assertNull(state.noticeMessage)
         assertFalse(state.isSubmitting)
@@ -275,30 +262,18 @@ class LoginViewModelTest {
     fun `state toString redacts a non empty password while typing submitting and failed`() =
         runTest {
             val secret = "very-secret-password"
-            viewModel.onServerAddressChange("https://media.example.com")
-            viewModel.onUsernameChange("alex")
-            viewModel.onPasswordChange(secret)
-            assertFalse(viewModel.uiState.value.toString().contains(secret))
+            fillForm(password = secret)
+            viewModel.uiState.value.assertRedacted(secret)
 
-            val signInStarted = CompletableDeferred<Unit>()
-            val releaseSignIn = CompletableDeferred<Unit>()
-            gateway.signInHandler = { _, _, _ ->
-                signInStarted.complete(Unit)
-                releaseSignIn.await()
-                throw MarinerError.Server(401, "invalid username or password")
-            }
-            viewModel.submit()
-            assertTrue(signInStarted.isCompleted)
+            val releaseSignIn = submitAndPause { _, _ -> throw invalidCredentials() }
             assertTrue(viewModel.uiState.value.isSubmitting)
-            assertFalse(viewModel.uiState.value.toString().contains(secret))
+            viewModel.uiState.value.assertRedacted(secret)
 
             releaseSignIn.complete(Unit)
             assertFalse(viewModel.uiState.value.isSubmitting)
-            assertEquals(
-                context.getString(R.string.errors_invalidCredentialsFallback),
-                viewModel.uiState.value.errorMessage
-            )
-            assertFalse(viewModel.uiState.value.toString().contains(secret))
+            val expected = context.getString(R.string.errors_invalidCredentialsFallback)
+            assertTrue(viewModel.uiState.value.errorMessage == expected)
+            viewModel.uiState.value.assertRedacted(secret)
         }
 
     @Test
@@ -310,11 +285,7 @@ class LoginViewModelTest {
 
         viewModel.submit()
 
-        assertEquals(
-            context.getString(R.string.login_invalidServer),
-            viewModel.uiState.value.errorMessage
-        )
-        assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+        assertFieldError(R.string.login_invalidServer, LoginField.Server)
         assertFalse(viewModel.uiState.value.isSubmitting)
     }
 
@@ -370,53 +341,38 @@ class LoginViewModelTest {
         viewModel.submit()
 
         val state = viewModel.uiState.value
-        assertEquals(context.getString(R.string.login_sessionNotSaved), state.noticeMessage)
+        assertTrue(state.noticeMessage == context.getString(R.string.login_sessionNotSaved))
         assertNull(state.errorMessage)
-        assertEquals("", state.password)
+        assertTrue(state.password.isEmpty())
         assertFalse(state.isSubmitting)
-        assertFalse(state.toString().contains("secret"))
+        state.assertRedacted("secret")
     }
 
     @Test
     fun `return to server clears credential errors while keeping genuine server guidance`() =
         runTest {
-            gateway.signInHandler = { _, _, _ ->
-                throw MarinerError.Server(401, "invalid username or password")
-            }
+            gateway.signInHandler = { _, _, _ -> throw invalidCredentials() }
             fillForm()
             viewModel.submit()
-            assertEquals(
-                context.getString(R.string.errors_invalidCredentialsFallback),
-                viewModel.uiState.value.errorMessage
-            )
-            assertEquals(LoginField.Password, viewModel.uiState.value.failureTarget)
+            assertFieldError(R.string.errors_invalidCredentialsFallback, LoginField.Password)
 
             viewModel.onReturnToServer()
 
             val cleared = viewModel.uiState.value
-            assertNull(cleared.errorMessage)
-            assertNull(cleared.failureTarget)
-            assertEquals("https://media.example.com", cleared.serverAddress)
-            assertEquals("alex", cleared.username)
-            assertEquals("secret", cleared.password)
+            assertNoFieldError(cleared)
+            assertEquals(serverAddress, cleared.serverAddress)
+            assertTrue(cleared.username == "alex")
+            assertTrue(cleared.password == "secret")
 
             viewModel.onServerAddressChange("ftp://media.example.com")
             viewModel.submit()
-            assertEquals(
-                context.getString(R.string.login_invalidServer),
-                viewModel.uiState.value.errorMessage
-            )
-            assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+            assertFieldError(R.string.login_invalidServer, LoginField.Server)
 
             viewModel.onReturnToServer()
 
-            assertEquals(
-                context.getString(R.string.login_invalidServer),
-                viewModel.uiState.value.errorMessage
-            )
-            assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+            assertFieldError(R.string.login_invalidServer, LoginField.Server)
 
-            viewModel.onServerAddressChange("https://media.example.com")
+            viewModel.onServerAddressChange(serverAddress)
             viewModel.onPasswordChange("secret")
             gateway.signInHandler = { _, _, _ -> throw MarinerError.Unauthorized() }
             viewModel.submit()
@@ -428,28 +384,22 @@ class LoginViewModelTest {
 
     @Test
     fun `return to server clears missing field validation error targeting credentials`() = runTest {
-        viewModel.onServerAddressChange("https://media.example.com")
+        viewModel.onServerAddressChange(serverAddress)
         viewModel.submit()
         assertEquals(LoginField.Username, viewModel.uiState.value.failureTarget)
 
         viewModel.onReturnToServer()
 
-        assertNull(viewModel.uiState.value.errorMessage)
-        assertNull(viewModel.uiState.value.failureTarget)
+        assertNoFieldError(viewModel.uiState.value)
     }
 
     @Test
     fun `editing any field clears transient error and notice`() = runTest {
         viewModel.submit()
-        assertEquals(
-            context.getString(R.string.login_invalidServer),
-            viewModel.uiState.value.errorMessage
-        )
-        assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+        assertFieldError(R.string.login_invalidServer, LoginField.Server)
 
-        viewModel.onServerAddressChange("https://media.example.com")
-        assertNull(viewModel.uiState.value.errorMessage)
-        assertNull(viewModel.uiState.value.failureTarget)
+        viewModel.onServerAddressChange(serverAddress)
+        assertNoFieldError(viewModel.uiState.value)
 
         gateway.signInHandler = { _, _, _ -> throw MarinerError.Unauthorized() }
         viewModel.onUsernameChange("alex")
@@ -467,25 +417,16 @@ class LoginViewModelTest {
 
     @Test
     fun `continue from server validates with production rules without network calls`() = runTest {
-        listOf(
-            "ftp://media.example.com",
-            "https://user:secret@media.example.com",
-            "https://"
-        ).forEach { address ->
+        invalidLoginServers.forEach { address ->
             viewModel.onServerAddressChange(address)
             assertFalse(viewModel.onContinueFromServer())
-            assertEquals(
-                context.getString(R.string.login_invalidServer),
-                viewModel.uiState.value.errorMessage
-            )
-            assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+            assertFieldError(R.string.login_invalidServer, LoginField.Server)
             assertEquals(0, gateway.signInCalls)
         }
 
         viewModel.onServerAddressChange("media.example.com:8096")
         assertTrue(viewModel.onContinueFromServer())
-        assertNull(viewModel.uiState.value.errorMessage)
-        assertNull(viewModel.uiState.value.failureTarget)
+        assertNoFieldError(viewModel.uiState.value)
         assertEquals(0, gateway.signInCalls)
     }
 
@@ -495,27 +436,19 @@ class LoginViewModelTest {
 
         viewModel.submit()
 
-        assertEquals(
-            context.getString(R.string.login_invalidServer),
-            viewModel.uiState.value.errorMessage
-        )
-        assertEquals(LoginField.Server, viewModel.uiState.value.failureTarget)
+        assertFieldError(R.string.login_invalidServer, LoginField.Server)
         assertEquals(0, gateway.signInCalls)
         assertFalse(viewModel.uiState.value.isSubmitting)
     }
 
     @Test
     fun `missing password targets password after a valid server`() = runTest {
-        viewModel.onServerAddressChange("https://media.example.com")
+        viewModel.onServerAddressChange(serverAddress)
         viewModel.onUsernameChange("alex")
 
         viewModel.submit()
 
-        assertEquals(
-            context.getString(R.string.login_missingFields),
-            viewModel.uiState.value.errorMessage
-        )
-        assertEquals(LoginField.Password, viewModel.uiState.value.failureTarget)
+        assertFieldError(R.string.login_missingFields, LoginField.Password)
         assertEquals(0, gateway.signInCalls)
     }
 
@@ -534,11 +467,9 @@ class LoginViewModelTest {
             viewModel.uiState.value.errorMessage
         )
 
-        viewModel.onServerAddressChange("https://media.example.com")
+        viewModel.onServerAddressChange(serverAddress)
         viewModel.onPasswordChange("secret")
-        gateway.signInHandler = { _, _, _ ->
-            throw MarinerError.Server(401, "invalid username or password")
-        }
+        gateway.signInHandler = { _, _, _ -> throw invalidCredentials() }
         viewModel.submit()
 
         assertEquals(LoginField.Password, viewModel.uiState.value.failureTarget)
@@ -567,21 +498,19 @@ class LoginViewModelTest {
 
     @Test
     fun `server change clears password only when normalized server changes`() = runTest {
-        viewModel.onServerAddressChange("https://media.example.com")
-        viewModel.onUsernameChange("alex")
-        viewModel.onPasswordChange("secret")
+        fillForm()
 
         viewModel.onServerAddressChange("  https://media.example.com/  ")
-        assertEquals("secret", viewModel.uiState.value.password)
+        assertTrue(viewModel.uiState.value.password == "secret")
 
         viewModel.onServerAddressChange("https://other.example.com")
-        assertEquals("", viewModel.uiState.value.password)
+        assertTrue(viewModel.uiState.value.password.isEmpty())
         assertEquals("https://other.example.com", viewModel.uiState.value.serverAddress)
-        assertEquals("alex", viewModel.uiState.value.username)
+        assertTrue(viewModel.uiState.value.username == "alex")
 
         viewModel.onPasswordChange("other-secret")
         viewModel.onServerAddressChange("not a url")
-        assertEquals("", viewModel.uiState.value.password)
+        assertTrue(viewModel.uiState.value.password.isEmpty())
     }
 
     @Test
@@ -624,22 +553,30 @@ class LoginViewModelTest {
         viewModel.submit()
         val state = viewModel.uiState.value
         assertEquals(1, gateway.signInCalls)
-        assertEquals(context.getString(R.string.login_missingFields), state.errorMessage)
-        assertEquals(LoginField.Password, state.failureTarget)
-        assertFalse(state.toString().contains(password.trim()))
+        assertFieldError(R.string.login_missingFields, LoginField.Password)
+        state.assertRedacted(password.trim())
         assertTrue(state.canSubmit)
     }
 
-    private fun fillForm(model: LoginViewModel = viewModel) {
-        model.onServerAddressChange("https://media.example.com")
-        model.onUsernameChange("alex")
-        model.onPasswordChange("secret")
+    private fun fillForm(
+        model: LoginViewModel = viewModel,
+        address: String = serverAddress,
+        username: String = "alex",
+        password: String = "secret"
+    ) {
+        model.onServerAddressChange(address)
+        model.onUsernameChange(username)
+        model.onPasswordChange(password)
     }
 
-    private fun assertServerOnly(state: LoginUiState) {
-        assertEquals("https://media.example.com", state.serverAddress)
-        assertEquals("", state.username)
-        assertEquals("", state.password)
+    private fun assertClearedCredentials(state: LoginUiState, address: String = serverAddress) {
+        assertEquals(address, state.serverAddress)
+        assertTrue(state.username.isEmpty())
+        assertTrue(state.password.isEmpty())
+    }
+
+    private fun assertServerOnly(state: LoginUiState, address: String = serverAddress) {
+        assertClearedCredentials(state, address)
         assertFalse(state.canSubmit)
         assertNull(state.errorMessage)
         assertNull(state.noticeMessage)

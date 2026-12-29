@@ -58,6 +58,8 @@ that crosses the cap.
   Library drives refresh through `LibraryRefreshFixture`.
 - Mobile login tests share `LoginFormFixture` for field and keyboard
   interactions and `LoginSessionFixture` for sign-in and restore behavior.
+  `LoginStateFixture` supplies invalid server addresses and checks that
+  diagnostics redact sensitive values without printing them on failure.
   Item, show and season tests share `DetailScreenFixture` and
   `DetailVisualFixture` for navigation, geometry and artwork captures.
   `DetailRequestTest` covers overlapping favorite and party actions, paging
