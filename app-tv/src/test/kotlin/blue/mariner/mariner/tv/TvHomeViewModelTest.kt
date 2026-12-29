@@ -13,6 +13,7 @@ import blue.mariner.mariner.tv.home.TvHomeMapper
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeViewModel
 import blue.mariner.mariner.tv.home.buildTvHomeShelves
+import blue.mariner.mariner.tv.session.SessionGateway
 import java.net.ConnectException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -34,7 +35,7 @@ class TvHomeViewModelTest {
 
     private fun createViewModel(
         gateway: FakeTvGateway = FakeTvGateway(),
-        sessionGateway: FakeTvSessionGateway = FakeTvSessionGateway()
+        sessionGateway: SessionGateway = FakeTvSessionGateway()
     ): TvHomeViewModel = TvHomeViewModel(
         gateway = gateway,
         sessionGateway = sessionGateway,
@@ -211,6 +212,21 @@ class TvHomeViewModelTest {
                 !state.isRefreshing
         }
         assertNotNull(second)
+    }
+
+    @Test
+    fun `home reloads after same user replacement during expiry`() = runTest {
+        val session = TvExpiryFixture()
+        val gateway = FakeTvGateway()
+        var calls = 0
+        gateway.homeHandler = {
+            if (++calls == 1) throw MarinerError.Unauthorized()
+            sampleTvHome()
+        }
+        val home = createViewModel(gateway, session)
+        session.assertReplacementSurvives()
+        home.uiState.awaitTvState { it.state is TvHomeState.Loaded }
+        assertEquals(2, calls)
     }
 
     @Test

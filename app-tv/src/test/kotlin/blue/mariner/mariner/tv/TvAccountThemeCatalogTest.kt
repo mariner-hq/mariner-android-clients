@@ -18,7 +18,6 @@ import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.core.testing.sampleTheme
 import blue.mariner.mariner.core.testing.sampleThemePayload
 import blue.mariner.mariner.core.testing.sampleThemeSummary
-import blue.mariner.mariner.tv.account.TvAccountMapper
 import blue.mariner.mariner.tv.account.TvAccountRoute
 import blue.mariner.mariner.tv.account.TvAccountViewModel
 import blue.mariner.mariner.tv.error.TvErrorMessages
@@ -59,15 +58,6 @@ class TvAccountThemeCatalogTest {
         MarinerThemeRuntime.reset()
     }
 
-    private fun profile() = TvSignedInProfile(
-        displayName = "Alex",
-        username = "alex",
-        serverUrl = "https://media.example.com",
-        isAdmin = false,
-        personaKind = "standard",
-        maxContentRating = null
-    )
-
     private fun createRepository(
         session: FakeTvSessionGateway,
         gateway: FakeThemeGateway
@@ -77,18 +67,6 @@ class TvAccountThemeCatalogTest {
         errorMessages = TvErrorMessages(context),
         cachePreferences = InMemoryThemeCachePreferences(),
         scope = scope
-    )
-
-    private fun createViewModel(
-        session: FakeTvSessionGateway,
-        repository: TvThemeRepository
-    ): TvAccountViewModel = TvAccountViewModel(
-        accountGateway = FakeTvAccountGateway(),
-        sessionGateway = session,
-        themeStore = repository,
-        mapper = TvAccountMapper(),
-        errorMessages = TvErrorMessages(context),
-        context = context
     )
 
     private fun startRepository(repository: TvThemeRepository, signedIn: Boolean = true) {
@@ -102,7 +80,7 @@ class TvAccountThemeCatalogTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountRoute(
-                    profile = profile(),
+                    profile = accountProfile(displayName = "Alex"),
                     onSignOut = {},
                     onBack = {},
                     viewModel = viewModel
@@ -124,7 +102,7 @@ class TvAccountThemeCatalogTest {
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
-        val viewModel = createViewModel(session, repository)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = repository)
         setRouteContent(viewModel)
 
         composeRule.waitUntil(5_000) {
@@ -182,7 +160,7 @@ class TvAccountThemeCatalogTest {
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
-        val viewModel = createViewModel(session, repository)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = repository)
         setRouteContent(viewModel)
 
         composeRule.waitUntil(5_000) {
@@ -230,7 +208,7 @@ class TvAccountThemeCatalogTest {
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
-        val viewModel = createViewModel(session, repository)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = repository)
         setRouteContent(viewModel)
 
         composeRule.waitUntil(5_000) {
@@ -282,7 +260,7 @@ class TvAccountThemeCatalogTest {
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
-        val viewModel = createViewModel(session, repository)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = repository)
         setRouteContent(viewModel)
 
         composeRule.waitUntil(5_000) { firstStarted.isCompleted }
@@ -322,7 +300,7 @@ class TvAccountThemeCatalogTest {
         }
         val repository = createRepository(session, gateway)
         startRepository(repository)
-        val viewModel = createViewModel(session, repository)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = repository)
         setRouteContent(viewModel)
 
         composeRule.waitUntil(5_000) {

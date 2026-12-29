@@ -66,16 +66,6 @@ class TvAccountAvatarPickerTest {
         MarinerImageLoader.Shared.clear()
     }
 
-    private fun profile(avatarKey: String? = "38") = TvSignedInProfile(
-        displayName = "Alex Rivera",
-        username = "alex",
-        serverUrl = "https://media.example.com",
-        isAdmin = false,
-        personaKind = "standard",
-        maxContentRating = null,
-        avatarKey = avatarKey
-    )
-
     private fun configureShared(
         requests: MutableList<String>,
         handler: (String) -> ArtworkFetchResult
@@ -95,7 +85,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "38"),
+                    profile = accountProfile(avatarKey = "38"),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true,
@@ -133,7 +123,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "39"),
+                    profile = accountProfile(avatarKey = "39"),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true,
@@ -166,7 +156,7 @@ class TvAccountAvatarPickerTest {
             ) {
                 MarinerTheme {
                     TvAccountScreen(
-                        profile = profile(avatarKey = null),
+                        profile = accountProfile(avatarKey = null),
                         onSignOut = {},
                         onBack = {},
                         avatarPickerOpen = true,
@@ -200,7 +190,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "not-a-key"),
+                    profile = accountProfile(avatarKey = "not-a-key"),
                     onSignOut = {},
                     onBack = {}
                 )
@@ -222,7 +212,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "38"),
+                    profile = accountProfile(avatarKey = "38"),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true
@@ -246,7 +236,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = null),
+                    profile = accountProfile(avatarKey = null),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true
@@ -275,7 +265,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "38"),
+                    profile = accountProfile(avatarKey = "38"),
                     onSignOut = {},
                     onBack = { backs += 1 },
                     avatarPickerOpen = pickerOpen,
@@ -315,7 +305,7 @@ class TvAccountAvatarPickerTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(avatarKey = "38"),
+                    profile = accountProfile(avatarKey = "38"),
                     onSignOut = {},
                     onBack = {},
                     avatarPickerOpen = true
@@ -350,7 +340,7 @@ class TvAccountAvatarPickerTest {
             ) {
                 MarinerTheme {
                     TvAccountScreen(
-                        profile = profile(avatarKey = "38"),
+                        profile = accountProfile(avatarKey = "38"),
                         onSignOut = { signOuts += 1 },
                         onBack = { backs += 1 },
                         avatarPickerOpen = pickerOpen,

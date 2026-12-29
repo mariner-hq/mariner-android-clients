@@ -56,16 +56,6 @@ class TvAccountAppearanceTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun profile() = TvSignedInProfile(
-        displayName = "Alex Rivera",
-        username = "alex",
-        serverUrl = "https://media.example.com",
-        isAdmin = false,
-        personaKind = "standard",
-        maxContentRating = null,
-        avatarKey = null
-    )
-
     private fun themeState(
         selectedThemeId: String? = "paper",
         selectingTheme: Boolean = false,
@@ -93,7 +83,7 @@ class TvAccountAppearanceTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(),
+                    profile = accountProfile(),
                     onSignOut = {},
                     onBack = {},
                     theme = themeState(visible = false)
@@ -115,7 +105,7 @@ class TvAccountAppearanceTest {
     fun `remote moves from profile to default then across paired theme choices`() {
         composeRule.setContent {
             MarinerTheme {
-                TvAccountScreen(profile(), onSignOut = {}, onBack = {}, theme = themeState())
+                TvAccountScreen(accountProfile(), onSignOut = {}, onBack = {}, theme = themeState())
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.tvAccount_avatarChange))
@@ -149,7 +139,7 @@ class TvAccountAppearanceTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(),
+                    profile = accountProfile(),
                     onSignOut = {},
                     onBack = {},
                     theme = themeState(),
@@ -201,7 +191,7 @@ class TvAccountAppearanceTest {
         composeRule.setContent {
             MarinerTheme {
                 TvAccountScreen(
-                    profile = profile(),
+                    profile = accountProfile(),
                     onSignOut = {},
                     onBack = {},
                     theme = state,
@@ -258,7 +248,7 @@ class TvAccountAppearanceTest {
             ) {
                 MarinerTheme {
                     TvAccountScreen(
-                        profile = profile(),
+                        profile = accountProfile(),
                         onSignOut = {},
                         onBack = {},
                         theme = themeState(),

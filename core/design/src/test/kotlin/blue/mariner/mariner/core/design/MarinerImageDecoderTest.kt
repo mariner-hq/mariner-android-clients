@@ -2,7 +2,6 @@ package blue.mariner.mariner.core.design
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,18 +60,7 @@ class MarinerImageDecoderTest {
         val source = Bitmap.createBitmap(6, 4, Bitmap.Config.ARGB_8888)
         source.eraseColor(Color.GREEN)
         val jpeg = jpegBytes(source)
-        val malformed = byteArrayOf(
-            0xFF.toByte(),
-            0xD8.toByte(),
-            0xFF.toByte(),
-            0xE1.toByte(),
-            0x00,
-            0x08,
-            0x00,
-            0x01,
-            0x02,
-            0x03
-        ) + jpeg.drop(2)
+        val malformed = malformedExif(jpeg)
         val malformedDecoded = requireNotNull(
             MarinerImageDecoder.decode(malformed, 100, 1_000_000L)
         )
@@ -120,11 +108,123 @@ class MarinerImageDecoderTest {
     }
 
     @Test
+    fun `sampling preserves resolution just above each cap and across power of two boundaries`() {
+        for (rendition in MarinerImageRendition.entries) {
+            val cap = rendition.maxPixelSize
+            for (width in listOf(cap + 1, cap * 2 - 1, cap * 2, cap * 4 - 1)) {
+                val source = Bitmap.createBitmap(width, 32, Bitmap.Config.ARGB_8888)
+                val decoded = requireNotNull(
+                    MarinerImageDecoder.decode(jpegBytes(source), cap, 1_000_000L)
+                )
+                assertEquals("width=$width cap=$cap", cap, decoded.width)
+            }
+        }
+    }
+
+    @Test
+    fun `sample size bounds long thin intermediates without undersampling`() {
+        for (rendition in MarinerImageRendition.entries) {
+            val cap = rendition.maxPixelSize
+            for (side in listOf(cap, cap + 1, 4096, 7679, 8000, 64_000_000)) {
+                val sample = MarinerImageDecoder.sampleSize(side, 1, cap)
+                assertEquals(1, Integer.bitCount(sample))
+                assertTrue(side / sample >= cap)
+                assertTrue(side / sample < 2 * cap)
+            }
+        }
+    }
+
+    @Test
+    fun `budget uses rounded dimensions and preserves detail where it fits`() {
+        val cap = MarinerImageRendition.Backdrop.maxPixelSize
+        assertEquals(1, MarinerImageDecoder.sampleSize(801, 801, 800))
+        assertEquals(1, MarinerImageDecoder.sampleSize(2048, 2048, cap))
+        assertEquals(2, MarinerImageDecoder.sampleSize(2049, 2048, cap))
+        assertEquals(2, MarinerImageDecoder.sampleSize(4096, 4096, cap))
+        // The source is below 4096 squared, but ceil(4097/2) * ceil(4095/2) exceeds the cap.
+        assertEquals(4, MarinerImageDecoder.sampleSize(4097, 4095, cap))
+        assertEquals(4, MarinerImageDecoder.sampleSize(4095, 4097, cap))
+        assertEquals(4, MarinerImageDecoder.sampleSize(8000, 8000, cap))
+        assertEquals(1, MarinerImageDecoder.sampleSize(2560, 1440, cap))
+        assertEquals(2, MarinerImageDecoder.sampleSize(3200, 1800, cap))
+        assertEquals(2, MarinerImageDecoder.sampleSize(3840, 2160, cap))
+    }
+
+    @Test
+    fun `square backdrops reduce resolution only above the intermediate budget`() {
+        val cap = MarinerImageRendition.Backdrop.maxPixelSize
+        val limit = MarinerImageLoader.DEFAULT_MAX_DECODED_PIXELS
+        val atLimit = requireNotNull(MarinerImageDecoder.decode(pngBytes(2048, 2048), cap, limit))
+        assertEquals(1920, atLimit.width)
+        assertEquals(1920, atLimit.height)
+        val over = requireNotNull(MarinerImageDecoder.decode(pngBytes(2050, 2048), cap, limit))
+        assertEquals(1025, over.width)
+        assertEquals(1024, over.height)
+    }
+
+    @Test
+    fun `wide backdrops retain full HD resolution from standard sources`() {
+        for (width in listOf(1920, 2560, 3840)) {
+            val bytes = pngBytes(width, width * 9 / 16)
+            val decoded = requireNotNull(
+                MarinerImageDecoder.decode(
+                    bytes,
+                    MarinerImageRendition.Backdrop.maxPixelSize,
+                    MarinerImageLoader.DEFAULT_MAX_DECODED_PIXELS
+                )
+            )
+            assertEquals("source $width", 1920, decoded.width)
+            assertEquals("source $width", 1080, decoded.height)
+        }
+    }
+
+    @Test
+    fun `EXIF rotation preserves the smaller budget fallback without upscaling`() {
+        val source = Bitmap.createBitmap(2304, 2048, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.BLUE)
+        val jpeg = jpegWithOrientation(jpegBytes(source), 6)
+        val decoded = requireNotNull(
+            MarinerImageDecoder.decode(jpeg, 1920, MarinerImageLoader.DEFAULT_MAX_DECODED_PIXELS)
+        )
+        assertEquals(1024, decoded.width)
+        assertEquals(1152, decoded.height)
+        assertColorMatches(Color.BLUE, decoded.getPixel(512, 576), "rotated fallback")
+    }
+
+    @Test
+    fun `large and extreme sources stay bounded without flattening the short side`() {
+        val large = pngBytes(4096, 2048)
+        val pixels = 4096L * 2048L
+        assertNull(MarinerImageDecoder.decode(large, 800, pixels - 1))
+        val card = requireNotNull(MarinerImageDecoder.decode(large, 800, pixels))
+        assertEquals(800, card.width)
+        assertEquals(400, card.height)
+        for ((width, height) in listOf(8192 to 1, 1 to 8192)) {
+            val decoded = requireNotNull(
+                MarinerImageDecoder.decode(pngBytes(width, height), 256, 8192)
+            )
+            assertEquals(minOf(256, width), decoded.width)
+            assertEquals(minOf(256, height), decoded.height)
+        }
+    }
+
+    @Test
+    fun `rotated sampled JPEG retains its capped size and corner colors`() {
+        val jpeg = jpegWithOrientation(jpegBytes(quadrantSource(300, 150)), 6)
+        val decoded = requireNotNull(MarinerImageDecoder.decode(jpeg, 100, 45_000))
+        assertEquals(50, decoded.width)
+        assertEquals(100, decoded.height)
+        assertColorMatches(Color.BLUE, decoded.getPixel(12, 25), "rotated upper left")
+        assertColorMatches(Color.GREEN, decoded.getPixel(37, 75), "rotated lower right")
+    }
+
+    @Test
     fun `bounded decode rejects invalid payloads and caps dimensions`() {
         assertNull(MarinerImageDecoder.decode(ByteArray(0), 100, 1_000_000L))
         assertNull(MarinerImageDecoder.decode(ByteArray(32) { 7 }, 100, 1_000_000L))
 
         val jpeg = jpegBytes(quadrantSource(64, 32))
+        assertNull(MarinerImageDecoder.decode(jpeg, 0, 1_000_000L))
         assertNull(MarinerImageDecoder.decode(jpeg, 100, 64L * 32L - 1L))
 
         val capped = requireNotNull(MarinerImageDecoder.decode(jpeg, 24, 1_000_000L))
@@ -176,55 +276,5 @@ class MarinerImageDecoderTest {
         Color.BLUE -> "blue"
         Color.YELLOW -> "yellow"
         else -> color.toString()
-    }
-
-    private fun jpegWithOrientation(jpeg: ByteArray, orientation: Int): ByteArray {
-        val app1 = byteArrayOf(
-            0xFF.toByte(),
-            0xD8.toByte(),
-            0xFF.toByte(),
-            0xE1.toByte(),
-            0x00,
-            0x22,
-            'E'.code.toByte(),
-            'x'.code.toByte(),
-            'i'.code.toByte(),
-            'f'.code.toByte(),
-            0x00,
-            0x00,
-            'I'.code.toByte(),
-            'I'.code.toByte(),
-            0x2A,
-            0x00,
-            0x08,
-            0x00,
-            0x00,
-            0x00,
-            0x01,
-            0x00,
-            0x12,
-            0x01,
-            0x03,
-            0x00,
-            0x01,
-            0x00,
-            0x00,
-            0x00,
-            orientation.toByte(),
-            0x00,
-            0x00,
-            0x00,
-            0x00,
-            0x00,
-            0x00,
-            0x00
-        )
-        return app1 + jpeg.drop(2)
-    }
-
-    private fun jpegBytes(bitmap: Bitmap): ByteArray {
-        val output = ByteArrayOutputStream()
-        assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, output))
-        return output.toByteArray()
     }
 }

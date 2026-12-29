@@ -1,10 +1,10 @@
 package blue.mariner.mariner.tv.discovery
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.navigation.TvDestinationSession
 import blue.mariner.mariner.tv.session.SessionGateway
+import blue.mariner.mariner.tv.session.expireSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -59,11 +59,7 @@ internal class TvDiscoveryRequests(
                     request = null
                     if (cause is MarinerError.Unauthorized) {
                         resetScreen()
-                        try {
-                            session.handleUnauthorized(fence)
-                        } catch (_: SessionStorageException) {
-                            // The session gateway has already exposed the expiry notice.
-                        }
+                        session.expireSession(fence)
                     } else {
                         failure(messages.sessionMessage(cause))
                     }

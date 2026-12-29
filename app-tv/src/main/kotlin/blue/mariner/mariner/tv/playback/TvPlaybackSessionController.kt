@@ -11,13 +11,13 @@ import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackProbeSummary
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.playback.PlaybackStateMachine
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.gateway.TvServerIds
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
+import blue.mariner.mariner.tv.session.expireSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -74,8 +74,7 @@ internal class TvPlaybackSessionController(
     private var knownDurationMs = 0L
 
     private val accountObserver = scope.launch {
-        sessionGateway.session.collect { session ->
-            val account = session?.let(TvAccountIdentity::from)
+        sessionGateway.signOutFence.collect { account ->
             if (account != observedAccount) {
                 observedAccount = account
                 resetSession()
@@ -232,7 +231,7 @@ internal class TvPlaybackSessionController(
             } catch (error: MarinerError) {
                 if (!current()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedFailure()
+                    handleUnauthorizedFailure(account ?: return@launch)
                 } else {
                     failPlayback(errorMessages.playbackMessage(error))
                 }
@@ -355,8 +354,8 @@ internal class TvPlaybackSessionController(
         publishState()
     }
 
-    private fun handleUnauthorizedFailure() {
-        if (unauthorizedRouted || activeAccount() != observedAccount) return
+    private fun handleUnauthorizedFailure(account: SessionSignOutFence) {
+        if (unauthorizedRouted || !isCurrentAccount(account)) return
         unauthorizedRouted = true
         stopAttempt()
         mode = null
@@ -364,15 +363,7 @@ internal class TvPlaybackSessionController(
             PlaybackPhaseEvent.Unauthorized(context.getString(R.string.tvLogin_sessionExpired))
         )
         publishState()
-        cleanupScope.launch {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
+        cleanupScope.launch { sessionGateway.expireSession(account) }
     }
 
     private fun onTick() {
@@ -414,7 +405,7 @@ internal class TvPlaybackSessionController(
 
     private fun handleEngineFailure(event: TvPlaybackEngineEvent.Failed) {
         if (event.unauthorized) {
-            handleUnauthorizedFailure()
+            handleUnauthorizedFailure(observedAccount ?: return)
             return
         }
         if (mode == PlaybackMode.Direct) {
@@ -444,7 +435,7 @@ internal class TvPlaybackSessionController(
             durationMs = durationMs(),
             trigger = trigger,
             isOperationCurrent = { operation === attempt && !closed },
-            account = observedAccount
+            account = observedAccount ?: return
         )
     }
 
@@ -483,8 +474,8 @@ internal class TvPlaybackSessionController(
         return seekableEnd != null && engineTargetMs > seekableEnd
     }
 
-    private fun activeAccount() = sessionGateway.session.value?.let(TvAccountIdentity::from)
+    private fun activeAccount() = sessionGateway.currentSignOutFence()
 
-    private fun isCurrentAccount(account: TvAccountIdentity?): Boolean =
+    private fun isCurrentAccount(account: SessionSignOutFence?): Boolean =
         account != null && activeAccount() == account
 }

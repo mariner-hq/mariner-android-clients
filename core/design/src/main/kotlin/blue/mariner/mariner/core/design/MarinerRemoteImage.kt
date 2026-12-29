@@ -72,30 +72,29 @@ fun MarinerRemoteImage(
     retryRevision: Int = 0
 ) {
     val pathKey = path?.trim().orEmpty()
-    val namespace = loader.namespace
-    var slot by remember(pathKey, rendition, loader, namespace) {
-        mutableStateOf(initialSlot(loader, pathKey, rendition))
+    val session = loader.session
+    var slot by remember(pathKey, rendition, loader, session) {
+        mutableStateOf(initialSlot(loader, pathKey, rendition, session))
     }
-    var resumeRevision by remember(pathKey, rendition, loader, namespace) {
+    var resumeRevision by remember(pathKey, rendition, loader, session) {
         mutableStateOf(0)
     }
-    val currentSlot by rememberUpdatedState(slot)
+    val retryOnResume by rememberUpdatedState(slot is ImageSlot.Placeholder && slot != loading)
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, pathKey, rendition, loader, namespace) {
+    DisposableEffect(lifecycleOwner, pathKey, rendition, loader, session) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && currentSlot is ImageSlot.Placeholder) {
+            if (event == Lifecycle.Event.ON_RESUME && retryOnResume) {
                 resumeRevision += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(pathKey, rendition, loader, namespace, retryRevision, resumeRevision) {
-        val initial = initialSlot(loader, pathKey, rendition)
+    LaunchedEffect(pathKey, rendition, loader, session, retryRevision, resumeRevision) {
+        val initial = initialSlot(loader, pathKey, rendition, session)
         slot = initial
-        if (initial is ImageSlot.Placeholder) return@LaunchedEffect
-        if (initial is ImageSlot.Loaded) return@LaunchedEffect
-        slot = when (val result = loader.load(pathKey, rendition)) {
+        if (initial != loading) return@LaunchedEffect
+        slot = when (val result = loader.load(pathKey, rendition, session)) {
             is MarinerImageResult.Success -> ImageSlot.Loaded(result.image)
             is MarinerImageResult.Unavailable -> ImageSlot.Placeholder(
                 placeholderKind(result.reason)
@@ -110,13 +109,6 @@ fun MarinerRemoteImage(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale
             )
-            is ImageSlot.Loading -> {
-                val state = MarinerImagePlaceholderState(
-                    MarinerImagePlaceholderKind.Loading,
-                    contentDescription
-                )
-                if (placeholder != null) placeholder(state) else MarinerDefaultPlaceholder(state)
-            }
             is ImageSlot.Placeholder -> {
                 val state = MarinerImagePlaceholderState(current.kind, contentDescription)
                 if (placeholder != null) placeholder(state) else MarinerDefaultPlaceholder(state)
@@ -128,13 +120,14 @@ fun MarinerRemoteImage(
 private fun initialSlot(
     loader: MarinerImageLoader,
     pathKey: String,
-    rendition: MarinerImageRendition
+    rendition: MarinerImageRendition,
+    session: MarinerImageLoader.Session
 ): ImageSlot {
     if (pathKey.isEmpty()) {
         return ImageSlot.Placeholder(MarinerImagePlaceholderKind.Missing)
     }
-    val cached = loader.cachedImage(pathKey, rendition)
-    return if (cached != null) ImageSlot.Loaded(cached) else ImageSlot.Loading
+    val cached = loader.cachedImage(pathKey, rendition, session)
+    return if (cached != null) ImageSlot.Loaded(cached) else loading
 }
 
 private fun placeholderKind(reason: MarinerImageUnavailableReason): MarinerImagePlaceholderKind =
@@ -146,10 +139,11 @@ private fun placeholderKind(reason: MarinerImageUnavailableReason): MarinerImage
     }
 
 private sealed interface ImageSlot {
-    data object Loading : ImageSlot
     data class Loaded(val image: ImageBitmap) : ImageSlot
     data class Placeholder(val kind: MarinerImagePlaceholderKind) : ImageSlot
 }
+
+private val loading = ImageSlot.Placeholder(MarinerImagePlaceholderKind.Loading)
 
 @Composable
 private fun BoxScope.MarinerDefaultPlaceholder(state: MarinerImagePlaceholderState) {

@@ -65,7 +65,8 @@ that crosses the cap.
   restore responses and cancel sign-in after the encrypted write commits.
   A gated write queues expiry behind a replacement login to verify the
   generation check under the session lock. TV tests cover retained owners,
-  deliberate rail focus and same-user sign-in during discovery.
+  deliberate rail focus and same-user sign-in during discovery, Home,
+  Account and playback requests.
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
@@ -982,7 +983,8 @@ that crosses the cap.
   light/custom token equality and contrast, localized nine built-in theme
   names/descriptions with upload fallback, parsed layout/capability locks,
   scoped artwork fetch URL/redirect stripping/content-type/10 MiB cap/statuses,
-  exact non-power-of-two downscale cap/aspect, all eight JPEG EXIF orientation
+  rendition boundaries, sampled pixel budgets, same-frame sign-out and
+  return, delayed artwork delivery, all eight JPEG EXIF orientation
   transforms, malformed/truncated/unknown EXIF metadata fallback and bounded
   decode rejection/cap, bounded transient retry/backoff/Retry-After floor/
   exhaustion, atomic namespace configure/concurrent load slot accounting,

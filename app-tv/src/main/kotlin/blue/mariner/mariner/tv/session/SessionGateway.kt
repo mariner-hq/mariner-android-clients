@@ -6,11 +6,32 @@ import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.session.SessionStore
 import blue.mariner.mariner.core.session.theme.ThemeSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+
+/** Profile changes and owner replacements can each leave the other flow unchanged. */
+internal suspend fun SessionGateway.observeProfileAndOwner(
+    update: (Session?, SessionSignOutFence?) -> Unit
+) {
+    session.combine(signOutFence) { profile, owner ->
+        profile to owner
+    }.collect { (profile, owner) ->
+        if (owner == currentSignOutFence() && profile == session.value) update(profile, owner)
+    }
+}
+
+internal suspend fun SessionGateway.expireSession(fence: SessionSignOutFence) {
+    try {
+        handleUnauthorized(fence)
+    } catch (_: SessionStorageException) {
+        // The session gateway has already exposed the expiry notice.
+    }
+}
 
 /** Identifies the signed-in account so TV screens and gateways can fence stale work. */
 data class TvAccountIdentity(val serverUrl: String, val userId: String, val username: String) {

@@ -6,9 +6,6 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.tv.account.TvAccountMapper
-import blue.mariner.mariner.tv.account.TvAccountViewModel
-import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.theme.TvThemeState
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -34,26 +31,13 @@ class TvAccountViewModelTest {
         ThemeSummaryResponse("midnight", "Midnight", null, "builtin", false)
     )
 
-    private fun createViewModel(
-        gateway: FakeTvAccountGateway = FakeTvAccountGateway(),
-        session: FakeTvSessionGateway = FakeTvSessionGateway(),
-        themeStore: FakeTvThemeStore = FakeTvThemeStore()
-    ): TvAccountViewModel = TvAccountViewModel(
-        accountGateway = gateway,
-        sessionGateway = session,
-        themeStore = themeStore,
-        mapper = TvAccountMapper(),
-        errorMessages = TvErrorMessages(context),
-        context = context
-    )
-
     @Test
     fun `appearance maps catalog selection busy and errors from theme store`() = runTest {
         val themeStore = FakeTvThemeStore(
             TvThemeState(bootSettled = true, engineEnabled = true)
         )
         val session = FakeTvSessionGateway(initialSession = testTvSession(themeId = "paper"))
-        val viewModel = createViewModel(session = session, themeStore = themeStore)
+        val viewModel = createAccountViewModel(context, session = session, themeStore = themeStore)
         viewModel.onVisible()
 
         themeStore.publish(
@@ -133,7 +117,7 @@ class TvAccountViewModelTest {
                 catalog = catalog()
             )
         )
-        val viewModel = createViewModel(themeStore = themeStore)
+        val viewModel = createAccountViewModel(context, themeStore = themeStore)
         viewModel.onVisible()
         val state = viewModel.uiState.awaitTvState { it.profile != null }
         assertFalse(state.theme.visible)
@@ -149,7 +133,7 @@ class TvAccountViewModelTest {
             val session = FakeTvSessionGateway(
                 initialSession = testTvSession(displayName = "Alex", avatarKey = "12-1")
             )
-            val viewModel = createViewModel(gateway = gateway, session = session)
+            val viewModel = createAccountViewModel(context, gateway = gateway, session = session)
             viewModel.uiState.awaitTvState { it.profile != null }
 
             viewModel.openAvatarPicker()
@@ -186,7 +170,7 @@ class TvAccountViewModelTest {
             sampleTvProfile(displayName = name, avatarKey = avatar)
         }
         val session = FakeTvSessionGateway(initialSession = testTvSession())
-        val viewModel = createViewModel(gateway = gateway, session = session)
+        val viewModel = createAccountViewModel(context, gateway = gateway, session = session)
         viewModel.uiState.awaitTvState { it.profile != null }
         viewModel.openAvatarPicker()
         viewModel.selectAvatar("39")
@@ -216,6 +200,22 @@ class TvAccountViewModelTest {
     }
 
     @Test
+    fun `avatar expiry belongs to original login and profile edits preserve picker`() = runTest {
+        val session = TvExpiryFixture()
+        val gateway = FakeTvAccountGateway()
+        gateway.profileHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        val account = createAccountViewModel(context, gateway, session)
+        account.openAvatarPicker()
+        session.gateway.sessionState.value = testTvSession(displayName = "Updated")
+        account.uiState.awaitTvState { it.profile?.displayName == "Updated" }
+        assertTrue(account.uiState.value.isAvatarPickerOpen)
+        account.selectAvatar("38")
+        session.assertReplacementSurvives()
+        account.uiState.awaitTvState { !it.isAvatarPickerOpen && !it.isSavingAvatar }
+        assertEquals("Updated", account.uiState.value.profile?.displayName)
+    }
+
+    @Test
     fun `avatar storage warning keeps picker open and reports not stored`() = runTest {
         val gateway = FakeTvAccountGateway()
         val session = FakeTvSessionGateway(initialSession = testTvSession())
@@ -223,7 +223,7 @@ class TvAccountViewModelTest {
             session.noticeState.value = SessionNotice.SessionNotSaved
             sampleTvProfile(displayName = name, avatarKey = avatar)
         }
-        val viewModel = createViewModel(gateway = gateway, session = session)
+        val viewModel = createAccountViewModel(context, gateway = gateway, session = session)
         viewModel.uiState.awaitTvState { it.profile != null }
         viewModel.openAvatarPicker()
         viewModel.selectAvatar("38")
@@ -244,7 +244,7 @@ class TvAccountViewModelTest {
             val themeStore = FakeTvThemeStore(
                 TvThemeState(bootSettled = true, engineEnabled = true)
             )
-            val viewModel = createViewModel(themeStore = themeStore)
+            val viewModel = createAccountViewModel(context, themeStore = themeStore)
             viewModel.onVisible()
             themeStore.publish(
                 TvThemeState(

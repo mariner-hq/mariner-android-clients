@@ -841,7 +841,8 @@ M10 Android TV Shell adds the `app-tv` foundation over the shared core modules
 posture remain). Encrypted session persistence/restore, remembered server
 address, sign-out and typed session/storage notices match mobile, with a
 dismissible signed-in notice banner above every signed-in TV route rather than
-Account-only. TV discovery captures the sign-in generation before a request.
+Account-only. TV discovery, Home, Account and playback capture the sign-in
+generation before a request.
 `SessionStore` checks it under the mutation lock before expiring a session.
 Legacy callers without a request fence capture the generation at dispatch.
 A new sign-in clears retained destinations and queued focus even for the same
@@ -1225,9 +1226,13 @@ forced, fences stale catalog responses across account switches, and refreshes
 boot on foreground after a cancelled post-PUT refresh. `showRatingText` capability is honored in mobile/TV detail metadata.
 `core:design` owns the avatar catalog and circular avatar rendering. Missing,
 loading and failed portraits use the same centered initials or Port Light mark.
-Remote artwork uses the shared bounded loader (4 concurrent, 64 MiB LRU, 64 MP
-decode cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 renditions,
-power-of-two sampling plus exact cap/aspect downscale via AndroidX Core
+The artwork loader allows four concurrent fetches and two simultaneous
+decodes, including at most one backdrop. It caps sampled bitmaps at 4,194,304
+pixels and never upscales a smaller sample. Delivery checks the loader session
+even if sign-out and sign-in restore the same namespace before the next frame.
+Remote artwork uses the shared bounded loader (64 MiB LRU, 64 MP source
+pixel cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 maximum sides,
+power-of-two sampling and aspect-preserving downscaling via AndroidX Core
 `Bitmap.scale`, JPEG EXIF orientation through AndroidX ExifInterface 1.4.2
 rather than the platform parser, bounded transient retry with Retry-After floor,
 foreground/retry

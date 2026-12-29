@@ -5,8 +5,8 @@ import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.tv.gateway.TvGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -20,8 +20,8 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class TvPlaybackProgressSync(
     private val gateway: TvGateway,
-    private val isCurrentAccount: (TvAccountIdentity?) -> Boolean,
-    private val onUnauthorized: () -> Unit
+    private val isCurrentAccount: (SessionSignOutFence) -> Boolean,
+    private val onUnauthorized: (SessionSignOutFence) -> Unit
 ) {
     private val policy = PlaybackProgressPolicy()
     private val mutex = Mutex()
@@ -49,7 +49,7 @@ internal class TvPlaybackProgressSync(
         durationMs: Long,
         trigger: PlaybackProgressTrigger,
         isOperationCurrent: () -> Boolean,
-        account: TvAccountIdentity?
+        account: SessionSignOutFence
     ) {
         if (durationMs <= 0L) return
         val saveEpoch = epoch
@@ -64,7 +64,7 @@ internal class TvPlaybackProgressSync(
                 if (trigger != PlaybackProgressTrigger.Final && !isOperationCurrent()) {
                     return@withLock
                 }
-                if (account != null && !isCurrentAccount(account)) return@withLock
+                if (!isCurrentAccount(account)) return@withLock
                 val decision = policy.decide(positionSeconds, durationSeconds, trigger)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 try {
@@ -77,10 +77,9 @@ internal class TvPlaybackProgressSync(
                     throw cancellation
                 } catch (error: MarinerError) {
                     if (saveEpoch == epoch) policy.onSaveFailed()
-                    if (error is MarinerError.Unauthorized &&
-                        (account == null || isCurrentAccount(account))
+                    if (error is MarinerError.Unauthorized && isCurrentAccount(account)
                     ) {
-                        onUnauthorized()
+                        onUnauthorized(account)
                     }
                 }
             }

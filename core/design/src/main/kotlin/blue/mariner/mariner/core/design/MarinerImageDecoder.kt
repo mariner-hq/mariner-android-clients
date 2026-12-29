@@ -12,13 +12,16 @@ import kotlin.math.roundToInt
 
 /**
  * Decodes artwork bytes with bounded pixel checks, JPEG EXIF orientation and
- * an exact downscale to the rendition's largest side. Sample sizes stay at
- * powers of two (Android's documented `inSampleSize` rounding) and a final
- * scaled copy enforces the exact cap while preserving aspect ratio.
+ * a downscale to the rendition's largest side. Sample sizes stay at powers
+ * of two (Android's documented `inSampleSize` rounding). If the intermediate
+ * budget requires a smaller result, keep its native size without upscaling.
  */
 internal object MarinerImageDecoder {
+    // At most 16 MiB of sampled ARGB_8888 pixels, separate from the source pixel limit.
+    private const val MAX_INTERMEDIATE_PIXELS = 2048L * 2048L
+
     fun decode(bytes: ByteArray, maxPixelSize: Int, maxDecodedPixels: Long): Bitmap? {
-        if (bytes.isEmpty()) return null
+        if (bytes.isEmpty() || maxPixelSize <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val width = bounds.outWidth
@@ -26,15 +29,8 @@ internal object MarinerImageDecoder {
         if (width <= 0 || height <= 0) return null
         val pixels = width.toLong() * height.toLong()
         if (pixels <= 0L || pixels > maxDecodedPixels) return null
-        val largest = maxOf(width, height)
-        val desiredSample = ceilDivide(largest, maxPixelSize).coerceAtLeast(1)
-        val sampleSize = if (desiredSample <= 1) {
-            1
-        } else {
-            Integer.highestOneBit(desiredSample)
-        }
         val options = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
+            inSampleSize = sampleSize(width, height, maxPixelSize)
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inScaled = false
         }
@@ -45,18 +41,36 @@ internal object MarinerImageDecoder {
         } catch (_: IllegalArgumentException) {
             null
         } ?: return null
-        if (decoded.width <= 0 || decoded.height <= 0) {
+        if (decoded.width <= 0 ||
+            decoded.height <= 0 ||
+            decoded.width.toLong() * decoded.height > MAX_INTERMEDIATE_PIXELS
+        ) {
             decoded.recycle()
             return null
         }
-        val oriented = applyExifOrientation(decoded, readExifOrientation(bytes))
-            ?: run {
-                decoded.recycle()
-                return null
-            }
-        if (oriented !== decoded) decoded.recycle()
-        return scaleToMaxSide(oriented, maxPixelSize)
+        // EXIF only swaps or reflects axes. Scale first so rotation never duplicates
+        // the larger intermediate bitmap, and release owned pixels on failures too.
+        val scaled = scaleToMaxSide(decoded, maxPixelSize)
+        if (scaled !== decoded) decoded.recycle()
+        if (scaled == null) return null
+        val oriented = applyExifOrientation(scaled, readExifOrientation(bytes))
+        if (oriented !== scaled) scaled.recycle()
+        return oriented
     }
+
+    internal fun sampleSize(width: Int, height: Int, maxPixelSize: Int): Int {
+        // Round down first: a sample of 2 for an 801px card would discard half its detail.
+        val ratio = maxOf(width, height) / maxPixelSize
+        var sample = Integer.highestOneBit(ratio.coerceAtLeast(1))
+
+        // Codecs can round each axis up independently, especially for odd JPEG sizes.
+        while (sampledSide(width, sample) * sampledSide(height, sample) > MAX_INTERMEDIATE_PIXELS) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    private fun sampledSide(side: Int, sample: Int): Long = (side.toLong() + sample - 1) / sample
 
     private fun readExifOrientation(bytes: ByteArray): Int {
         if (bytes.size < 2 ||
@@ -131,19 +145,14 @@ internal object MarinerImageDecoder {
                 (bitmap.width.toDouble() * maxPixelSize / bitmap.height).roundToInt()
             )
         }
-        val scaled = try {
+        return try {
             bitmap.scale(targetWidth, targetHeight)
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: IllegalArgumentException) {
             null
-        } ?: return null
-        if (scaled !== bitmap) bitmap.recycle()
-        return scaled
+        }
     }
-
-    private fun ceilDivide(numerator: Int, denominator: Int): Int =
-        ((numerator.toLong() + denominator - 1L) / denominator).toInt()
 
     private val JPEG_SOI_0 = 0xFF.toByte()
     private val JPEG_SOI_1 = 0xD8.toByte()

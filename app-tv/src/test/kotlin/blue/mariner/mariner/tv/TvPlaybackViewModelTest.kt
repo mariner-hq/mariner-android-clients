@@ -227,6 +227,35 @@ class TvPlaybackViewModelTest {
     }
 
     @Test
+    fun `engine expiry keeps the original playback generation through cleanup`() = runTest {
+        val session = TvExpiryFixture()
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, sessionGateway = session, engine = engine)
+        player.load("item-1", "Movie")
+        awaitTvCondition { engine.prepares.size == 1 }
+        engine.emit(TvPlaybackEngineEvent.Failed(unauthorized = true))
+        session.assertReplacementSurvives()
+        player.close()
+    }
+
+    @Test
+    fun `final progress expiry after close cannot clear a replacement login`() = runTest {
+        val session = TvExpiryFixture()
+        val engine = FakeTvPlaybackEngine()
+        val gateway = FakeTvGateway()
+        gateway.updateHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        val player = createTvPlaybackViewModel(context, gateway, session, engine)
+        player.load("item-1", "Movie")
+        awaitTvCondition { engine.prepares.size == 1 }
+        engine.emit(TvPlaybackEngineEvent.Ready)
+        player.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        engine.positionMs = 30_000L
+        player.close()
+        session.assertReplacementSurvives()
+        assertEquals(1, gateway.updateRequests.size)
+    }
+
+    @Test
     fun `unauthorized start or engine failure routes session expiry`() = runTest {
         val gateway = FakeTvGateway()
         gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
