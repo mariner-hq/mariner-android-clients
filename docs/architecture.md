@@ -387,7 +387,8 @@ required saved-state creation extras. A replacement login resets all five
 stacks and recreates the active Compose subtree even for the same user.
 The saved reset counter keeps restored UI state aligned with its stack.
 Popping or replacing a mobile route releases its owner immediately.
-Saved Compose keys distinguish a reopened screen from the previous one
+Both shells use `DestinationEntryKeys` in `core:design` to distinguish
+a reopened screen from the previous one
 even when both changes happen in one frame. Older saved stacks fall back
 to the original scope key. Inactive tabs and the shared Home owner survive.
 Tab switches reuse unchanged encoded stacks. Restoring another destination

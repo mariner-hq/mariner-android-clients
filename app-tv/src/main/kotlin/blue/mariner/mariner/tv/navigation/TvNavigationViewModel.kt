@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.navigation.DestinationEntryKeys
 import blue.mariner.mariner.core.navigation.DestinationScopeStore
 import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.tv.session.SessionGateway
@@ -21,6 +22,7 @@ class TvNavigationViewModel @Inject constructor(
     sessionGateway: SessionGateway,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    private val entryKeys = DestinationEntryKeys(savedStateHandle, ENTRY_KEYS)
     private val mutableState = MutableStateFlow(restoreState())
     val uiState: StateFlow<TvNavigationState> = mutableState.asStateFlow()
 
@@ -116,17 +118,25 @@ class TvNavigationViewModel @Inject constructor(
         destinationScopes.clear()
     }
 
-    private fun update(next: TvNavigationState) {
+    private fun update(requested: TvNavigationState) {
         val previous = mutableState.value
-        val tab = next.selected
-        // A pop and a new push can both happen before Compose sees the shorter stack.
-        if (next.sessionEpoch == previous.sessionEpoch &&
-            next.stackFor(tab).size < previous.stackFor(tab).size
-        ) {
-            destinationScopes.retain(next.allDestinationKeys)
-        }
+        val next = requested.reconcileDestinations(previous)
         persistState(next, previous.takeIf { it.sessionEpoch == next.sessionEpoch })
         mutableState.value = next
+    }
+
+    private fun TvNavigationState.reconcileDestinations(
+        previous: TvNavigationState
+    ): TvNavigationState {
+        if (sessionEpoch != previous.sessionEpoch || tabStacks === previous.tabStacks) return this
+        val keys = entryKeys.reconcile(
+            saveableKeys,
+            previous.stackFor(selected),
+            stackFor(selected),
+            currentScopeKey,
+            { it.key }
+        ) { allDestinationKeys.also(::retainDestinations) }
+        return copy(saveableKeys = keys)
     }
 
     private fun persistState(state: TvNavigationState, previous: TvNavigationState? = null) {
@@ -135,6 +145,9 @@ class TvNavigationViewModel @Inject constructor(
         }
         if (previous?.selected != state.selected || !savedStateHandle.contains(SELECTED_TAB_KEY)) {
             savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
+        }
+        if (state.saveableKeys != previous?.saveableKeys) {
+            entryKeys.save(state.saveableKeys)
         }
         TvPrimaryDestination.entries.forEach { tab ->
             val key = TAB_STACK_PREFIX + tab.key
@@ -176,7 +189,8 @@ class TvNavigationViewModel @Inject constructor(
         return TvNavigationState(
             selected = selected,
             tabStacks = stacks,
-            sessionEpoch = savedStateHandle[SESSION_EPOCH_KEY] ?: 0L
+            sessionEpoch = savedStateHandle[SESSION_EPOCH_KEY] ?: 0L,
+            saveableKeys = entryKeys.restore()
         )
     }
 
@@ -254,6 +268,7 @@ class TvNavigationViewModel @Inject constructor(
     }
 
     private companion object {
+        const val ENTRY_KEYS = "tv_entry_keys"
         const val SESSION_EPOCH_KEY = "tv_session_epoch"
         const val SELECTED_TAB_KEY = "tv_selected_tab"
         const val TAB_STACK_PREFIX = "tv_tab_stack_"

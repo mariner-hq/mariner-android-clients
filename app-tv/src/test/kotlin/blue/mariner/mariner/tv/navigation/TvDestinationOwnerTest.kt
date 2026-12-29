@@ -14,6 +14,7 @@ import blue.mariner.mariner.tv.replaceSignIn
 import blue.mariner.mariner.tv.testTvSession
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -67,6 +68,34 @@ class TvDestinationOwnerTest {
             TvDestination.ItemDetail("tv-tab-search/1 | á"),
             restored.uiState.value.current
         )
+    }
+
+    @Test
+    fun `reopening a restored show changes only its own tab content key`() {
+        val handle = SavedStateHandle()
+        val session = FakeTvSessionGateway()
+        val first = TvNavigationViewModel(session, handle)
+        val show = TvDestination.ShowDetail("same")
+        first.navigate(show)
+        val home = first.uiState.value.currentScopeKey
+        first.selectTab(TvPrimaryDestination.Search)
+        first.navigate(show)
+        val search = first.uiState.value.currentScopeKey
+        val before = first.uiState.value
+        val restored = TvNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertEquals(before, restored.uiState.value)
+        assertTrue(restored.back())
+        assertNull(restored.uiState.value.saveableKeys[search])
+        restored.navigate(show)
+        val reopened = restored.uiState.value
+        assertEquals(before.tabStacks, reopened.tabStacks)
+        assertEquals(before.saveableKey(home), reopened.saveableKey(home))
+        assertNotEquals(before.saveableKey(search), reopened.saveableKey(search))
+        restored.reset()
+        assertTrue(restored.uiState.value.saveableKeys.isEmpty())
     }
 
     @Test

@@ -1,16 +1,15 @@
 package blue.mariner.mariner.navigation
 
-import android.os.Bundle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.navigation.DestinationEntryKeys
 import blue.mariner.mariner.core.navigation.DestinationScopeStore
 import blue.mariner.mariner.core.navigation.DestinationScopes
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +23,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    private val entryKeys = DestinationEntryKeys(savedStateHandle, ENTRY_KEYS)
     private val mutableState = MutableStateFlow(restoreState())
     val uiState: StateFlow<DiscoveryNavigationState> = mutableState.asStateFlow()
 
@@ -218,24 +218,18 @@ class DiscoveryNavigationViewModel @Inject constructor(
         mutableState.value = next
     }
 
-    // A pop and reopen can be conflated into one frame. Retire owners synchronously and
-    // distinguish the new composition even when the final route and stack look identical.
     private fun DiscoveryNavigationState.reconcileDestinations(
         previous: DiscoveryNavigationState
     ): DiscoveryNavigationState {
         if (sessionEpoch != previous.sessionEpoch || tabStacks === previous.tabStacks) return this
-        val before = previous.stackFor(selected)
-        val after = stackFor(selected)
-        if (after == before) return this
-        val keys = if (after.size <= before.size) {
-            val retained = allDestinationKeys
-            retainDestinations(retained)
-            saveableKeys.filterKeys { it in retained }
-        } else {
-            saveableKeys
-        }
-        if (before.any { it.key == current.key }) return copy(saveableKeys = keys)
-        return copy(saveableKeys = keys + (currentScopeKey to UUID.randomUUID().toString()))
+        val keys = entryKeys.reconcile(
+            saveableKeys,
+            previous.stackFor(selected),
+            stackFor(selected),
+            currentScopeKey,
+            { it.key }
+        ) { allDestinationKeys.also(::retainDestinations) }
+        return copy(saveableKeys = keys)
     }
 
     private fun persistState(
@@ -245,9 +239,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
         savedStateHandle[SESSION_EPOCH_KEY] = state.sessionEpoch
         savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
         if (state.saveableKeys != previous?.saveableKeys) {
-            savedStateHandle[ENTRY_KEYS] = Bundle().apply {
-                state.saveableKeys.forEach { (scope, key) -> putString(scope, key) }
-            }
+            entryKeys.save(state.saveableKeys)
         }
         PrimaryDestination.entries.forEach { tab ->
             val key = TAB_STACK_PREFIX + tab.key
@@ -286,12 +278,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
                 decoded
             }
         }
-        val entries = savedStateHandle.get<Bundle>(ENTRY_KEYS)
         return DiscoveryNavigationState(
             selected = selected,
             tabStacks = stacks,
             sessionEpoch = savedStateHandle[SESSION_EPOCH_KEY] ?: 0L,
-            saveableKeys = entries?.keySet()?.associateWith { entries.getString(it, it) }.orEmpty()
+            saveableKeys = entryKeys.restore()
         )
     }
 

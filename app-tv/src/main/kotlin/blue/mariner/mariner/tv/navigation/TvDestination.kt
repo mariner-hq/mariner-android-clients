@@ -76,7 +76,8 @@ data class TvNavigationState(
     val selected: TvPrimaryDestination = TvPrimaryDestination.Home,
     val tabStacks: Map<TvPrimaryDestination, List<TvDestination>> = defaultTabStacks(),
     val reselectTokens: Map<TvPrimaryDestination, Long> = emptyMap(),
-    val sessionEpoch: Long = 0L
+    val sessionEpoch: Long = 0L,
+    internal val saveableKeys: Map<String, String> = emptyMap()
 ) {
     val backStack: List<TvDestination>
         get() = stackFor(selected)
@@ -100,6 +101,9 @@ data class TvNavigationState(
     /** Scope key for the active destination in the selected rail stack. */
     val currentScopeKey: String
         get() = selected.scopeKeyFor(current)
+
+    // Roots and stacks saved before entry keys were introduced use the original scope key.
+    internal fun saveableKey(scopeKey: String): String = saveableKeys[scopeKey] ?: scopeKey
 
     fun stackFor(tab: TvPrimaryDestination): List<TvDestination> =
         tabStacks[tab]?.takeIf { it.isNotEmpty() } ?: listOf(tab.root)

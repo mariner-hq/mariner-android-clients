@@ -421,6 +421,48 @@ class ProductionTvShellSmokeTest {
     }
 
     @Test
+    fun `same frame show reopen resets season focus but keeps Search and deliberate rail focus`() {
+        val seasons = shellSeasons(count = 8, episodesPerSeason = 1)
+        val scenario = openShow(seasons)
+        moveDownTo(seasons.take(6).map { it.title })
+        activateRail("Search")
+        val query = composeRule.onAllNodes(hasSetTextAction())[0]
+        query.performTextInput("Arr")
+        composeRule.waitForIdle()
+        query.assertTextContains("Arr")
+        activateRail("Home")
+        awaitTitles("Season 6")
+        composeRule.onNodeWithText("Season 6").assertIsFocused()
+
+        fun reopenShow() {
+            scenario.onActivity { activity ->
+                val navigation = ViewModelProvider(activity)[TvNavigationViewModel::class.java]
+                val show = navigation.uiState.value.current
+                assertTrue(navigation.back())
+                navigation.navigate(show)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Season 6").assertDoesNotExist()
+            awaitTitles("Season 1")
+        }
+
+        reopenShow()
+        composeRule.onNodeWithText("Season 1").assertIsFocused()
+        val rail = composeRule.onNodeWithTag("tv-rail-Search")
+        rail.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        rail.assertIsFocused()
+        reopenShow()
+        rail.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Season 1").assertIsFocused()
+        rail.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        activateFocusedSearch().assertTextContains("Arr")
+        assertEquals(3, server.requestsTo("/api/v1/shows/${ShellSeriesFixtures.SHOW_ID}").size)
+    }
+
+    @Test
     fun `season detail back restores offscreen show season identity and exact bounds`() {
         val seasons = shellSeasons(count = 8, episodesPerSeason = 1)
         val scenario = openShow(seasons)

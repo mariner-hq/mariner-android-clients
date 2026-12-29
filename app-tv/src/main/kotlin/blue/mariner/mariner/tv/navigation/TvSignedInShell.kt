@@ -66,7 +66,9 @@ private fun SignedInDestinations(
     val saveableStateHolder = rememberSaveableStateHolder()
     val focusState = remember { TvNavigationFocusState() }
     val trackedKeys = remember { mutableSetOf<String>() }
-    val destinationKeys = remember(navigationState.tabStacks) { navigationState.allDestinationKeys }
+    val destinationKeys = remember(navigationState.tabStacks, navigationState.saveableKeys) {
+        navigationState.allDestinationKeys.mapTo(mutableSetOf(), navigationState::saveableKey)
+    }
     val navigateBack: () -> Unit = {
         val currentState = navigationViewModel.uiState.value
         val previousDestination = currentState.backStack.getOrNull(
@@ -115,7 +117,8 @@ private fun SignedInDestinations(
                 LocalViewModelStoreOwner provides
                     navigationViewModel.ownerFor(destinationScopeKey)
             ) {
-                saveableStateHolder.SaveableStateProvider(destinationScopeKey) {
+                val contentKey = navigationState.saveableKey(destinationScopeKey)
+                saveableStateHolder.SaveableStateProvider(contentKey) {
                     when (val current = destination) {
                         TvDestination.Home -> TvHomeRoute(
                             onOpenItem = openItem,

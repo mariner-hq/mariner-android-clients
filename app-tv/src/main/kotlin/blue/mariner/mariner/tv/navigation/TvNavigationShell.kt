@@ -197,10 +197,12 @@ internal fun TvNavigationShell(
                 )
                 val bleed = contentFrame == TvContentFrame.Bleed
                 val contentModifier = if (bleed) Modifier else Modifier.padding(contentInsets)
+                // A remounted detail may request its loading action while the rail owns focus.
+                val detailScope = if (fullHeight) LocalTvNavigationFocusScope.current else null
                 Box(
                     modifier = Modifier.fillMaxSize().then(
                         contentModifier
-                    ).focusRequester(contentEntryFocus)
+                    ).focusRequester(contentEntryFocus).discoveryFocusGroup(detailScope)
                 ) {
                     CompositionLocalProvider(
                         LocalTvBleedInsets provides contentInsets.takeIf { bleed },
@@ -287,8 +289,8 @@ private fun handleShellDirectionKey(
                 return true
             }
             if (isRtl) Key.DirectionLeft else Key.DirectionRight -> {
-                if (focusState.requestContentFocus()) return true
                 focusState.clearDeliberateFocus()
+                if (focusState.requestContentFocus()) return true
                 val moved = focusManager.moveFocus(
                     if (isRtl) FocusDirection.Left else FocusDirection.Right
                 )

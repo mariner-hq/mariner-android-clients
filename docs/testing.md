@@ -265,6 +265,8 @@ that crosses the cap.
 - TV navigation tests restore all four rail stacks, pop and immediately
   reopen a detail, and check that signing back into the same account clears
   Search and restores focus correctly across Activity recreation.
+  Reopening a show in the same frame clears stale season focus while
+  preserving deliberate rail focus and the inactive Search stack.
 - TV Search and Account use the same horizontal focus handling. Tests
   navigate toward the rail through previous choices and restore Library
   focus after paging errors and duplicate-only final pages.
