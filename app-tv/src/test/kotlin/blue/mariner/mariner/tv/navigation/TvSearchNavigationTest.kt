@@ -39,6 +39,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
+import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.RecordingKeyboardController
 import blue.mariner.mariner.tv.SearchScreenFixture
 import blue.mariner.mariner.tv.captureTvPreview
@@ -112,6 +113,84 @@ class TvSearchNavigationTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `Down stays on the last title shelf and horizontal keys reach cards and rail`() {
+        checkLastTitleShelf(rtl = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp", fontScale = 1.5f)
+    fun `rtl Down stays on the last title shelf and horizontal keys mirror`() {
+        checkLastTitleShelf(rtl = true)
+    }
+
+    private fun checkLastTitleShelf(rtl: Boolean) {
+        val titles = listOf(
+            "Arrival",
+            "Arrival at the Harbor Lantern ".repeat(4).trim(),
+            "Arrival of the Birds"
+        )
+        setSearchShell("Arr", rtl) {
+            state = state.copy(result = TvSearchResultState.Loading("Arr"))
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(
+                    query = "Arr",
+                    items = titles.mapIndexed { index, title ->
+                        TvEntryUi("$index", TvEntryKind.Item, title, subtitle = "2016")
+                    }
+                )
+            )
+        }
+        val toward = if (rtl) Key.DirectionRight else Key.DirectionLeft
+        val away = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        val first = composeRule.onNodeWithText(titles.first())
+        first.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Account)).assertIsNotFocused()
+        first.assertIsFocused()
+        composeRule.pressFocused(away)
+        composeRule.onNodeWithText(titles[1]).assertIsFocused()
+        composeRule.pressFocused(away)
+        composeRule.onNodeWithText(titles.last()).assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        composeRule.onNodeWithText(titles.last()).assertIsFocused()
+        composeRule.pressFocused(toward)
+        composeRule.onNodeWithText(titles[1]).assertIsFocused()
+        composeRule.pressFocused(toward)
+        first.assertIsFocused()
+        composeRule.pressFocused(toward)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Search)).assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        composeRule.onNodeWithTag(railItemTag(TvPrimaryDestination.Library)).assertIsFocused()
+    }
+
+    @Test
+    fun `Down reaches Load more and stops there before returning to the shelf`() {
+        setSearchShell("Arr")
+        composeRule.runOnIdle {
+            state = state.copy(
+                result = TvSearchResultState.Success(
+                    query = "Arr",
+                    items = listOf(TvEntryUi("1", TvEntryKind.Item, "Arrival")),
+                    hasMore = true
+                )
+            )
+        }
+        val movie = composeRule.onNodeWithText("Arrival")
+        val more = composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+        movie.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        more.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        more.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionUp)
+        movie.assertIsFocused()
     }
 
     @Test

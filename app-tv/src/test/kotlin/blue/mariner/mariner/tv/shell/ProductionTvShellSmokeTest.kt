@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -190,6 +191,28 @@ class ProductionTvShellSmokeTest {
     }
 
     @Test
+    fun `search Down reaches people and stays in content at the last shelf`() {
+        launchAndAwaitHome()
+        focusSearchFromHero()
+        val query = activateFocusedSearch()
+        query.performTextInput("arrival")
+        composeRule.waitForIdle()
+        query.performImeAction()
+        awaitTitles("Harbor Result 1", ShellWireFixtures.SEARCH_PERSON_NAME)
+        val first = composeRule.onNodeWithText("Harbor Result 1")
+        val person = composeRule.onNodeWithText(ShellWireFixtures.SEARCH_PERSON_NAME)
+        first.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        person.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        person.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        first.assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused().assertIsSelected()
+    }
+
+    @Test
     fun `rail remote journey retains destinations restores focus and survives recreation`() {
         val scenario = launchAndAwaitHome()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
@@ -322,6 +345,15 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `rail reentry restores lower shelf identity across search back`() {
+        checkSearchBack(parkOnRail = true)
+    }
+
+    @Test
+    fun `Back from second search result restores the lower Home shelf directly`() {
+        checkSearchBack(parkOnRail = false)
+    }
+
+    private fun checkSearchBack(parkOnRail: Boolean) {
         server.publishHomeResponse(ShellWireFixtures.SHELVED_HOME_RESPONSE_JSON)
         val scenario = launchAndAwaitHome()
         composeRule.waitForIdle()
@@ -356,19 +388,36 @@ class ProductionTvShellSmokeTest {
         composeRule.onNodeWithTag("tv-rail-Home")
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
-        activateFocusedSearch()
-
+        val query = activateFocusedSearch()
+        query.performTextInput("arrival")
+        composeRule.waitForIdle()
+        query.performImeAction()
+        awaitTitles("Harbor Result 1", "Harbor Result 2")
+        composeRule.onNodeWithText("Harbor Result 1").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Harbor Result 2").assertIsFocused()
+        if (parkOnRail) {
+            composeRule.onNodeWithText("Harbor Result 2")
+                .performKeyInput { pressKey(Key.DirectionLeft) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Harbor Result 1").assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionLeft) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("tv-rail-Search").assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionUp) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("tv-rail-Home").assertIsFocused().assertIsNotSelected()
+        }
         scenario.hardwareBack()
         awaitSignedInText(ShellWireFixtures.ITEM_TITLE)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tv-rail-Home").assertIsSelected()
-        composeRule.onNodeWithTag("tv-rail-Home")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tv-rail-Home").assertIsFocused()
-        composeRule.onNodeWithTag("tv-rail-Home")
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitForIdle()
+        if (parkOnRail) {
+            composeRule.onNodeWithTag("tv-rail-Home").assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionRight) }
+            composeRule.waitForIdle()
+        }
         composeRule.onNodeWithText(ShellWireFixtures.LAST_LIGHTHOUSE_TITLE)
             .assertIsFocused()
             .assertIsDisplayed()

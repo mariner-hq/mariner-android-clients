@@ -41,6 +41,11 @@ internal class TvNavigationFocusState {
     fun railOwnsDeliberateFocus(selected: TvPrimaryDestination): Boolean =
         railFocusedItem != null && deliberateForSelected == selected
 
+    // Back from a tab root changes selection without activating the focused rail item.
+    fun retainRailFocusOnBack(newSelection: TvPrimaryDestination) {
+        deliberateForSelected = newSelection
+    }
+
     fun clearDeliberateFocus() {
         deliberateForSelected = null
     }

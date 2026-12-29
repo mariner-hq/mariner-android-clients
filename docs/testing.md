@@ -272,6 +272,8 @@ that crosses the cap.
   English and RTL shell tests move focus briefly to the rail during a
   detail transition. Play must receive focus, Down must enter the reading
   area and one Back must restore the Home Details action.
+- TV Search tests cover Down at the last result, movement to People and
+  Load more, and Back from both a result and the deliberately focused rail.
 - TV Search and Account use the same horizontal focus handling. Tests
   navigate toward the rail through previous choices and restore Library
   focus after paging errors and duplicate-only final pages.

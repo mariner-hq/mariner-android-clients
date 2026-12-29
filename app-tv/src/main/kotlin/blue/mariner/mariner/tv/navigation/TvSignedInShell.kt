@@ -86,6 +86,9 @@ private fun SignedInDestinations(
             focusState.expectContentFocus()
         }
         navigationViewModel.back()
+        if (previousDestination == null && railOwnsDeliberateFocus) {
+            focusState.retainRailFocusOnBack(navigationViewModel.uiState.value.selected)
+        }
     }
     SideEffect {
         (trackedKeys - destinationKeys).forEach(saveableStateHolder::removeState)

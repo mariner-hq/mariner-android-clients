@@ -66,7 +66,8 @@ sign you out of a new session. Restoring sign-in after choosing Change Server re
 server address without reopening the keyboard.
 The TV Account screen keeps remote focus on your avatar or theme while
 it saves. Use the horizontal arrows to move between choices in a row.
-In TV Search, moving toward the navigation rail visits earlier results
+In TV Search, Down moves to the next row or Load more. At the bottom,
+focus stays on the current result. Moving toward the navigation rail visits earlier results
 first. Library returns focus to Retry when loading another page fails.
 
 On phones and TV, clearing the server address during sign-in keeps it blank

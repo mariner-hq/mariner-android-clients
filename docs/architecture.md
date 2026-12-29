@@ -958,8 +958,11 @@ Returning from a Home-stacked detail, a nested show/season/episode detail or
 playback marks a content focus restore so a transient rail fallback while the
 old route is disposed never claims deliberate rail ownership and blocks the
 saved hero, card, season or episode identity; explicit D-pad rail moves still
-own deliberate focus, and non-Home tab fallback such as Search Back keeps the
-rail focused until the viewer enters content. When the viewer moves from the rail back into content, the shell
+own deliberate focus. Back from a tab root preserves deliberate rail focus
+until the viewer enters content. Back from a Search result can restore the
+previous Home card directly. Search blocks downward exits at its bottom
+edge while allowing movement to People and Load more.
+When the viewer moves from the rail back into content, the shell
 hands entry to the active screen's registered identity-aware focus handler
 instead of relying on nearest geometric focus search, so Home returns to the
 remembered shelf and card (scrolling lower offscreen shelves into view with the

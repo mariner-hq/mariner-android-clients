@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +69,12 @@ fun TvSearchScreen(
     val title = stringResource(R.string.tvSearch_title)
     Column(
         modifier = modifier
+            // At the last result row, geometric focus search can pick a lower rail tab.
+            .focusProperties {
+                onExit = {
+                    if (requestedFocusDirection == FocusDirection.Down) cancelFocusChange()
+                }
+            }
             .discoveryFocusGroup(navigation)
             .fillMaxSize()
             .semantics { paneTitle = title }
