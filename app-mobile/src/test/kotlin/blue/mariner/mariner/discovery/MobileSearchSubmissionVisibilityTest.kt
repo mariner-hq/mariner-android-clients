@@ -1,5 +1,6 @@
 package blue.mariner.mariner.discovery
 
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -7,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,21 +26,29 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
+import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.navigation.DiscoveryNavigationState
 import blue.mariner.mariner.navigation.DiscoveryShell
 import blue.mariner.mariner.navigation.PrimaryDestination
 import blue.mariner.mariner.visual.applyInsets
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -482,6 +492,135 @@ internal class MobileSearchSubmissionVisibilityTest : SearchImeFixture() {
             imeFrames = listOf(299, 240, 180, 120, 60, 0),
             useRail = false
         )
+    }
+
+    @Test
+    fun `button accepts the latest edit before the next frame and resubmits after results`() {
+        verifySameFrameSubmit(SubmitPath.Button)
+    }
+
+    @Test
+    fun `IME accepts the latest edit before the next frame and resubmits after results`() {
+        verifySameFrameSubmit(SubmitPath.Ime)
+    }
+
+    private fun withSearchRoute(
+        test: (FakeDiscoveryGateway, SearchViewModel, RecordingKeyboardController) -> Unit
+    ) {
+        val gateway = FakeDiscoveryGateway()
+        val model = SearchViewModel(
+            gateway,
+            FakeSessionGateway(),
+            DiscoveryContentMapper(context),
+            MarinerErrorMessages(context),
+            context
+        )
+        val keyboard = RecordingKeyboardController()
+        try {
+            composeRule.setContent {
+                MarinerTheme {
+                    CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                        SearchRoute(onOpenItem = {}, onOpenShow = {}, viewModel = model)
+                    }
+                }
+            }
+            test(gateway, model, keyboard)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            model.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `IME replacement while loading submits only the new text and respects a blank edit`() {
+        withSearchRoute { gateway, model, keyboard ->
+            val gate = SearchRequestGate()
+            gateway.searchHandler = { query, _, _, _ ->
+                if (query == "first") gate.pause()
+                searchPage()
+            }
+            val field = composeRule.onNodeWithTag("search-field")
+            field.performClick().performTextInput("first")
+            composeRule.waitForIdle()
+            field.performImeAction()
+            composeRule.waitForIdle()
+            assertEquals(1, keyboard.hideCalls)
+            assertTrue(model.uiState.value.result is SearchResultState.Loading)
+            field.performClick().assertIsFocused()
+            composeRule.mainClock.autoAdvance = false
+            field.performTextReplacement("second")
+            field.performImeAction()
+            assertEquals(2, keyboard.hideCalls)
+            composeRule.mainClock.autoAdvance = true
+            gate.resume()
+            composeRule.waitForIdle()
+            field.assertIsNotFocused()
+            field.performClick().assertIsFocused()
+            composeRule.mainClock.autoAdvance = false
+            field.performTextReplacement("  ")
+            field.performImeAction()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            field.assertIsFocused()
+            assertEquals(2, keyboard.hideCalls)
+            assertEquals(listOf("first", "second"), gateway.searchRequests.map { it.first })
+        }
+    }
+
+    @Test
+    fun `button press crossing the debounce dismisses editing without a second request`() {
+        withSearchRoute { gateway, model, keyboard ->
+            val gate = SearchRequestGate()
+            gateway.searchHandler = { _, _, _, _ ->
+                gate.pause()
+                searchPage()
+            }
+            val field = composeRule.onNodeWithTag("search-field")
+            field.performClick().performTextInput("arrival")
+            composeRule.waitForIdle()
+            val button = composeRule.onNodeWithTag("search-submit")
+            button.assertIsEnabled().performTouchInput { down(center) }
+            shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+            composeRule.waitForIdle()
+            assertTrue(model.uiState.value.result is SearchResultState.Loading)
+            button.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals(1, keyboard.hideCalls)
+            field.assertIsNotFocused()
+            button.assertIsNotEnabled()
+            gate.resume()
+            composeRule.waitForIdle()
+            assertEquals(listOf("arrival"), gateway.searchRequests.map { it.first })
+        }
+    }
+
+    private fun verifySameFrameSubmit(path: SubmitPath) {
+        withSearchRoute { gateway, model, keyboard ->
+            val field = composeRule.onNodeWithTag("search-field")
+            fun submitCurrent() {
+                when (path) {
+                    SubmitPath.Button -> composeRule.onNodeWithTag("search-submit")
+                        .performSemanticsAction(SemanticsActions.OnClick)
+                    SubmitPath.Ime -> field.performImeAction()
+                }
+            }
+            field.performClick().assertIsFocused()
+            composeRule.mainClock.autoAdvance = false
+            field.performTextInput("arrival")
+            assertEquals("arrival", model.uiState.value.query)
+            submitCurrent()
+            assertEquals(1, keyboard.hideCalls)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            field.assertIsNotFocused()
+            assertTrue(model.uiState.value.result is SearchResultState.Success)
+            field.performClick().assertIsFocused()
+            submitCurrent()
+            composeRule.waitForIdle()
+            field.assertIsNotFocused()
+            assertEquals(2, keyboard.hideCalls)
+            assertEquals(listOf("arrival", "arrival"), gateway.searchRequests.map { it.first })
+        }
     }
 
     @Test

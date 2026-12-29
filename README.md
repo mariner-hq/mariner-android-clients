@@ -37,6 +37,9 @@ If you sign back in while local download cleanup is pending, Downloads
 and Download Options hide the previous session's copies until cleanup finishes.
 Download Options checks for an existing local copy before enabling a new download.
 
+If Search starts loading while you press the Search button, releasing it
+dismisses the keyboard and keeps the existing request.
+
 If you leave the app while a video is loading, playback stays paused
 when you return. Press Play to continue.
 

@@ -223,7 +223,9 @@ that crosses the cap.
   phone; blank input keeps focus, selection, query and keyboard; the submitted
   query is retained for immediate re-edit; duplicate submits while loading do
   not issue another request; and compact landscape keyboard-open controls stay
-  reachable before submission. Mobile search lifecycle tests cover 300ms
+  reachable before submission. Tests also submit in the same frame as an
+  edit and release a button press after the automatic request starts.
+  Mobile search lifecycle tests cover 300ms
   debounced typed queries cancelling earlier debounce, explicit submit
   bypassing debounce, duplicate submit and trailing-whitespace loading guards,
   immediate scope changes sending server movie/tv types without unsupported

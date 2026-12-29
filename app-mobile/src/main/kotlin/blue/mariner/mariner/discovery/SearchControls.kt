@@ -74,15 +74,20 @@ internal fun SearchControls(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
-    val canSubmit = state.result !is SearchResultState.Loading
-    val validQuery = state.query.trim().isNotEmpty()
+    val loading = state.result as? SearchResultState.Loading
+    val canSubmit = loading == null || loading.fromDebounce
+    // The IME can commit text and send Search before the next composition.
+    var validSubmission by remember(state.query, loading) {
+        mutableStateOf(canSubmit && state.query.isNotBlank())
+    }
     val submit = {
-        if (canSubmit && validQuery) {
+        if (validSubmission) {
             dismissEditing(focusManager, keyboardController)
             onSubmit()
         }
     }
     val clear = {
+        validSubmission = false
         onClearQuery()
         focusRequester.requestFocus()
         Unit
@@ -97,14 +102,18 @@ internal fun SearchControls(
         content = {
             SearchQueryField(
                 state = state,
-                onQueryChange = onQueryChange,
+                onQueryChange = { value ->
+                    validSubmission = value.isNotBlank() &&
+                        (canSubmit || value.trim() != loading?.query)
+                    onQueryChange(value)
+                },
                 onSubmit = submit,
                 onClear = clear,
                 focusRequester = focusRequester,
                 modifier = Modifier
             )
             SearchSubmitButton(
-                state = state,
+                enabled = canSubmit,
                 onSubmit = submit,
                 modifier = Modifier
             )
@@ -395,11 +404,11 @@ private fun SearchQueryField(
 }
 
 @Composable
-private fun SearchSubmitButton(state: SearchUiState, onSubmit: () -> Unit, modifier: Modifier) {
+private fun SearchSubmitButton(enabled: Boolean, onSubmit: () -> Unit, modifier: Modifier) {
     MarinerPrimaryButton(
         text = stringResource(R.string.search_submit),
         onClick = onSubmit,
         modifier = modifier.testTag("search-submit"),
-        enabled = state.result !is SearchResultState.Loading
+        enabled = enabled
     )
 }

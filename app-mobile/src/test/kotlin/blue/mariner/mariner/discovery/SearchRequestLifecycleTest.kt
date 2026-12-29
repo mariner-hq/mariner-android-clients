@@ -88,6 +88,51 @@ internal class SearchRequestLifecycleTest : SearchRequestFixture() {
     }
 
     @Test
+    fun `edits just before and at the pending deadline restart the full debounce`() = runTest {
+        viewModel.onQueryChange("a")
+        advanceTimeBy(299)
+        viewModel.onQueryChange("ar")
+        advanceTimeBy(300)
+        // The edit wins if it arrives at the deadline before the timer resumes.
+        viewModel.onQueryChange("arrival")
+        runCurrent()
+        advanceTimeBy(299)
+        runCurrent()
+        assertTrue(discovery.searchRequests.isEmpty())
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("arrival"), discovery.searchRequests.map { it.first })
+    }
+
+    @Test
+    fun `submit at the deadline coalesces until settled then permits the same query`() = runTest {
+        val gate = SearchRequestGate()
+        discovery.searchHandler = { _, _, _, _ ->
+            gate.pause()
+            searchPage()
+        }
+        viewModel.onQueryChange("a")
+        advanceTimeBy(299)
+        viewModel.onQueryChange("arrival")
+        advanceTimeBy(300)
+        viewModel.submit()
+        runCurrent()
+        gate.awaitStart()
+        viewModel.submit()
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals(listOf("arrival"), discovery.searchRequests.map { it.first })
+        gate.resume()
+        runCurrent()
+        val first = viewModel.uiState.value.result as SearchResultState.Success
+        submit(" arrival ")
+        runCurrent()
+        val second = viewModel.uiState.value.result as SearchResultState.Success
+        assertTrue(second.resultId > first.resultId)
+        assertEquals(listOf("arrival", "arrival"), discovery.searchRequests.map { it.first })
+    }
+
+    @Test
     fun `explicit submit bypasses the debounce and does not schedule a duplicate`() = runTest {
         discovery.searchHandler = { query, _, _, _ ->
             searchPage(listOf(sampleMediaEntry(title = query)))

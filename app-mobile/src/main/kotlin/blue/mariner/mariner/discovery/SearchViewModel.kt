@@ -186,7 +186,13 @@ class SearchViewModel @Inject constructor(
     private fun startImmediateSearch(query: String, scope: SearchScope) {
         val current = mutableState.value
         val inFlight = current.result as? SearchResultState.Loading
-        if (inFlight?.query == query && current.scope == scope) return
+        if (inFlight?.query == query && current.scope == scope) {
+            // An explicit submit can finish editing while the typed search is running.
+            if (inFlight.fromDebounce) {
+                mutableState.value = current.copy(result = inFlight.copy(fromDebounce = false))
+            }
+            return
+        }
         invalidateWork()
         search(query, scope, debounce = false)
     }
@@ -199,7 +205,9 @@ class SearchViewModel @Inject constructor(
             val current = mutableState.value
             if (current.query.trim() != query || current.scope != scope) return@launch
             pendingQuery = null
-            mutableState.value = current.copy(result = SearchResultState.Loading(query))
+            mutableState.value = current.copy(
+                result = SearchResultState.Loading(query, fromDebounce = debounce)
+            )
             if (!isCurrent()) return@launch
             try {
                 val response = discoveryGateway.search(

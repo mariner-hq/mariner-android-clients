@@ -417,7 +417,10 @@ editing focus, selection and keyboard for typing and blank submissions through
 one stable control composition across compact threshold changes; a valid
 explicit submit from the Search button or IME Search action cancels pending
 debounce and dismisses the keyboard so loading and usable results appear
-without another Back through the animated inset transition. Presentation
+without another Back through the animated inset transition. Validation uses
+the latest edit even before recomposition. If the automatic request for the
+same query and scope has started, submission reuses it and ends editing.
+Presentation
 states cover discovery, loading, error/retry, results with restrained inline
 suggestions, people-only with a people-scope action, tab-empty with a show-all
 action, filtered-empty with load more, empty no-results and end-of-paging, with

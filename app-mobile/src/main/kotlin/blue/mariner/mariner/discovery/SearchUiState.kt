@@ -20,7 +20,7 @@ data class PersonUi(
 sealed interface SearchResultState {
     data object Idle : SearchResultState
 
-    data class Loading(val query: String) : SearchResultState
+    data class Loading(val query: String, val fromDebounce: Boolean = false) : SearchResultState
 
     data class Success(
         val query: String = "",
