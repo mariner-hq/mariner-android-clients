@@ -36,20 +36,10 @@ class CollectionsScreenTest {
     fun `loading error and empty states expose actions`() {
         var retries = 0
         val message = context.getString(R.string.errors_offline)
-        composeRule.setContent {
-            MarinerTheme {
-                CollectionsScreen(
-                    state = CollectionsUiState(state = CollectionsState.Error(message)),
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onCreate = {},
-                    onRename = { _, _ -> },
-                    onDelete = {},
-                    onOpenCollection = { _, _ -> }
-                )
-            }
-        }
+        render(
+            state = CollectionsUiState(state = CollectionsState.Error(message)),
+            onRetry = { retries += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.collections_couldNotLoad))
             .assertIsDisplayed()
         composeRule.onNodeWithText(message).assertIsDisplayed()
@@ -62,22 +52,12 @@ class CollectionsScreenTest {
     @Test
     fun `empty state creates a trimmed collection`() {
         var created: String? = null
-        composeRule.setContent {
-            MarinerTheme {
-                CollectionsScreen(
-                    state = CollectionsUiState(
-                        state = CollectionsState.Loaded(collections = emptyList())
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = { created = it },
-                    onRename = { _, _ -> },
-                    onDelete = {},
-                    onOpenCollection = { _, _ -> }
-                )
-            }
-        }
+        render(
+            state = CollectionsUiState(
+                state = CollectionsState.Loaded(collections = emptyList())
+            ),
+            onCreate = { created = it }
+        )
         composeRule.onNodeWithText(context.getString(R.string.collections_emptyTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.collections_create))
@@ -99,22 +79,14 @@ class CollectionsScreenTest {
             itemCount = 3,
             itemCountLabel = context.getString(R.string.common_itemCount, 3L)
         )
-        composeRule.setContent {
-            MarinerTheme {
-                CollectionsScreen(
-                    state = CollectionsUiState(
-                        state = CollectionsState.Loaded(collections = listOf(collection))
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onRename = { id, name -> renamed = id to name },
-                    onDelete = { deleted = it },
-                    onOpenCollection = { id, name -> opened = id to name }
-                )
-            }
-        }
+        render(
+            state = CollectionsUiState(
+                state = CollectionsState.Loaded(collections = listOf(collection))
+            ),
+            onRename = { id, name -> renamed = id to name },
+            onDelete = { deleted = it },
+            onOpenCollection = { id, name -> opened = id to name }
+        )
         composeRule.onNodeWithText("Weekend").performClick()
         assertEquals("c1" to "Weekend", opened)
         composeRule.onNodeWithText(collection.itemCountLabel).assertIsDisplayed()
@@ -148,36 +120,25 @@ class CollectionsScreenTest {
 
     @Test
     fun `busy mutation shows inline error and disables create`() {
-        composeRule.setContent {
-            MarinerTheme {
-                CollectionsScreen(
-                    state = CollectionsUiState(
-                        state = CollectionsState.Loaded(
-                            collections = listOf(
-                                CollectionUi(
-                                    id = "c1",
-                                    name = "Weekend",
-                                    itemCount = 0,
-                                    itemCountLabel = context.getString(
-                                        R.string.common_itemCount,
-                                        0L
-                                    )
-                                )
+        render(
+            state = CollectionsUiState(
+                state = CollectionsState.Loaded(
+                    collections = listOf(
+                        CollectionUi(
+                            id = "c1",
+                            name = "Weekend",
+                            itemCount = 0,
+                            itemCountLabel = context.getString(
+                                R.string.common_itemCount,
+                                0L
                             )
-                        ),
-                        isMutating = true,
-                        mutationError = "Could not create"
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onRename = { _, _ -> },
-                    onDelete = {},
-                    onOpenCollection = { _, _ -> }
-                )
-            }
-        }
+                        )
+                    )
+                ),
+                isMutating = true,
+                mutationError = "Could not create"
+            )
+        )
         composeRule.onNodeWithText("Could not create").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.collections_busy)).assertIsDisplayed()
     }
@@ -185,38 +146,51 @@ class CollectionsScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2000dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized collection labels`() {
-        composeRule.setContent {
-            MarinerTheme {
-                CollectionsScreen(
-                    state = CollectionsUiState(
-                        state = CollectionsState.Loaded(
-                            collections = listOf(
-                                CollectionUi(
-                                    id = "c1",
-                                    name = "Weekend",
-                                    itemCount = 1,
-                                    itemCountLabel = context.getString(
-                                        R.string.common_itemCount,
-                                        1L
-                                    )
-                                )
+        render(
+            state = CollectionsUiState(
+                state = CollectionsState.Loaded(
+                    collections = listOf(
+                        CollectionUi(
+                            id = "c1",
+                            name = "Weekend",
+                            itemCount = 1,
+                            itemCountLabel = context.getString(
+                                R.string.common_itemCount,
+                                1L
                             )
                         )
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onRename = { _, _ -> },
-                    onDelete = {},
-                    onOpenCollection = { _, _ -> }
+                    )
                 )
-            }
-        }
+            )
+        )
         composeRule.onNodeWithText(context.getString(R.string.collections_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.collections_create))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText("Collections").assertDoesNotExist()
+    }
+
+    private fun render(
+        state: CollectionsUiState,
+        onRetry: () -> Unit = {},
+        onCreate: (String) -> Unit = {},
+        onRename: (String, String) -> Unit = { _, _ -> },
+        onDelete: (String) -> Unit = {},
+        onOpenCollection: (String, String) -> Unit = { _, _ -> }
+    ) {
+        composeRule.setContent {
+            MarinerTheme {
+                CollectionsScreen(
+                    state = state,
+                    onBack = {},
+                    onRetry = onRetry,
+                    onRefresh = {},
+                    onCreate = onCreate,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    onOpenCollection = onOpenCollection
+                )
+            }
+        }
     }
 }

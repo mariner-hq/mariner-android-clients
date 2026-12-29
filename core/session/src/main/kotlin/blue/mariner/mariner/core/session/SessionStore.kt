@@ -123,7 +123,9 @@ class SessionStore(
         try {
             val refreshed = owner.session.updatedWith(owner.client.me())
             mutation.withLock {
-                if (generation != owner.identity) return@withLock
+                // A profile edit can replace the snapshot without changing login identity.
+                // Only metadata is snapshot-scoped; a 401 still expires this generation.
+                if (generation != owner.identity || ownerState.value !== owner) return@withLock
                 publish(owner.copy(session = refreshed))
                 try {
                     persistence.write(refreshed)
@@ -176,7 +178,11 @@ class SessionStore(
             if (generation != operation) return@withLock
             try {
                 persistence.write(newSession)
-                serverAddressPreferences.remember(normalized)
+                // Once the encrypted write returns, finish the local switch before
+                // propagating cancellation so memory and the next restore agree.
+                withContext(NonCancellable) {
+                    serverAddressPreferences.remember(normalized)
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
@@ -202,6 +208,7 @@ class SessionStore(
                     identity = operation
                 )
             )
+            currentCoroutineContext().ensureActive()
         }
     }
 

@@ -45,21 +45,11 @@ class SmartPlaylistScreensTest {
         var state by mutableStateOf(
             SmartPlaylistsUiState(state = SmartPlaylistsState.Error("Offline"))
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistsScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onCreate = { creates += 1 },
-                    onOpenPlaylist = { _, _ -> },
-                    onEditPlaylist = { _, _ -> },
-                    onRename = { _, _ -> },
-                    onDelete = {}
-                )
-            }
-        }
+        renderList(
+            state = { state },
+            onRetry = { retries += 1 },
+            onCreate = { creates += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_couldNotLoad))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).performClick()
@@ -89,23 +79,17 @@ class SmartPlaylistScreensTest {
             summary = "Genre is one of Drama",
             autoUpdating = true
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistsScreen(
-                    state = SmartPlaylistsUiState(
-                        state = SmartPlaylistsState.Loaded(playlists = listOf(playlist))
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onOpenPlaylist = { id, name -> opened = id to name },
-                    onEditPlaylist = { id, name -> edited = id to name },
-                    onRename = { id, name -> renamed = id to name },
-                    onDelete = { deleted = it }
+        renderList(
+            state = {
+                SmartPlaylistsUiState(
+                    state = SmartPlaylistsState.Loaded(playlists = listOf(playlist))
                 )
-            }
-        }
+            },
+            onOpenPlaylist = { id, name -> opened = id to name },
+            onEditPlaylist = { id, name -> edited = id to name },
+            onRename = { id, name -> renamed = id to name },
+            onDelete = { deleted = it }
+        )
         composeRule.onNodeWithText("Dramas").assertIsDisplayed().performClick()
         assertEquals("p1" to "Dramas", opened)
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_autoUpdating))
@@ -137,29 +121,19 @@ class SmartPlaylistScreensTest {
 
     @Test
     fun `list busy and mutation error show inline localized states`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistsScreen(
-                    state = SmartPlaylistsUiState(
-                        state = SmartPlaylistsState.Loaded(
-                            playlists = listOf(
-                                SmartPlaylistUi("p1", "Dramas", "Matches everything")
-                            )
-                        ),
-                        isMutating = true,
-                        mutationError = "Could not delete"
+        renderList(
+            state = {
+                SmartPlaylistsUiState(
+                    state = SmartPlaylistsState.Loaded(
+                        playlists = listOf(
+                            SmartPlaylistUi("p1", "Dramas", "Matches everything")
+                        )
                     ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onOpenPlaylist = { _, _ -> },
-                    onEditPlaylist = { _, _ -> },
-                    onRename = { _, _ -> },
-                    onDelete = {}
+                    isMutating = true,
+                    mutationError = "Could not delete"
                 )
             }
-        }
+        )
         composeRule.onNodeWithText("Could not delete").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_busy))
             .assertIsDisplayed()
@@ -172,39 +146,31 @@ class SmartPlaylistScreensTest {
         var editName: String? = null
         var deleted = 0
         var loadMore = 0
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistDetailScreen(
-                    state = SmartPlaylistDetailUiState(
-                        playlistId = "p1",
-                        title = "Dramas",
-                        state = SmartPlaylistDetailState.Loaded(
-                            header = SmartPlaylistHeaderUi(
-                                name = "Dramas",
-                                summary = "Genre is one of Drama",
-                                autoUpdatingNote = "Results update automatically"
-                            ),
-                            entries = listOf(
-                                DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival"),
-                                DiscoveryEntryUi("s1", DiscoveryEntryKind.Show, "Show")
-                            ),
-                            total = 3,
-                            hasMore = true,
-                            refreshError = "Refresh failed"
-                        )
+        renderDetail(
+            state = SmartPlaylistDetailUiState(
+                playlistId = "p1",
+                title = "Dramas",
+                state = SmartPlaylistDetailState.Loaded(
+                    header = SmartPlaylistHeaderUi(
+                        name = "Dramas",
+                        summary = "Genre is one of Drama",
+                        autoUpdatingNote = "Results update automatically"
                     ),
-                    fallbackName = "Fallback",
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onLoadMore = { loadMore += 1 },
-                    onEdit = { editName = it },
-                    onDelete = { deleted += 1 },
-                    onOpenItem = { item = it },
-                    onOpenShow = { show = it }
+                    entries = listOf(
+                        DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival"),
+                        DiscoveryEntryUi("s1", DiscoveryEntryKind.Show, "Show")
+                    ),
+                    total = 3,
+                    hasMore = true,
+                    refreshError = "Refresh failed"
                 )
-            }
-        }
+            ),
+            onLoadMore = { loadMore += 1 },
+            onEdit = { editName = it },
+            onDelete = { deleted += 1 },
+            onOpenItem = { item = it },
+            onOpenShow = { show = it }
+        )
         composeRule.onAllNodesWithText("Dramas")[0].assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_autoUpdating))
             .assertIsDisplayed()
@@ -234,25 +200,12 @@ class SmartPlaylistScreensTest {
 
     @Test
     fun `detail loading error empty and busy states`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistDetailScreen(
-                    state = SmartPlaylistDetailUiState(
-                        title = "Dramas",
-                        state = SmartPlaylistDetailState.Error("Offline")
-                    ),
-                    fallbackName = "Fallback",
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onLoadMore = {},
-                    onEdit = {},
-                    onDelete = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
-                )
-            }
-        }
+        renderDetail(
+            state = SmartPlaylistDetailUiState(
+                title = "Dramas",
+                state = SmartPlaylistDetailState.Error("Offline")
+            )
+        )
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_detailCouldNotLoad))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Offline").assertIsDisplayed()
@@ -262,33 +215,23 @@ class SmartPlaylistScreensTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font keeps smart playlist list localized`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistsScreen(
-                    state = SmartPlaylistsUiState(
-                        state = SmartPlaylistsState.Loaded(
-                            playlists = listOf(
-                                SmartPlaylistUi(
-                                    id = "p1",
-                                    name = "Dramas",
-                                    summary = context.getString(
-                                        R.string.smartPlaylists_matchesEverything
-                                    )
+        renderList(
+            state = {
+                SmartPlaylistsUiState(
+                    state = SmartPlaylistsState.Loaded(
+                        playlists = listOf(
+                            SmartPlaylistUi(
+                                id = "p1",
+                                name = "Dramas",
+                                summary = context.getString(
+                                    R.string.smartPlaylists_matchesEverything
                                 )
                             )
                         )
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onCreate = {},
-                    onOpenPlaylist = { _, _ -> },
-                    onEditPlaylist = { _, _ -> },
-                    onRename = { _, _ -> },
-                    onDelete = {}
+                    )
                 )
             }
-        }
+        )
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_title))
             .assertIsDisplayed()
         composeRule.onNode(hasText("Dramas")).assertHeightIsAtLeast(
@@ -300,40 +243,27 @@ class SmartPlaylistScreensTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font keeps smart playlist detail reachable`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistDetailScreen(
-                    state = SmartPlaylistDetailUiState(
-                        playlistId = "p1",
-                        title = "Dramas",
-                        state = SmartPlaylistDetailState.Loaded(
-                            header = SmartPlaylistHeaderUi(
-                                name = "Dramas",
-                                summary = context.getString(
-                                    R.string.smartPlaylists_matchesEverything
-                                ),
-                                autoUpdatingNote = context.getString(
-                                    R.string.smartPlaylists_autoUpdatingNote
-                                )
-                            ),
-                            entries = listOf(
-                                DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
-                            ),
-                            total = 1
+        renderDetail(
+            state = SmartPlaylistDetailUiState(
+                playlistId = "p1",
+                title = "Dramas",
+                state = SmartPlaylistDetailState.Loaded(
+                    header = SmartPlaylistHeaderUi(
+                        name = "Dramas",
+                        summary = context.getString(
+                            R.string.smartPlaylists_matchesEverything
+                        ),
+                        autoUpdatingNote = context.getString(
+                            R.string.smartPlaylists_autoUpdatingNote
                         )
                     ),
-                    fallbackName = "Fallback",
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onLoadMore = {},
-                    onEdit = {},
-                    onDelete = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    entries = listOf(
+                        DiscoveryEntryUi("m1", DiscoveryEntryKind.Item, "Arrival")
+                    ),
+                    total = 1
                 )
-            }
-        }
+            )
+        )
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_detailRefresh))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_edit))
@@ -341,5 +271,57 @@ class SmartPlaylistScreensTest {
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_autoUpdatingNote))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Edit").assertDoesNotExist()
+    }
+
+    private fun renderList(
+        state: () -> SmartPlaylistsUiState,
+        onRetry: () -> Unit = {},
+        onCreate: () -> Unit = {},
+        onOpenPlaylist: (String, String) -> Unit = { _, _ -> },
+        onEditPlaylist: (String, String) -> Unit = { _, _ -> },
+        onRename: (String, String) -> Unit = { _, _ -> },
+        onDelete: (String) -> Unit = {}
+    ) {
+        composeRule.setContent {
+            MarinerTheme {
+                SmartPlaylistsScreen(
+                    state = state(),
+                    onBack = {},
+                    onRetry = onRetry,
+                    onRefresh = {},
+                    onCreate = onCreate,
+                    onOpenPlaylist = onOpenPlaylist,
+                    onEditPlaylist = onEditPlaylist,
+                    onRename = onRename,
+                    onDelete = onDelete
+                )
+            }
+        }
+    }
+
+    private fun renderDetail(
+        state: SmartPlaylistDetailUiState,
+        onLoadMore: () -> Unit = {},
+        onEdit: (String) -> Unit = {},
+        onDelete: () -> Unit = {},
+        onOpenItem: (String) -> Unit = {},
+        onOpenShow: (String) -> Unit = {}
+    ) {
+        composeRule.setContent {
+            MarinerTheme {
+                SmartPlaylistDetailScreen(
+                    state = state,
+                    fallbackName = "Fallback",
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = onLoadMore,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onOpenItem = onOpenItem,
+                    onOpenShow = onOpenShow
+                )
+            }
+        }
     }
 }

@@ -1,6 +1,5 @@
 package blue.mariner.mariner.core.session
 
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -22,18 +21,8 @@ class SessionStoreSignOutFenceTest {
     fun `stale fence is rejected after same-user re-login without clearing or logging out`() =
         runTest {
             MockWebServer().use { server ->
-                server.enqueue(
-                    loginResponse(
-                        token = "first-token",
-                        deviceToken = "first-device"
-                    )
-                )
-                server.enqueue(
-                    loginResponse(
-                        token = "second-token",
-                        deviceToken = "second-device"
-                    )
-                )
+                server.enqueue(loginResponse("first-token", "first-device"))
+                server.enqueue(loginResponse("second-token", "second-device"))
                 server.start()
                 val persistence = InMemorySessionPersistence()
                 val store = SessionStore(persistence, InMemoryServerAddressPreferences())
@@ -96,20 +85,10 @@ class SessionStoreSignOutFenceTest {
     fun `fenced sign out waiting for mutation lock rejects switched session without clearing`() =
         runTest {
             MockWebServer().use { server ->
-                server.enqueue(
-                    loginResponse(
-                        token = "first-token",
-                        deviceToken = "first-device"
-                    )
-                )
-                server.enqueue(
-                    loginResponse(
-                        token = "second-token",
-                        deviceToken = "second-device"
-                    )
-                )
+                server.enqueue(loginResponse("first-token", "first-device"))
+                server.enqueue(loginResponse("second-token", "second-device"))
                 server.start()
-                val persistence = GatedWritePersistence()
+                val persistence = TestSessionPersistence()
                 val store = SessionStore(persistence, InMemoryServerAddressPreferences())
                 val address = serverAddress(server)
 
@@ -117,17 +96,22 @@ class SessionStoreSignOutFenceTest {
                 val firstFence = checkNotNull(store.currentSignOutFence())
                 server.takeRequest()
 
-                persistence.gateNextWrite = true
+                val writeEntered = CompletableDeferred<Unit>()
+                val releaseWrite = CompletableDeferred<Unit>()
+                persistence.beforeWrite = {
+                    writeEntered.complete(Unit)
+                    releaseWrite.await()
+                }
                 val secondSignIn = async(Dispatchers.IO) {
                     store.signIn(address, "alex", "secret")
                 }
-                persistence.writeEntered.await()
+                writeEntered.await()
 
                 var staleResult: SessionSignOutResult? = null
                 val staleSignOut = launch(start = CoroutineStart.UNDISPATCHED) {
                     staleResult = store.acceptSignOut(firstFence)
                 }
-                persistence.releaseWrite.complete(Unit)
+                releaseWrite.complete(Unit)
                 secondSignIn.await()
                 staleSignOut.join()
 
@@ -149,12 +133,7 @@ class SessionStoreSignOutFenceTest {
     fun `accepted sign out returns outgoing session and defers best effort remote completion`() =
         runTest {
             MockWebServer().use { server ->
-                server.enqueue(
-                    loginResponse(
-                        token = "session-token",
-                        deviceToken = "device-token"
-                    )
-                )
+                server.enqueue(loginResponse("session-token", "device-token"))
                 server.enqueue(
                     MockResponse.Builder()
                         .code(500)
@@ -193,47 +172,4 @@ class SessionStoreSignOutFenceTest {
                 assertEquals(2, server.requestCount)
             }
         }
-
-    private class GatedWritePersistence : SessionPersistence {
-        private val delegate = InMemorySessionPersistence()
-        val writeEntered = CompletableDeferred<Unit>()
-        val releaseWrite = CompletableDeferred<Unit>()
-        var gateNextWrite = false
-        var clearCount = 0
-        private val gating = AtomicBoolean(false)
-
-        override suspend fun read(): Session? = delegate.read()
-
-        override suspend fun write(session: Session) {
-            if (gateNextWrite && gating.compareAndSet(false, true)) {
-                gateNextWrite = false
-                writeEntered.complete(Unit)
-                releaseWrite.await()
-            }
-            delegate.write(session)
-        }
-
-        override suspend fun clear() {
-            clearCount += 1
-            delegate.clear()
-        }
-    }
-
-    private fun serverAddress(server: MockWebServer): String =
-        server.url("/").toString().trimEnd('/')
-
-    private fun loginResponse(token: String, deviceToken: String): MockResponse =
-        MockResponse.Builder()
-            .code(200)
-            .addHeader("Content-Type", "application/json")
-            .addHeader("Set-Cookie", "mariner_session=$token; HttpOnly; Path=/")
-            .addHeader("Set-Cookie", "mariner_device=$deviceToken; HttpOnly; Path=/")
-            .body("""{"token":"$token","user":$USER_JSON}""")
-            .build()
-
-    private companion object {
-        const val USER_JSON =
-            """{"id":"user-1","username":"alex","display_name":"Alex","is_admin":true,""" +
-                """"profile":{"id":"profile-1","display_name":"Alex","kind":"standard"}}"""
-    }
 }

@@ -14,10 +14,10 @@ class TvLoginFlowTest {
     @Test
     fun `fresh install starts at server entry while remembered address starts at credentials`() {
         assertEquals(TvLoginStep.Server, TvLoginFlow.initialStep(TvLoginUiState()))
-        assertEquals(TvLoginField.Server, TvLoginFlow.initialFocus(TvLoginUiState()))
+        assertEquals(TvLoginField.Server, TvLoginFlow.initialStep(TvLoginUiState()).initialFocus)
         val remembered = TvLoginUiState(serverAddress = "https://media.example.com")
         assertEquals(TvLoginStep.Credentials, TvLoginFlow.initialStep(remembered))
-        assertEquals(TvLoginField.Username, TvLoginFlow.initialFocus(remembered))
+        assertEquals(TvLoginField.Username, TvLoginFlow.initialStep(remembered).initialFocus)
         assertEquals(
             TvLoginStep.Server,
             TvLoginFlow.initialStep(TvLoginUiState(serverAddress = "not a valid address"))

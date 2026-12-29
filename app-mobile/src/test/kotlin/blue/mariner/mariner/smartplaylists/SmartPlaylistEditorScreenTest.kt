@@ -23,8 +23,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.GenreLabels
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,11 +43,7 @@ class SmartPlaylistEditorScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = SmartPlaylistUiMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
-    )
+    private val mapper = playlistMapper(context)
 
     @androidx.compose.runtime.Composable
     private fun Editor(
@@ -626,19 +620,4 @@ class SmartPlaylistEditorScreenTest {
         context.getString(labelRes),
         current
     )
-
-    private fun findDeepestGroup(node: SmartPlaylistRuleNode): SmartPlaylistRuleNode? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        return group.children.mapNotNull(::findDeepestGroup).maxByOrNull {
-            depthOfGroup(node, it.id) ?: 0
-        } ?: node
-    }
-
-    private fun depthOfGroup(node: SmartPlaylistRuleNode, id: String): Int? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        if (node.id == id) return 0
-        return group.children.firstNotNullOfOrNull { child ->
-            depthOfGroup(child, id)?.let { it + 1 }
-        }
-    }
 }

@@ -53,6 +53,9 @@ that crosses the cap.
   Library drives refresh through `LibraryRefreshFixture`.
 - Mobile Account tests use `AccountViewModelFixture` to exercise queued
   writes, superseded reads and late expiry after a new sign-in.
+- Session fixtures share HTTP gates, immediate collectors and real DataStore
+  setup. Tests interleave profile edits with successful and unauthorized
+  restore responses and cancel sign-in after the encrypted write commits.
 - Session tests cover sign-in, restore validation, offline restore, expiry,
   the four typed session notices, fail-closed pending-clear markers, retained
   client credential fencing, sign-out, persistence failures, late-response
@@ -589,6 +592,9 @@ that crosses the cap.
   reactions/reduced-motion observation, terminal UI guards, background versus
   leave lifecycle, six-locale parity and accessibility/RTL/large-font screen
   tests.
+- Discovery request tests sign the same user back in while preview expiry,
+  rename and create-then-add operations are pending. Collection tests also
+  interrupt pagination and refresh during writes.
 - M7 discovery-breadth tests cover the 0.4.3 manifest (70 endpoints / 73
   DTOs), DTO fixtures and positional/destructuring source compatibility for
   `Person`/`BrowseRequest`/`MediaItem`, collections membership XOR rejection
@@ -695,7 +701,9 @@ that crosses the cap.
   targets asserted clear of the keyboard. Short IME viewports assert focused
   server, username and password fields keep their full unclipped height and top
   and bottom bounds through resize, IME Next and focus return while other
-  actions remain scrollable. Deferred TV surfaces are
+  actions remain scrollable. `TvLoginFormFixture` shares keyboard and Back
+  journeys. Restoration tests verify that Change Server returns focus to the
+  address field and that the password is cleared. Deferred TV surfaces are
   not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.

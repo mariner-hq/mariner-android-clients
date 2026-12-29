@@ -763,37 +763,4 @@ class SmartPlaylistRulesTest {
         ),
         unknownValue = "Unknown value"
     )
-
-    private fun findFirstClauseId(node: SmartPlaylistRuleNode): String? =
-        when (val kind = node.kind) {
-            is SmartPlaylistRuleNode.Kind.Clause -> node.id
-            is SmartPlaylistRuleNode.Kind.Group ->
-                kind.group.children.firstNotNullOfOrNull(::findFirstClauseId)
-            is SmartPlaylistRuleNode.Kind.Opaque -> null
-        }
-
-    private fun findClause(draft: SmartPlaylistDraft, id: String): SmartPlaylistRuleClause? =
-        findNode(draft.root, id)?.kind
-            ?.let { it as? SmartPlaylistRuleNode.Kind.Clause }?.clause
-
-    private fun findNode(node: SmartPlaylistRuleNode, id: String): SmartPlaylistRuleNode? {
-        if (node.id == id) return node
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        return group.children.firstNotNullOfOrNull { findNode(it, id) }
-    }
-
-    private fun findDeepestGroup(node: SmartPlaylistRuleNode): SmartPlaylistRuleNode? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        return group.children.mapNotNull(::findDeepestGroup).maxByOrNull {
-            depthOfGroup(node, it.id) ?: 0
-        } ?: node
-    }
-
-    private fun depthOfGroup(node: SmartPlaylistRuleNode, id: String): Int? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        if (node.id == id) return 0
-        return group.children.firstNotNullOfOrNull { child ->
-            depthOfGroup(child, id)?.let { it + 1 }
-        }
-    }
 }

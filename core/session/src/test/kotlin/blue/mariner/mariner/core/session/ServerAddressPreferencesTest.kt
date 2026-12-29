@@ -1,12 +1,9 @@
 package blue.mariner.mariner.core.session
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -84,13 +81,8 @@ class ServerAddressPreferencesTest {
     private suspend fun withPreferences(
         block: suspend (DataStoreServerAddressPreferences, DataStore<Preferences>) -> Unit
     ) {
-        val directory = Files.createTempDirectory("mariner-address-test").toFile()
-        val file = File(directory, "address.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(produceFile = { file })
-        try {
+        withSessionDataStore { dataStore ->
             block(DataStoreServerAddressPreferences(dataStore), dataStore)
-        } finally {
-            directory.deleteRecursively()
         }
     }
 }

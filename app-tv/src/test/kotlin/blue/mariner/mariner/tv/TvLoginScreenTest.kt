@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -23,7 +22,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -37,9 +36,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -71,12 +68,7 @@ class TvLoginScreenTest {
 
     @Test
     fun `fresh install opens staged server entry with branding and disabled continue`() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture()
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin()
 
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_title)).assertIsDisplayed()
@@ -101,23 +93,16 @@ class TvLoginScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
             .assertDoesNotExist()
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(1)
+        val fields = composeRule.loginFields(1)
         fields[0].assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         fields[0].assertIsFocused()
     }
 
     @Test
     fun `server entry advances to credentials with warning and change server`() {
-        var state by mutableStateOf(TvLoginUiState())
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
+        val form = composeRule.setLogin()
 
-        val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
+        val serverField = composeRule.loginFields(1)[0]
         serverField.performTextInput("http://media.example.com")
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
@@ -134,8 +119,7 @@ class TvLoginScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
             .assertIsDisplayed()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].assertIsFocused()
 
         fields[0].performTextInput("alex")
@@ -144,19 +128,14 @@ class TvLoginScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
             .assertIsEnabled()
             .performClick()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `cleartext warning shows normalized effective address without credentials`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
+        composeRule.setLogin()
 
-        composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.loginFields(1)[0]
             .performTextInput("media.example.com")
         composeRule.waitForIdle()
 
@@ -167,18 +146,13 @@ class TvLoginScreenTest {
 
     @Test
     fun `credentials summary shows normalized address without query fragment or credentials`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
+        val form = composeRule.setLogin()
 
         val raw = "media.example.com:7797/mount/?token=super-secret#frag"
         val normalized = "http://media.example.com:7797/mount"
-        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput(raw)
+        composeRule.loginFields(1)[0].performTextInput(raw)
         composeRule.waitForIdle()
-        assertEquals(raw, state.serverAddress)
+        assertEquals(raw, form.state.serverAddress)
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
             .performClick()
@@ -189,7 +163,7 @@ class TvLoginScreenTest {
         composeRule.onAllNodesWithText(normalized).assertCountEquals(2)
         composeRule.onAllNodesWithText("super-secret", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("token=", substring = true).assertCountEquals(0)
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        composeRule.loginFields(2)
     }
 
     @Test
@@ -218,14 +192,12 @@ class TvLoginScreenTest {
         }
         composeRule.waitForIdle()
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(1)
+        val fields = composeRule.loginFields(1)
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
             .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
-        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        composeRule.loginFields(1)[0].assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_invalidServer))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
@@ -234,22 +206,15 @@ class TvLoginScreenTest {
 
     @Test
     fun `async remembered server opens credentials and focuses username`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        val form = composeRule.setLogin()
+        composeRule.loginFields(1)
 
         composeRule.runOnIdle {
-            state = state.copy(serverAddress = "https://media.example.com")
+            form.state = form.state.copy(serverAddress = "https://media.example.com")
         }
         composeRule.waitForIdle()
 
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
@@ -258,22 +223,15 @@ class TvLoginScreenTest {
 
     @Test
     fun `ime next advances from server through credentials and done submits valid form`() {
-        var state by mutableStateOf(TvLoginUiState())
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
+        val form = composeRule.setLogin()
 
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        val server = composeRule.loginFields(1)[0]
         server.performTextInput("https://media.example.com")
         composeRule.waitForIdle()
         server.performImeAction()
         composeRule.waitForIdle()
 
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         credentials[0].performTextInput("alex")
         composeRule.waitForIdle()
@@ -284,21 +242,14 @@ class TvLoginScreenTest {
         composeRule.waitForIdle()
         credentials[1].performImeAction()
         composeRule.waitForIdle()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `physical enter and d-pad move focus through fields and primary actions`() {
-        var state by mutableStateOf(TvLoginUiState(serverAddress = "https://media.example.com"))
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(TvLoginUiState(serverAddress = "https://media.example.com"))
 
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         credentials[0].performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
@@ -328,15 +279,9 @@ class TvLoginScreenTest {
 
     @Test
     fun `server physical enter and d-pad down advance to enabled continue`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin()
 
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        val server = composeRule.loginFields(1)[0]
         server.performTextInput("https://media.example.com")
         composeRule.waitForIdle()
         server.performKeyInput { pressKey(Key.DirectionDown) }
@@ -345,56 +290,36 @@ class TvLoginScreenTest {
             .assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue)).performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        composeRule.loginFields(2)
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .performClick()
         composeRule.waitForIdle()
-        val serverAgain = composeRule.onAllNodes(hasSetTextAction())[0]
+        val serverAgain = composeRule.loginFields(1)[0]
         serverAgain.performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        composeRule.loginFields(2)
     }
 
     @Test
     fun `password done does not submit when the form is incomplete`() {
-        var state by mutableStateOf(
+        val form = composeRule.setLogin(
             TvLoginUiState(serverAddress = "https://media.example.com", username = "alex")
         )
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
 
-        val password = composeRule.onAllNodes(hasSetTextAction())[1]
+        val password = composeRule.loginFields(2)[1]
         password.performClick()
         password.performImeAction()
         composeRule.waitForIdle()
 
-        assertEquals(0, connects)
+        assertEquals(0, form.connects)
     }
 
     @Test
     fun `remembered server opens credentials and change server clears old password`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        val form = composeRule.setLogin(filledLogin)
 
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentType,
@@ -407,71 +332,71 @@ class TvLoginScreenTest {
                 ContentType.Password
             )
         )
+        credentials[1].assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .performClick()
         composeRule.waitForIdle()
 
-        assertEquals("", state.password)
-        val serverFields = composeRule.onAllNodes(hasSetTextAction())
-        serverFields.assertCountEquals(1)
+        assertEquals("", form.state.password)
+        val serverFields = composeRule.loginFields(1)
         serverFields[0].assertIsFocused()
         serverFields[0].performTextReplacement("https://other.example.com")
         composeRule.waitForIdle()
-        assertEquals("https://other.example.com", state.serverAddress)
-        assertEquals("alex", state.username)
-        assertEquals("", state.password)
+        assertEquals("https://other.example.com", form.state.serverAddress)
+        assertEquals("alex", form.state.username)
+        assertEquals("", form.state.password)
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("https://other.example.com").assertIsDisplayed()
-        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        composeRule.loginFields(2)
+    }
+
+    @Test
+    fun `change server restores address focus without reviving the cleared password`() {
+        val form = TvLoginFormFixture(
+            TvLoginUiState(serverAddress = "https://media.example.com", password = "secret")
+        )
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { form.Content() }
+        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer)).performClick()
+        composeRule.waitForIdle()
+        assertTrue(form.state.password.isEmpty())
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        val fields = composeRule.loginFields(1)
+        fields[0].assertIsFocused().performImeAction()
+        composeRule.waitForIdle()
+        composeRule.loginFields(2)
+        assertTrue(form.state.password.isEmpty())
     }
 
     @Test
     fun `editing server address clears a previously entered password`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        val form = composeRule.setLogin(filledLogin)
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .performClick()
         composeRule.waitForIdle()
-        composeRule.runOnIdle { state = state.copy(password = "secret") }
-        composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.runOnIdle { form.state = form.state.copy(password = "secret") }
+        composeRule.loginFields(1)[0]
             .performTextReplacement("https://other.example.com")
         composeRule.waitForIdle()
-        assertEquals("", state.password)
+        assertEquals("", form.state.password)
+        assertEquals("https://other.example.com", form.state.serverAddress)
     }
 
     @Test
     fun `busy state shows connecting and disables connect while error is announced`() {
         val error = context.getString(R.string.tvLogin_missingFields)
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        isSubmitting = true,
-                        errorMessage = error
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            filledLogin.copy(
+                isSubmitting = true,
+                errorMessage = error
+            )
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_connecting))
             .assertIsDisplayed()
@@ -485,20 +410,12 @@ class TvLoginScreenTest {
     fun `session notice and validation error are both rendered`() {
         val error = context.getString(R.string.tvErrors_rateLimited)
         val notice = context.getString(R.string.tvLogin_sessionExpired)
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = error
-                    ),
-                    sessionNotice = notice
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            filledLogin.copy(
+                errorMessage = error
+            ),
+            sessionNotice = notice
+        )
 
         composeRule.onAllNodesWithText(error).assertCountEquals(1)
         composeRule.onNodeWithText(notice).assertIsDisplayed()
@@ -506,25 +423,14 @@ class TvLoginScreenTest {
 
     @Test
     fun `credential failure keeps focus on password and uses connect as the single action`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret",
+        val form = composeRule.setLogin(
+            filledLogin.copy(
                 errorMessage = context.getString(R.string.tvErrors_invalidCredentialsFallback),
                 errorTarget = TvLoginField.Password
             )
         )
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[1].assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvErrors_invalidCredentialsFallback))
             .assertIsDisplayed()
@@ -534,28 +440,19 @@ class TvLoginScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         connect.performClick()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `connection failure returns to server entry and focuses address`() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = context.getString(R.string.tvErrors_offline),
-                        errorTarget = TvLoginField.Server
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            filledLogin.copy(
+                errorMessage = context.getString(R.string.tvErrors_offline),
+                errorTarget = TvLoginField.Server
+            )
+        )
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(1)
+        val fields = composeRule.loginFields(1)
         fields[0].assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvErrors_offline))
             .assertIsDisplayed()
@@ -567,75 +464,46 @@ class TvLoginScreenTest {
 
     @Test
     fun `connection failure recovery clears password and returns to credentials`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret",
+        val form = composeRule.setLogin(
+            filledLogin.copy(
                 errorMessage = context.getString(R.string.tvErrors_connect),
                 errorTarget = TvLoginField.Server
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            errorMessage = null,
-                            errorTarget = null,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
 
-        val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
+        val serverField = composeRule.loginFields(1)[0]
         serverField.assertIsFocused()
         serverField.performTextReplacement("https://other.example.com")
         composeRule.waitForIdle()
 
-        assertEquals("https://other.example.com", state.serverAddress)
-        assertEquals("alex", state.username)
-        assertEquals("", state.password)
+        assertEquals("https://other.example.com", form.state.serverAddress)
+        assertEquals("alex", form.state.username)
+        assertEquals("", form.state.password)
         composeRule.onNodeWithText(context.getString(R.string.tvErrors_connect))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_continue))
             .performClick()
         composeRule.waitForIdle()
 
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
-        assertEquals("", state.password)
-        assertEquals("alex", state.username)
+        assertEquals("", form.state.password)
+        assertEquals("alex", form.state.username)
     }
 
     @Test
     fun `invalid server error returns to server entry and focuses address`() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "not a valid address",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = context.getString(R.string.tvLogin_invalidServer),
-                        errorTarget = TvLoginField.Server
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            TvLoginUiState(
+                serverAddress = "not a valid address",
+                username = "alex",
+                password = "secret",
+                errorMessage = context.getString(R.string.tvLogin_invalidServer),
+                errorTarget = TvLoginField.Server
+            )
+        )
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(1)
+        val fields = composeRule.loginFields(1)
         fields[0].assertIsFocused()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_invalidServer))
             .assertIsDisplayed()
@@ -643,75 +511,49 @@ class TvLoginScreenTest {
 
     @Test
     fun `missing username error focuses username field`() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "",
-                        password = "secret",
-                        errorMessage = context.getString(R.string.tvLogin_missingFields),
-                        errorTarget = TvLoginField.Username
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            TvLoginUiState(
+                serverAddress = "https://media.example.com",
+                username = "",
+                password = "secret",
+                errorMessage = context.getString(R.string.tvLogin_missingFields),
+                errorTarget = TvLoginField.Username
+            )
+        )
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].assertIsFocused()
     }
 
     @Test
     fun `back on credentials returns to server and clears password`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
         val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        val form = composeRule.setLogin(
+            filledLogin,
+            back = owner
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertIsDisplayed()
         composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
 
-        assertEquals("", state.password)
+        assertEquals("", form.state.password)
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertDoesNotExist()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(1)
+        val fields = composeRule.loginFields(1)
         fields[0].assertIsFocused()
     }
 
     @Test
     fun `remote focus traversal keeps keyboard closed until center deliberately edits`() {
-        var state by mutableStateOf(
-            TvLoginUiState(serverAddress = "https://media.example.com")
-        )
         val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        val form = composeRule.setLogin(
+            TvLoginUiState(serverAddress = "https://media.example.com"),
+            keyboard = keyboard
+        )
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].assertIsFocused()
         assertEquals(0, keyboard.shows)
         assertTrue(keyboard.hides > 0)
@@ -725,7 +567,7 @@ class TvLoginScreenTest {
         composeRule.waitForIdle()
         assertTrue(
             "hardware key typing works without opening the TV keyboard",
-            state.password == "b"
+            form.state.password == "b"
         )
         assertEquals(0, keyboard.shows)
 
@@ -737,11 +579,11 @@ class TvLoginScreenTest {
 
         fields[1].performKeyInput { pressKey(Key.A) }
         composeRule.waitForIdle()
-        assertTrue("hardware key typing reaches the focused field", state.password == "ba")
+        assertTrue("hardware key typing reaches the focused field", form.state.password == "ba")
 
         fields[1].performTextInput("lphabet")
         composeRule.waitForIdle()
-        assertEquals("balphabet", state.password)
+        assertEquals("balphabet", form.state.password)
         fields[1].assertIsFocused()
 
         val hidesBeforeMove = keyboard.hides
@@ -750,28 +592,21 @@ class TvLoginScreenTest {
         fields[0].assertIsFocused()
         assertEquals(1, keyboard.shows)
         assertTrue(keyboard.hides > hidesBeforeMove)
-        assertEquals("balphabet", state.password)
+        assertEquals("balphabet", form.state.password)
     }
 
     @Test
     fun `ime next keeps editing on the next focused field`() {
-        var state by mutableStateOf(
+        val keyboard = RecordingKeyboardController()
+        val form = composeRule.setLogin(
             TvLoginUiState(
                 serverAddress = "https://media.example.com",
                 username = "",
                 password = ""
-            )
+            ),
+            keyboard = keyboard
         )
-        val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
+        val fields = composeRule.loginFields(2)
         fields[0].performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         val hidesBeforeNext = keyboard.hides
@@ -784,29 +619,20 @@ class TvLoginScreenTest {
         assertEquals(hidesBeforeNext, keyboard.hides)
         fields[1].performTextInput("secret")
         composeRule.waitForIdle()
-        assertEquals("secret", state.password)
+        assertEquals("secret", form.state.password)
     }
 
     @Test
     fun `focused error field draws port light ring and separate error message`() {
         val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = error,
-                        errorTarget = TvLoginField.Password
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            filledLogin.copy(
+                errorMessage = error,
+                errorTarget = TvLoginField.Password
+            )
+        )
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[1].assertIsFocused()
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
         val passwordPortLight = portLightPixels(
@@ -826,17 +652,11 @@ class TvLoginScreenTest {
 
     @Test
     fun `primary action labels are centered in TV login`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        val form = composeRule.setLogin()
         assertCenteredLabel(context.getString(R.string.tvLogin_continue))
 
         composeRule.runOnIdle {
-            state = state.copy(
+            form.state = form.state.copy(
                 serverAddress = "https://media.example.com",
                 username = "alex",
                 password = "secret"
@@ -848,12 +668,7 @@ class TvLoginScreenTest {
 
     @Test
     fun `living room viewport places concise brand beside bounded form`() {
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture()
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin()
 
         val brand = composeRule.onNodeWithText(context.getString(R.string.app_name))
             .fetchSemanticsNode().boundsInRoot
@@ -866,16 +681,10 @@ class TvLoginScreenTest {
     @Test
     @Config(qualifiers = "w960dp-h540dp", fontScale = 1.5f)
     fun `large text keeps fields and primary action reachable and focused`() {
-        var state by mutableStateOf(TvLoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin()
 
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_title)).assertIsDisplayed()
-        composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.loginFields(1)[0]
             .performScrollTo()
             .assertIsDisplayed()
             .performTextInput("https://media.example.com")
@@ -888,8 +697,7 @@ class TvLoginScreenTest {
             .performClick()
         composeRule.waitForIdle()
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].performScrollTo().assertIsDisplayed().performTextInput("alex")
         fields[1].performScrollTo().assertIsDisplayed().performTextInput("secret")
         composeRule.waitForIdle()
@@ -906,20 +714,13 @@ class TvLoginScreenTest {
     @Test
     @Config(qualifiers = "ar-w960dp-h540dp")
     fun `arabic locale renders localized resources in mirrored rtl with large text`() {
+        val form = TvLoginFormFixture(filledLogin)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalDensity provides Density(density = 1f, fontScale = 1.5f)
             ) {
-                MarinerTheme {
-                    TvLoginFormFixture(
-                        TvLoginUiState(
-                            serverAddress = "https://media.example.com",
-                            username = "alex",
-                            password = "secret"
-                        )
-                    )
-                }
+                form.Content()
             }
         }
         composeRule.waitForIdle()
@@ -933,8 +734,7 @@ class TvLoginScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].performScrollTo().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         fields[1].performScrollTo().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         val brand = composeRule.onNodeWithText(context.getString(R.string.app_name))

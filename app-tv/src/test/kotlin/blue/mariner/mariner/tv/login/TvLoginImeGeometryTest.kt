@@ -4,23 +4,14 @@ import android.content.Context
 import android.graphics.Insets
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,16 +24,17 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.RecordingKeyboardController
-import blue.mariner.mariner.tv.TvLoginFormFixture
+import blue.mariner.mariner.tv.filledLogin
+import blue.mariner.mariner.tv.loginFields
+import blue.mariner.mariner.tv.setLogin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,14 +57,14 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `keyboard up collapses chrome and keeps server warning and continue above IME`() {
-        setServerContent(serverAddress = "")
-        composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.setLogin()
+        composeRule.loginFields(1)[0]
             .performTextInput("http://media.example.invalid")
         composeRule.waitForIdle()
         applyKeyboardInsets()
 
         assertChromeCollapsed()
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        val server = composeRule.loginFields(1)[0]
         server.assertIsDisplayed()
         assertInsideSafeBounds(server.fetchSemanticsNode().boundsInRoot, "server")
         assertInsideSafeBounds(
@@ -107,24 +99,19 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `focused field survives keyboard insets and keeps input identity and text`() {
-        var state by mutableStateOf(
+        val form = composeRule.setLogin(
             TvLoginUiState(
                 serverAddress = "http://127.0.0.1:8787",
                 username = "",
                 password = ""
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        val username = composeRule.onAllNodes(hasSetTextAction())[0]
+        val username = composeRule.loginFields(2)[0]
         username.performClick()
         username.assertIsFocused()
         username.performTextInput("alex")
         composeRule.waitForIdle()
-        assertTrue(state.username == "alex")
+        assertTrue(form.state.username == "alex")
 
         applyKeyboardInsets()
 
@@ -138,37 +125,32 @@ class TvLoginImeGeometryTest {
         assertInsideSafeBounds(username.fetchSemanticsNode().boundsInRoot, "username after hide")
         username.performTextInput("2")
         composeRule.waitForIdle()
-        assertTrue(state.username == "alex2")
-        assertTrue(state.serverAddress == "http://127.0.0.1:8787")
+        assertTrue(form.state.username == "alex2")
+        assertTrue(form.state.serverAddress == "http://127.0.0.1:8787")
     }
 
     @Test
     fun `focused password survives keyboard insets and keeps masked input identity`() {
-        var state by mutableStateOf(
+        val form = composeRule.setLogin(
             TvLoginUiState(
                 serverAddress = "http://127.0.0.1:8787",
                 username = "alex",
                 password = ""
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(state) { state = it }
-            }
-        }
-        val password = composeRule.onAllNodes(hasSetTextAction())[1]
+        val password = composeRule.loginFields(2)[1]
         password.performClick()
         password.assertIsFocused()
         password.performTextInput("secret")
         composeRule.waitForIdle()
-        assertTrue(state.password == "secret")
+        assertTrue(form.state.password == "secret")
 
         applyKeyboardInsets()
 
         password.assertIsFocused()
         assertInsideSafeBounds(password.fetchSemanticsNode().boundsInRoot, "password after IME")
         assertChromeCollapsed()
-        assertTrue(state.password == "secret")
+        assertTrue(form.state.password == "secret")
 
         clearKeyboardInsets()
 
@@ -176,8 +158,8 @@ class TvLoginImeGeometryTest {
         assertInsideSafeBounds(password.fetchSemanticsNode().boundsInRoot, "password after hide")
         password.performTextInput("2")
         composeRule.waitForIdle()
-        assertTrue(state.password == "secret2")
-        assertTrue(state.username == "alex")
+        assertTrue(form.state.password == "secret2")
+        assertTrue(form.state.username == "alex")
     }
 
     @Test
@@ -192,23 +174,7 @@ class TvLoginImeGeometryTest {
         assertChromeCollapsed()
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertDoesNotExist()
-        val warning = composeRule
-            .onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
-            .assertIsDisplayed()
-        assertAboveIme(warning.fetchSemanticsNode().boundsInRoot, "arabic warning")
-        val addresses = composeRule.onAllNodesWithText("http://media.example.invalid:7797/mount")
-        assertTrue(addresses.fetchSemanticsNodes().isNotEmpty())
-        addresses.fetchSemanticsNodes().forEachIndexed { index, node ->
-            assertAboveIme(node.boundsInRoot, "arabic warning address $index")
-        }
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertAboveIme(fields[0].fetchSemanticsNode().boundsInRoot, "arabic username")
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "arabic password")
-        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "arabic connect")
+        assertWarningAndCredentialsAboveIme("http://media.example.invalid:7797/mount")
 
         clearKeyboardInsets()
 
@@ -219,17 +185,17 @@ class TvLoginImeGeometryTest {
         composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        fields[0].assertIsFocused()
+        composeRule.loginFields(2)[0].assertIsFocused()
     }
 
     @Test
     @Config(qualifiers = "w1920dp-h1080dp")
     fun `enlarged display keyboard up keeps focused field and continue above IME`() {
-        setServerContent(serverAddress = "")
+        composeRule.setLogin()
         applyKeyboardInsets(imeDp = 240f)
 
         assertChromeCollapsed()
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        val server = composeRule.loginFields(1)[0]
         server.assertIsDisplayed()
         assertInsideSafeBounds(server.fetchSemanticsNode().boundsInRoot, "enlarged server")
         assertInsideSafeBounds(
@@ -286,23 +252,26 @@ class TvLoginImeGeometryTest {
         applyKeyboardInsets()
 
         assertChromeCollapsed()
+        assertWarningAndCredentialsAboveIme("http://media.example.invalid")
+    }
+
+    private fun assertWarningAndCredentialsAboveIme(address: String) {
         val warning = composeRule
             .onNodeWithText(context.getString(R.string.tvLogin_cleartextWarning))
             .assertIsDisplayed()
-        assertAboveIme(warning.fetchSemanticsNode().boundsInRoot, "credentials warning")
-        composeRule.onAllNodesWithText("http://media.example.invalid")
-            .fetchSemanticsNodes()
-            .forEachIndexed { index, node ->
-                assertAboveIme(node.boundsInRoot, "credentials warning address $index")
-            }
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertAboveIme(fields[0].fetchSemanticsNode().boundsInRoot, "warning username")
-        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "warning password")
+        assertAboveIme(warning.fetchSemanticsNode().boundsInRoot, "warning")
+        val addresses = composeRule.onAllNodesWithText(address)
+        assertTrue(addresses.fetchSemanticsNodes().isNotEmpty())
+        addresses.fetchSemanticsNodes().forEachIndexed { index, node ->
+            assertAboveIme(node.boundsInRoot, "warning address $index")
+        }
+        val fields = composeRule.loginFields(2)
+        assertAboveIme(fields[0].fetchSemanticsNode().boundsInRoot, "username")
+        assertAboveIme(fields[1].fetchSemanticsNode().boundsInRoot, "password")
         val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "warning connect")
+        assertAboveIme(connect.fetchSemanticsNode().boundsInRoot, "connect")
     }
 
     @Test
@@ -314,21 +283,16 @@ class TvLoginImeGeometryTest {
     @Config(qualifiers = "w960dp-h360dp")
     fun `short focused server stays fully visible when IME opens resizes and advances`() {
         val error = context.getString(R.string.tvErrors_offline)
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginFormFixture(
-                    TvLoginUiState(
-                        serverAddress = "http://media.example.invalid:7797/mount",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = error,
-                        errorTarget = TvLoginField.Server
-                    )
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.setLogin(
+            TvLoginUiState(
+                serverAddress = "http://media.example.invalid:7797/mount",
+                username = "alex",
+                password = "secret",
+                errorMessage = error,
+                errorTarget = TvLoginField.Server
+            )
+        )
+        val server = composeRule.loginFields(1)[0]
         server.assertIsFocused()
         val fullHeight = server.fetchSemanticsNode().boundsInRoot.height
 
@@ -343,108 +307,78 @@ class TvLoginImeGeometryTest {
 
         server.performImeAction()
         composeRule.waitForIdle()
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         assertFieldFullyVisible(credentials[0], "username after Next from server")
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
+        assertConnectReachable()
     }
 
     @Test
     @Config(qualifiers = "w960dp-h360dp")
     fun `short focused username and password stay fully visible through IME next and return`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
-        setCredentialsContent(
-            serverAddress = "http://media.example.invalid:7797/mount",
-            errorMessage = error
-        )
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        fields[0].performClick()
-        composeRule.waitForIdle()
-        fields[0].assertIsFocused()
-        val usernameHeight = fields[0].fetchSemanticsNode().boundsInRoot.height
-        val passwordHeight = fields[1].fetchSemanticsNode().boundsInRoot.height
-
-        applyKeyboardInsets(imeDp = 180f)
-        assertFieldFullyVisible(fields[0], "focused username at 180dp IME", usernameHeight)
-
-        applyKeyboardInsets(imeDp = 220f)
-        assertFieldFullyVisible(fields[0], "focused username at 220dp IME", usernameHeight)
-
-        fields[0].performImeAction()
-        composeRule.waitForIdle()
-        fields[1].assertIsFocused()
-        assertFieldFullyVisible(fields[1], "password after Next", passwordHeight)
-
-        applyKeyboardInsets(imeDp = 140f)
-        assertFieldFullyVisible(fields[1], "password after IME resize", passwordHeight)
-
-        fields[1].performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
-        fields[0].assertIsFocused()
-        assertFieldFullyVisible(fields[0], "username after returning from password", usernameHeight)
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
+        assertShortCredentialTraversal(resize = true)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h360dp", fontScale = 1.5f)
     fun `short large text focused username stays fully visible while actions scroll`() {
-        val error = context.getString(R.string.tvErrors_invalidCredentialsFallback)
+        assertShortCredentialTraversal(resize = false)
+    }
+
+    private fun assertShortCredentialTraversal(resize: Boolean) {
         setCredentialsContent(
             serverAddress = "http://media.example.invalid:7797/mount",
-            errorMessage = error
+            errorMessage = context.getString(R.string.tvErrors_invalidCredentialsFallback)
         )
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[0].performClick()
         composeRule.waitForIdle()
         fields[0].assertIsFocused()
         val usernameHeight = fields[0].fetchSemanticsNode().boundsInRoot.height
         val passwordHeight = fields[1].fetchSemanticsNode().boundsInRoot.height
-
         applyKeyboardInsets(imeDp = 180f)
-        assertFieldFullyVisible(fields[0], "large focused username", usernameHeight)
-
+        assertFieldFullyVisible(fields[0], "focused username at 180dp IME", usernameHeight)
+        if (resize) {
+            applyKeyboardInsets(imeDp = 220f)
+            assertFieldFullyVisible(fields[0], "focused username at 220dp IME", usernameHeight)
+        }
         fields[0].performImeAction()
         composeRule.waitForIdle()
         fields[1].assertIsFocused()
-        assertFieldFullyVisible(fields[1], "large password after Next", passwordHeight)
+        assertFieldFullyVisible(fields[1], "password after Next", passwordHeight)
 
+        if (resize) {
+            applyKeyboardInsets(imeDp = 140f)
+            assertFieldFullyVisible(fields[1], "password after IME resize", passwordHeight)
+        }
         fields[1].performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
         fields[0].assertIsFocused()
-        assertFieldFullyVisible(fields[0], "large username after return", usernameHeight)
+        assertFieldFullyVisible(fields[0], "username after returning from password", usernameHeight)
+        assertConnectReachable()
+    }
 
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .performScrollTo()
+    private fun assertConnectReachable() {
+        val connect = composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
+        connect.performScrollTo()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_connect))
-            .assertIsDisplayed()
+        connect.assertIsDisplayed()
     }
 
     @Test
     fun `ime next from server keeps editing through username and done submits`() {
-        var state by mutableStateOf(TvLoginUiState())
-        var connects = 0
+        assertEditingJourney { performImeAction() }
+    }
+
+    @Test
+    fun `hardware enter while editing keeps keyboard and submits from password`() {
+        assertEditingJourney { performKeyInput { pressKey(Key.Enter) } }
+    }
+
+    private fun assertEditingJourney(advance: SemanticsNodeInteraction.() -> Unit) {
         val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        val form = composeRule.setLogin(keyboard = keyboard)
+        val server = composeRule.loginFields(1)[0]
         server.performTextInput("https://media.example.com")
         composeRule.waitForIdle()
         server.performKeyInput { pressKey(Key.DirectionCenter) }
@@ -453,95 +387,35 @@ class TvLoginImeGeometryTest {
         assertEquals(1, keyboard.shows)
         val hidesBeforeNext = keyboard.hides
 
-        server.performImeAction()
+        server.advance()
         composeRule.waitForIdle()
-
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         assertEquals(1, keyboard.shows)
         assertEquals(hidesBeforeNext, keyboard.hides)
 
         credentials[0].performTextInput("alex")
         composeRule.waitForIdle()
-        credentials[0].performImeAction()
+        credentials[0].advance()
         composeRule.waitForIdle()
-
         credentials[1].assertIsFocused()
         assertEquals(1, keyboard.shows)
         assertEquals(hidesBeforeNext, keyboard.hides)
 
         credentials[1].performTextInput("secret")
         composeRule.waitForIdle()
-        credentials[1].performImeAction()
+        credentials[1].advance()
         composeRule.waitForIdle()
-
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
         assertEquals(1, keyboard.shows)
         assertTrue(keyboard.hides > hidesBeforeNext)
     }
 
     @Test
-    fun `hardware enter while editing keeps keyboard and submits from password`() {
-        var state by mutableStateOf(TvLoginUiState())
-        var connects = 0
-        val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val server = composeRule.onAllNodes(hasSetTextAction())[0]
-        server.performTextInput("https://media.example.com")
-        composeRule.waitForIdle()
-        server.performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        applyKeyboardInsets()
-        assertEquals(1, keyboard.shows)
-        val hidesBeforeEnter = keyboard.hides
-
-        server.performKeyInput { pressKey(Key.Enter) }
-        composeRule.waitForIdle()
-
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
-        credentials[0].assertIsFocused()
-        assertEquals(hidesBeforeEnter, keyboard.hides)
-
-        credentials[0].performTextInput("alex")
-        composeRule.waitForIdle()
-        credentials[0].performKeyInput { pressKey(Key.Enter) }
-        composeRule.waitForIdle()
-
-        credentials[1].assertIsFocused()
-        assertEquals(hidesBeforeEnter, keyboard.hides)
-
-        credentials[1].performTextInput("secret")
-        composeRule.waitForIdle()
-        credentials[1].performKeyInput { pressKey(Key.Enter) }
-        composeRule.waitForIdle()
-
-        assertEquals(1, connects)
-        assertEquals(1, keyboard.shows)
-        assertTrue(keyboard.hides > hidesBeforeEnter)
-    }
-
-    @Test
     fun `remote continue with keyboard closed advances without opening keyboard`() {
-        var state by mutableStateOf(TvLoginUiState())
         val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onAllNodes(hasSetTextAction())[0]
+        composeRule.setLogin(keyboard = keyboard)
+        composeRule.loginFields(1)[0]
             .performTextInput("https://media.example.com")
         composeRule.waitForIdle()
         assertEquals(0, keyboard.shows)
@@ -550,8 +424,7 @@ class TvLoginImeGeometryTest {
             .performClick()
         composeRule.waitForIdle()
 
-        val credentials = composeRule.onAllNodes(hasSetTextAction())
-        credentials.assertCountEquals(2)
+        val credentials = composeRule.loginFields(2)
         credentials[0].assertIsFocused()
         assertEquals(0, keyboard.shows)
 
@@ -563,24 +436,16 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `incomplete password done keeps editing without closing keyboard`() {
-        var state by mutableStateOf(
+        val keyboard = RecordingKeyboardController()
+        val form = composeRule.setLogin(
             TvLoginUiState(
                 serverAddress = "https://media.example.com",
                 username = "alex",
                 password = ""
-            )
+            ),
+            keyboard = keyboard
         )
-        var connects = 0
-        val keyboard = RecordingKeyboardController()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-                MarinerTheme {
-                    TvLoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val fields = composeRule.onAllNodes(hasSetTextAction())
+        val fields = composeRule.loginFields(2)
         fields[0].performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
         val password = fields[1]
@@ -593,7 +458,7 @@ class TvLoginImeGeometryTest {
         password.performImeAction()
         composeRule.waitForIdle()
 
-        assertEquals(0, connects)
+        assertEquals(0, form.connects)
         password.assertIsFocused()
         assertEquals(1, keyboard.shows)
         assertEquals(hidesBeforeDone, keyboard.hides)
@@ -601,96 +466,53 @@ class TvLoginImeGeometryTest {
 
     @Test
     fun `back dismisses active editing while preserving credentials and input`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
-        val keyboard = RecordingKeyboardController()
-        val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner,
-                LocalSoftwareKeyboardController provides keyboard
-            ) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val password = composeRule.onAllNodes(hasSetTextAction())[1]
-        password.performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        applyKeyboardInsets()
-        password.performTextInput("x")
-        composeRule.waitForIdle()
-        assertEquals("secretx", state.password)
-        val hidesBeforeBack = keyboard.hides
-
-        composeRule.runOnIdle { owner.pressBack() }
-        composeRule.waitForIdle()
-
-        assertTrue(keyboard.hides > hidesBeforeBack)
-        assertEquals("secretx", state.password)
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertIsDisplayed()
-        password.assertIsFocused()
-
-        clearKeyboardInsets()
-        composeRule.runOnIdle { owner.pressBack() }
-        composeRule.waitForIdle()
-
-        assertEquals("", state.password)
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertDoesNotExist()
-        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
-        assertEquals(1, keyboard.shows)
+        assertBackDismissesIme(editPassword = true)
     }
 
     @Test
     fun `back dismisses IME before navigating from credentials`() {
-        var state by mutableStateOf(
-            TvLoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
+        assertBackDismissesIme(editPassword = false)
+    }
+
+    private fun assertBackDismissesIme(editPassword: Boolean) {
         val keyboard = RecordingKeyboardController()
         val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner,
-                LocalSoftwareKeyboardController provides keyboard
-            ) {
-                MarinerTheme {
-                    TvLoginFormFixture(state) { state = it }
-                }
-            }
+        val form = composeRule.setLogin(
+            filledLogin,
+            keyboard = keyboard,
+            back = owner
+        )
+        val password = composeRule.loginFields(2)[1]
+        if (editPassword) {
+            password.performKeyInput { pressKey(Key.DirectionCenter) }
+            composeRule.waitForIdle()
         }
-        composeRule.waitForIdle()
         applyKeyboardInsets()
+        if (editPassword) {
+            password.performTextInput("x")
+            composeRule.waitForIdle()
+        }
+        val expected = if (editPassword) "secretx" else "secret"
+        assertEquals(expected, form.state.password)
         val hidesBeforeBack = keyboard.hides
-
         composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
-
         assertTrue(keyboard.hides > hidesBeforeBack)
-        assertTrue(state.password == "secret")
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertIsDisplayed()
+        assertEquals(expected, form.state.password)
+        composeRule.onNodeWithText(
+            context.getString(R.string.tvLogin_changeServer)
+        ).assertIsDisplayed()
+        if (editPassword) password.assertIsFocused()
 
         clearKeyboardInsets()
         composeRule.runOnIdle { owner.pressBack() }
         composeRule.waitForIdle()
-
-        assertTrue(state.password.isEmpty())
-        composeRule.onNodeWithText(context.getString(R.string.tvLogin_changeServer))
-            .assertDoesNotExist()
-        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        assertTrue(form.state.password.isEmpty())
+        composeRule.onNodeWithText(
+            context.getString(R.string.tvLogin_changeServer)
+        ).assertDoesNotExist()
+        composeRule.loginFields(1)[0].assertIsFocused()
+        if (editPassword) assertEquals(1, keyboard.shows)
     }
 
     private fun assertCredentialSummaryAboveIme() {
@@ -710,8 +532,7 @@ class TvLoginImeGeometryTest {
                 .fetchSemanticsNode().boundsInRoot,
             "change server"
         )
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
         assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
         assertInsideSafeBounds(
@@ -747,8 +568,7 @@ class TvLoginImeGeometryTest {
         fun check(bounds: Rect, label: String) {
             if (zeroInset) assertAboveVisualIme(bounds, label) else assertAboveIme(bounds, label)
         }
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
+        val fields = composeRule.loginFields(2)
         fields[1].assertIsFocused()
         check(fields[0].fetchSemanticsNode().boundsInRoot, "username")
         check(fields[1].fetchSemanticsNode().boundsInRoot, "password")
@@ -767,43 +587,21 @@ class TvLoginImeGeometryTest {
         connect.assertIsDisplayed()
     }
 
-    private fun setServerContent(serverAddress: String) {
-        var state by mutableStateOf(TvLoginUiState(serverAddress = serverAddress))
-        composeRule.setContent {
-            MarinerTheme {
-                TvLoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
-            }
-        }
-    }
-
     private fun setCredentialsContent(
         serverAddress: String,
         rtl: Boolean = false,
         errorMessage: String? = null
     ) {
-        composeRule.setContent {
-            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                MarinerTheme {
-                    TvLoginFormFixture(
-                        TvLoginUiState(
-                            serverAddress = serverAddress,
-                            username = "alex",
-                            password = "secret",
-                            errorMessage = errorMessage,
-                            errorTarget = if (errorMessage != null) TvLoginField.Password else null
-                        )
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        composeRule.setLogin(
+            TvLoginUiState(
+                serverAddress = serverAddress,
+                username = "alex",
+                password = "secret",
+                errorMessage = errorMessage,
+                errorTarget = if (errorMessage != null) TvLoginField.Password else null
+            ),
+            direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        )
     }
 
     private fun applyKeyboardInsets(
@@ -830,28 +628,15 @@ class TvLoginImeGeometryTest {
         composeRule.waitForIdle()
     }
 
-    private fun clearKeyboardInsets() {
-        applyKeyboardInsets(imeDp = 0f)
-        imeDp = 0f
-        visualImeDp = 0f
-    }
+    private fun clearKeyboardInsets() = applyKeyboardInsets(imeDp = 0f)
 
     private fun assertAboveVisualIme(bounds: Rect, label: String) {
-        val density = composeRule.activity.resources.displayMetrics.density
-        val root = rootBounds()
-        val visualTop = root.bottom - visualImeDp * density
-        assertTrue(
-            "$label top ${bounds.top} inside screen",
-            bounds.top >= root.top - 0.5f
-        )
+        val root = assertScreenEdges(bounds, label)
+        val visualTop =
+            root.bottom - visualImeDp * composeRule.activity.resources.displayMetrics.density
         assertTrue(
             "$label bottom ${bounds.bottom} leaves a positive gap above visual keyboard $visualTop",
             bounds.bottom < visualTop - 0.5f
-        )
-        assertTrue("$label left ${bounds.left} inside screen", bounds.left >= 0f)
-        assertTrue(
-            "$label right ${bounds.right} inside screen ${root.right}",
-            bounds.right <= root.right + 0.5f
         )
     }
 
@@ -863,32 +648,18 @@ class TvLoginImeGeometryTest {
             .assertDoesNotExist()
     }
 
-    private fun scrollContainer() = composeRule.onNode(
-        hasScrollAction() and
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-    )
+    private fun assertInsideSafeBounds(bounds: Rect, label: String) =
+        assertAboveIme(bounds, label, margin = 0.dp)
 
-    private fun assertInsideSafeBounds(bounds: Rect, label: String) {
-        val density = composeRule.activity.resources.displayMetrics.density
+    private fun assertScreenEdges(bounds: Rect, label: String): Rect {
         val root = rootBounds()
-        val bottomLimit = if (imeDp > 0f) {
-            root.bottom - imeDp * density
-        } else {
-            root.bottom
-        }
-        assertTrue(
-            "$label top ${bounds.top} inside screen",
-            bounds.top >= root.top - 0.5f
-        )
-        assertTrue(
-            "$label bottom ${bounds.bottom} above safe bottom $bottomLimit",
-            bounds.bottom <= bottomLimit + 0.5f
-        )
+        assertTrue("$label top ${bounds.top} inside screen", bounds.top >= root.top - 0.5f)
         assertTrue("$label left ${bounds.left} inside screen", bounds.left >= 0f)
         assertTrue(
             "$label right ${bounds.right} inside screen ${root.right}",
             bounds.right <= root.right + 0.5f
         )
+        return root
     }
 
     private fun assertFieldFullyVisible(
@@ -909,26 +680,11 @@ class TvLoginImeGeometryTest {
 
     private fun assertAboveIme(bounds: Rect, label: String, margin: Dp = MarinerSpacing.md) {
         val density = composeRule.activity.resources.displayMetrics.density
-        val root = rootBounds()
-        val marginPx = margin.value * density
-        val safeBottom = if (imeDp > 0f) {
-            root.bottom - imeDp * density
-        } else {
-            root.bottom
-        }
+        val root = assertScreenEdges(bounds, label)
+        val safeBottom = root.bottom - imeDp * density
         assertTrue(
-            "$label top ${bounds.top} inside screen",
-            bounds.top >= root.top - 0.5f
-        )
-        assertTrue(
-            "$label bottom ${bounds.bottom} at least ${margin.value}dp above safe bottom " +
-                "$safeBottom (marginPx $marginPx)",
-            bounds.bottom <= safeBottom - marginPx + 0.5f
-        )
-        assertTrue("$label left ${bounds.left} inside screen", bounds.left >= 0f)
-        assertTrue(
-            "$label right ${bounds.right} inside screen ${root.right}",
-            bounds.right <= root.right + 0.5f
+            "$label bottom ${bounds.bottom} at least ${margin.value}dp above safe bottom $safeBottom",
+            bounds.bottom <= safeBottom - margin.value * density + 0.5f
         )
     }
 

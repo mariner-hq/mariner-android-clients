@@ -3,9 +3,18 @@ package blue.mariner.mariner.tv.login
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
 
-internal enum class TvLoginStep { Server, Credentials }
+internal enum class TvLoginStep(val initialFocus: TvLoginField) {
+    Server(TvLoginField.Server),
+    Credentials(TvLoginField.Username)
+}
 
 enum class TvLoginField { Server, Username, Password }
+
+internal val TvLoginField.step: TvLoginStep
+    get() = when (this) {
+        TvLoginField.Server -> TvLoginStep.Server
+        TvLoginField.Username, TvLoginField.Password -> TvLoginStep.Credentials
+    }
 
 internal enum class TvLoginBackAction { DismissIme, ToServer, Exit }
 
@@ -20,13 +29,6 @@ internal object TvLoginFlow {
             TvLoginStep.Credentials
         } else {
             TvLoginStep.Server
-        }
-
-    fun initialFocus(state: TvLoginUiState): TvLoginField =
-        if (initialStep(state) == TvLoginStep.Credentials) {
-            TvLoginField.Username
-        } else {
-            TvLoginField.Server
         }
 
     fun stepAfterAddressRestored(

@@ -3,8 +3,6 @@ package blue.mariner.mariner.smartplaylists
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.sampleGenre
 import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleSmartPlaylist
@@ -18,11 +16,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SmartPlaylistUiMapperTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = SmartPlaylistUiMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
-    )
+    private val mapper = playlistMapper(context)
 
     @Test
     fun `labels cover every field operator sort provider and metric`() {

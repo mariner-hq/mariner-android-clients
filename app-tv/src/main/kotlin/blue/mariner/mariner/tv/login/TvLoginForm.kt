@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -38,44 +37,33 @@ import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 
-internal class TvLoginFocusRequesters {
-    val server = FocusRequester()
-    val username = FocusRequester()
-    val password = FocusRequester()
-    val continueButton = FocusRequester()
-    val connectButton = FocusRequester()
-    val changeServer = FocusRequester()
-}
-
 @Composable
 internal fun TvLoginForm(
     layout: TvLoginLayout,
     state: TvLoginUiState,
     step: TvLoginStep,
     notice: String?,
-    focus: TvLoginFocusRequesters,
+    focus: TvLoginFocus,
     onServerAddressChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onAdvanceFromServer: () -> Unit,
     onChangeServer: () -> Unit,
     onSubmit: () -> Unit,
-    onFieldFocus: (TvLoginField, Boolean) -> Unit,
-    onFieldEdit: (TvLoginField) -> Unit,
-    onFieldAdvance: (TvLoginField) -> Unit,
     modifier: Modifier = Modifier,
-    showHeading: Boolean = true,
-    showPrivacyNote: Boolean = true,
-    verticalSpacing: Dp = MarinerSpacing.md,
     availableHeight: Dp,
     fieldGeometry: TvLoginFieldGeometry
 ) {
-    val warningAddress = TvLoginFlow.effectiveHttpWarningAddress(state.serverAddress)
+    val verticalSpacing = when {
+        layout.imeVisible && state.errorMessage != null -> MarinerSpacing.xs
+        layout.imeVisible || layout.isLargeText -> MarinerSpacing.sm
+        else -> MarinerSpacing.md
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(verticalSpacing)
     ) {
-        if (showHeading) {
+        if (!layout.imeVisible) {
             Text(
                 text = stringResource(R.string.tvLogin_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -95,18 +83,14 @@ internal fun TvLoginForm(
         when (step) {
             TvLoginStep.Server -> TvLoginServerStep(
                 state = state,
-                warningAddress = warningAddress,
                 focus = focus,
                 verticalSpacing = verticalSpacing,
                 fieldGeometry = fieldGeometry,
                 onServerAddressChange = onServerAddressChange,
-                onAdvanceFromServer = onAdvanceFromServer,
-                onFieldFocus = onFieldFocus,
-                onFieldEdit = onFieldEdit
+                onAdvanceFromServer = onAdvanceFromServer
             )
             TvLoginStep.Credentials -> TvLoginCredentialsStep(
                 state = state,
-                warningAddress = warningAddress,
                 focus = focus,
                 verticalSpacing = verticalSpacing,
                 availableHeight = availableHeight,
@@ -115,29 +99,40 @@ internal fun TvLoginForm(
                 onUsernameChange = onUsernameChange,
                 onPasswordChange = onPasswordChange,
                 onChangeServer = onChangeServer,
-                onSubmit = onSubmit,
-                onFieldFocus = onFieldFocus,
-                onFieldEdit = onFieldEdit,
-                onFieldAdvance = onFieldAdvance
+                onSubmit = onSubmit
             )
         }
-        if (showPrivacyNote) {
+        if (!layout.imeVisible) {
             TvLoginPrivacyNote(modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
+private fun TvLoginWarning(serverAddress: String) {
+    val address = TvLoginFlow.effectiveHttpWarningAddress(serverAddress) ?: return
+    TvLoginFeedback(
+        message = stringResource(R.string.tvLogin_cleartextWarning),
+        accent = MarinerPalette.Warning,
+        icon = MarinerIcon.Lock,
+        detail = address
+    )
+}
+
+@Composable
+private fun TvLoginError(message: String?) {
+    if (message == null) return
+    TvLoginFeedback(message = message, accent = MarinerPalette.Error, icon = MarinerIcon.Warning)
+}
+
+@Composable
 private fun TvLoginServerStep(
     state: TvLoginUiState,
-    warningAddress: String?,
-    focus: TvLoginFocusRequesters,
+    focus: TvLoginFocus,
     verticalSpacing: Dp,
     fieldGeometry: TvLoginFieldGeometry,
     onServerAddressChange: (String) -> Unit,
-    onAdvanceFromServer: () -> Unit,
-    onFieldFocus: (TvLoginField, Boolean) -> Unit,
-    onFieldEdit: (TvLoginField) -> Unit
+    onAdvanceFromServer: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {
         TvLoginField(
@@ -148,32 +143,16 @@ private fun TvLoginServerStep(
             placeholder = stringResource(R.string.tvLogin_serverPlaceholder),
             enabled = !state.isSubmitting,
             isError = state.errorMessage != null,
-            focusRequester = focus.server,
+            focus = focus,
             keyboardType = KeyboardType.Uri,
             imeAction = ImeAction.Next,
-            onImeAction = onAdvanceFromServer,
             leadingIcon = MarinerIcon.Server,
             fieldGeometry = fieldGeometry,
-            onFieldFocus = onFieldFocus,
-            onFieldEdit = onFieldEdit,
             onDown = { focus.continueButton.requestFocus() },
             onEnter = onAdvanceFromServer
         )
-        warningAddress?.let { address ->
-            TvLoginFeedback(
-                message = stringResource(R.string.tvLogin_cleartextWarning),
-                accent = MarinerPalette.Warning,
-                icon = MarinerIcon.Lock,
-                detail = address
-            )
-        }
-        state.errorMessage?.let { message ->
-            TvLoginFeedback(
-                message = message,
-                accent = MarinerPalette.Error,
-                icon = MarinerIcon.Warning
-            )
-        }
+        TvLoginWarning(state.serverAddress)
+        TvLoginError(state.errorMessage)
         val continueText = stringResource(R.string.tvLogin_continue)
         TvActionButton(
             text = continueText,
@@ -190,8 +169,7 @@ private fun TvLoginServerStep(
 @Composable
 private fun TvLoginCredentialsStep(
     state: TvLoginUiState,
-    warningAddress: String?,
-    focus: TvLoginFocusRequesters,
+    focus: TvLoginFocus,
     verticalSpacing: Dp,
     availableHeight: Dp,
     imeVisible: Boolean,
@@ -199,44 +177,31 @@ private fun TvLoginCredentialsStep(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onChangeServer: () -> Unit,
-    onSubmit: () -> Unit,
-    onFieldFocus: (TvLoginField, Boolean) -> Unit,
-    onFieldEdit: (TvLoginField) -> Unit,
-    onFieldAdvance: (TvLoginField) -> Unit
+    onSubmit: () -> Unit
 ) {
-    val submitFromPassword = {
-        if (state.canSubmit) {
-            onSubmit()
-        }
-    }
     val summaryAddress = TvLoginFlow.displayServerAddress(state)
     val density = LocalDensity.current
     val minimumSummaryPx = with(density) { MarinerSpacing.minTouchTarget.roundToPx() }
     val spacingPx = with(density) { verticalSpacing.roundToPx() }
     val availablePx = with(density) { availableHeight.roundToPx() }
     var priorityHeightPx by remember(density) { mutableStateOf(0) }
-    var summaryHeightPx by remember(density) { mutableStateOf(0) }
-    var summaryMeasured by remember(density) { mutableStateOf(false) }
-    val summaryReservePx = if (summaryMeasured) summaryHeightPx else minimumSummaryPx
+    var summaryHeightPx by remember(density) { mutableStateOf(minimumSummaryPx) }
     // With the keyboard open, reserve the measured IME-safe viewport for the
     // warning, fields, error and Connect before keeping the server summary.
     val summaryFits = priorityHeightPx > 0 &&
-        priorityHeightPx + spacingPx + summaryReservePx <= availablePx
+        priorityHeightPx + spacingPx + summaryHeightPx <= availablePx
     // Floating TV keyboards can report IME visible with a smaller (or zero)
     // reported inset than their visual keyboard. An error needs the full
     // viewport for the warning, focused fields, message and Connect, so the
     // summary yields deterministically while editing an error and returns
     // when the keyboard is dismissed.
     val errorEditing = imeVisible && state.errorMessage != null
-    val showSummary = summaryAddress != null &&
-        !errorEditing &&
-        (!imeVisible || summaryFits)
+    val showSummary = !errorEditing && (!imeVisible || summaryFits)
     Column(verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {
         if (summaryAddress != null && showSummary) {
             Box(
                 modifier = Modifier.onSizeChanged { size ->
                     summaryHeightPx = size.height
-                    summaryMeasured = true
                 }
             ) {
                 TvLoginServerSummary(
@@ -251,14 +216,7 @@ private fun TvLoginCredentialsStep(
             modifier = Modifier.onSizeChanged { size -> priorityHeightPx = size.height },
             verticalArrangement = Arrangement.spacedBy(verticalSpacing)
         ) {
-            warningAddress?.let { address ->
-                TvLoginFeedback(
-                    message = stringResource(R.string.tvLogin_cleartextWarning),
-                    accent = MarinerPalette.Warning,
-                    icon = MarinerIcon.Lock,
-                    detail = address
-                )
-            }
+            TvLoginWarning(state.serverAddress)
             TvLoginField(
                 field = TvLoginField.Username,
                 value = state.username,
@@ -267,27 +225,21 @@ private fun TvLoginCredentialsStep(
                 placeholder = stringResource(R.string.tvLogin_usernamePlaceholder),
                 enabled = !state.isSubmitting,
                 isError = state.errorMessage != null,
-                focusRequester = focus.username,
+                focus = focus,
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Next,
-                onImeAction = {
-                    onFieldAdvance(TvLoginField.Password)
-                    focus.password.requestFocus()
-                },
                 leadingIcon = MarinerIcon.Account,
                 contentType = ContentType.Username,
                 fieldGeometry = fieldGeometry,
-                onFieldFocus = onFieldFocus,
-                onFieldEdit = onFieldEdit,
-                onDown = { focus.password.requestFocus() },
+                onDown = { focus.requester(TvLoginField.Password).requestFocus() },
                 onUp = if (summaryAddress != null && showSummary) {
                     { focus.changeServer.requestFocus() }
                 } else {
                     null
                 },
                 onEnter = {
-                    onFieldAdvance(TvLoginField.Password)
-                    focus.password.requestFocus()
+                    focus.advance(TvLoginField.Username, TvLoginField.Password)
+                    focus.requester(TvLoginField.Password).requestFocus()
                 }
             )
             TvLoginField(
@@ -298,26 +250,17 @@ private fun TvLoginCredentialsStep(
                 placeholder = stringResource(R.string.tvLogin_passwordPlaceholder),
                 enabled = !state.isSubmitting,
                 isError = state.errorMessage != null,
-                focusRequester = focus.password,
+                focus = focus,
                 isPassword = true,
                 imeAction = ImeAction.Done,
-                onImeAction = submitFromPassword,
                 leadingIcon = MarinerIcon.Lock,
                 contentType = ContentType.Password,
                 fieldGeometry = fieldGeometry,
-                onFieldFocus = onFieldFocus,
-                onFieldEdit = onFieldEdit,
                 onDown = { focus.connectButton.requestFocus() },
-                onUp = { focus.username.requestFocus() },
-                onEnter = submitFromPassword
+                onUp = { focus.requester(TvLoginField.Username).requestFocus() },
+                onEnter = onSubmit
             )
-            state.errorMessage?.let { message ->
-                TvLoginFeedback(
-                    message = message,
-                    accent = MarinerPalette.Error,
-                    icon = MarinerIcon.Warning
-                )
-            }
+            TvLoginError(state.errorMessage)
             val connectText = stringResource(
                 if (state.isSubmitting) R.string.tvLogin_connecting else R.string.tvLogin_connect
             )
@@ -343,21 +286,17 @@ private fun TvLoginField(
     placeholder: String,
     enabled: Boolean,
     isError: Boolean,
-    focusRequester: FocusRequester,
+    focus: TvLoginFocus,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction,
-    onImeAction: (() -> Unit)?,
     leadingIcon: MarinerIcon,
     fieldGeometry: TvLoginFieldGeometry,
-    onFieldFocus: (TvLoginField, Boolean) -> Unit,
-    onFieldEdit: (TvLoginField) -> Unit,
     onDown: () -> Unit,
     onEnter: () -> Unit,
     onUp: (() -> Unit)? = null,
     isPassword: Boolean = false,
     contentType: ContentType? = null
 ) {
-    var focused by remember { mutableStateOf(false) }
     MarinerTextField(
         value = value,
         onValueChange = onValueChange,
@@ -368,12 +307,9 @@ private fun TvLoginField(
             .onGloballyPositioned { coordinates ->
                 fieldGeometry.onFieldPositioned(field, coordinates)
             }
-            .onFocusChanged { focusState ->
-                focused = focusState.isFocused
-                onFieldFocus(field, focusState.isFocused)
-            }
+            .onFocusChanged { focus.onFocusChanged(field, it.isFocused) }
             .tvLoginFieldKeys(
-                onEdit = { onFieldEdit(field) },
+                onEdit = { focus.edit(field) },
                 onDown = onDown,
                 onUp = onUp,
                 onEnter = onEnter
@@ -384,9 +320,9 @@ private fun TvLoginField(
         imeAction = imeAction,
         // A focused error field keeps the Port Light focus ring; the separate
         // inline error message carries the error semantics and text.
-        isError = isError && !focused,
-        focusRequester = focusRequester,
-        onImeAction = onImeAction,
+        isError = isError && focus.focused != field,
+        focusRequester = focus.requester(field),
+        onImeAction = onEnter,
         leadingIcon = leadingIcon,
         contentType = contentType,
         capitalization = KeyboardCapitalization.None,
@@ -405,35 +341,16 @@ private fun Modifier.tvLoginFieldKeys(
     onUp: (() -> Unit)? = null,
     onEnter: () -> Unit
 ): Modifier = onPreviewKeyEvent { event ->
-    when (event.key) {
-        Key.DirectionCenter -> {
-            if (event.type == KeyEventType.KeyDown) {
-                onEdit()
-            }
-            true
-        }
-        Key.DirectionDown -> {
-            if (event.type == KeyEventType.KeyDown) {
-                onDown()
-            }
-            true
-        }
-        Key.DirectionUp -> {
-            if (onUp != null) {
-                if (event.type == KeyEventType.KeyDown) {
-                    onUp()
-                }
-                true
-            } else {
-                false
-            }
-        }
+    val action = when (event.key) {
+        Key.DirectionCenter -> onEdit
+        Key.DirectionDown -> onDown
+        Key.DirectionUp -> onUp ?: return@onPreviewKeyEvent false
         Key.Enter, Key.NumPadEnter -> {
-            if (event.type == KeyEventType.KeyUp) {
-                onEnter()
-            }
-            true
+            if (event.type == KeyEventType.KeyUp) onEnter()
+            return@onPreviewKeyEvent true
         }
-        else -> false
+        else -> return@onPreviewKeyEvent false
     }
+    if (event.type == KeyEventType.KeyDown) action()
+    true
 }

@@ -1,51 +1,49 @@
 package blue.mariner.mariner.collections
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.AddCollectionItemRequest
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.AddItemCall
-import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
-import blue.mariner.mariner.discovery.FakeSessionGateway
-import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleCollection
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class AddToCollectionViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+internal class AddToCollectionViewModelTest :
+    CollectionViewModelFixture<AddToCollectionViewModel>() {
+    override fun createViewModel() = AddToCollectionViewModel(
+        breadthGateway = gateway,
+        sessionGateway = session,
+        mapper = mapper,
+        errorMessages = errors,
+        context = context
+    )
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
-    @Test
-    fun `loads membership probe for item and show targets`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
+    @Before
+    fun membershipRows() {
         gateway.collectionsHandler = { _, _ ->
             listOf(
                 sampleCollection(id = "c1", name = "In", itemCount = 2, containsTarget = true),
                 sampleCollection(id = "c2", name = "Out", itemCount = 1, containsTarget = false)
             )
         }
-        val viewModel = createViewModel(gateway)
+    }
 
+    @Test
+    fun `loads membership probe for item and show targets`() = runTest {
         viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
         val itemLoaded = viewModel.uiState.awaitState {
             it.state is AddToCollectionState.Loaded
@@ -69,14 +67,6 @@ class AddToCollectionViewModelTest {
 
     @Test
     fun `toggle adds or removes with exactly one target field and updates counts`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        gateway.collectionsHandler = { _, _ ->
-            listOf(
-                sampleCollection(id = "c1", name = "In", itemCount = 2, containsTarget = true),
-                sampleCollection(id = "c2", name = "Out", itemCount = 1, containsTarget = false)
-            )
-        }
-        val viewModel = createViewModel(gateway)
         viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
         val initial = viewModel.uiState.awaitState {
             it.state is AddToCollectionState.Loaded
@@ -97,7 +87,7 @@ class AddToCollectionViewModelTest {
             addedCollection.itemCountLabel
         )
 
-        viewModel.toggle((added.state as AddToCollectionState.Loaded).collections[0])
+        viewModel.toggle(added.state.collections[0])
         val removed = viewModel.uiState.awaitState {
             val loaded = it.state as? AddToCollectionState.Loaded
             loaded?.collections?.get(0)?.containsTarget == false && it.busyCollectionIds.isEmpty()
@@ -127,13 +117,67 @@ class AddToCollectionViewModelTest {
     }
 
     @Test
+    fun `failed add keeps created row and retries only membership`() = runTest {
+        gateway.collectionsHandler = { _, _ -> emptyList() }
+        gateway.addCollectionItemHandler = { _, _ -> throw MarinerError.Server(500) }
+        viewModel.load(CollectionTargetKind.Show, "show-1", "Show")
+        viewModel.onNewNameChange("Weekend")
+        viewModel.createAndAdd()
+        val failed = viewModel.uiState.awaitState { it.mutationError != null }
+        val row = (failed.state as AddToCollectionState.Loaded).collections.single()
+        assertEquals(false, row.containsTarget)
+        assertEquals(0L, row.itemCount)
+        assertFalse(failed.isCreating)
+        assertEquals(context.getString(R.string.addToCollection_toggleFailed), failed.mutationError)
+
+        gateway.addCollectionItemHandler = { _, _ -> }
+        viewModel.toggle(row)
+        val ready = viewModel.uiState.awaitState { it.mutationError == null }
+        val added = (ready.state as AddToCollectionState.Loaded).collections.single()
+        assertEquals(true, added.containsTarget)
+        assertEquals(1L, added.itemCount)
+        assertEquals(listOf("Weekend"), gateway.createCollectionCalls)
+        assertEquals(
+            List(2) { AddItemCall(row.id, AddCollectionItemRequest(showId = "show-1")) },
+            gateway.addCollectionItemCalls
+        )
+    }
+
+    @Test
+    fun `same-user login between create and add stops the membership write`() = runTest {
+        verifyCreateFence { session.relogin() }
+    }
+
+    @Test
+    fun `account switch between create and add stops the second write`() = runTest {
+        verifyCreateFence { session.sessionState.value = testSession(userId = "another") }
+    }
+
+    private suspend fun verifyCreateFence(replaceSession: () -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        gateway.createCollectionHandler = {
+            withContext(NonCancellable) { gate.await() }
+            finished.complete(Unit)
+            sampleCollection()
+        }
+        viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
+        viewModel.onNewNameChange("Weekend")
+        viewModel.createAndAdd()
+        assertTrue(viewModel.uiState.value.isCreating)
+        replaceSession()
+        gate.complete(Unit)
+        finished.await()
+        assertTrue(gateway.addCollectionItemCalls.isEmpty())
+        assertEquals(AddToCollectionUiState(), viewModel.uiState.value)
+    }
+
+    @Test
     fun `create and add creates collection then adds target and trims name`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.collectionsHandler = { _, _ -> emptyList() }
         gateway.createCollectionHandler = { name ->
             sampleCollection(id = "created", name = name, itemCount = 0)
         }
-        val viewModel = createViewModel(gateway)
         viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
         viewModel.uiState.awaitState { it.state is AddToCollectionState.Loaded }
 
@@ -159,15 +203,12 @@ class AddToCollectionViewModelTest {
     }
 
     @Test
-    fun `toggle and create errors unauthorized and account switch fence`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
+    fun `toggle fails inline and unauthorized create expires session`() = runTest {
         gateway.collectionsHandler = { _, _ ->
             listOf(sampleCollection(id = "c1", containsTarget = false))
         }
         gateway.addCollectionItemHandler = { _, _ -> throw MarinerError.Server(500, "raw") }
         gateway.createCollectionHandler = { throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
         viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
         val loaded = viewModel.uiState.awaitState { it.state is AddToCollectionState.Loaded }
         val collection = (loaded.state as AddToCollectionState.Loaded).collections.single()
@@ -187,51 +228,36 @@ class AddToCollectionViewModelTest {
                 it.state is AddToCollectionState.Loading
         }
         assertEquals(1, session.unauthorizedCalls)
+    }
 
+    @Test
+    fun `switching accounts while toggling clears pending membership`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
-        val fencedGateway = FakeDiscoveryBreadthGateway()
-        fencedGateway.collectionsHandler = { _, _ ->
+        gateway.collectionsHandler = { _, _ ->
             listOf(sampleCollection(id = "c1", containsTarget = false))
         }
-        fencedGateway.addCollectionItemHandler = { _, _ ->
+        gateway.addCollectionItemHandler = { _, _ ->
             started.complete(Unit)
             gate.await()
         }
-        val fenceSession = FakeSessionGateway()
-        val fencedViewModel = createViewModel(fencedGateway, fenceSession)
-        fencedViewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
-        val initial = fencedViewModel.uiState.awaitState {
+        viewModel.load(CollectionTargetKind.Item, "item-1", "Arrival")
+        val initial = viewModel.uiState.awaitState {
             it.state is AddToCollectionState.Loaded
         }
         val target = (initial.state as AddToCollectionState.Loaded).collections.single()
-        fencedViewModel.toggle(target)
+        viewModel.toggle(target)
         started.await()
-        assertTrue(fencedViewModel.uiState.value.busyCollectionIds.contains("c1"))
-        fenceSession.sessionState.value = testSession(userId = "user-2", username = "other")
-        fencedViewModel.uiState.awaitState {
+        assertTrue(viewModel.uiState.value.busyCollectionIds.contains("c1"))
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewModel.uiState.awaitState {
             it.target == null &&
                 it.state is AddToCollectionState.Loading
         }
         gate.complete(Unit)
-        fencedViewModel.uiState.awaitState { it.busyCollectionIds.isEmpty() }
-        assertNull(fencedViewModel.uiState.value.target)
-        assertFalse(fencedViewModel.uiState.value.collectionErrors.isNotEmpty())
-        assertNotNull(fencedGateway.collectionsCalls.first())
+        viewModel.uiState.awaitState { it.busyCollectionIds.isEmpty() }
+        assertNull(viewModel.uiState.value.target)
+        assertFalse(viewModel.uiState.value.collectionErrors.isNotEmpty())
+        assertNotNull(gateway.collectionsCalls.first())
     }
-
-    private fun createViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): AddToCollectionViewModel = AddToCollectionViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = DiscoveryBreadthMapper(
-            context,
-            DiscoveryContentMapper(context),
-            GenreLabels(context)
-        ),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
 }

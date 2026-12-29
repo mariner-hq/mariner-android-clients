@@ -702,7 +702,11 @@ M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
 People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
 source-compatible positional constructors; `SessionDiscoveryBreadthGateway`
 wraps them with account fencing, typed `MarinerError` mapping and a shared
-`DiscoveryBreadthGateway` seam. The collections membership probe enforces XOR
+`DiscoveryBreadthGateway` seam. Collections and smart playlists share
+`DiscoveryBreadthRequests`. It checks account and sign-in generation before
+dispatch, between dependent calls, before publishing and before handling
+expiry. Replacing a collection page read does not cancel independent writes.
+The collections membership probe enforces XOR
 between `contains_item_id` and `contains_show_id` before any request. Mobile
 feature packages are `favorites` (paged list, per-item unfavorite, ItemDetail
 favorite toggle), `collections` (overview with create/rename/delete, detail
@@ -889,7 +893,10 @@ the rail. TV tokens use custom
 token-styled focusable surfaces and remote D-pad/center/Back handling with
 explicit initial/fallback focus per screen/state, Account Back cancelling
 sign-out confirmation and Browse/Show/Season focus restoration; Compose for TV
-dependency is retained for platform compatibility. TV sign-in reserves the
+dependency is retained for platform compatibility. `TvLoginFocus` derives
+initial focus from the restored sign-in step. Editing intent stays in the
+composition so restoring focus does not reopen the keyboard.
+TV sign-in reserves the
 IME-safe viewport for the focused field, validation warning or error and
 Connect with token margins; when the keyboard leaves too little room, the
 measured server summary yields to that priority content and returns when the
@@ -1245,7 +1252,11 @@ stay fenced so clients from an earlier owner return no credentials. Sign-out
 and expiry clear the retained client before publishing signed-out state. A
 cancelled restore during `auth/me` validation retains the cached session that
 was already published, and a cancelled sign-in before persistence completes
-keeps the previous account. `SessionStore.signIn`
+keeps the previous account. Once the encrypted write returns, sign-in finishes
+remembering the address and publishing the new owner before propagating caller
+cancellation. Restore metadata applies only to the snapshot it validated, so
+a late response cannot overwrite a profile edit. A 401 still expires the
+same sign-in generation after a profile edit. `SessionStore.signIn`
 validates the address and credentials through `MarinerApiClient.login`,
 persists the session using Android Keystore AES-GCM ciphertext in DataStore,
 remembers the last successful server address as non-secret DataStore state,

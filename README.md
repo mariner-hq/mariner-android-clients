@@ -34,6 +34,13 @@ a title.
 On mobile, switching from burned-in subtitles to Off or a text track rebuilds
 the video stream at your current position so the old subtitles disappear.
 
+Signing back into the same account prevents delayed playlist previews and
+collection edits from affecting the new session. Restoring a saved session
+also preserves profile edits made while validation is in progress.
+
+On TV, restoring sign-in after choosing Change Server returns focus to the
+server address without reopening the keyboard.
+
 On phones and TV, clearing the server address during sign-in keeps it blank
 even if the remembered address finishes loading later.
 

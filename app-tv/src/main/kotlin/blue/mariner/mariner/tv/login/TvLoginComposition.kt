@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.login
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -15,18 +16,18 @@ import androidx.compose.ui.unit.Dp
 internal fun TvLoginComposition(
     layout: TvLoginLayout,
     viewportHeight: Dp,
-    centerVertically: Boolean,
-    brand: (@Composable () -> Unit)?,
     form: @Composable () -> Unit
 ) {
     Layout(
         modifier = Modifier.fillMaxWidth(),
         content = {
-            brand?.invoke()
+            if (!layout.imeVisible) {
+                TvLoginBrand(layout, Modifier.width(layout.brandColumnWidth))
+            }
             form()
         }
     ) { measurables, constraints ->
-        val brandPlaceable = if (brand != null) {
+        val brandPlaceable = if (!layout.imeVisible) {
             measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
         } else {
             null
@@ -76,7 +77,7 @@ internal fun TvLoginComposition(
             )
             layout(width, height) {
                 val innerHeight = (height - verticalPadding * 2).coerceAtLeast(0)
-                var y = verticalPadding + if (centerVertically) {
+                var y = verticalPadding + if (!layout.imeVisible) {
                     ((innerHeight - contentHeight) / 2).coerceAtLeast(0)
                 } else {
                     0
