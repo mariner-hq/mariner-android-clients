@@ -3,20 +3,20 @@ package blue.mariner.mariner.subtitles
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.PlaybackGateway
 import blue.mariner.mariner.playback.PlaybackSubtitleCandidate
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Loads tracks, searches providers, previews/downloads and deletes downloaded tracks. */
@@ -29,30 +29,17 @@ class SubtitleManagementViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(SubtitleManagementUiState())
     val uiState: StateFlow<SubtitleManagementUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-    private var generation: Long = 0L
-    private var currentItemId: String? = null
-    private var currentTitle: String = ""
-    private var started = false
-    private var listJob: Job? = null
-    private var searchJob: Job? = null
-    private var previewJob: Job? = null
-    private var downloadJob: Job? = null
-    private var deleteJob: Job? = null
-    private var listGeneration: Long = 0L
-    private var searchGeneration: Long = 0L
-    private var previewGeneration: Long = 0L
-    private var downloadGeneration: Long = 0L
-    private var deleteGeneration: Long = 0L
+    private enum class Request { Tracks, Search, Preview, Download, Delete }
+
+    private val jobs = mutableMapOf<Request, Job>()
+    private var owner = sessionGateway.currentSignOutFence()
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
+            sessionGateway.signOutFence.collect { account ->
+                if (account != owner) {
+                    owner = account
+                    reset(SubtitleManagementUiState())
                 }
             }
         }
@@ -60,428 +47,162 @@ class SubtitleManagementViewModel @Inject constructor(
 
     fun load(itemId: String, title: String) {
         if (itemId.isBlank()) return
-        if (started && itemId == currentItemId) {
-            if (title != currentTitle) {
-                currentTitle = title
-                mutableState.update { it.copy(title = title) }
-            }
+        if (itemId == uiState.value.itemId) {
+            mutableState.update { it.copy(title = title) }
             return
         }
-        currentItemId = itemId
-        currentTitle = title
-        started = true
-        generation += 1
-        cancelJobs()
-        mutableState.value = SubtitleManagementUiState(itemId = itemId, title = title)
-        loadTracks()
+        reset(SubtitleManagementUiState(itemId = itemId, title = title))
+        retryTracks()
     }
 
     fun retryTracks() {
-        if (currentItemId == null) return
-        loadTracks()
+        request(
+            Request.Tracks,
+            start = { copy(tracks = SubtitleTracksState.Loading) },
+            fetch = playbackGateway::subtitles,
+            success = { tracks ->
+                copy(tracks = SubtitleTracksState.Loaded(tracks.map { it.toTrackUi() }))
+            },
+            failure = { copy(tracks = SubtitleTracksState.Error(it)) }
+        )
     }
 
     fun search() {
-        val itemId = currentItemId ?: return
-        val account = observedAccount
-        val accountGeneration = generation
-        val operation = ++searchGeneration
-        searchJob?.cancel()
-        closePreviewInternal()
-        mutableState.update {
-            it.copy(
-                search = SubtitleSearchState.Loading,
-                downloadError = null,
-                downloadSucceeded = false
-            )
-        }
-        searchJob = viewModelScope.launch {
-            try {
-                val results = playbackGateway.searchSubtitles(itemId)
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        searchGeneration
-                    )
-                ) {
-                    return@launch
+        jobs.remove(Request.Preview)?.cancel()
+        request(
+            Request.Search,
+            start = {
+                copy(
+                    search = SubtitleSearchState.Loading,
+                    preview = SubtitlePreviewState.Closed,
+                    downloadError = null,
+                    downloadSucceeded = false
+                )
+            },
+            fetch = playbackGateway::searchSubtitles,
+            success = { candidates ->
+                val results = if (candidates.isEmpty()) {
+                    SubtitleSearchState.Empty
+                } else {
+                    SubtitleSearchState.Loaded(candidates)
                 }
-                mutableState.update {
-                    it.copy(
-                        search = if (results.isEmpty()) {
-                            SubtitleSearchState.Empty
-                        } else {
-                            SubtitleSearchState.Loaded(results)
-                        }
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        searchGeneration
-                    )
-                ) {
-                    handleUnauthorized()
-                }
-            } catch (error: MarinerError) {
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        searchGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(
-                        search = SubtitleSearchState.Error(errorMessages.subtitleMessage(error))
-                    )
-                }
-            }
-        }
+                copy(search = results)
+            },
+            failure = { copy(search = SubtitleSearchState.Error(it)) }
+        )
     }
 
     fun preview(candidate: PlaybackSubtitleCandidate) {
-        val itemId = currentItemId ?: return
-        val account = observedAccount
-        val accountGeneration = generation
-        val operation = ++previewGeneration
-        previewJob?.cancel()
-        mutableState.update {
-            it.copy(
-                preview = SubtitlePreviewState.Loading(candidate.key),
-                downloadError = null
-            )
-        }
-        previewJob = viewModelScope.launch {
-            try {
-                val raw = playbackGateway.previewSubtitle(itemId, candidate.toDownloadRequest())
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        previewGeneration
-                    )
-                ) {
-                    return@launch
-                }
+        val key = candidate.key
+        request(
+            Request.Preview,
+            start = { copy(preview = SubtitlePreviewState.Loading(key), downloadError = null) },
+            fetch = { playbackGateway.previewSubtitle(it, candidate.toDownloadRequest()) },
+            success = { raw ->
                 val formatted = SubtitlePreviewFormatter.format(raw)
-                mutableState.update {
-                    it.copy(
-                        preview = SubtitlePreviewState.Loaded(
-                            candidateKey = candidate.key,
-                            text = formatted.text,
-                            truncated = formatted.truncated
-                        )
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        previewGeneration
-                    )
-                ) {
-                    handleUnauthorized()
-                }
-            } catch (error: MarinerError) {
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        previewGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(
-                        preview = SubtitlePreviewState.Error(
-                            candidateKey = candidate.key,
-                            message = errorMessages.subtitleMessage(error)
-                        )
-                    )
-                }
-            }
-        }
+                copy(
+                    preview = SubtitlePreviewState.Loaded(key, formatted.text, formatted.truncated)
+                )
+            },
+            failure = { copy(preview = SubtitlePreviewState.Error(key, it)) }
+        )
     }
 
     fun closePreview() {
-        previewGeneration += 1
-        previewJob?.cancel()
-        previewJob = null
-        closePreviewInternal()
+        jobs.remove(Request.Preview)?.cancel()
+        mutableState.update { it.copy(preview = SubtitlePreviewState.Closed) }
     }
 
     fun download(candidate: PlaybackSubtitleCandidate) {
-        val itemId = currentItemId ?: return
-        if (mutableState.value.downloadingCandidateKey != null) return
-        if (mutableState.value.deletingTrackId != null) return
-        val account = observedAccount
-        val accountGeneration = generation
-        val operation = ++downloadGeneration
-        downloadJob?.cancel()
-        mutableState.update {
-            it.copy(
-                downloadingCandidateKey = candidate.key,
-                downloadError = null,
-                downloadSucceeded = false
-            )
-        }
-        downloadJob = viewModelScope.launch {
-            try {
-                playbackGateway.downloadSubtitle(itemId, candidate.toDownloadRequest())
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        downloadGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(downloadingCandidateKey = null, downloadSucceeded = true)
-                }
-                loadTracks()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        downloadGeneration
-                    )
-                ) {
-                    mutableState.update { it.copy(downloadingCandidateKey = null) }
-                    handleUnauthorized()
-                }
-            } catch (error: MarinerError) {
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        downloadGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(
-                        downloadingCandidateKey = null,
-                        downloadError = errorMessages.subtitleMessage(error)
-                    )
-                }
-            }
-        }
+        val state = uiState.value
+        if (state.downloadingCandidateKey != null || state.deletingTrackId != null) return
+        request(
+            Request.Download,
+            start = {
+                copy(
+                    downloadingCandidateKey = candidate.key,
+                    downloadError = null,
+                    downloadSucceeded = false
+                )
+            },
+            fetch = { playbackGateway.downloadSubtitle(it, candidate.toDownloadRequest()) },
+            success = { copy(downloadingCandidateKey = null, downloadSucceeded = true) },
+            failure = { copy(downloadingCandidateKey = null, downloadError = it) }
+        )
     }
 
     fun requestDelete(track: SubtitleTrackUi) {
-        if (!track.downloaded) return
-        if (mutableState.value.deletingTrackId != null) return
-        mutableState.update {
-            it.copy(pendingDeleteTrack = track, deleteError = null)
-        }
+        if (!track.downloaded || uiState.value.deletingTrackId != null) return
+        mutableState.update { it.copy(pendingDeleteTrack = track, deleteError = null) }
     }
 
     fun cancelDelete() {
-        if (mutableState.value.deletingTrackId != null) return
+        if (uiState.value.deletingTrackId != null) return
         mutableState.update { it.copy(pendingDeleteTrack = null, deleteError = null) }
     }
 
     fun confirmDelete() {
-        val itemId = currentItemId ?: return
-        val track = mutableState.value.pendingDeleteTrack ?: return
-        if (mutableState.value.deletingTrackId != null) return
-        val account = observedAccount
-        val accountGeneration = generation
-        val operation = ++deleteGeneration
-        mutableState.update {
-            it.copy(deletingTrackId = track.id, deleteError = null)
-        }
-        deleteJob?.cancel()
-        deleteJob = viewModelScope.launch {
-            try {
-                playbackGateway.deleteSubtitle(itemId, track.id)
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        deleteGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(
-                        deletingTrackId = null,
-                        pendingDeleteTrack = null,
-                        deleteError = null
-                    )
-                }
-                loadTracks()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        deleteGeneration
-                    )
-                ) {
-                    mutableState.update { it.copy(deletingTrackId = null) }
-                    handleUnauthorized()
-                }
+        val track = uiState.value.pendingDeleteTrack ?: return
+        if (uiState.value.deletingTrackId != null) return
+        request(
+            Request.Delete,
+            start = { copy(deletingTrackId = track.id, deleteError = null) },
+            fetch = { playbackGateway.deleteSubtitle(it, track.id) },
+            success = {
+                copy(deletingTrackId = null, pendingDeleteTrack = null, deleteError = null)
+            },
+            failure = { copy(deletingTrackId = null, deleteError = it) }
+        )
+    }
+
+    private fun reset(state: SubtitleManagementUiState) {
+        val previous = jobs.values.toList()
+        jobs.clear()
+        previous.forEach { it.cancel() }
+        mutableState.value = state
+    }
+
+    // Each operation owns its job until replaced, closed or reset. A gateway can
+    // still return after cancellation, so check ownership on both exit paths.
+    private fun <T> request(
+        kind: Request,
+        start: SubtitleManagementUiState.() -> SubtitleManagementUiState,
+        fetch: suspend (String) -> T,
+        success: SubtitleManagementUiState.(T) -> SubtitleManagementUiState,
+        failure: SubtitleManagementUiState.(String) -> SubtitleManagementUiState
+    ) {
+        val itemId = uiState.value.itemId
+        val account = owner ?: return
+        if (itemId.isEmpty() || account != sessionGateway.currentSignOutFence()) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            fun current() = isActive && account == sessionGateway.currentSignOutFence()
+            if (!current()) return@launch
+            val result = try {
+                fetch(itemId)
             } catch (error: MarinerError) {
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        deleteGeneration
-                    )
-                ) {
-                    return@launch
+                if (!current()) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    mutableState.update {
+                        when (kind) {
+                            Request.Download -> it.copy(downloadingCandidateKey = null)
+                            Request.Delete -> it.copy(deletingTrackId = null)
+                            else -> it
+                        }
+                    }
+                    if (current()) sessionGateway.expireIfCurrent(account)
+                } else {
+                    val message = errorMessages.subtitleMessage(error)
+                    mutableState.update { it.failure(message) }
                 }
-                mutableState.update {
-                    it.copy(
-                        deletingTrackId = null,
-                        deleteError = errorMessages.subtitleMessage(error)
-                    )
-                }
+                return@launch
             }
+            if (!current()) return@launch
+            mutableState.update { it.success(result) }
+            if ((kind == Request.Download || kind == Request.Delete) && current()) retryTracks()
         }
-    }
-
-    private fun loadTracks() {
-        val itemId = currentItemId ?: return
-        val account = observedAccount
-        val accountGeneration = generation
-        val operation = ++listGeneration
-        listJob?.cancel()
-        mutableState.update { it.copy(tracks = SubtitleTracksState.Loading) }
-        listJob = viewModelScope.launch {
-            try {
-                val tracks = playbackGateway.subtitles(itemId).map { it.toTrackUi() }
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        listGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update { it.copy(tracks = SubtitleTracksState.Loaded(tracks)) }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        listGeneration
-                    )
-                ) {
-                    handleUnauthorized()
-                }
-            } catch (error: MarinerError) {
-                if (!isOperationCurrent(
-                        account,
-                        accountGeneration,
-                        itemId,
-                        operation,
-                        listGeneration
-                    )
-                ) {
-                    return@launch
-                }
-                mutableState.update {
-                    it.copy(
-                        tracks = SubtitleTracksState.Error(errorMessages.subtitleMessage(error))
-                    )
-                }
-            }
-        }
-    }
-
-    private fun closePreviewInternal() {
-        mutableState.update { it.copy(preview = SubtitlePreviewState.Closed) }
-    }
-
-    private fun resetForSessionChange() {
-        generation += 1
-        currentItemId = null
-        currentTitle = ""
-        started = false
-        cancelJobs()
-        mutableState.value = SubtitleManagementUiState()
-    }
-
-    private fun cancelJobs() {
-        listGeneration += 1
-        searchGeneration += 1
-        previewGeneration += 1
-        downloadGeneration += 1
-        deleteGeneration += 1
-        listJob?.cancel()
-        listJob = null
-        searchJob?.cancel()
-        searchJob = null
-        previewJob?.cancel()
-        previewJob = null
-        downloadJob?.cancel()
-        downloadJob = null
-        deleteJob?.cancel()
-        deleteJob = null
-    }
-
-    private fun isOperationCurrent(
-        account: AccountIdentity?,
-        accountGeneration: Long,
-        itemId: String,
-        operation: Long,
-        operationGeneration: Long
-    ): Boolean {
-        if (account == null) return false
-        val activeAccount = sessionGateway.session.value?.let(AccountIdentity::from)
-        return activeAccount == account &&
-            accountGeneration == generation &&
-            currentItemId == itemId &&
-            operation == operationGeneration
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway already exposes the expiry notice.
-        }
+        // Main.immediate observers may start another request during publication.
+        jobs.put(kind, job)?.cancel()
+        mutableState.update(start)
+        job.start()
     }
 }

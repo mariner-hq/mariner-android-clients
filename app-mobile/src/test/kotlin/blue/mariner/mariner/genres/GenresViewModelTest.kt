@@ -1,85 +1,159 @@
 package blue.mariner.mariner.genres
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
-import blue.mariner.mariner.discovery.FakeSessionGateway
-import blue.mariner.mariner.discovery.GenreLabels
+import blue.mariner.mariner.discovery.DirectoryResponseGate
+import blue.mariner.mariner.discovery.DirectoryViewModelFixture
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleGenre
 import blue.mariner.mariner.discovery.sampleMediaEntry
 import blue.mariner.mariner.discovery.sampleShowEntry
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class GenresViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+internal class GenresViewModelTest : DirectoryViewModelFixture() {
+    private val genres by model { GenresViewModel(gateway, session, mapper, errors, context) }
+    private val detail by model { GenreDetailViewModel(gateway, session, mapper, errors, context) }
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    @Test
+    fun `same-user login rejects a late genre list expiry`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.genresHandler = {
+            gate.pause()
+            throw MarinerError.Unauthorized()
+        }
+        genres.load()
+        gate.awaitStart()
+        session.relogin()
+        gate.resume()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(GenresUiState(), genres.uiState.value)
+    }
+
+    @Test
+    fun `same-user login between metadata and titles prevents the stale item request`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.genreHandler = {
+            gate.pause()
+            sampleGenre(id = it)
+        }
+        detail.load("g1", "Old")
+        gate.awaitStart()
+        session.relogin()
+        gate.resume()
+        assertTrue(gateway.genreItemsCalls.isEmpty())
+        assertEquals(GenreDetailUiState(), detail.uiState.value)
+        detail.load("g1", "New")
+        assertEquals(listOf("g1", "g1"), gateway.genreCalls)
+        assertEquals("g1", gateway.genreItemsCalls.single().id)
+    }
+
+    @Test
+    fun `a new genre uses its own fallback title and cancels previous metadata`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.genreHandler = {
+            if (it == "g2") throw MarinerError.Server(404, "raw")
+            gate.pause()
+            sampleGenre(id = it)
+        }
+        detail.load("g1", "Old")
+        gate.awaitStart()
+        detail.load("g2", "New")
+        gate.resume()
+        assertEquals("New", detail.uiState.value.title)
+        assertTrue(detail.uiState.value.state is GenreDetailState.Error)
+        assertTrue(gateway.genreItemsCalls.isEmpty())
+    }
+
+    @Test
+    fun `same-user login during genre append drops late expiry`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.genreItemsHandler = { _, offset, _ ->
+            if (offset != 0L) {
+                gate.pause()
+                throw MarinerError.Unauthorized()
+            }
+            PaginatedLibraryEntries(
+                items = listOf(sampleMediaEntry(id = "m1")),
+                total = 2,
+                limit = 20
+            )
+        }
+        detail.load("g1", "Drama")
+        detail.loadMore()
+        gate.awaitStart()
+        detail.loadMore()
+        session.relogin()
+        gate.resume()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(GenreDetailUiState(), detail.uiState.value)
+        assertEquals(listOf(0L, 1L), gateway.genreItemsCalls.map { it.offset })
+        assertEquals(listOf("g1"), gateway.genreCalls)
+    }
+
+    @Test
+    fun `current genre item expiry clears the route and signed out retries do nothing`() = runTest {
+        gateway.genreItemsHandler = { _, _, _ -> throw MarinerError.Unauthorized() }
+        detail.load("g1", "Drama")
+        detail.retry()
+        genres.load()
+        assertEquals(1, session.unauthorizedCalls)
+        assertEquals(GenreDetailUiState(), detail.uiState.value)
+        assertEquals(listOf("g1"), gateway.genreCalls)
+        assertTrue(gateway.genresCalls.isEmpty())
+    }
 
     @Test
     fun `loads localized genres with refresh failure retry and unauthorized`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        var calls = 0
         gateway.genresHandler = {
-            calls += 1
-            when (calls) {
+            when (gateway.genresCalls.size) {
                 1 -> throw MarinerError.Server(500, "raw")
                 2 -> listOf(sampleGenre(key = "science_fiction", name = "Sci-Fi", itemCount = 2))
+                3 -> throw MarinerError.Server(500, "raw")
                 else -> throw MarinerError.Unauthorized()
             }
         }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
-        viewModel.load()
-        val failed = viewModel.uiState.awaitState { it.state is GenresState.Error }
+        genres.load()
+        val failed = genres.uiState.awaitState { it.state is GenresState.Error }
         assertEquals(
             context.getString(R.string.errors_requestFailed),
             (failed.state as GenresState.Error).message
         )
-        viewModel.retry()
-        val loaded = viewModel.uiState.awaitState { it.state is GenresState.Loaded }
+        genres.retry()
+        val loaded = genres.uiState.awaitState { it.state is GenresState.Loaded }
         val genre = (loaded.state as GenresState.Loaded).genres.single()
         assertEquals(context.getString(R.string.genres_scienceFiction), genre.label)
         assertEquals(context.getString(R.string.genres_itemCount, 2L), genre.itemCountLabel)
 
-        viewModel.refresh()
-        viewModel.uiState.awaitState { it.state is GenresState.Loading }
+        genres.refresh()
+        val retained = genres.uiState.value.state as GenresState.Loaded
+        assertEquals(listOf(genre), retained.genres)
+        assertEquals(context.getString(R.string.genres_refreshFailed), retained.refreshError)
+        assertEquals(false, retained.isRefreshing)
+        genres.refresh()
+        genres.uiState.awaitState { it.state is GenresState.Loading }
         assertEquals(1, session.unauthorizedCalls)
     }
 
     @Test
     fun `account switch clears genres`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.genresHandler = { listOf(sampleGenre()) }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
-        viewModel.load()
-        viewModel.uiState.awaitState { it.state is GenresState.Loaded }
+        genres.load()
+        genres.uiState.awaitState { it.state is GenresState.Loaded }
         session.sessionState.value = testSession(userId = "user-2", username = "other")
-        viewModel.uiState.awaitState { it.state is GenresState.Loading }
-        assertEquals(GenresState.Loading, viewModel.uiState.value.state)
+        genres.uiState.awaitState { it.state is GenresState.Loading }
+        assertEquals(GenresState.Loading, genres.uiState.value.state)
     }
 
     @Test
     fun `genre detail loads metadata paging and falls back to route title`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        gateway.genreHandler = { id -> sampleGenre(id = id, key = "drama", name = "Drama") }
         gateway.genreItemsHandler = { _, offset, _ ->
             when (offset) {
                 0L -> PaginatedLibraryEntries(
@@ -99,9 +173,8 @@ class GenresViewModelTest {
                 )
             }
         }
-        val viewModel = createGenreDetailViewModel(gateway)
-        viewModel.load("g1", "Route Name")
-        val loaded = viewModel.uiState.awaitState {
+        detail.load("g1", "Route Name")
+        val loaded = detail.uiState.awaitState {
             (it.state as? GenreDetailState.Loaded)?.entries?.size == 1
         }
         assertEquals(context.getString(R.string.genres_drama), loaded.title)
@@ -110,39 +183,37 @@ class GenresViewModelTest {
         assertTrue(page.hasMore)
         assertEquals(2, page.total)
 
-        viewModel.loadMore()
-        val more = viewModel.uiState.awaitState {
+        detail.loadMore()
+        val more = detail.uiState.awaitState {
             (it.state as? GenreDetailState.Loaded)?.hasMore == false
         }
         val morePage = more.state as GenreDetailState.Loaded
         assertEquals(listOf("m1", "s1"), morePage.entries.map { it.id })
         assertEquals(2, morePage.entries.size)
+        assertEquals(listOf("g1"), gateway.genreCalls)
+        assertEquals(listOf(0L, 1L), gateway.genreItemsCalls.map { it.offset })
+        assertTrue(gateway.genreItemsCalls.all { it.limit == 20L })
     }
 
     @Test
-    fun `genre detail error keeps route title and 401 account fence resets`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
+    fun `genre detail error keeps route title and account switch resets`() = runTest {
         gateway.genreHandler = { throw MarinerError.Server(404, "raw") }
-        val session = FakeSessionGateway()
-        val viewModel = createGenreDetailViewModel(gateway, session)
-        viewModel.load("g1", "Fallback")
-        val failed = viewModel.uiState.awaitState { it.state is GenreDetailState.Error }
+        detail.load("g1", "Fallback")
+        val failed = detail.uiState.awaitState { it.state is GenreDetailState.Error }
         assertEquals("Fallback", failed.title)
         assertTrue(failed.state is GenreDetailState.Error)
 
         gateway.genreHandler = { id -> sampleGenre(id = id) }
-        gateway.genreItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
-        viewModel.retry()
-        viewModel.uiState.awaitState { it.state is GenreDetailState.Loaded }
+        detail.retry()
+        detail.uiState.awaitState { it.state is GenreDetailState.Loaded }
         session.sessionState.value = testSession(userId = "user-2", username = "other")
-        viewModel.uiState.awaitState { it.state is GenreDetailState.Loading }
-        assertEquals("", viewModel.uiState.value.genreId)
+        detail.uiState.awaitState { it.state is GenreDetailState.Loading }
+        assertEquals("", detail.uiState.value.genreId)
+    }
 
-        val loadMoreGateway = FakeDiscoveryBreadthGateway()
-        loadMoreGateway.genreHandler = { id -> sampleGenre(id = id) }
-        var loads = 0
-        loadMoreGateway.genreItemsHandler = { _, offset, _ ->
-            loads += 1
+    @Test
+    fun `genre append failure keeps the first page`() = runTest {
+        gateway.genreItemsHandler = { _, offset, _ ->
             if (offset == 0L) {
                 PaginatedLibraryEntries(
                     items = listOf(sampleMediaEntry(id = "m1")),
@@ -154,28 +225,24 @@ class GenresViewModelTest {
                 throw MarinerError.Network(java.io.IOException("offline"))
             }
         }
-        val moreViewModel = createGenreDetailViewModel(loadMoreGateway)
-        moreViewModel.load("g1", "Drama")
-        moreViewModel.uiState.awaitState {
+        detail.load("g1", "Drama")
+        detail.uiState.awaitState {
             (it.state as? GenreDetailState.Loaded)?.hasMore == true
         }
-        moreViewModel.loadMore()
-        val moreFailed = moreViewModel.uiState.awaitState {
+        detail.loadMore()
+        val moreFailed = detail.uiState.awaitState {
             (it.state as? GenreDetailState.Loaded)?.loadMoreError != null
         }
         assertTrue(
             (moreFailed.state as GenreDetailState.Loaded).loadMoreError.orEmpty().isNotBlank()
         )
-        assertEquals(2, loads)
+        assertEquals(2, gateway.genreItemsCalls.size)
     }
 
     @Test
     fun `genre detail refresh failure while load more is in flight clears loading flags`() =
         runTest {
-            val gateway = FakeDiscoveryBreadthGateway()
-            gateway.genreHandler = { id -> sampleGenre(id = id) }
-            val loadMoreStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val loadMoreGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val loadMoreGate = DirectoryResponseGate()
             var calls = 0
             gateway.genreItemsHandler = { _, offset, _ ->
                 calls += 1
@@ -187,8 +254,7 @@ class GenresViewModelTest {
                         limit = 0
                     )
                     calls == 2 -> {
-                        loadMoreStarted.complete(Unit)
-                        loadMoreGate.await()
+                        loadMoreGate.pause()
                         PaginatedLibraryEntries()
                     }
                     else -> {
@@ -197,19 +263,18 @@ class GenresViewModelTest {
                     }
                 }
             }
-            val viewModel = createGenreDetailViewModel(gateway)
-            viewModel.load("g1", "Drama")
-            viewModel.uiState.awaitState {
+            detail.load("g1", "Drama")
+            detail.uiState.awaitState {
                 (it.state as? GenreDetailState.Loaded)?.hasMore == true
             }
-            viewModel.loadMore()
-            loadMoreStarted.await()
+            detail.loadMore()
+            loadMoreGate.awaitStart()
             assertTrue(
-                (viewModel.uiState.value.state as GenreDetailState.Loaded).isLoadingMore
+                (detail.uiState.value.state as GenreDetailState.Loaded).isLoadingMore
             )
 
-            viewModel.refresh()
-            val failed = viewModel.uiState.awaitState {
+            detail.refresh()
+            val failed = detail.uiState.awaitState {
                 (it.state as? GenreDetailState.Loaded)?.refreshError != null
             }
             val loaded = failed.state as GenreDetailState.Loaded
@@ -217,34 +282,7 @@ class GenresViewModelTest {
             assertEquals(false, loaded.isLoadingMore)
             assertEquals(null, loaded.loadMoreError)
             assertEquals(listOf("m1"), loaded.entries.map { it.id })
-            loadMoreGate.complete(Unit)
+            loadMoreGate.resume()
+            assertEquals(failed, detail.uiState.value)
         }
-
-    private fun createViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): GenresViewModel = GenresViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = mapper(),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
-
-    private fun createGenreDetailViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): GenreDetailViewModel = GenreDetailViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = mapper(),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
-
-    private fun mapper(): DiscoveryBreadthMapper = DiscoveryBreadthMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
-    )
 }

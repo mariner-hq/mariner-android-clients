@@ -2,7 +2,6 @@ package blue.mariner.mariner.core.api
 
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,10 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerExtrasMediaRequestTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
-
     @Test
     fun `subtitle request resolves scoped absolute url and serves webvtt`() {
         MockWebServer().use { server ->
@@ -28,16 +23,14 @@ class PlayerExtrasMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val request = resolver.subtitleRequest("item/1", "track/1")
 
             assertEquals(
                 server.url("/mariner/api/v1/items/item%2F1/subtitles/track%2F1").toString(),
                 request.urlString
             )
-            assertEquals("Bearer session-token", request.header("Authorization"))
-            assertEquals("device-token", request.header("X-Mariner-Device"))
-            assertEquals("fr-CA", request.header("Accept-Language"))
+            request.assertScopedHeaders()
 
             resolver.mediaHttpClient().newCall(requestBuilder(request).build())
                 .execute()
@@ -51,9 +44,7 @@ class PlayerExtrasMediaRequestTest {
 
             val recorded = server.takeRequest()
             assertEquals("/mariner/api/v1/items/item%2F1/subtitles/track%2F1", recorded.target)
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            recorded.assertScopedHeaders()
         }
     }
 
@@ -69,16 +60,14 @@ class PlayerExtrasMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val request = resolver.trickplaySpriteRequest("item/1")
 
             assertEquals(
                 server.url("/mariner/api/v1/items/item%2F1/trickplay/sprite.jpg").toString(),
                 request.urlString
             )
-            assertEquals("Bearer session-token", request.header("Authorization"))
-            assertEquals("device-token", request.header("X-Mariner-Device"))
-            assertEquals("fr-CA", request.header("Accept-Language"))
+            request.assertScopedHeaders()
 
             resolver.mediaHttpClient().newCall(requestBuilder(request).build())
                 .execute()
@@ -91,9 +80,7 @@ class PlayerExtrasMediaRequestTest {
 
             val recorded = server.takeRequest()
             assertEquals("/mariner/api/v1/items/item%2F1/trickplay/sprite.jpg", recorded.target)
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            recorded.assertScopedHeaders()
 
             val manifestUrl = "/api/v1/items/item-1/trickplay/sprite.jpg"
             val fromManifest = resolver.resolve(manifestUrl)
@@ -124,7 +111,7 @@ class PlayerExtrasMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val sprite = resolver.trickplaySpriteRequest("item-1")
             val subtitle = resolver.subtitleRequest("item-1", "track-1")
             val http = resolver.mediaHttpClient()
@@ -179,7 +166,7 @@ class PlayerExtrasMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/").toString())
+            val resolver = mediaResolver(server.url("/").toString())
             val http = resolver.mediaHttpClient()
 
             http.newCall(requestBuilder(resolver.subtitleRequest("item-1", "track-1")).build())
@@ -234,7 +221,7 @@ class PlayerExtrasMediaRequestTest {
                         .body("sprite")
                         .build()
                 )
-                val resolver = resolver(allowed.url("/mariner/").toString())
+                val resolver = mediaResolver(allowed.url("/mariner/").toString())
                 val http = resolver.mediaHttpClient()
 
                 http.newCall(
@@ -252,22 +239,16 @@ class PlayerExtrasMediaRequestTest {
 
                 val first = allowed.takeRequest()
                 assertEquals("/mariner/api/v1/items/item-1/subtitles/track-1", first.target)
-                assertEquals("Bearer session-token", first.headers["Authorization"])
-                assertEquals("device-token", first.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", first.headers["Accept-Language"])
+                first.assertScopedHeaders()
                 val redirectedSubtitle = other.takeRequest()
                 assertEquals("/subtitles/track.vtt", redirectedSubtitle.target)
-                assertNull(redirectedSubtitle.headers["Authorization"])
-                assertNull(redirectedSubtitle.headers["X-Mariner-Device"])
-                assertNull(redirectedSubtitle.headers["Accept-Language"])
+                redirectedSubtitle.assertNoScopedHeaders()
                 val third = allowed.takeRequest()
                 assertEquals("/mariner/api/v1/items/item-1/trickplay/sprite.jpg", third.target)
                 assertEquals("Bearer session-token", third.headers["Authorization"])
                 val redirectedSprite = allowed.takeRequest()
                 assertEquals("/other/sprite.jpg", redirectedSprite.target)
-                assertNull(redirectedSprite.headers["Authorization"])
-                assertNull(redirectedSprite.headers["X-Mariner-Device"])
-                assertNull(redirectedSprite.headers["Accept-Language"])
+                redirectedSprite.assertNoScopedHeaders()
 
                 val crossOrigin = resolver.resolve(
                     other.url("/api/v1/items/item-1/trickplay/sprite.jpg").toString()
@@ -290,7 +271,7 @@ class PlayerExtrasMediaRequestTest {
 
     @Test
     fun `player extras media requests redact header values from text`() {
-        val resolver = resolver("https://media.example.com/mariner/")
+        val resolver = mediaResolver("https://media.example.com/mariner/")
         val subtitle = resolver.subtitleRequest("item-1", "track-1")
         val sprite = resolver.trickplaySpriteRequest("item-1")
 
@@ -310,7 +291,7 @@ class PlayerExtrasMediaRequestTest {
             server.start()
             val client = MarinerApiClient(
                 server.url("/mariner/").toString(),
-                credentials = credentials,
+                credentials = sessionCredentials,
                 languageProvider = { "ar-SA" }
             )
 
@@ -332,7 +313,7 @@ class PlayerExtrasMediaRequestTest {
             assertEquals("ar-SA", sprite.header("Accept-Language"))
         }
 
-        val resolver = resolver("https://media.example.com/mariner/")
+        val resolver = mediaResolver("https://media.example.com/mariner/")
         listOf("", "..", "../secret", "a\\b", "a%2Fb").forEach { unsafe ->
             listOf(
                 runCatching { resolver.subtitleRequest(unsafe, "track-1") }.exceptionOrNull(),
@@ -345,17 +326,5 @@ class PlayerExtrasMediaRequestTest {
                 )
             }
         }
-    }
-
-    private fun resolver(baseUrl: String): MediaRequestResolver = MediaRequestResolver(
-        baseUrl = baseUrl,
-        credentials = credentials,
-        languageProvider = { "fr-CA" }
-    )
-
-    private fun requestBuilder(request: MediaRequest): Request.Builder {
-        val builder = Request.Builder().url(request.url).get()
-        request.headers.forEach { (name, value) -> builder.header(name, value) }
-        return builder
     }
 }

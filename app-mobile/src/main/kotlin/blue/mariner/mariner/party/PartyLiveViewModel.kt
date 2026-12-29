@@ -11,13 +11,10 @@ import blue.mariner.mariner.core.playback.party.PartyRoomEvent
 import blue.mariner.mariner.core.playback.party.PartyRoomState
 import blue.mariner.mariner.core.playback.party.PartyRoomUpdate
 import blue.mariner.mariner.core.playback.party.PartySeekHold
-import blue.mariner.mariner.core.playback.party.PartyTimebase
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.PlaybackEngine
 import blue.mariner.mariner.playback.PlaybackTicker
 import blue.mariner.mariner.preferences.PlaybackPreferencesSource
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -50,8 +47,8 @@ class PartyLiveViewModel @Inject constructor(
 
     internal val playbackEngine: PlaybackEngine get() = engine
 
-    internal var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    internal var owner = sessionGateway.partyOwner()
+        private set
     internal var partyId: String = ""
     internal var generation: Long = 0L
     internal var closed = false
@@ -59,45 +56,33 @@ class PartyLiveViewModel @Inject constructor(
     internal var loadedParty = false
     internal var unauthorizedRouted = false
     internal var loadJob: Job? = null
-    internal var foregroundJob: Job? = null
+    internal var resyncJob: Job? = null
     internal var attachJob: Job? = null
-    internal var sessionRecoveryJob: Job? = null
     internal var seekHoldJob: Job? = null
     internal var roomState = PartyRoomState()
     internal var roomStream: PartyRoomStream? = null
     internal var chatManager: PartyChatManager? = null
     internal var subtitleController: PartySharedSubtitleController? = null
-    internal var attachedSessionId: String? = null
-    internal var attachingSessionId: String? = null
-    internal var attachedTimebase: PartyTimebase? = null
-    internal var hasPreparedItem = false
+    internal var attachment: PartyLiveAttachment? = null
+    internal val prepared: PartyLiveAttachment.Prepared?
+        get() = attachment as? PartyLiveAttachment.Prepared
     internal var engineReady = false
     internal var engineBuffering = false
-    internal var engineEnded = false
     internal var endedSessionId: String? = null
-    internal var loadCancelledByBackground = false
-    internal var pendingControlCount = 0
-    internal var actionError: String? = null
     internal var viewerId: String = ""
     internal var seekHold: PartySeekHold? = null
-    internal var authoritativePosition = 0.0
-    internal var authoritativePlaying = false
-    internal var authoritativeObservedAt = 0L
-    internal var authoritativeSet = false
+    internal var observation: PartyTransportObservation? = null
 
     init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
+        sessionGateway.observePartyOwner(viewModelScope) { current ->
+            if (owner != current) {
+                owner = current
+                resetForSessionChange()
             }
         }
         viewModelScope.launch {
             engine.events.collect { event ->
-                if (!closed && loadedParty) handleEngineEvent(event)
+                if (!closed && isCurrentAccount()) handleEngineEvent(event)
             }
         }
         viewModelScope.launch {
@@ -107,7 +92,7 @@ class PartyLiveViewModel @Inject constructor(
         }
         viewModelScope.launch {
             preferencesSource.playbackPreferences.collect { preferences ->
-                if (!closed && hasPreparedItem) {
+                if (!closed && prepared != null) {
                     engine.setVolume(preferences.volumeFraction)
                 }
             }
@@ -115,25 +100,21 @@ class PartyLiveViewModel @Inject constructor(
     }
 
     fun load(newPartyId: String) {
-        if (newPartyId.isBlank() || closed) return
+        if (newPartyId.isBlank() || !isCurrent(generation)) return
         val operation = ++generation
-        teardownResources(releaseChat = true)
+        teardownResources()
         unauthorizedRouted = false
         backgrounded = false
-        loadedParty = false
-        loadCancelledByBackground = false
         partyId = newPartyId
         viewerId = sessionGateway.session.value?.userId.orEmpty()
         roomState = PartyRoomState()
-        seekHold = null
-        clearSeekHold()
-        resetPlaybackFields()
         mutableState.value = PartyLiveUiState(
             partyId = newPartyId,
             viewerId = viewerId,
             phase = PartyLivePhase.Loading
         )
         loadJob = viewModelScope.launch {
+            if (!isCurrent(operation)) return@launch
             try {
                 val detail = partyGateway.party(newPartyId)
                 if (!isCurrent(operation)) return@launch
@@ -156,19 +137,18 @@ class PartyLiveViewModel @Inject constructor(
         }
     }
 
-    private suspend fun onPartyLoaded(detail: PartyDetail, operation: Long) {
+    private fun onPartyLoaded(detail: PartyDetail, operation: Long) {
         if (backgrounded || !isCurrent(operation)) return
         viewerId = sessionGateway.session.value?.userId ?: viewerId
         roomState = PartyRoomState(detail)
         updateDetail(detail)
-        chatManager?.dispose()
         val chat = PartyChatManager(
             partyId = partyId,
             gateway = partyGateway,
             sleeper = sleeper,
             clock = { clock.nowMillis() },
             scope = viewModelScope,
-            onUnauthorized = { routeUnauthorized(generation) },
+            onUnauthorized = { routeUnauthorized(operation) },
             onChanged = { chatState -> mutableState.update { it.copy(chat = chatState) } }
         )
         chat.absorbHistory(detail.recentChat)
@@ -181,7 +161,7 @@ class PartyLiveViewModel @Inject constructor(
             onChanged = { subtitleState ->
                 mutableState.update { it.copy(subtitles = subtitleState) }
             },
-            onUnauthorized = { routeUnauthorized(generation) },
+            onUnauthorized = { routeUnauthorized(operation) },
             sendControl = { action -> sendControlAction(action) }
         )
         subtitleController = subtitles
@@ -239,17 +219,13 @@ class PartyLiveViewModel @Inject constructor(
                 if (event is PartyRoomEvent.Chat) {
                     chatManager?.receive(event.message)
                 }
-                val transport = update.detail.transport
-                if (transport !=
-                    null
-                ) {
-                    applyTransport(transport, update.detail.durationSeconds, activeGeneration)
+                update.detail.transport?.let {
+                    applyTransport(it, update.detail.durationSeconds, activeGeneration)
                 }
                 publish()
             }
             is PartyRoomUpdate.AccessLost -> onAccessLost(update.detail)
             is PartyRoomUpdate.Ended -> {
-                stopRoomStream()
                 val reason = (event as? PartyRoomEvent.Ended)?.end?.reason
                 endRoom(PartyLivePhase.Ended(reason))
             }
@@ -267,7 +243,6 @@ class PartyLiveViewModel @Inject constructor(
             is PartyRoomUpdate.Applied -> {
                 updateDetail(update.detail)
                 chatManager?.absorbBackfill(fresh.recentChat)
-                subtitleController?.observeSharedTrack(update.detail.sharedSubtitleTrackId)
                 update.detail.transport?.let {
                     applyTransport(it, update.detail.durationSeconds, generation)
                 }
@@ -279,7 +254,6 @@ class PartyLiveViewModel @Inject constructor(
 
     internal fun onAccessLost(detail: PartyDetail?) {
         if (closed) return
-        stopRoomStream()
         if (detail != null) updateDetail(detail)
         endRoom(
             PartyLivePhase.Failed(context.getString(R.string.party_notAMember), canRetry = false)
@@ -288,11 +262,11 @@ class PartyLiveViewModel @Inject constructor(
 
     private fun onRoomRemoved() {
         if (closed) return
-        stopRoomStream()
         endRoom(PartyLivePhase.Ended(PartyEndReason.ItemCompleted))
     }
 
     internal fun endRoom(phase: PartyLivePhase) {
+        cancelResync()
         clearSeekHold()
         stopRoomStream()
         releasePlayer()
@@ -337,21 +311,20 @@ class PartyLiveViewModel @Inject constructor(
     }
 
     fun selectSharedSubtitle(trackId: String) {
-        if (isTerminalPhase() || pendingControlCount > 0) return
+        if (isTerminalPhase() || mutableState.value.controlPending) return
         val duration = resolveDuration()
         viewModelScope.launch { subtitleController?.selectTrack(trackId, duration) }
     }
 
     fun clearSharedSubtitle() {
-        if (isTerminalPhase() || pendingControlCount > 0) return
+        if (isTerminalPhase() || mutableState.value.controlPending) return
         val duration = resolveDuration()
         viewModelScope.launch { subtitleController?.clear(duration) }
     }
 
     private fun resetForSessionChange() {
         generation += 1
-        teardownResources(releaseChat = true)
-        loadedParty = false
+        teardownResources()
         partyId = ""
         viewerId = ""
         unauthorizedRouted = false
@@ -362,48 +335,29 @@ class PartyLiveViewModel @Inject constructor(
         chatManager?.prune(nowSeconds())
         val hold = seekHold
         if (hold != null && hold.isExpired(nowSeconds())) clearSeekHold(hold)
-        if (!engineEnded && attachedSessionId != null) {
+        val session = prepared
+        if (endedSessionId == null && session != null) {
             val duration = resolveDuration()
             val content = playerContentSeconds()
             if (duration > 0.0 && content != null && content >= duration) {
-                markSessionEnded(attachedSessionId, pausePlayback = true)
+                markSessionEnded(session.sessionId, pausePlayback = true)
             }
         }
         publish()
     }
 
     internal fun routeUnauthorized(operation: Long) {
-        if (closed || unauthorizedRouted || operation != generation) return
+        if (unauthorizedRouted || !isCurrent(operation)) return
+        val origin = owner ?: return
         unauthorizedRouted = true
-        stopRoomStream()
-        releasePlayer()
-        clearSeekHold()
-        setPhase(
-            PartyLivePhase.Failed(
-                errorMessages.partyMessage(MarinerError.Unauthorized()),
-                canRetry = false
-            )
-        )
-        publish()
-        viewModelScope.launch {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
+        failWith(errorMessages.partyMessage(MarinerError.Unauthorized()), retryable = false)
+        viewModelScope.launch { sessionGateway.expirePartyOwner(origin) }
     }
 
     internal fun isCurrent(operation: Long): Boolean =
         operation == generation && !closed && isCurrentAccount()
 
-    private fun isCurrentAccount(): Boolean {
-        val account = observedAccount ?: return false
-        val active = sessionGateway.session.value?.let(AccountIdentity::from) ?: return false
-        return active == account
-    }
+    private fun isCurrentAccount(): Boolean = owner != null && owner == sessionGateway.partyOwner()
 
     internal fun setPhase(phase: PartyLivePhase) {
         mutableState.update { it.copy(phase = phase) }
@@ -411,7 +365,7 @@ class PartyLiveViewModel @Inject constructor(
 
     override fun onCleared() {
         if (!closed) {
-            teardownResources(releaseChat = true)
+            teardownResources()
             closed = true
         }
     }

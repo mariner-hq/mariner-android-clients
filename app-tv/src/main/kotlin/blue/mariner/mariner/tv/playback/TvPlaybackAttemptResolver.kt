@@ -21,14 +21,13 @@ internal class TvPlaybackAttemptResolver(
 ) {
     suspend fun resolveFresh(
         itemId: String,
-        startAtZero: Boolean = false,
         fixedStartMs: Long? = null,
         isCurrent: () -> Boolean
     ): TvResolvedPlayback? {
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val probe = info.toTvPlaybackProbeSummary()
-        val savedState = if (startAtZero || fixedStartMs != null) {
+        val savedState = if (fixedStartMs != null) {
             null
         } else {
             gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
@@ -37,19 +36,17 @@ internal class TvPlaybackAttemptResolver(
         val durationSeconds = probe.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?: savedState?.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
-        val resumeSeconds = when {
-            startAtZero -> 0.0
-            fixedStartMs != null -> fixedStartMs.coerceAtLeast(0L) / 1000.0
-            else -> PlaybackPlanner.resumePosition(
+        val resumeMs = fixedStartMs ?: (
+            PlaybackPlanner.resumePosition(
                 positionSeconds = savedState?.positionSeconds ?: 0.0,
                 completed = savedState?.completed ?: false,
                 knownDurationSeconds = durationSeconds
-            )
-        }
+            ) * 1000.0
+            ).toLong()
         return TvResolvedPlayback(
             probe = probe,
             plan = PlaybackPlanner.plan(probe, capabilities),
-            resumeMs = (resumeSeconds * 1000.0).toLong().coerceAtLeast(0L),
+            resumeMs = resumeMs.coerceAtLeast(0L),
             knownDurationMs = ((durationSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
         )
     }

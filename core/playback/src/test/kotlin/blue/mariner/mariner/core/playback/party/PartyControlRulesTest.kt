@@ -8,20 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PartyControlRulesTest {
-    private fun track(
-        id: String,
-        itemId: String = "i1",
-        format: String = "hdmv_pgs_subtitle",
-        servable: Boolean = false,
-        burnable: Boolean = true
-    ) = PlaybackSubtitleTrack(
-        id = id,
-        mediaItemId = itemId,
-        format = format,
-        servable = servable,
-        burnable = burnable
-    )
-
     @Test
     fun `control actions expose verified wire action names and validation`() {
         assertEquals("play", PartyControlAction.Play.wireAction)
@@ -88,56 +74,23 @@ class PartyControlRulesTest {
     @Test
     fun `seek planning mirrors server in-window and re-mint rules`() {
         val session = PartySessionInfo(sessionId = "s1", sessionStartSeconds = 100.0)
-        assertEquals(
-            PartySeekPlan.InWindow(100.0),
-            PartyControlRules.planSeek(99.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.InWindow(155.0),
-            PartyControlRules.planSeek(155.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.ReMint(90.0),
-            PartyControlRules.planSeek(90.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.ReMint(156.0),
-            PartyControlRules.planSeek(156.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.ReMint(0.0),
-            PartyControlRules.planSeek(-20.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.ReMint(299.0),
-            PartyControlRules.planSeek(500.0, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.ReMint(299.0),
-            PartyControlRules.planSeek(299.8, session, 150.0, 300.0)
-        )
-        assertEquals(
-            PartySeekPlan.InWindow(120.0),
-            PartyControlRules.planSeek(120.0, session, 150.0, 300.0)
-        )
+        fun seek(target: Double) = PartyControlRules.planSeek(target, session, 150.0, 300.0)
+
+        assertEquals(PartySeekPlan.InWindow(100.0), seek(99.0))
+        assertEquals(PartySeekPlan.InWindow(155.0), seek(155.0))
+        assertEquals(PartySeekPlan.ReMint(90.0), seek(90.0))
+        assertEquals(PartySeekPlan.ReMint(156.0), seek(156.0))
+        assertEquals(PartySeekPlan.ReMint(0.0), seek(-20.0))
+        assertEquals(PartySeekPlan.ReMint(299.0), seek(500.0))
+        assertEquals(PartySeekPlan.ReMint(299.0), seek(299.8))
+        assertEquals(PartySeekPlan.InWindow(120.0), seek(120.0))
+
+        val initial = PartySessionInfo("s2", 0.0)
         assertEquals(
             PartySeekPlan.InWindow(4.0),
-            PartyControlRules.planSeek(
-                4.0,
-                PartySessionInfo("s2", 0.0),
-                currentPositionSeconds = 0.0,
-                durationSeconds = 0.0
-            )
+            PartyControlRules.planSeek(4.0, initial, 0.0, 0.0)
         )
-        assertEquals(
-            PartySeekPlan.ReMint(6.0),
-            PartyControlRules.planSeek(
-                6.0,
-                PartySessionInfo("s2", 0.0),
-                currentPositionSeconds = 0.0,
-                durationSeconds = 0.0
-            )
-        )
+        assertEquals(PartySeekPlan.ReMint(6.0), PartyControlRules.planSeek(6.0, initial, 0.0, 0.0))
         assertEquals(
             PartySeekPlan.ReMint(0.0),
             PartyControlRules.planSeek(-5.0, session, 150.0, 0.0)
@@ -180,11 +133,17 @@ class PartyControlRulesTest {
 
     @Test
     fun `shared subtitles allow only verified burnable bitmap tracks for the item`() {
-        val valid = track("t-valid")
-        val text = track("t-text", format = "subrip", servable = true, burnable = false)
-        val notBurnable = track("t-noburn", burnable = false)
-        val otherItem = track("t-other", itemId = "i2")
-        val notImage = track("t-not-image", format = "ass", burnable = false)
+        val valid = PlaybackSubtitleTrack(
+            id = "t-valid",
+            mediaItemId = "i1",
+            format = "hdmv_pgs_subtitle",
+            servable = false,
+            burnable = true
+        )
+        val text = valid.copy(id = "t-text", format = "subrip", servable = true, burnable = false)
+        val notBurnable = valid.copy(id = "t-noburn", burnable = false)
+        val otherItem = valid.copy(id = "t-other", mediaItemId = "i2")
+        val notImage = valid.copy(id = "t-not-image", format = "ass", burnable = false)
         val tracks = listOf(valid, text, notBurnable, otherItem, notImage)
 
         assertEquals(

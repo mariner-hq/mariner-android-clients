@@ -27,9 +27,10 @@ class PartyNavigationTest {
         first.navigate(live)
 
         val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
+        assertEquals(PrimaryDestination.Library, restored.uiState.value.selected)
         assertEquals(
             listOf(
-                DiscoveryDestination.Home,
+                DiscoveryDestination.Library,
                 DiscoveryDestination.Parties,
                 lobby,
                 live

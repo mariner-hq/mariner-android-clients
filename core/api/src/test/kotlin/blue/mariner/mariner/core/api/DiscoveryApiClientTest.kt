@@ -1,33 +1,20 @@
 package blue.mariner.mariner.core.api
 
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiscoveryApiClientTest {
-    private val json = Json { ignoreUnknownKeys = true }
-
     @Test
-    fun `browse posts the request shape and decodes a paginated page`() = runTest {
-        MockWebServer().use { server ->
+    fun `browse posts the request shape and decodes a paginated page`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(jsonResponse(200, fixture("PaginatedLibraryEntries")))
-            server.start()
-            val client = client(server)
 
             val page = client.browse(
                 BrowseRequest(
@@ -39,16 +26,13 @@ class DiscoveryApiClientTest {
                 )
             )
 
-            val request = server.takeRequest()
-            assertEquals("POST", request.method)
-            assertEquals("/api/v1/browse", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
+            val request = server.expectRequest("POST", "/api/v1/browse")
+            request.assertAuthenticated()
             assertEquals(
                 "application/json",
                 request.headers["Content-Type"]?.substringBefore(';')
             )
-            val body = json.parseToJsonElement(checkNotNull(request.body).utf8()).jsonObject
+            val body = request.jsonBody()
             val scope = body.getValue("scope").jsonObject
             assertEquals("library", scope.getValue("kind").jsonPrimitive.content)
             assertEquals("library-1", scope.getValue("id").jsonPrimitive.content)
@@ -67,46 +51,37 @@ class DiscoveryApiClientTest {
             assertEquals(20L, page.limit)
             assertEquals("next-cursor", page.nextCursor)
         }
+
+    @Test
+    fun `browse omits unset optional request fields`() = apiTest(::defaultLocaleClient) {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body("""{"items":[],"total":0,"offset":0,"limit":20}""")
+                .build()
+        )
+
+        val page = client.browse(BrowseRequest(scope = BrowseScope(kind = "all")))
+
+        val request = server.takeRequest()
+        val body = request.jsonBody()
+        assertEquals(setOf("scope"), body.keys)
+        val scope = body.getValue("scope").jsonObject
+        assertEquals(setOf("kind"), scope.keys)
+        assertEquals("all", scope.getValue("kind").jsonPrimitive.content)
+        assertTrue(page.items.isEmpty())
+        assertNull(page.nextCursor)
     }
 
     @Test
-    fun `browse omits unset optional request fields`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .addHeader("Content-Type", "application/json")
-                    .body("""{"items":[],"total":0,"offset":0,"limit":20}""")
-                    .build()
-            )
-            server.start()
-            val client = client(server)
-
-            val page = client.browse(BrowseRequest(scope = BrowseScope(kind = "all")))
-
-            val request = server.takeRequest()
-            val body = json.parseToJsonElement(checkNotNull(request.body).utf8()).jsonObject
-            assertEquals(setOf("scope"), body.keys)
-            val scope = body.getValue("scope").jsonObject
-            assertEquals(setOf("kind"), scope.keys)
-            assertEquals("all", scope.getValue("kind").jsonPrimitive.content)
-            assertTrue(page.items.isEmpty())
-            assertNull(page.nextCursor)
-        }
-    }
-
-    @Test
-    fun `item sends an escaped path and decodes detail metadata`() = runTest {
-        MockWebServer().use { server ->
+    fun `item sends an escaped path and decodes detail metadata`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(jsonResponse(200, fixture("ItemDetail")))
-            server.start()
-            val client = client(server)
 
             val detail = client.item("item-1")
 
-            val request = server.takeRequest()
-            assertEquals("GET", request.method)
-            assertEquals("/api/v1/items/item-1", request.target)
+            val request = server.expectRequest("GET", "/api/v1/items/item-1")
             assertEquals("Bearer session-token", request.headers["Authorization"])
             assertEquals("item-1", detail.id)
             assertEquals("library-1", detail.libraryId)
@@ -128,14 +103,10 @@ class DiscoveryApiClientTest {
 
             assertEquals("/api/v1/items/a%2Fb%3Fc", server.takeRequest().target)
         }
-    }
 
     @Test
-    fun `parameterized reads reject traversal ids before sending a request`() = runTest {
-        MockWebServer().use { server ->
-            server.start()
-            val client = client(server)
-
+    fun `parameterized reads reject traversal ids before sending a request`() =
+        apiTest(::defaultLocaleClient) {
             listOf("..", "../secret", "a\\b", "").forEach { unsafe ->
                 assertRejected { client.item(unsafe) }
                 assertRejected { client.show(unsafe) }
@@ -144,17 +115,14 @@ class DiscoveryApiClientTest {
             }
             assertEquals(0, server.requestCount)
         }
-    }
 
     @Test
-    fun `show season and season items decode their detail responses`() = runTest {
-        MockWebServer().use { server ->
+    fun `show season and season items decode their detail responses`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(jsonResponse(200, fixture("ShowDetail")))
             server.enqueue(jsonResponse(200, fixture("SeasonDetail")))
             server.enqueue(jsonResponse(200, fixture("PaginatedMediaItems")))
             server.enqueue(jsonResponse(200, fixture("PaginatedMediaItems")))
-            server.start()
-            val client = client(server)
 
             val show = client.show("show/1")
             val season = client.season("season-1")
@@ -190,11 +158,10 @@ class DiscoveryApiClientTest {
             assertEquals("next-cursor", page.nextCursor)
             assertEquals("next-cursor", defaultPage.nextCursor)
         }
-    }
 
     @Test
-    fun `search sends query parameters and decodes items people and suggestion`() = runTest {
-        MockWebServer().use { server ->
+    fun `search sends query parameters and decodes items people and suggestion`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(jsonResponse(200, fixture("SearchResponse")))
             server.enqueue(
                 MockResponse.Builder()
@@ -203,8 +170,6 @@ class DiscoveryApiClientTest {
                     .body("""{"additive":"ignored"}""")
                     .build()
             )
-            server.start()
-            val client = client(server)
 
             val result = client.search(
                 query = "sample show",
@@ -235,34 +200,24 @@ class DiscoveryApiClientTest {
             assertEquals(0L, empty.offset)
             assertEquals(0L, empty.limit)
         }
-    }
 
     @Test
-    fun `discovery session 401 responses map to Unauthorized`() = runTest {
-        MockWebServer().use { server ->
-            repeat(6) {
-                server.enqueue(
-                    jsonResponse(
-                        401,
-                        """{"code":"unauthorized","message":"authentication required"}"""
-                    )
-                )
-            }
-            server.start()
-            val client = client(server)
-
-            assertUnauthorized { client.browse(BrowseRequest(scope = BrowseScope(kind = "all"))) }
-            assertUnauthorized { client.item("item-1") }
-            assertUnauthorized { client.show("show-1") }
-            assertUnauthorized { client.season("season-1") }
-            assertUnauthorized { client.seasonItems("season-1") }
-            assertUnauthorized { client.search("sample") }
+    fun `discovery session 401 responses map to Unauthorized`() = apiTest(::defaultLocaleClient) {
+        repeat(6) {
+            server.enqueue(unauthorizedResponse())
         }
+
+        assertUnauthorized { client.browse(BrowseRequest(scope = BrowseScope(kind = "all"))) }
+        assertUnauthorized { client.item("item-1") }
+        assertUnauthorized { client.show("show-1") }
+        assertUnauthorized { client.season("season-1") }
+        assertUnauthorized { client.seasonItems("season-1") }
+        assertUnauthorized { client.search("sample") }
     }
 
     @Test
-    fun `discovery server errors preserve status code message and code`() = runTest {
-        MockWebServer().use { server ->
+    fun `discovery server errors preserve status code message and code`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(
                 jsonResponse(
                     422,
@@ -275,8 +230,6 @@ class DiscoveryApiClientTest {
                     .body("missing")
                     .build()
             )
-            server.start()
-            val client = client(server)
 
             val browseError = runCatching {
                 client.browse(
@@ -293,11 +246,10 @@ class DiscoveryApiClientTest {
             val itemError = runCatching { client.item("missing") }.exceptionOrNull()
             assertEquals(MarinerError.Server(404, null, null), itemError)
         }
-    }
 
     @Test
-    fun `discovery cancellation is preserved instead of mapping to a network error`() = runTest {
-        MockWebServer().use { server ->
+    fun `discovery cancellation is preserved instead of mapping to a network error`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(
                 MockResponse.Builder()
                     .code(200)
@@ -305,58 +257,6 @@ class DiscoveryApiClientTest {
                     .headersDelay(5, TimeUnit.SECONDS)
                     .build()
             )
-            server.start()
-            val client = client(server)
-            val deferred = async(Dispatchers.IO) { client.search("sample") }
-            val request = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertNotNull(request)
-            deferred.cancel()
-
-            val error = try {
-                deferred.await()
-                null
-            } catch (cancellation: CancellationException) {
-                cancellation
-            }
-
-            assertTrue(error is CancellationException)
+            assertCancelledInFlight { client.search("sample") }
         }
-    }
-
-    private suspend fun assertUnauthorized(block: suspend () -> Unit) {
-        val error = runCatching { block() }.exceptionOrNull()
-        assertEquals(MarinerError.Unauthorized(), error)
-    }
-
-    private suspend fun assertRejected(block: suspend () -> Unit) {
-        val error = runCatching { block() }.exceptionOrNull()
-        assertTrue(
-            "expected IllegalArgumentException but was $error",
-            error is IllegalArgumentException
-        )
-    }
-
-    private fun client(server: MockWebServer): MarinerApiClient = MarinerApiClient(
-        server.url("/").toString(),
-        credentials = AuthCredentialsProvider {
-            AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-        }
-    )
-
-    private fun jsonResponse(code: Int, body: String): MockResponse = MockResponse.Builder()
-        .code(code)
-        .addHeader("Content-Type", "application/json")
-        .body(body)
-        .build()
-
-    private fun fixture(name: String): String = fixtures().getValue(name).toString()
-
-    private fun fixtures(): JsonObject {
-        val stream = checkNotNull(
-            javaClass.classLoader?.getResourceAsStream("contracts/openapi-dto-fixtures.json")
-        ) { "missing contract fixtures" }
-        return json.parseToJsonElement(stream.bufferedReader().use { it.readText() }).jsonObject
-    }
 }

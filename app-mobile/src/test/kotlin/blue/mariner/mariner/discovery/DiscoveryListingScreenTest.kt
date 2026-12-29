@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -20,7 +21,6 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.favorites.FavoritesScreen
-import blue.mariner.mariner.favorites.FavoritesState
 import blue.mariner.mariner.favorites.FavoritesUiState
 import blue.mariner.mariner.people.PeopleControlUi
 import blue.mariner.mariner.people.PeopleItemUi
@@ -29,7 +29,6 @@ import blue.mariner.mariner.people.PeopleSortDirection
 import blue.mariner.mariner.people.PeopleSortOption
 import blue.mariner.mariner.people.PeopleState
 import blue.mariner.mariner.people.PeopleUiState
-import blue.mariner.mariner.people.PersonCreditsState
 import blue.mariner.mariner.people.PersonDetailScreen
 import blue.mariner.mariner.people.PersonDetailUiState
 import blue.mariner.mariner.people.PersonRecordState
@@ -97,20 +96,23 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        )
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, filters)
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed().performClick()
         assertEquals("node-1", removed)
-        composeRule.onNodeWithText(context.getString(R.string.browse_gridView))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_gridView))
             .assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.browse_listView)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
+            .performClick()
         assertEquals(DiscoveryLayout.List, layout)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.browse_listView))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_listView))
             .assertIsSelected()
         composeRule.onNodeWithText(context.getString(R.string.browse_noMatchesTitle))
             .assertIsDisplayed()
@@ -148,11 +150,14 @@ class DiscoveryListingScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.errors_invalidQuery))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        )
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, filters)
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Title contains Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_clearFilters))
             .assertIsDisplayed()
@@ -167,7 +172,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Error(
+                        state = BrowseState.Error(
                             context.getString(R.string.errors_invalidQuery)
                         ),
                         query = queryWithFilter(DiscoveryLayout.List)
@@ -204,7 +209,7 @@ class DiscoveryListingScreenTest {
                         personId = "p1",
                         routeName = "Jane Doe",
                         person = PersonRecordState.Error("Offline"),
-                        credits = PersonCreditsState.Error("Offline"),
+                        credits = BrowseState.Error("Offline"),
                         query = queryWithFilter(DiscoveryLayout.List)
                     ),
                     fallbackName = "Jane Doe",
@@ -259,13 +264,10 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(
-                hasText(context.getString(R.string.browse_filtersWithCount, 1))
-            )
-        composeRule.onNodeWithText(context.getString(R.string.browse_filtersWithCount, 1))
-            .assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Arrival"))
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.browse_filtersWithCount, 1)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("browse-list").performScrollToNode(hasText("Arrival"))
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
     }
 
@@ -276,7 +278,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi(
                                     id = "m1",
@@ -384,7 +386,8 @@ class DiscoveryListingScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.browse_sort)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.browse_sort))
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.browse_sortPrimary))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_sortAddTiebreaker))
@@ -433,7 +436,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(
+                        state = BrowseState.Loaded(
                             entries = listOf(
                                 DiscoveryEntryUi(
                                     id = "m1",
@@ -479,7 +482,7 @@ class DiscoveryListingScreenTest {
             MarinerTheme {
                 FavoritesScreen(
                     state = FavoritesUiState(
-                        state = FavoritesState.Loaded(entries = emptyList(), total = 0),
+                        state = BrowseState.Loaded(entries = emptyList(), total = 0),
                         query = queryWithFilter(DiscoveryLayout.List)
                     ),
                     onBack = {},
@@ -524,7 +527,7 @@ class DiscoveryListingScreenTest {
                                 )
                             )
                         ),
-                        credits = PersonCreditsState.Loaded(
+                        credits = BrowseState.Loaded(
                             entries = emptyList(),
                             total = 0
                         ),

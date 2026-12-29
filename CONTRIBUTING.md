@@ -16,6 +16,17 @@ terms.
 By submitting a pull request, you agree that your contribution is licensed
 under those terms.
 
+## Android RC integration
+
+Maintainers integrating Android RC checkpoints run `bash scripts/verify.sh --all`
+locally and publish the tested tree directly to `feature/android-v1-rc`.
+Use a signed fast-forward update and verify the parent and tree afterward.
+Reserve `main` for final review.
+
+Change both `mariner.versionName` and `mariner.versionCode` in
+`gradle.properties` for a new release. Follow the [release guide](docs/release.md)
+to rehearse signing or publish a specific `main` commit.
+
 ## Before opening a pull request
 
 1. Search existing issues and pull requests before starting work.
@@ -23,10 +34,18 @@ under those terms.
 3. Follow the code style and architecture conventions in
    [`AGENTS.md`](AGENTS.md) and the ADRs.
 4. Add or update tests for new behavior and bug fixes.
-5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates
-   are documented in [`docs/testing.md`](docs/testing.md).
-6. Keep documentation in sync with behavior and tooling changes.
-7. Report security vulnerabilities privately as described in
+   Keep reusable setup in internal `*Fixture.kt` or `*Fixtures.kt` files
+   under `src/test` (ADR-004).
+5. Run `bash scripts/verify.sh` before opening a pull request. The scoped gates,
+   including the `lint` gate's ktlint and Android debug lint coverage for the
+   mobile shell, both TV flavors and all six Android core modules (`api`,
+   `offline`, `design`, `playback`, `session`, `testing`), are documented in
+   [`docs/testing.md`](docs/testing.md). TV dependency changes also require
+   checking the merged release manifests with `bash scripts/verify/release-build.sh`.
+6. To run the app locally, use `./scripts/dev.sh` (or `tv` / `amazon`) as
+   described in the [README quickstart](README.md#quickstart).
+7. Keep documentation in sync with behavior and tooling changes.
+8. Report security vulnerabilities privately as described in
    [SECURITY.md](SECURITY.md), never in a public issue.
 
 ## Project references

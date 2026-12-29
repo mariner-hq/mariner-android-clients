@@ -14,12 +14,15 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -45,7 +48,7 @@ class PreferencesScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     private fun setScreen(
-        state: PreferencesUiState,
+        state: () -> PreferencesUiState = { mappedPreferences(context, fullPreferencesState()) },
         onBack: () -> Unit = {},
         onRetry: () -> Unit = {},
         onBooleanChange: (String, Boolean) -> Unit = { _, _ -> },
@@ -56,7 +59,7 @@ class PreferencesScreenTest {
         composeRule.setContent {
             MarinerTheme {
                 PreferencesScreen(
-                    state = state,
+                    state = state(),
                     onBack = onBack,
                     onRetry = onRetry,
                     onBooleanChange = onBooleanChange,
@@ -72,15 +75,7 @@ class PreferencesScreenTest {
     fun `loading error retry and empty states are honest and accessible`() {
         var state by mutableStateOf(PreferencesUiState(loading = true))
         var retries = 0
-        composeRule.setContent {
-            MarinerTheme {
-                PreferencesScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = { retries += 1 }
-                )
-            }
-        }
+        setScreen(state = { state }, onRetry = { retries += 1 })
         composeRule.onNodeWithText(context.getString(R.string.preferences_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_loading))
@@ -114,7 +109,7 @@ class PreferencesScreenTest {
             context,
             fullPreferencesState().copy(error = staleError, loading = true)
         )
-        setScreen(state = state, onBack = { backs += 1 }, onRetry = { retries += 1 })
+        setScreen(state = { state }, onBack = { backs += 1 }, onRetry = { retries += 1 })
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
@@ -131,7 +126,6 @@ class PreferencesScreenTest {
     fun `bool switch exposes label and state and sends changes`() {
         val changes = mutableListOf<Pair<String, Boolean>>()
         setScreen(
-            state = mappedPreferences(context, fullPreferencesState(autoplay = true)),
             onBooleanChange = { key, value -> changes += key to value }
         )
         val label = preferenceLabel(context, "playback.autoplay_next")
@@ -146,10 +140,6 @@ class PreferencesScreenTest {
     fun `percent and int sliders show localized values and commit accessible progress`() {
         val changes = mutableListOf<Pair<String, Long>>()
         setScreen(
-            state = mappedPreferences(
-                context,
-                fullPreferencesState(volume = 70, waitSeconds = 10L)
-            ),
             onNumberChange = { key, value -> changes += key to value }
         )
         val volumeLabel = preferenceLabel(context, "playback.default_volume")
@@ -181,12 +171,13 @@ class PreferencesScreenTest {
             optimisticValues = mapOf("playback.autoplay_next" to JsonPrimitive(false))
         )
         setScreen(
-            state = mappedPreferences(context, state),
+            state = { mappedPreferences(context, state) },
             onNumberChange = { _, _ -> changes += 1 }
         )
         val waitLabel = preferenceLabel(context, "playback.next_up_wait")
         composeRule.onNodeWithContentDescription(waitLabel)
             .assertIsDisplayed()
+            .assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(waitLabel)
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
                 setProgress(0.9f)
@@ -208,7 +199,6 @@ class PreferencesScreenTest {
     fun `interface language picker offers match device and native names and sends selection`() {
         val changes = mutableListOf<Pair<String, String>>()
         setScreen(
-            state = mappedPreferences(context, fullPreferencesState(interfaceLanguage = "")),
             onStringChange = { key, value -> changes += key to value }
         )
         val label = preferenceLabel(context, "interface.language")
@@ -223,7 +213,6 @@ class PreferencesScreenTest {
     fun `preferred subtitle language picker offers none and localized language options`() {
         val changes = mutableListOf<Pair<String, String>>()
         setScreen(
-            state = mappedPreferences(context, fullPreferencesState(subtitleLanguage = "")),
             onStringChange = { key, value -> changes += key to value }
         )
         val label = preferenceLabel(context, "subtitles.preferred_language")
@@ -239,10 +228,7 @@ class PreferencesScreenTest {
     fun `reset action uses named accessible description and unknown keys render fallback`() {
         val resets = mutableListOf<String>()
         setScreen(
-            state = mappedPreferences(
-                context,
-                fullPreferencesState(includeUnknown = true)
-            ),
+            state = { mappedPreferences(context, fullPreferencesState(includeUnknown = true)) },
             onReset = { key -> resets += key }
         )
         val label = preferenceLabel(context, "playback.on_finish")
@@ -264,7 +250,7 @@ class PreferencesScreenTest {
     fun `picker options expose selected radio semantics and select match my device resets`() {
         val changes = mutableListOf<Pair<String, String>>()
         setScreen(
-            state = mappedPreferences(context, fullPreferencesState(interfaceLanguage = "fr")),
+            state = { mappedPreferences(context, fullPreferencesState(interfaceLanguage = "fr")) },
             onStringChange = { key, value -> changes += key to value }
         )
         val label = preferenceLabel(context, "interface.language")
@@ -295,15 +281,7 @@ class PreferencesScreenTest {
             mappedPreferences(context, fullPreferencesState(volume = 70))
         )
         val changes = mutableListOf<Pair<String, Long>>()
-        composeRule.setContent {
-            MarinerTheme {
-                PreferencesScreen(
-                    state = state,
-                    onBack = {},
-                    onNumberChange = { key, value -> changes += key to value }
-                )
-            }
-        }
+        setScreen(state = { state }, onNumberChange = { key, value -> changes += key to value })
         val label = preferenceLabel(context, "playback.default_volume")
         composeRule.onNodeWithContentDescription(label)
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
@@ -350,7 +328,7 @@ class PreferencesScreenTest {
             )
         )
         var resets = 0
-        setScreen(state = state, onReset = { resets += 1 })
+        setScreen(state = { state }, onReset = { resets += 1 })
         composeRule.onNodeWithContentDescription("Reset Volume to default")
             .assertIsEnabled()
             .performClick()
@@ -358,9 +336,69 @@ class PreferencesScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "de-w320dp-h720dp", fontScale = 2f)
+    fun `long reset label leaves room for preference text at double font size`() {
+        assertStackedReset(rtl = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h800dp", fontScale = 2f)
+    fun `Arabic reset and label align to the right at double font size`() {
+        assertStackedReset(rtl = true)
+    }
+
+    private fun assertStackedReset(rtl: Boolean) {
+        setScreen()
+        val label = preferenceLabel(context, "interface.language")
+        val text = composeRule.onNodeWithText(label).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val reset = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.preferences_resetNamedFormat, label)
+        ).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(text.bottom <= reset.top)
+        if (rtl) {
+            assertEquals(text.right, reset.right, 1f)
+        } else {
+            assertEquals(text.left, reset.left, 1f)
+        }
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w640dp-h320dp-land", fontScale = 2f)
+    fun `landscape error retry remains reachable in Arabic at double font size`() {
+        var retries = 0
+        val error = PreferencesUiState(error = context.getString(R.string.preferences_loadError))
+        setScreen(state = { error }, onRetry = { retries++ })
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun `tablet preference controls stay within the centered reading column`() {
+        setScreen()
+        val picker = composeRule.onNodeWithContentDescription(
+            preferenceLabel(context, "interface.language")
+        ).fetchSemanticsNode().boundsInRoot
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(root.center.x, picker.center.x, 1f)
+        val maxWidth = with(composeRule.density) { MarinerSpacing.maxContentWidth.toPx() }
+        assertTrue(picker.width <= maxWidth)
+    }
+
+    @Test
     @Config(qualifiers = "ar-w360dp-h3600dp", fontScale = 1.3f)
     fun `arabic rtl large font localizes preferences labels and controls`() {
-        setScreen(state = mappedPreferences(context, fullPreferencesState()))
+        setScreen()
         composeRule.onNodeWithText(context.getString(R.string.preferences_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(

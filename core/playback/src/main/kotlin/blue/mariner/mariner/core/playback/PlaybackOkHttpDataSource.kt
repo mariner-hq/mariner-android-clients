@@ -29,7 +29,11 @@ internal const val MAX_INVALID_RESPONSE_BODY_BYTES: Int = 4096
  * request; 200, 206 and end-of-file 416 responses are handled, response headers
  * and codes are exposed to Media3, and [close] cancels an in-flight call and
  * closes its streams so loader cancellation unblocks promptly.
+ *
+ * Opts into Media3's unstable base and HTTP data source API only at this
+ * adapter class boundary; credential scoping stays in the supplied client.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackOkHttpDataSource(
     private val client: OkHttpClient,
     defaultRequestProperties: Map<String, String> = emptyMap()
@@ -52,6 +56,8 @@ class PlaybackOkHttpDataSource(
     @Volatile
     private var cancelled = false
 
+    private var cancelRequested = false
+
     private var currentSpec: DataSpec? = null
     private var currentUri: Uri? = null
     private var currentResponseCode = -1
@@ -62,7 +68,7 @@ class PlaybackOkHttpDataSource(
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
         closeResources(resetTransfer = false)
-        synchronized(stateLock) { cancelled = false }
+        synchronized(stateLock) { cancelled = cancelRequested }
         currentSpec = dataSpec
         currentUri = dataSpec.uri
         currentResponseCode = -1
@@ -171,6 +177,20 @@ class PlaybackOkHttpDataSource(
             closeResources(resetTransfer = false)
             throw failure
         }
+    }
+
+    /**
+     * Interrupts only this transfer, even if its call has not been registered yet.
+     * The IO owner must still [close] after open/read unwinds, before reusing the source.
+     * Closing a response on the cancelling thread may drain it concurrently with read.
+     */
+    fun cancel() {
+        val call = synchronized(stateLock) {
+            cancelRequested = true
+            cancelled = true
+            activeCall
+        }
+        call?.cancel()
     }
 
     override fun close() {
@@ -376,6 +396,7 @@ class PlaybackOkHttpDataSource(
         val response: Response?
         synchronized(stateLock) {
             cancelled = true
+            if (resetTransfer) cancelRequested = false
             call = activeCall
             stream = activeStream
             response = activeResponse

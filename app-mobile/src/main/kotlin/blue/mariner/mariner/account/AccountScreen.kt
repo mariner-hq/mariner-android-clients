@@ -1,17 +1,26 @@
 package blue.mariner.mariner.account
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,13 +33,16 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.core.session.SessionSignOutFence
 
 /** Account route binding the view model, lifecycle refresh and manual tour replay. */
 @Composable
 fun AccountRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onSignOut: (SessionSignOutFence) -> Boolean,
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
+    reselectToken: Long = 0L,
     viewModel: AccountViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,13 +81,15 @@ fun AccountRoute(
         onMergeDevice = viewModel::mergeDevice,
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
+        onSignOut = onSignOut,
         onReplayTour = onReplayTour,
         onOpenPreferences = onOpenPreferences,
         onSelectTheme = viewModel::selectTheme,
         onRetryThemeCatalog = viewModel::retryThemeCatalog,
         onOpenAvatarPicker = viewModel::openAvatarPicker,
         onDismissAvatarPicker = viewModel::dismissAvatarPicker,
-        onSelectAvatar = viewModel::selectAvatar
+        onSelectAvatar = viewModel::selectAvatar,
+        reselectToken = reselectToken
     )
 }
 
@@ -83,7 +97,7 @@ fun AccountRoute(
 @Composable
 fun AccountScreen(
     state: AccountUiState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onRefresh: () -> Unit = {},
     onRetryStats: () -> Unit = {},
@@ -99,34 +113,60 @@ fun AccountScreen(
     onMergeDevice: (String, String) -> Unit = { _, _ -> },
     onRevokeDevice: (String) -> Unit = {},
     onRevokeSession: (String) -> Unit = {},
+    onSignOut: (SessionSignOutFence) -> Boolean = { true },
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     onSelectTheme: (String?) -> Unit = {},
     onRetryThemeCatalog: () -> Unit = {},
     onOpenAvatarPicker: () -> Unit = {},
     onDismissAvatarPicker: () -> Unit = {},
-    onSelectAvatar: (String?) -> Unit = {}
+    onSelectAvatar: (String?) -> Unit = {},
+    reselectToken: Long = 0L
 ) {
+    val scrollState = rememberScrollState()
+    var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
+    LaunchedEffect(reselectToken) {
+        if (reselectToken != handledReselect) {
+            handledReselect = reselectToken
+            scrollState.scrollTo(0)
+        }
+    }
+    AccountBottomAnchorEffect(scrollState)
+    val stacked = useStackedAccountLayout()
+    val refresh = stringResource(R.string.account_refresh)
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.account_title),
-            backContentDescription = stringResource(R.string.common_back),
+            backContentDescription = if (onBack != null) {
+                stringResource(R.string.common_back)
+            } else {
+                null
+            },
             onBack = onBack,
-            actionText = stringResource(R.string.account_refresh),
+            actionText = if (stacked) null else refresh,
             onAction = onRefresh
         )
         Column(
             modifier = Modifier
+                .widthIn(max = MarinerSpacing.maxContentWidth)
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(MarinerSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
         ) {
+            if (stacked) {
+                MarinerSecondaryButton(
+                    text = refresh,
+                    onClick = onRefresh,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             state.profile?.let { profile ->
                 AccountProfileCard(
                     profile = profile,
@@ -198,6 +238,10 @@ fun AccountScreen(
                     }
                 )
             }
+            AccountSignOutSection(
+                fence = state.signOutFence,
+                onSignOut = onSignOut
+            )
         }
     }
     if (state.isAvatarPickerOpen) {
@@ -208,5 +252,44 @@ fun AccountScreen(
             onSelect = onSelectAvatar,
             onDismiss = onDismissAvatarPicker
         )
+    }
+}
+
+/**
+ * Keeps the bottom of the Account form anchored when content above the
+ * viewport grows while the user is already at the end. The gap between the
+ * scroll offset and the bottom is preserved; mid-screen scrolling, an
+ * untouched top, initial layout and viewport-only changes such as the IME are
+ * left alone.
+ */
+@Composable
+private fun AccountBottomAnchorEffect(scrollState: ScrollState) {
+    val density = LocalDensity.current
+    val anchorTolerancePx = with(density) { MarinerSpacing.minTouchTarget.roundToPx() }
+    LaunchedEffect(scrollState, anchorTolerancePx) {
+        var previousValue = scrollState.value
+        var previousMax = scrollState.maxValue
+        var previousContentEnd = scrollState.maxValue + scrollState.viewportSize
+        snapshotFlow {
+            Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize)
+        }.collect { (value, max, viewport) ->
+            val contentEnd = max + viewport
+            val contentExpanded = contentEnd > previousContentEnd
+            val previousGap = previousMax - previousValue
+            val wasAtBottom = previousMax > 0 &&
+                previousValue > 0 &&
+                previousGap <= anchorTolerancePx &&
+                value == previousValue
+            if (contentExpanded &&
+                max > previousMax &&
+                wasAtBottom &&
+                !scrollState.isScrollInProgress
+            ) {
+                scrollState.scrollTo((max - previousGap).coerceIn(0, max))
+            }
+            previousValue = scrollState.value
+            previousMax = scrollState.maxValue
+            previousContentEnd = scrollState.maxValue + scrollState.viewportSize
+        }
     }
 }

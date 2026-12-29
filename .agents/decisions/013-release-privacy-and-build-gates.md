@@ -33,16 +33,21 @@ enforced_by:
 5. **Upstream contract drift.** A scheduled/manual workflow compares the
    pinned OpenAPI manifest against server `main` and reports the server
    revision and spec digest without writing to the repo.
+6. **Explicit publication.** Only a version tag or an explicit publish
+   dispatch for the current `main` commit may release APKs. The release
+   workflow calls the local Verify workflow, checks package and version
+   identity, and signs in a separate environment. Only the publication
+   job may write repository contents. RC tags produce prereleases.
 
 ## Enforcement
 
 - `scripts/adr/guards/adr-013.sh` -- checks the release gate wiring, CI
   read-only permissions, pinned action SHAs, `--all` invocation, upstream
-  drift workflow, release runbook sections and privacy baseline.
+  drift workflow, release runbook sections, tag and APK checks, publication
+  triggers and privacy baseline. Same-commit local calls to Verify are allowed.
 - `scripts/verify/release-build.sh` -- compiles every release variant unsigned.
 
 ## Consequences
 
 - Release configuration failures are caught on every app change and in CI
-  before store upload; signing and store submission stay deliberate local
-  actions with documented checks.
+  before store upload. GitHub publication and store submission are separate.

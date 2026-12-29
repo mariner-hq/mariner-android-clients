@@ -1,46 +1,29 @@
 package blue.mariner.mariner.playback
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.FakeSessionGateway
+import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.subtitles.SubtitleManagementViewModel
 import blue.mariner.mariner.subtitles.SubtitleTracksState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class SubtitlePlaybackRefreshTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-
+internal class SubtitlePlaybackRefreshTest : SubtitlePlaybackFixture() {
     @Test
     fun `download and delete from management refresh active playback tracks and selection`() =
         runTest {
-            val gateway = FakePlaybackGateway()
-            val session = FakeSessionGateway()
             var tracks =
                 listOf(samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true))
             gateway.subtitlesHandler = { tracks }
-            gateway.subtitleVttFetchHandler = { call ->
-                SubtitleVttFetchResult.Success(
-                    "WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nCue ${call.trackId}\n"
-                )
-            }
+            useTrackCues()
             gateway.downloadSubtitleHandler = { itemId, _ ->
                 val downloaded = samplePlaybackSubtitleTrack(
                     id = "downloaded-1",
@@ -55,25 +38,16 @@ class SubtitlePlaybackRefreshTest {
             gateway.deleteSubtitleHandler = { _, trackId ->
                 tracks = tracks.filterNot { it.id == trackId }
             }
-            val engine = FakePlaybackEngine()
-            val playback = createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                session = session,
-                engine = engine
-            )
-            playback.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
-            playback.uiState.awaitState {
+            start()
+            viewModel.uiState.awaitState {
                 it.phase == PlaybackUiPhase.Ready &&
                     it.extras.subtitles is PlaybackSubtitlesUi.Loaded &&
                     it.extras.subtitleOverlayText == "Cue en"
             }
             val initialOptions =
-                (playback.uiState.value.extras.subtitles as PlaybackSubtitlesUi.Loaded).options
+                (viewModel.uiState.value.extras.subtitles as PlaybackSubtitlesUi.Loaded).options
             assertEquals(listOf("en"), initialOptions.map { it.id })
-            assertEquals("en", playback.uiState.value.extras.selectedSubtitleId)
+            assertEquals("en", viewModel.uiState.value.extras.selectedSubtitleId)
 
             val management = SubtitleManagementViewModel(
                 playbackGateway = gateway,
@@ -87,7 +61,7 @@ class SubtitlePlaybackRefreshTest {
                 val loaded = state.tracks as? SubtitleTracksState.Loaded
                 loaded?.tracks?.size == 2 && state.downloadingCandidateKey == null
             }
-            val afterDownload = playback.uiState.awaitState { state ->
+            val afterDownload = viewModel.uiState.awaitState { state ->
                 val loaded = state.extras.subtitles as? PlaybackSubtitlesUi.Loaded
                 loaded?.options?.size == 2
             }
@@ -98,8 +72,8 @@ class SubtitlePlaybackRefreshTest {
                     .any { it.id == "downloaded-1" && it.downloaded }
             )
 
-            playback.selectSubtitle("downloaded-1")
-            playback.uiState.awaitState {
+            viewModel.selectSubtitle("downloaded-1")
+            viewModel.uiState.awaitState {
                 it.extras.selectedSubtitleId == "downloaded-1" &&
                     it.extras.subtitleOverlayText == "Cue downloaded-1"
             }
@@ -112,10 +86,9 @@ class SubtitlePlaybackRefreshTest {
                 (state.tracks as? SubtitleTracksState.Loaded)?.tracks?.size == 1 &&
                     state.deletingTrackId == null
             }
-            withContext(Dispatchers.Default) { delay(30L) }
-            val afterDelete = playback.uiState.awaitState { state ->
+            val afterDelete = viewModel.uiState.awaitState { state ->
                 val loaded = state.extras.subtitles as? PlaybackSubtitlesUi.Loaded
-                loaded?.options?.size == 1
+                loaded?.options?.size == 1 && state.extras.subtitleOverlayText == "Cue en"
             }
             assertEquals(
                 listOf("en"),
@@ -125,31 +98,20 @@ class SubtitlePlaybackRefreshTest {
             )
             assertEquals("en", afterDelete.extras.selectedSubtitleId)
             assertTrue(afterDelete.extras.subtitleOverlayText == "Cue en")
-            assertNull(
-                (afterDelete.extras.subtitles as PlaybackSubtitlesUi.Loaded).options
-                    .firstOrNull { it.id == "downloaded-1" }
-            )
-            playback.close()
+            assertNull(afterDelete.extras.subtitles.options.firstOrNull { it.id == "downloaded-1" })
+            management.viewModelScope.cancel()
+            viewModel.close()
         }
 
     @Test
     fun `same item load on return refreshes tracks and preserves valid selection`() = runTest {
-        val gateway = FakePlaybackGateway()
         var tracks = listOf(
             samplePlaybackSubtitleTrack(id = "en", language = "en", isDefault = true),
             samplePlaybackSubtitleTrack(id = "fr", language = "fr")
         )
         gateway.subtitlesHandler = { tracks }
-        gateway.subtitleVttFetchHandler = { call ->
-            SubtitleVttFetchResult.Success(
-                "WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nCue ${call.trackId}\n"
-            )
-        }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
+        useTrackCues()
+        start()
         viewModel.uiState.awaitState {
             it.extras.subtitles is PlaybackSubtitlesUi.Loaded &&
                 it.extras.subtitleOverlayText == "Cue en"
@@ -176,6 +138,5 @@ class SubtitlePlaybackRefreshTest {
         assertEquals("en", refreshed.extras.selectedSubtitleId)
         assertEquals("Cue en", refreshed.extras.subtitleOverlayText)
         viewModel.close()
-        withContext(Dispatchers.Default) { delay(50L) }
     }
 }

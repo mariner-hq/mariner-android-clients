@@ -4,9 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.account.AccountGateway
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
-import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.preferences.PreferenceSession
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -16,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -40,34 +39,33 @@ data class OnboardingUiState(
  */
 @HiltViewModel
 class OnboardingShellViewModel @Inject constructor(
-    private val sessionGateway: SessionGateway,
+    sessionGateway: SessionGateway,
     private val accountGateway: AccountGateway
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    private val session = PreferenceSession(sessionGateway, viewModelScope)
     private var foreground = false
-    private var loadGeneration = 0L
-    private var completionGeneration = 0L
-    private var loadingAccount: AccountIdentity? = null
-    private var loadedAccount: AccountIdentity? = null
-    private var unauthorizedRouted = false
+    private var readSucceeded = false
     private var loadJob: Job? = null
     private var saveJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            sessionGateway.session.collect(::onSessionChanged)
+        session.observe {
+            loadJob?.cancel()
+            saveJob?.cancel()
+            loadJob = null
+            saveJob = null
+            readSucceeded = false
+            mutableState.value = OnboardingUiState()
+            loadIfNeeded()
         }
     }
 
     fun onForeground() {
         foreground = true
-        val session = sessionGateway.session.value ?: return
-        val account = AccountIdentity.from(session)
-        if (account != loadedAccount && account != loadingAccount) load(account)
+        loadIfNeeded()
     }
 
     fun onBackground() {
@@ -92,17 +90,16 @@ class OnboardingShellViewModel @Inject constructor(
             return
         }
         if (!state.loaded || !state.autoShowTour) return
-        val session = sessionGateway.session.value ?: return
-        val account = AccountIdentity.from(session)
-        val generation = ++completionGeneration
+        val owner = session.owner ?: return
         mutableState.update { it.copy(isSaving = true, saveFailed = false) }
         saveJob = viewModelScope.launch {
+            if (!session.isCurrent(owner)) return@launch
             try {
                 val applied = accountGateway.setPreference(
                     TOUR_COMPLETED_KEY,
                     JsonPrimitive(true)
                 )
-                if (!isCurrentCompletion(generation, account)) return@launch
+                if (!isActive || !session.isCurrent(owner)) return@launch
                 if (!applied.applied) {
                     mutableState.update { it.copy(isSaving = false, saveFailed = true) }
                     return@launch
@@ -115,15 +112,15 @@ class OnboardingShellViewModel @Inject constructor(
                     )
                 }
             } catch (cancellation: CancellationException) {
-                if (isCurrentCompletion(generation, account)) {
+                if (session.isCurrent(owner)) {
                     mutableState.update { it.copy(isSaving = false) }
                 }
                 throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrentCompletion(generation, account)) return@launch
+                if (!isActive || !session.isCurrent(owner)) return@launch
                 if (error is MarinerError.Unauthorized) {
                     mutableState.update { it.copy(isSaving = false) }
-                    routeUnauthorized(account)
+                    session.expire(owner)
                 } else {
                     mutableState.update { it.copy(isSaving = false, saveFailed = true) }
                 }
@@ -135,38 +132,15 @@ class OnboardingShellViewModel @Inject constructor(
         completeTour()
     }
 
-    private fun onSessionChanged(session: Session?) {
-        val account = session?.let(AccountIdentity::from)
-        if (account == observedAccount) return
-        observedAccount = account
-        resetForAccountChange()
-        if (account != null && foreground) load(account)
-    }
-
-    private fun resetForAccountChange() {
-        loadGeneration += 1L
-        completionGeneration += 1L
-        loadJob?.cancel()
-        saveJob?.cancel()
-        loadJob = null
-        saveJob = null
-        loadingAccount = null
-        loadedAccount = null
-        unauthorizedRouted = false
-        mutableState.value = OnboardingUiState()
-    }
-
-    private fun load(account: AccountIdentity) {
-        if (!foreground) return
-        val generation = ++loadGeneration
-        loadingAccount = account
-        loadJob?.cancel()
+    private fun loadIfNeeded() {
+        if (!foreground || readSucceeded || loadJob?.isActive == true) return
+        val owner = session.owner ?: return
         loadJob = viewModelScope.launch {
+            if (!session.isCurrent(owner)) return@launch
             try {
                 val response = accountGateway.preferences()
-                if (!isCurrentLoad(generation, account)) return@launch
-                loadingAccount = null
-                loadedAccount = account
+                if (!isActive || !session.isCurrent(owner)) return@launch
+                readSucceeded = true
                 val completed = response.preferences
                     .firstOrNull { it.key == TOUR_COMPLETED_KEY }
                     ?.value
@@ -175,39 +149,13 @@ class OnboardingShellViewModel @Inject constructor(
                 mutableState.update {
                     it.copy(loaded = true, autoShowTour = !completed, saveFailed = false)
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrentLoad(generation, account)) return@launch
-                loadingAccount = null
+                if (!isActive || !session.isCurrent(owner)) return@launch
                 mutableState.update { it.copy(loaded = true, autoShowTour = false) }
-                if (error is MarinerError.Unauthorized) routeUnauthorized(account)
+                if (error is MarinerError.Unauthorized) session.expire(owner)
             }
         }
     }
-
-    private suspend fun routeUnauthorized(account: AccountIdentity) {
-        if (unauthorizedRouted) return
-        if (sessionGateway.session.value?.let(AccountIdentity::from) != account) return
-        unauthorizedRouted = true
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
-
-    private fun isCurrentLoad(generation: Long, account: AccountIdentity): Boolean =
-        generation == loadGeneration &&
-            observedAccount == account &&
-            sessionGateway.session.value?.let(AccountIdentity::from) == account
-
-    private fun isCurrentCompletion(generation: Long, account: AccountIdentity): Boolean =
-        generation == completionGeneration &&
-            observedAccount == account &&
-            sessionGateway.session.value?.let(AccountIdentity::from) == account
 
     private companion object {
         const val TOUR_COMPLETED_KEY = "onboarding.tour_completed"

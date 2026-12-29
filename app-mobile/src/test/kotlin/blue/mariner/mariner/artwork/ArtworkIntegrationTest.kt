@@ -60,7 +60,6 @@ import blue.mariner.mariner.people.PeopleItemUi
 import blue.mariner.mariner.people.PeopleScreen
 import blue.mariner.mariner.people.PeopleState
 import blue.mariner.mariner.people.PeopleUiState
-import blue.mariner.mariner.people.PersonCreditsState
 import blue.mariner.mariner.people.PersonDetailScreen
 import blue.mariner.mariner.people.PersonDetailUiState
 import blue.mariner.mariner.people.PersonRecordState
@@ -69,6 +68,7 @@ import blue.mariner.mariner.playback.PlaybackNextUpUi
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -163,7 +163,6 @@ class ArtworkIntegrationTest {
                         state = HomeState.Loaded(content),
                         partySpotlight = spotlight
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -202,7 +201,6 @@ class ArtworkIntegrationTest {
                             posterPath = "/invite.webp"
                         )
                     ),
-                    onSignOut = {},
                     onRetry = {},
                     onRefresh = {}
                 )
@@ -316,7 +314,7 @@ class ArtworkIntegrationTest {
     }
 
     @Test
-    fun `detail hero uses backdrop path and party list loads poster and avatar`() {
+    fun `detail hero loads backdrop and poster once and shares identical artwork paths`() {
         val requests = CopyOnWriteArrayList<String>()
         configureShared(requests)
         val detail = DiscoveryContentMapper(context).itemDetail(sampleItemDetail()).copy(
@@ -334,10 +332,37 @@ class ArtworkIntegrationTest {
             }
         }
         composeRule.waitUntil(5_000) {
-            shared.cachedImage("/item-backdrop.webp", MarinerImageRendition.Backdrop) != null
+            shared.cachedImage("/item-backdrop.webp", MarinerImageRendition.Backdrop) != null &&
+                shared.cachedImage("/item-poster.webp", MarinerImageRendition.Card) != null
         }
-        assertTrue(requests.contains("/item-backdrop.webp"))
-        assertTrue(!requests.contains("/item-poster.webp"))
+        composeRule.waitForIdle()
+        assertEquals(1, requests.count { it == "/item-backdrop.webp" })
+        assertEquals(1, requests.count { it == "/item-poster.webp" })
+    }
+
+    @Test
+    fun `detail hero requests identical poster and backdrop artwork only once`() {
+        val requests = CopyOnWriteArrayList<String>()
+        configureShared(requests)
+        val detail = DiscoveryContentMapper(context).itemDetail(sampleItemDetail()).copy(
+            hasArtwork = true,
+            posterPath = "/shared-artwork.webp",
+            backdropPath = "/shared-artwork.webp"
+        )
+        composeRule.setContent {
+            MarinerTheme {
+                ItemDetailScreen(
+                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                    onBack = {},
+                    onRetry = {}
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            shared.cachedImage("/shared-artwork.webp", MarinerImageRendition.Backdrop) != null
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, requests.count { it == "/shared-artwork.webp" })
     }
 
     @Test
@@ -556,7 +581,7 @@ class ArtworkIntegrationTest {
                                 headshotPath = "/person-header.webp"
                             )
                         ),
-                        credits = PersonCreditsState.Loaded(entries = emptyList())
+                        credits = BrowseState.Loaded(entries = emptyList())
                     ),
                     fallbackName = "Jane Doe",
                     onBack = {},
@@ -576,7 +601,7 @@ class ArtworkIntegrationTest {
     }
 
     @Test
-    fun `season detail hero uses backdrop path`() {
+    fun `season detail hero loads backdrop and poster artwork once each`() {
         val requests = CopyOnWriteArrayList<String>()
         configureShared(requests)
         composeRule.setContent {
@@ -603,10 +628,11 @@ class ArtworkIntegrationTest {
             }
         }
         composeRule.waitUntil(5_000) {
-            shared.cachedImage("/season-backdrop.webp", MarinerImageRendition.Backdrop) != null
+            shared.cachedImage("/season-backdrop.webp", MarinerImageRendition.Backdrop) != null &&
+                shared.cachedImage("/season-poster.webp", MarinerImageRendition.Card) != null
         }
-        assertTrue(requests.contains("/season-backdrop.webp"))
-        assertTrue(!requests.contains("/season-poster.webp"))
+        assertEquals(1, requests.count { it == "/season-backdrop.webp" })
+        assertEquals(1, requests.count { it == "/season-poster.webp" })
     }
 
     @Test

@@ -1,5 +1,7 @@
 package blue.mariner.mariner.discovery
 
+import blue.mariner.mariner.core.design.DistinctPages
+
 /** Which detail screen a discovery entry opens. */
 enum class DiscoveryEntryKind {
     Item,
@@ -25,21 +27,11 @@ data class DiscoveryEntryUi(
 internal val DiscoveryEntryUi.dedupeKey: String
     get() = "${kind.name}-$id"
 
-internal fun List<DiscoveryEntryUi>.firstDistinctEntries(): List<DiscoveryEntryUi> {
-    val seen = HashSet<String>()
-    return filter { seen.add(it.dedupeKey) }
-}
+private val entryPages = DistinctPages(DiscoveryEntryUi::dedupeKey)
+
+internal fun List<DiscoveryEntryUi>.firstDistinctEntries(): List<DiscoveryEntryUi> =
+    entryPages.append(emptyList(), this)
 
 internal fun List<DiscoveryEntryUi>.appendDistinctEntries(
     incoming: List<DiscoveryEntryUi>
-): List<DiscoveryEntryUi> {
-    val seen = HashSet<String>()
-    val result = ArrayList<DiscoveryEntryUi>(size + incoming.size)
-    for (entry in this) {
-        if (seen.add(entry.dedupeKey)) result += entry
-    }
-    for (entry in incoming) {
-        if (seen.add(entry.dedupeKey)) result += entry
-    }
-    return result
-}
+): List<DiscoveryEntryUi> = entryPages.append(this, incoming)

@@ -6,15 +6,7 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.tv.account.TvAccountGateway
 import blue.mariner.mariner.tv.session.SessionGateway
 
-/** TV theme boundary over the optional-auth boot script and authenticated theme APIs. */
-interface TvThemeGateway {
-    /** Returns the resolved boot payload, or null when no server is known. */
-    suspend fun themeBoot(): ThemeBootPayload?
-
-    suspend fun themes(): List<ThemeSummaryResponse>
-
-    suspend fun setTheme(themeId: String?): UserProfile
-}
+typealias TvThemeGateway = blue.mariner.mariner.core.session.theme.ThemeGateway
 
 /**
  * Production TV theme gateway. Boot uses the authenticated client while signed

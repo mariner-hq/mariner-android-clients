@@ -1,0 +1,240 @@
+package blue.mariner.mariner.playback
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconButton
+import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PlaybackMediaColors
+import blue.mariner.mariner.core.design.playbackMediaColors
+import blue.mariner.mariner.core.design.videoShade
+
+@Composable
+internal fun PlaybackTopChrome(
+    state: PlaybackUiState,
+    onClose: () -> Unit,
+    onOpenSettings: () -> Unit,
+    showSettingsAction: Boolean,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+    onOpenSubtitles: (() -> Unit)? = null,
+    scrollState: ScrollState = rememberScrollState(),
+    onContentHeightChanged: (Int) -> Unit = {}
+) {
+    val media = playbackMediaColors()
+    val disc = Modifier.background(media.scrim.copy(alpha = 0.52f), CircleShape)
+    Column(
+        modifier.chromeBand(media, true, maxHeight, scrollState, onContentHeightChanged)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = MarinerSpacing.xl,
+                    vertical = MarinerSpacing.sm
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            MarinerIconButton(
+                icon = MarinerIcon.Close,
+                contentDescription = stringResource(R.string.playback_close),
+                onClick = onClose,
+                modifier = disc,
+                tint = media.content
+            )
+            Text(
+                text = state.title.trim().ifEmpty {
+                    stringResource(R.string.playback_title)
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = media.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
+            )
+            if (showSettingsAction && onOpenSubtitles != null) {
+                MarinerIconButton(
+                    icon = MarinerIcon.Subtitles,
+                    contentDescription = stringResource(R.string.playback_subtitlesSection),
+                    onClick = onOpenSubtitles,
+                    modifier = disc,
+                    tint = media.content
+                )
+            }
+            if (showSettingsAction) {
+                MarinerIconButton(
+                    icon = MarinerIcon.Settings,
+                    contentDescription = stringResource(
+                        R.string.playback_settingsOpenDescription
+                    ),
+                    onClick = onOpenSettings,
+                    modifier = disc,
+                    tint = media.content
+                )
+            }
+        }
+        PlaybackFallbackNotice(state = state)
+    }
+}
+
+@Composable
+internal fun PlaybackBottomChrome(
+    state: PlaybackUiState,
+    actions: PlaybackScreenCallbacks,
+    scrubFraction: Float?,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+    inlineSkip: Boolean = false,
+    onScrubStart: () -> Unit = {},
+    onScrubChange: (Float) -> Unit = {},
+    onScrubCommit: (Float) -> Unit = {},
+    onScrubCancel: () -> Unit = {},
+    playPauseFocusRequester: FocusRequester? = null,
+    scrollState: ScrollState = rememberScrollState(),
+    onContentHeightChanged: (Int) -> Unit = {}
+) {
+    Column(
+        modifier.chromeBand(
+            playbackMediaColors(),
+            false,
+            maxHeight,
+            scrollState,
+            onContentHeightChanged
+        )
+    ) {
+        PlaybackControls(
+            state = state,
+            onSkipMarker = actions.onSkipMarker,
+            inlineSkip = inlineSkip,
+            scrubFraction = scrubFraction,
+            onScrubStart = onScrubStart,
+            onScrubChange = onScrubChange,
+            onScrubCommit = onScrubCommit,
+            onScrubCancel = onScrubCancel,
+            onTogglePlayPause = actions.onTogglePlayPause,
+            onSeek = actions.onSeek,
+            onClearSeekPreview = actions.onClearTrickplayPreview,
+            onPreviousChapter = actions.onPreviousChapter,
+            onNextChapter = actions.onNextChapter,
+            playPauseFocusRequester = playPauseFocusRequester
+        )
+    }
+}
+
+private fun Modifier.chromeBand(
+    media: PlaybackMediaColors,
+    top: Boolean,
+    maxHeight: Dp,
+    scroll: ScrollState,
+    onHeight: (Int) -> Unit
+) = fillMaxWidth()
+    .videoShade(media, top)
+    .safeDrawingPadding()
+    .heightIn(max = maxHeight)
+    .onSizeChanged { onHeight(it.height) }
+    .verticalScroll(scroll)
+
+@Composable
+internal fun BoxScope.PlaybackStatusOverlays(
+    state: PlaybackUiState,
+    actions: PlaybackScreenCallbacks,
+    modifier: Modifier = Modifier,
+    topClearance: Dp = 0.dp,
+    bottomClearance: Dp = 0.dp
+) {
+    val resumePrompt = state.resumePrompt
+    if (resumePrompt != null) {
+        ScrollingOverlayHost(modifier, topClearance, bottomClearance) {
+            PlaybackResumePromptOverlay(
+                prompt = resumePrompt,
+                onResume = actions.onResumeFromPrompt,
+                onRestart = actions.onRestartFromPrompt,
+                onClose = actions.onClose,
+                modifier = Modifier.padding(MarinerSpacing.lg)
+            )
+        }
+        return
+    }
+    when (val phase = state.phase) {
+        PlaybackUiPhase.Idle, PlaybackUiPhase.Ready -> Unit
+        PlaybackUiPhase.Loading -> ScrollingOverlayHost(modifier, topClearance, bottomClearance) {
+            PlaybackLoadingOverlay(modifier = Modifier.padding(MarinerSpacing.lg))
+        }
+        PlaybackUiPhase.Buffering -> ScrollingOverlayHost(modifier, topClearance, bottomClearance) {
+            PlaybackBufferingOverlay(modifier = Modifier.padding(MarinerSpacing.lg))
+        }
+        PlaybackUiPhase.Ended -> ScrollingOverlayHost(modifier, topClearance, bottomClearance) {
+            PlaybackEndedOverlay(
+                onReplay = actions.onReplay,
+                modifier = Modifier.padding(MarinerSpacing.lg),
+                nextUp = state.extras.nextUp.takeIf { state.extras.available },
+                onPlayNext = { next ->
+                    actions.onPlayNext(next.itemId, next.title.orEmpty())
+                },
+                onClose = actions.onClose,
+                nextUpRemainingSeconds = state.extras.nextUpRemainingSeconds,
+                onDismissNextUp = actions.onDismissNextUp
+            )
+        }
+        is PlaybackUiPhase.Failed -> ScrollingOverlayHost(modifier, topClearance, bottomClearance) {
+            PlaybackErrorOverlay(
+                message = phase.message,
+                onRetry = actions.onRetry,
+                onClose = actions.onClose,
+                modifier = Modifier.padding(MarinerSpacing.lg)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScrollingOverlayHost(
+    modifier: Modifier,
+    topClearance: Dp,
+    bottomClearance: Dp,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .safeDrawingPadding()
+            .padding(top = topClearance, bottom = bottomClearance)
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+// Feather into the picture without reserving any of the subtitle or gesture area.

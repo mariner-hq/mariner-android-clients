@@ -32,6 +32,7 @@ core/testing/               Shared test rules and test helpers
 build-logic/                Gradle convention plugins for Android modules
 localization/catalog.json   Single source for generated app string resources (ADR-015)
 gradle/libs.versions.toml   Single dependency and plugin version catalog
+scripts/dev.sh              One-command debug build, dev AVD, install, launch and preview
 scripts/verify.sh           Scoped verification orchestrator (ADR-008)
 scripts/verify/*.sh         Independently runnable gates
 scripts/adr/adr.py          ADR format, index and enforcement checker
@@ -58,7 +59,8 @@ Commands:
 - Verify (auto-scoped): `bash scripts/verify.sh`
 - Full gate: `bash scripts/verify.sh --all`
 - Unit tests: `./gradlew test`
-- Lint: `./gradlew ktlintCheck`
+- Lint: `bash scripts/verify/lint.sh` (ktlint and Android debug lint for the mobile shell, both TV flavors and all six Android core modules: `api`, `offline`, `design`, `playback`, `session`, `testing`)
+- Local dev app (build, dedicated AVD, install preserving data, launch and Wayland scrcpy preview): `./scripts/dev.sh [mobile|tv|amazon]` (`--help` for details)
 - Build mobile: `./gradlew :app-mobile:assembleDebug`
 - Build TV: `./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug`
 - Release build: `bash scripts/verify/release-build.sh`
@@ -99,7 +101,8 @@ Commands:
   exceptions. Tests use `assert`/JUnit assertions and fakes over mocking
   frameworks.
 - Every behavior has JVM unit tests; Compose UI tests cover screen behavior as
-  screens land. No disabled, skipped or focused tests.
+  screens land. No disabled, skipped or focused tests. For shared setup in
+  `src/test`, follow ADR-004's fixture naming rule.
 
 ### Apps and UI
 
@@ -159,11 +162,12 @@ against `HEAD` (including staged/untracked) and runs the applicable gates;
 `scripts/verify/`:
 
 - `guards` -- ADR format/index/enforcement checks and static guards (always runs)
-- `lint` -- ktlint and Android lint
+- `lint` -- ktlint and Android debug lint for the mobile shell, both TV flavors and all six Android core modules (`api`, `offline`, `design`, `playback`, `session`, `testing`) (warnings are errors)
 - `unit-test` -- JVM unit tests across every module
 - `assemble-mobile` -- debug build for `app-mobile`
 - `assemble-tv` -- Play Store and Amazon debug builds for `app-tv`
-- `release-build` -- unsigned release builds for mobile and both TV flavors
+- `release-build` -- unsigned builds and merged TV manifest checks (ADR-001).
+  For permission or startup changes, follow `docs/release.md`.
 - `--only=a,b`, `--skip=a,b`, `--scope=core|app|docs|all`, `--base=<ref>`, `--list`
 
 A task is not done until applicable gates pass. Never disable a check or suppress
@@ -183,5 +187,9 @@ with an ADR amendment.
 - Licensing/scaffolding: keep `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`,
   `CODE_OF_CONDUCT.md`, `SECURITY.md` and `CHANGELOG.md` in sync with the
   project state.
-- Run `bash scripts/verify.sh --all` before declaring done and report the exact
-  gates that passed.
+- For Android RC work, run focused checks during iteration and
+  `bash scripts/verify.sh --all` once per integration checkpoint. Report the
+  gates that passed. Publish the exact verified tree directly to
+  `feature/android-v1-rc` with a signed, fast-forward commit. Check the
+  remote parent, tree and signature. Leave `main` for final review.
+  No intermediate PR or CI wait is needed.

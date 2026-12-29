@@ -23,16 +23,13 @@ object PlaybackLocalMedia {
         request: PlaybackMediaRequest,
         startPositionMs: Long,
         playWhenReady: Boolean
-    ): ExoPlayer {
-        require(startPositionMs >= 0L) { "start position must be non-negative" }
-        val player = PlaybackMedia3Boundary.createPlayerBuilder(context).build()
+    ): ExoPlayer = PlaybackMedia3Boundary.createPreparedPlayer(
+        context,
+        startPositionMs,
+        playWhenReady
+    ) {
         val dataSourceFactory = DefaultDataSource.Factory(context)
-        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+        ProgressiveMediaSource.Factory(dataSourceFactory)
             .createMediaSource(MediaItem.fromUri(request.source.url))
-        player.setMediaSource(mediaSource)
-        player.seekTo(startPositionMs)
-        player.playWhenReady = playWhenReady
-        player.prepare()
-        return player
     }
 }

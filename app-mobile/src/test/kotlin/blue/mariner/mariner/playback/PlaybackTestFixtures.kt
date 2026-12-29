@@ -2,8 +2,15 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import android.view.View
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
@@ -11,6 +18,7 @@ import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
@@ -21,19 +29,26 @@ import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
+import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
+import blue.mariner.mariner.session.SessionGateway
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 
 internal data class HlsStartRequest(
     val itemId: String,
@@ -43,7 +58,11 @@ internal data class HlsStartRequest(
     val hdr: Boolean?
 )
 
-internal data class HlsEndRequest(val sessionId: String, val clientSessionId: String?)
+internal data class HlsEndRequest(
+    val sessionId: String,
+    val clientSessionId: String?,
+    val owner: String? = null
+)
 
 private fun defaultUpdateResponse(
     itemId: String,
@@ -62,6 +81,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
     val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
     val startHlsRequests = CopyOnWriteArrayList<HlsStartRequest>()
     val endHlsRequests = CopyOnWriteArrayList<HlsEndRequest>()
+    val rejectedHlsCleanups = CopyOnWriteArrayList<HlsEndRequest>()
+    val hlsOwnerAcquisitions = CopyOnWriteArrayList<String?>()
+    var hlsOwnerProvider: () -> String? = { "fake-owner" }
+    var hlsCurrentOwnerProvider: (() -> String?)? = null
     val directRequests = CopyOnWriteArrayList<String>()
     val directStartSeconds = CopyOnWriteArrayList<Double?>()
     val directSubtitleConfigurations = CopyOnWriteArrayList<List<PlaybackSubtitleConfiguration>>()
@@ -159,13 +182,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
         defaultUpdateResponse(itemId, request)
     }
     var startHlsHandler: suspend (HlsStartRequest) -> HlsSessionResponse = { request ->
-        HlsSessionResponse(
+        hlsResponse(
+            request,
             sessionId = "hls-session-${startHlsRequests.size}",
-            masterPlaylistUrl = "/api/v1/hls/session-${startHlsRequests.size}/master.m3u8",
-            activeTiers = listOf("720p"),
-            durationSeconds = 100.0,
-            startSeconds = request.startSeconds ?: 0.0,
-            deliveredMode = "sdr_tone_mapped"
+            masterUrl = "/api/v1/hls/session-${startHlsRequests.size}/master.m3u8"
         )
     }
     var endHlsHandler: suspend (String, String?) -> Unit = { _, _ -> }
@@ -202,8 +222,46 @@ internal class FakePlaybackGateway : PlaybackGateway {
         return startHlsHandler(request)
     }
 
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val owner = hlsOwnerProvider() ?: throw MarinerError.Unauthorized()
+        hlsOwnerAcquisitions += owner
+        val response = startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->
+                if (currentOwner() != owner) {
+                    rejectedHlsCleanups += HlsEndRequest(
+                        sessionId,
+                        clientSessionId,
+                        owner
+                    )
+                    return@PlaybackHlsCleanup
+                }
+                recordEndHls(sessionId, clientSessionId, owner)
+            }
+        )
+    }
+
+    private fun currentOwner(): String? = hlsCurrentOwnerProvider?.invoke() ?: hlsOwnerProvider()
+
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
-        endHlsRequests += HlsEndRequest(sessionId, clientSessionId)
+        recordEndHls(sessionId, clientSessionId, owner = null)
+    }
+
+    private suspend fun recordEndHls(sessionId: String, clientSessionId: String?, owner: String?) {
+        endHlsRequests += HlsEndRequest(sessionId, clientSessionId, owner)
         endHlsHandler(sessionId, clientSessionId)
     }
 
@@ -559,7 +617,7 @@ internal val testPlaybackTiming = PlaybackTiming(
     hlsPlaylistPollIntervalMs = 5L,
     hlsPlaylistTimeoutMs = 200L,
     hlsStartRetryDelaysMs = listOf(5L, 5L),
-    hlsDeleteTimeoutMs = 200L,
+    hlsDeleteTimeoutMs = 10_000L,
     extrasLoadTimeoutMs = 150L,
     markersPollIntervalMs = 10L,
     markersPollMaxAttempts = 2,
@@ -571,42 +629,11 @@ internal val testPlaybackTiming = PlaybackTiming(
     nextUpTimeoutMs = 60_000L
 )
 
-internal fun createPlaybackViewModel(
-    context: Context,
-    gateway: FakePlaybackGateway = FakePlaybackGateway(),
-    session: FakeSessionGateway = FakeSessionGateway(),
-    engine: FakePlaybackEngine = FakePlaybackEngine(),
-    ticker: FakePlaybackTicker = FakePlaybackTicker(),
-    capabilities: PlaybackCapabilities = PlaybackCapabilities(),
-    clientSessionId: String = "client-session-1",
-    timing: PlaybackTiming = testPlaybackTiming,
-    localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
-    trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),
-    preferences: PlaybackPreferences = PlaybackPreferences(
-        autoplayNext = false,
-        resumeBehaviour = blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume
-    ),
-    preferencesSource: FakePlaybackPreferencesSource? = null,
-    countdownSleeper: PlaybackCountdownSleeper = PlaybackCountdownSleeper {
-        kotlinx.coroutines.CompletableDeferred<Unit>().await()
-    }
-): PlaybackViewModel {
-    val source = preferencesSource ?: FakePlaybackPreferencesSource(preferences)
-    return PlaybackViewModel(
-        playbackGateway = gateway,
-        sessionGateway = session,
-        engine = engine,
-        capabilities = capabilities,
-        errorMessages = MarinerErrorMessages(context),
-        ticker = ticker,
-        clientSessionIdProvider = PlaybackClientSessionIdProvider { clientSessionId },
-        timing = timing,
-        localPlaybackAccess = localPlaybackAccess,
-        trickplayImageLoader = trickplayImageLoader,
-        preferencesSource = source,
-        countdownSleeper = countdownSleeper,
-        context = context
-    )
+internal fun sequentialClientSessionIds(
+    prefix: String = "client-session-"
+): PlaybackClientSessionIdProvider {
+    var next = 0
+    return PlaybackClientSessionIdProvider { "$prefix${++next}" }
 }
 
 internal class FakePlaybackPreferencesSource(initial: PlaybackPreferences = PlaybackPreferences()) :
@@ -640,5 +667,99 @@ internal class PlaybackTestFixturesTest {
         assertEquals("item-1", gateway.directRequests.single())
         assertEquals(1_500L, engine.currentPositionMs())
         assertEquals(1, engine.pauseCalls)
+    }
+}
+
+private class PlaybackTestStoreOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+}
+
+/**
+ * Installs the shared main dispatcher rule and owns every playback ViewModel
+ * created through its factory. Clearing each owning store runs the real
+ * ViewModel lifecycle and cancels its scope, and teardown joins the captured
+ * scope Jobs before resetting Main.
+ */
+class PlaybackTestRule : TestRule {
+    private val mainDispatcher = MainDispatcherRule()
+    private val ownedViewModels = mutableListOf<OwnedPlaybackViewModel>()
+
+    private data class OwnedPlaybackViewModel(
+        val owner: ViewModelStoreOwner,
+        val viewModel: PlaybackViewModel
+    )
+
+    override fun apply(base: Statement, description: Description): Statement {
+        val teardown = object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    val owned = ownedViewModels.asReversed().toList()
+                    ownedViewModels.clear()
+                    runBlocking { clearOwned(owned) }
+                }
+            }
+        }
+        return mainDispatcher.apply(teardown, description)
+    }
+
+    internal fun createPlaybackViewModel(
+        context: Context,
+        gateway: FakePlaybackGateway = FakePlaybackGateway(),
+        session: SessionGateway = FakeSessionGateway(),
+        engine: FakePlaybackEngine = FakePlaybackEngine(),
+        ticker: FakePlaybackTicker = FakePlaybackTicker(),
+        capabilities: PlaybackCapabilities = PlaybackCapabilities(),
+        clientSessionIdProvider: PlaybackClientSessionIdProvider = sequentialClientSessionIds(),
+        timing: PlaybackTiming = testPlaybackTiming,
+        localPlaybackAccess: LocalPlaybackAccess = LocalPlaybackAccess(),
+        trickplayImageLoader: TrickplayImageLoader = AndroidTrickplayImageLoader(),
+        preferences: PlaybackPreferences = PlaybackPreferences(
+            autoplayNext = false,
+            resumeBehaviour = blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume
+        ),
+        preferencesSource: FakePlaybackPreferencesSource? = null,
+        countdownSleeper: PlaybackCountdownSleeper = PlaybackCountdownSleeper {
+            kotlinx.coroutines.CompletableDeferred<Unit>().await()
+        },
+        owner: ViewModelStoreOwner = PlaybackTestStoreOwner()
+    ): PlaybackViewModel {
+        val source = preferencesSource ?: FakePlaybackPreferencesSource(preferences)
+        val factory = viewModelFactory {
+            initializer {
+                PlaybackViewModel(
+                    playbackGateway = gateway,
+                    sessionGateway = session,
+                    engine = engine,
+                    capabilities = capabilities,
+                    errorMessages = MarinerErrorMessages(context),
+                    ticker = ticker,
+                    clientSessionIdProvider = clientSessionIdProvider,
+                    timing = timing,
+                    localPlaybackAccess = localPlaybackAccess,
+                    trickplayImageLoader = trickplayImageLoader,
+                    preferencesSource = source,
+                    countdownSleeper = countdownSleeper,
+                    context = context
+                )
+            }
+        }
+        val viewModel = ViewModelProvider(owner, factory)[PlaybackViewModel::class.java]
+        ownedViewModels += OwnedPlaybackViewModel(owner, viewModel)
+        return viewModel
+    }
+
+    internal suspend fun clearPlaybackViewModel(viewModel: PlaybackViewModel) {
+        val owned = ownedViewModels.firstOrNull { it.viewModel === viewModel }
+            ?: error("PlaybackViewModel was not created by this rule")
+        ownedViewModels.remove(owned)
+        clearOwned(listOf(owned))
+    }
+
+    private suspend fun clearOwned(owned: List<OwnedPlaybackViewModel>) {
+        val scopeJobs = owned.map { it.viewModel.viewModelScope.coroutineContext[Job] }
+        owned.forEach { it.owner.viewModelStore.clear() }
+        scopeJobs.forEach { it?.join() }
     }
 }

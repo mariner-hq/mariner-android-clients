@@ -1,54 +1,23 @@
 package blue.mariner.mariner.core.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import java.io.File
-import java.nio.file.Files
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class OfflineDownloadPurgeTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private var now = 2_000L
-    private lateinit var fileStore: OfflineFileStore
-    private lateinit var repository: OfflineDownloadRepository
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-purge").toFile()
-        now = 2_000L
-        fileStore = OfflineFileStore(root, clock = { now })
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = fileStore,
-            clock = { now }
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
+internal class OfflineDownloadPurgeTest : OfflineRepositoryFixture(now = 2_000L) {
     @Test
     fun `account purge removes files staging rows and resume locally`() = runTest {
         publishReady("server-a", "account-1", "item-1", "download-1", byteArrayOf(1, 2))
@@ -143,7 +112,13 @@ class OfflineDownloadPurgeTest {
         assertTrue(repository.isPurgePending("server-a", "account-1"))
         assertTrue(repository.observePurgePending("server-a", "account-1").first())
 
-        val newMetadata = metadata("item-1", "download-2", DownloadServerStatus.READY, 4)
+        val newMetadata = metadata(
+            itemId = "item-1",
+            downloadId = "download-2",
+            serverStatus = DownloadServerStatus.READY,
+            expectedSizeBytes = 4,
+            finalSizeBytes = 4
+        )
         assertNull(repository.upsertServerDownload(newMetadata))
         assertNull(
             repository.updateServerState(
@@ -303,6 +278,60 @@ class OfflineDownloadPurgeTest {
         assertEquals(0, remoteCalls)
     }
 
+    @Test
+    fun `cleaner can purge and a late success cannot delete the replacement copy`() = runTest {
+        publishReady("server-a", "account-1", "item-1", "download-1", byteArrayOf(1))
+        val cleaner = OfflineRemoteDownloadCleaner { server, account, _ ->
+            assertTrue(repository.purgeAccount(server, account).complete)
+            publishReady(server, account, "item-1", "download-1", byteArrayOf(2))
+            true
+        }
+        val outcome = repository.deleteDownload("server-a", "account-1", "item-1", cleaner)
+        assertTrue(outcome.deleted)
+        assertEquals(
+            listOf<Byte>(2),
+            repository.readLocalBytes("server-a", "account-1", "item-1")?.toList()
+        )
+    }
+
+    @Test
+    fun `stale retry and delete preserve the newer ready rendition`() = runTest {
+        val ready = publishReady("server-a", "account-1", "item-1", "download-2", byteArrayOf(2))
+        val coordinator = OfflineDownloadCoordinator(repository, RecordingQueue {}) { _, _, _ ->
+            throw AssertionError("Unexpected remote deletion")
+        }
+        coordinator.retry(workRequest("item-1", "download-1"))
+        coordinator.retry(workRequest("item-1", "download-2"))
+        val outcome = coordinator.deleteDownload("server-a", "account-1", "item-1", "download-1")
+        assertFalse(outcome.deleted)
+        assertEquals(ready, repository.findItem("server-a", "account-1", "item-1"))
+        assertNotNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
+    }
+
+    @Test
+    fun `cancelled explicit cleanup remains retryable across local restore`() = runTest {
+        publishReady("server-a", "account-1", "item-1", "download-1", byteArrayOf(1))
+        repository.saveLocalPlaybackState("server-a", "account-1", "item-1", 12.0, 100.0)
+        val cleaning = CompletableDeferred<Unit>()
+        val job = launch {
+            repository.deleteDownload("server-a", "account-1", "item-1") { _, _, _ ->
+                cleaning.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        cleaning.await()
+        job.cancelAndJoin()
+        assertNull(database.playbackState().find("server-a", "account-1", "item-1"))
+        val restored = repository.restoreLocalCatalogue("server-a", "account-1")
+        assertEquals(listOf("item-1"), restored.pendingDeletionItemIds)
+        assertTrue(markerRow("server-a", "account-1", "item-1").remoteCleanupPending)
+        val retried = repository.retryPendingDeletions { _, _, rows ->
+            assertEquals("download-1", rows.single().downloadId)
+            true
+        }
+        assertEquals(0, retried.pendingItems)
+    }
+
     private suspend fun markerRow(
         serverKey: String,
         accountId: String,
@@ -310,64 +339,6 @@ class OfflineDownloadPurgeTest {
     ): OfflineDownloadEntity = requireNotNull(
         repository.findItem(serverKey, accountId, itemId)
     )
-
-    private fun metadata(
-        itemId: String,
-        downloadId: String,
-        status: DownloadServerStatus,
-        bytes: Int
-    ) = OfflineDownloadMetadata(
-        serverKey = "server-a",
-        accountId = "account-1",
-        itemId = itemId,
-        downloadId = downloadId,
-        title = "Title $itemId",
-        container = "mp4",
-        videoCodec = "h264",
-        audioCodec = "aac",
-        serverStatus = status,
-        expectedSizeBytes = bytes.toLong(),
-        finalSizeBytes = if (status == DownloadServerStatus.READY) bytes.toLong() else 0
-    )
-
-    private suspend fun publishReady(
-        serverKey: String,
-        accountId: String,
-        itemId: String,
-        downloadId: String,
-        bytes: ByteArray
-    ): OfflineDownloadEntity {
-        repository.upsertServerDownload(
-            OfflineDownloadMetadata(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                title = "Title $itemId",
-                container = "mp4",
-                videoCodec = "h264",
-                audioCodec = "aac",
-                serverStatus = DownloadServerStatus.READY,
-                expectedSizeBytes = bytes.size.toLong(),
-                finalSizeBytes = bytes.size.toLong()
-            )
-        )
-        val staged = requireNotNull(
-            repository.beginDownload(serverKey, accountId, itemId, downloadId, "mp4")
-        )
-        staged.stagedFile.stagingFile.writeBytes(bytes)
-        val committed = requireNotNull(repository.commitStagedDownload(staged))
-        return requireNotNull(
-            repository.publishCommittedDownload(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                relativePath = committed.relativePath,
-                finalSizeBytes = committed.sizeBytes
-            )
-        )
-    }
 
     private class RecordingQueue(private val onCancelAccount: (String) -> Unit) :
         DownloadWorkQueue {

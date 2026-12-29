@@ -4,12 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      stage_apks:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.ref }}
+  group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -34,3 +39,16 @@ jobs:
         uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Run all verification gates
         run: bash scripts/verify.sh --all
+      - name: Rehearse APK signing with a disposable key
+        if: inputs.stage_apks
+        run: python3 -B scripts/release/rehearse.py
+      - name: Stage verified unsigned APKs
+        if: inputs.stage_apks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-apks
+          path: |
+            app-mobile/build/outputs/apk/release/*-unsigned.apk
+            app-tv/build/outputs/apk/*/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1

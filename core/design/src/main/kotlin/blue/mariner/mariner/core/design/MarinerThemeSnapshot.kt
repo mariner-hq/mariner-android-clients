@@ -46,6 +46,22 @@ class MarinerThemeSnapshot(
 
     val isLight: Boolean get() = colorScheme == "light"
 
+    internal val resolvedPrimaryActionColors: PrimaryActionColors by lazy {
+        MarinerPalette.resolvePrimaryActionColors(this)
+    }
+
+    internal val resolvedPortLightActionColors: PrimaryActionColors by lazy {
+        MarinerPalette.resolvePortLightActionColors(this)
+    }
+
+    internal val resolvedPortLightForeground: Color by lazy {
+        MarinerPalette.resolvePortLightForeground(this)
+    }
+
+    internal val resolvedFocusRingColors: FocusRingColors by lazy {
+        MarinerPalette.resolveFocusRingColors(this)
+    }
+
     val showRatingText: Boolean get() = capabilities.showRatingText
 
     /** Resolved colour for a server palette token, or null when unavailable. */

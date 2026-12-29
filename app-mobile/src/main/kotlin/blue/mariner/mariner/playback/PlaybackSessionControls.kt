@@ -5,58 +5,59 @@ import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 
 /** User transport, lifecycle and teardown intents for the playback controller. */
 internal fun PlaybackSessionController.togglePlayPause() {
-    if (closed || machine.phase != PlaybackPhase.Ready) return
-    if (playIntent) {
-        playIntent = false
+    if (closed || lifecycle.backgrounded || machine.phase != PlaybackPhase.Ready) return
+    val parked = lifecycle.parked
+    if (parked != null) {
+        restartSource(parked.itemId, parked.positionMs, playWhenReady = true)
+        return
+    }
+    if (lifecycle.playIntent) {
+        lifecycle.setPlayIntent(false)
         playbackEngine.pause()
         publishState()
         requestCurrentProgressSave(scope, PlaybackProgressTrigger.Final)
     } else {
-        playIntent = true
+        lifecycle.setPlayIntent(true)
         playbackEngine.play()
         publishState()
     }
 }
 
 internal fun PlaybackSessionController.onBackground() {
-    if (closed) return
-    backgrounded = true
+    if (closed || lifecycle.backgrounded) return
     val phase = machine.phase
-    playIntent = false
-    if (resources.isPlayerActive()) playbackEngine.pause()
+    val wasParked = lifecycle.parked != null
+    val wasSoloHls = lifecycle.owner == PlaybackSourceOwner.SoloHls
+    val capturedPosition = currentPositionMs()
+    val capturedDuration = currentDurationMs()
+    lifecycle.setBackgrounded(true)
     extras.onBackground()
-    resources.takeActiveHlsSession()?.let(resources::endHlsSessionBestEffort)
-    publishState()
+    if (wasParked) {
+        publishState()
+        return
+    }
+    if (resources.isPlayerActive()) playbackEngine.pause()
     if (phase == PlaybackPhase.Ready) {
-        requestCurrentProgressSave(cleanupScope, PlaybackProgressTrigger.Final)
+        requestCurrentProgressSave(
+            scope = cleanupScope,
+            trigger = PlaybackProgressTrigger.Final,
+            positionOverrideMs = capturedPosition,
+            durationOverrideMs = capturedDuration
+        )
+    }
+    if (wasSoloHls) {
+        invalidateAttempt()
+        resources.releaseAttempt()
+        parkHls(capturedPosition, capturedDuration)
+    } else {
+        publishState()
     }
 }
 
 internal fun PlaybackSessionController.onForeground() {
     if (closed) return
-    backgrounded = false
+    lifecycle.setBackgrounded(false)
     extras.onForeground()
-    if (resumePrompt != null || pendingPrompt != null) {
-        when (preferences.resumeBehaviour) {
-            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Resume ->
-                chooseResumePrompt(useResume = true)
-            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Restart ->
-                chooseResumePrompt(useResume = false)
-            blue.mariner.mariner.core.playback.PlaybackResumeBehaviour.Ask -> Unit
-        }
-    }
+    applyResumePreference()
     publishState()
-}
-
-internal fun PlaybackSessionController.close() {
-    if (closed) return
-    closed = true
-    finishPlayback(resetState = true)
-}
-
-internal fun PlaybackSessionController.dispose() {
-    if (!closed) {
-        closed = true
-        finishPlayback(resetState = false)
-    }
 }

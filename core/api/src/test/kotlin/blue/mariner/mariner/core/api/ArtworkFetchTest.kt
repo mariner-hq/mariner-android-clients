@@ -7,16 +7,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.MediaType
-import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
-import okio.BufferedSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +21,7 @@ class ArtworkFetchTest {
             val png = byteArrayOf(1, 2, 3, 4)
             server.enqueue(imageResponse(png, "image/png"))
             server.start()
-            val client = client(server.url("/mariner/").toString())
+            val client = authenticatedClient(server.url("/mariner/").toString())
 
             val result = client.fetchArtwork("/api/v1/items/item-1/images/poster")
 
@@ -38,9 +32,7 @@ class ArtworkFetchTest {
             val request = server.takeRequest()
             assertEquals("GET", request.method)
             assertEquals("/mariner/api/v1/items/item-1/images/poster", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", request.headers["Accept-Language"])
+            request.assertScopedHeaders()
             assertEquals("image/*", request.headers["Accept"])
         }
     }
@@ -58,7 +50,7 @@ class ArtworkFetchTest {
                 server.enqueue(imageResponse(byteArrayOf(index.toByte()), "image/webp"))
             }
             server.start()
-            val client = client(server.url("/").toString())
+            val client = authenticatedClient(server.url("/").toString())
 
             val item = client.fetchArtwork(
                 "/" + ArtworkEndpoint.ItemImage.concretePath("item-1", "poster")
@@ -90,7 +82,7 @@ class ArtworkFetchTest {
         MockWebServer().use { server ->
             server.enqueue(imageResponse(byteArrayOf(9), "image/webp"))
             server.start()
-            val client = client(server.url("/mariner/").toString())
+            val client = authenticatedClient(server.url("/mariner/").toString())
 
             val absolute = server.url("/mariner/api/v1/people/person-1/images/headshot")
             val result = client.fetchArtwork(absolute.toString())
@@ -110,7 +102,7 @@ class ArtworkFetchTest {
             MockWebServer().use { other ->
                 server.start()
                 other.start()
-                val client = client(server.url("/mariner/").toString())
+                val client = authenticatedClient(server.url("/mariner/").toString())
 
                 val outOfScope = listOf(
                     other.url("/poster.png").toString(),
@@ -169,7 +161,7 @@ class ArtworkFetchTest {
                         .addHeader("Location", other.url("/origin/poster.png").toString())
                         .build()
                 )
-                val client = client(allowed.url("/mariner/").toString())
+                val client = authenticatedClient(allowed.url("/mariner/").toString())
 
                 val result = client.fetchArtwork("/api/v1/items/item-1/images/poster")
 
@@ -177,14 +169,10 @@ class ArtworkFetchTest {
                 assertArrayEquals(byteArrayOf(7, 8), (result as ArtworkFetchResult.Success).bytes)
                 val first = allowed.takeRequest()
                 assertEquals("/mariner/api/v1/items/item-1/images/poster", first.target)
-                assertEquals("Bearer session-token", first.headers["Authorization"])
-                assertEquals("device-token", first.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", first.headers["Accept-Language"])
+                first.assertScopedHeaders()
                 val second = other.takeRequest()
                 assertEquals("/origin/poster.png", second.target)
-                assertNull(second.headers["Authorization"])
-                assertNull(second.headers["X-Mariner-Device"])
-                assertNull(second.headers["Accept-Language"])
+                second.assertNoScopedHeaders()
             }
         }
     }
@@ -208,7 +196,7 @@ class ArtworkFetchTest {
                 )
                 server.enqueue(imageResponse(byteArrayOf(2), "image/png"))
                 server.start()
-                val client = client(server.url("/mariner/").toString())
+                val client = authenticatedClient(server.url("/mariner/").toString())
 
                 val outOfMount = client.fetchArtwork("/api/v1/items/item-1/images/poster")
                 assertTrue(outOfMount is ArtworkFetchResult.Success)
@@ -216,18 +204,14 @@ class ArtworkFetchTest {
                 assertEquals("Bearer session-token", first.headers["Authorization"])
                 val redirectedOut = server.takeRequest()
                 assertEquals("/other/poster.png", redirectedOut.target)
-                assertNull(redirectedOut.headers["Authorization"])
-                assertNull(redirectedOut.headers["X-Mariner-Device"])
-                assertNull(redirectedOut.headers["Accept-Language"])
+                redirectedOut.assertNoScopedHeaders()
 
                 val inMount = client.fetchArtwork("/api/v1/items/item-1/images/poster")
                 assertTrue(inMount is ArtworkFetchResult.Success)
                 server.takeRequest()
                 val redirectedIn = server.takeRequest()
                 assertEquals("/mariner/api/v1/items/item-1/images/backdrop", redirectedIn.target)
-                assertEquals("Bearer session-token", redirectedIn.headers["Authorization"])
-                assertEquals("device-token", redirectedIn.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", redirectedIn.headers["Accept-Language"])
+                redirectedIn.assertScopedHeaders()
             }
         }
 
@@ -248,7 +232,7 @@ class ArtworkFetchTest {
                     .build()
             )
             server.start()
-            val client = client(server.url("/").toString())
+            val client = authenticatedClient(server.url("/").toString())
 
             assertEquals(
                 ArtworkFetchResult.UnsupportedContentType,
@@ -273,7 +257,7 @@ class ArtworkFetchTest {
                     .build()
             )
             server.start()
-            val client = client(server.url("/").toString())
+            val client = authenticatedClient(server.url("/").toString())
 
             assertEquals(
                 ArtworkFetchResult.TooLarge,
@@ -318,7 +302,7 @@ class ArtworkFetchTest {
                     .build()
             )
             server.start()
-            val client = client(server.url("/").toString())
+            val client = authenticatedClient(server.url("/").toString())
 
             assertEquals(
                 ArtworkFetchResult.Missing,
@@ -350,35 +334,22 @@ class ArtworkFetchTest {
                     .code(200)
                     .addHeader("Content-Type", "image/png")
                     .body("x".repeat(4096))
-                    .throttleBody(64, 30, TimeUnit.MILLISECONDS)
                     .build()
             )
             server.start()
-            val trackingClient = OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val response = chain.proceed(chain.request())
-                    response.newBuilder()
-                        .body(TrackingResponseBody(response.body, closed))
-                        .build()
-                }
-                .build()
+            val readGate = BodyReadGate()
+            val trackingClient = trackingHttpClient(closed, readGate)
             val client = MarinerApiClient(
                 baseUrl = server.url("/").toString(),
-                credentials = AuthCredentialsProvider {
-                    AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-                },
+                credentials = sessionCredentials,
                 okHttpClient = trackingClient,
                 languageProvider = { "fr-CA" }
             )
             val deferred = async(Dispatchers.IO) {
                 client.fetchArtwork("/api/v1/items/item-1/images/poster")
             }
-            val received = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertTrue(received != null)
-            withContext(Dispatchers.IO) { Thread.sleep(60) }
-            deferred.cancel()
+            readGate.cancelDuringRead(deferred)
+            assertEquals(1, server.requestCount)
 
             val error = try {
                 deferred.await()
@@ -401,7 +372,7 @@ class ArtworkFetchTest {
             server.start()
             val baseUrl = server.url("/").toString()
             server.close()
-            val client = client(baseUrl)
+            val client = authenticatedClient(baseUrl)
 
             val result = client.fetchArtwork("/api/v1/items/item-1/images/poster")
 
@@ -412,34 +383,10 @@ class ArtworkFetchTest {
         }
     }
 
-    private class TrackingResponseBody(
-        private val delegate: ResponseBody,
-        private val closed: AtomicBoolean
-    ) : ResponseBody() {
-        override fun contentType(): MediaType? = delegate.contentType()
-
-        override fun contentLength(): Long = delegate.contentLength()
-
-        override fun source(): BufferedSource = delegate.source()
-
-        override fun close() {
-            closed.set(true)
-            delegate.close()
-        }
-    }
-
     private fun imageResponse(bytes: ByteArray, contentType: String): MockResponse =
         MockResponse.Builder()
             .code(200)
             .addHeader("Content-Type", contentType)
             .body(okio.Buffer().write(bytes))
             .build()
-
-    private fun client(baseUrl: String): MarinerApiClient = MarinerApiClient(
-        baseUrl = baseUrl,
-        credentials = AuthCredentialsProvider {
-            AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-        },
-        languageProvider = { "fr-CA" }
-    )
 }

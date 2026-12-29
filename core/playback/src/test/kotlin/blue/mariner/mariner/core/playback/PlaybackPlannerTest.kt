@@ -7,32 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackPlannerTest {
-    private fun probe(
-        container: String? = "mp4",
-        video: String? = "h264",
-        audio: String? = "aac",
-        pixFmt: String? = "yuv420p",
-        profile: String? = null,
-        colorTransfer: String? = null,
-        sourceHdr: Boolean = false,
-        highBitDepth: Boolean = false,
-        hdrOutputAvailable: Boolean = false,
-        hdrOutputCodec: String? = null,
-        state: PlaybackProbeState? = PlaybackProbeState.Ok
-    ) = PlaybackProbeSummary(
-        probeState = state,
-        container = container,
-        videoCodec = video,
-        audioCodec = audio,
-        videoPixFmt = pixFmt,
-        videoProfile = profile,
-        colorTransfer = colorTransfer,
-        durationSeconds = 3600.0,
-        sourceHdr = sourceHdr,
-        highBitDepth = highBitDepth,
-        hdrOutputAvailable = hdrOutputAvailable,
-        hdrOutputCodec = hdrOutputCodec
+    private val probe = PlaybackProbeSummary(
+        probeState = PlaybackProbeState.Ok,
+        container = "mp4",
+        videoCodec = "h264",
+        audioCodec = "aac",
+        videoPixFmt = "yuv420p",
+        durationSeconds = 3600.0
     )
+    private val tenBitHevc = probe.copy(videoCodec = "hevc", videoPixFmt = "yuv420p10le")
+    private val hdrProbe = probe.copy(
+        sourceHdr = true,
+        highBitDepth = true,
+        hdrOutputAvailable = true,
+        hdrOutputCodec = "hevc"
+    )
+
+    private fun assertHls(input: PlaybackProbeSummary?, reason: PlaybackReason) {
+        val plan = PlaybackPlanner.plan(input)
+        assertEquals(input.toString(), PlaybackMode.Hls, plan.mode)
+        assertEquals(input.toString(), reason, plan.reason)
+    }
 
     private val hdrCapabilities = PlaybackCapabilities(
         highBitDepthVideoCodecs = setOf("hevc", "vp9", "av1"),
@@ -50,7 +45,7 @@ class PlaybackPlannerTest {
 
     @Test
     fun `mp4 h264 aac plays directly`() {
-        val plan = PlaybackPlanner.plan(probe())
+        val plan = PlaybackPlanner.plan(probe)
 
         assertEquals(PlaybackMode.Direct, plan.mode)
         assertEquals(PlaybackReason.DirectSupported, plan.reason)
@@ -59,11 +54,11 @@ class PlaybackPlannerTest {
 
     @Test
     fun `mp4 hevc ac3 plays directly and Media3 containers include mkv webm and ts`() {
-        val hevc = PlaybackPlanner.plan(probe(video = "hevc", audio = "ac3"))
+        val hevc = PlaybackPlanner.plan(probe.copy(videoCodec = "hevc", audioCodec = "ac3"))
         assertEquals(PlaybackMode.Direct, hevc.mode)
 
         for (container in listOf("matroska", "webm", "mpegts", "ts", "avi", "flv")) {
-            val plan = PlaybackPlanner.plan(probe(container = container))
+            val plan = PlaybackPlanner.plan(probe.copy(container = container))
             assertEquals(container, PlaybackMode.Direct, plan.mode)
             assertEquals(PlaybackReason.DirectSupported, plan.reason)
         }
@@ -71,7 +66,7 @@ class PlaybackPlannerTest {
 
     @Test
     fun `comma joined and mixed case container tokens are supported`() {
-        val plan = PlaybackPlanner.plan(probe(container = "mov,MP4,m4a,3gp,3g2,mj2"))
+        val plan = PlaybackPlanner.plan(probe.copy(container = "mov,MP4,m4a,3gp,3g2,mj2"))
 
         assertEquals(PlaybackMode.Direct, plan.mode)
         assertEquals(PlaybackReason.DirectSupported, plan.reason)
@@ -79,104 +74,77 @@ class PlaybackPlannerTest {
 
     @Test
     fun `unsupported container falls back to HLS`() {
-        val plan = PlaybackPlanner.plan(probe(container = "asf"))
-
-        assertEquals(PlaybackMode.Hls, plan.mode)
-        assertEquals(PlaybackReason.ContainerUnsupported, plan.reason)
+        assertHls(probe.copy(container = "asf"), PlaybackReason.ContainerUnsupported)
     }
 
     @Test
     fun `unsupported video codec falls back to HLS`() {
-        val plan = PlaybackPlanner.plan(probe(video = "theora"))
-
-        assertEquals(PlaybackMode.Hls, plan.mode)
-        assertEquals(PlaybackReason.VideoCodecUnsupported, plan.reason)
+        assertHls(probe.copy(videoCodec = "theora"), PlaybackReason.VideoCodecUnsupported)
     }
 
     @Test
     fun `unsupported audio codec falls back to HLS`() {
-        val plan = PlaybackPlanner.plan(probe(audio = "dts"))
-
-        assertEquals(PlaybackMode.Hls, plan.mode)
-        assertEquals(PlaybackReason.AudioCodecUnsupported, plan.reason)
+        assertHls(probe.copy(audioCodec = "dts"), PlaybackReason.AudioCodecUnsupported)
     }
 
     @Test
     fun `audio only native formats direct play and unsupported audio falls back`() {
-        val mp3 = PlaybackPlanner.plan(probe(container = "mp3", video = null, audio = "mp3"))
-        assertEquals(PlaybackMode.Direct, mp3.mode)
-        assertEquals(PlaybackReason.DirectSupported, mp3.reason)
-
-        val flac = PlaybackPlanner.plan(probe(container = "flac", video = null, audio = "flac"))
-        assertEquals(PlaybackMode.Direct, flac.mode)
-
-        val wav = PlaybackPlanner.plan(probe(container = "wav", video = null, audio = "pcm_s16le"))
-        assertEquals(PlaybackMode.Direct, wav.mode)
-
-        val unknownContainer = PlaybackPlanner.plan(
-            probe(container = "aiff", video = null, audio = "pcm_s16le")
+        val audioOnly = probe.copy(videoCodec = null)
+        for ((container, codec) in listOf(
+            "mp3" to "mp3",
+            "flac" to "flac",
+            "wav" to "pcm_s16le",
+            "ogg" to "vorbis"
+        )) {
+            val plan = PlaybackPlanner.plan(
+                audioOnly.copy(container = container, audioCodec = codec)
+            )
+            assertEquals(container, PlaybackMode.Direct, plan.mode)
+            assertEquals(container, PlaybackReason.DirectSupported, plan.reason)
+        }
+        assertHls(
+            audioOnly.copy(container = "aiff", audioCodec = "pcm_s16le"),
+            PlaybackReason.ContainerUnsupported
         )
-        assertEquals(PlaybackMode.Hls, unknownContainer.mode)
-        assertEquals(PlaybackReason.ContainerUnsupported, unknownContainer.reason)
-
-        val ogg = PlaybackPlanner.plan(probe(container = "ogg", video = null, audio = "vorbis"))
-        assertEquals(PlaybackMode.Direct, ogg.mode)
-
-        val unknownCodec = PlaybackPlanner.plan(
-            probe(container = "mp3", video = null, audio = "dts")
+        assertHls(
+            audioOnly.copy(container = "mp3", audioCodec = "dts"),
+            PlaybackReason.AudioCodecUnsupported
         )
-        assertEquals(PlaybackMode.Hls, unknownCodec.mode)
-        assertEquals(PlaybackReason.AudioCodecUnsupported, unknownCodec.reason)
     }
 
     @Test
     fun `missing pending failed and incomplete probes fall back to HLS`() {
-        val unavailable = PlaybackPlanner.plan(null)
-        assertEquals(PlaybackMode.Hls, unavailable.mode)
-        assertEquals(PlaybackReason.ProbeUnavailable, unavailable.reason)
-
-        val pending = PlaybackPlanner.plan(probe(state = PlaybackProbeState.Pending))
-        assertEquals(PlaybackMode.Hls, pending.mode)
-        assertEquals(PlaybackReason.ProbePending, pending.reason)
-
-        val failed = PlaybackPlanner.plan(probe(state = PlaybackProbeState.Failed))
-        assertEquals(PlaybackMode.Hls, failed.mode)
-        assertEquals(PlaybackReason.ProbeFailed, failed.reason)
-
-        val unknownState = PlaybackPlanner.plan(probe(state = null))
-        assertEquals(PlaybackMode.Hls, unknownState.mode)
-        assertEquals(PlaybackReason.ProbeIncomplete, unknownState.reason)
-
-        val missingSummary = PlaybackPlanner.plan(
-            probe(container = null, video = null, audio = null)
+        assertHls(null, PlaybackReason.ProbeUnavailable)
+        assertHls(probe.copy(probeState = PlaybackProbeState.Pending), PlaybackReason.ProbePending)
+        assertHls(probe.copy(probeState = PlaybackProbeState.Failed), PlaybackReason.ProbeFailed)
+        assertHls(probe.copy(probeState = null), PlaybackReason.ProbeIncomplete)
+        assertHls(
+            probe.copy(container = null, videoCodec = null, audioCodec = null),
+            PlaybackReason.ProbeIncomplete
         )
-        assertEquals(PlaybackMode.Hls, missingSummary.mode)
-        assertEquals(PlaybackReason.ProbeIncomplete, missingSummary.reason)
 
-        val noCodecs = PlaybackPlanner.plan(probe(video = null, audio = null))
-        assertEquals(PlaybackMode.Hls, noCodecs.mode)
-        assertEquals(PlaybackReason.ProbeIncomplete, noCodecs.reason)
+        assertHls(probe.copy(videoCodec = null, audioCodec = null), PlaybackReason.ProbeIncomplete)
     }
 
     @Test
     fun `high bit depth defaults to HLS and can direct play with device capability`() {
-        val pixFmt = probe(video = "h264", pixFmt = "yuv420p10le")
+        val pixFmt = probe.copy(videoCodec = "h264", videoPixFmt = "yuv420p10le")
         val fallback = PlaybackPlanner.plan(pixFmt)
         assertEquals(PlaybackMode.Hls, fallback.mode)
         assertEquals(PlaybackReason.HighBitDepth, fallback.reason)
 
-        val profile = probe(video = "hevc", profile = "Main 10")
+        val profile = probe.copy(videoCodec = "hevc", videoProfile = "Main 10")
         assertEquals(PlaybackReason.HighBitDepth, PlaybackPlanner.plan(profile).reason)
 
         val capable = PlaybackCapabilities(
             highBitDepthVideoCodecs = setOf("hevc")
         )
-        val direct = PlaybackPlanner.plan(probe(video = "hevc", pixFmt = "yuv420p10le"), capable)
+        val direct = PlaybackPlanner.plan(tenBitHevc, capable)
         assertEquals(PlaybackMode.Direct, direct.mode)
         assertEquals(PlaybackReason.DirectSupported, direct.reason)
 
         val wrongCodec = PlaybackPlanner.plan(
-            probe(video = "hevc", pixFmt = "yuv420p10le"),
+            tenBitHevc,
             PlaybackCapabilities(highBitDepthVideoCodecs = setOf("vp9"))
         )
         assertEquals(PlaybackReason.HighBitDepth, wrongCodec.reason)
@@ -184,13 +152,8 @@ class PlaybackPlannerTest {
 
     @Test
     fun `HDR falls back to HLS unless device can decode and present source HDR`() {
-        val hdrProbe = probe(
-            video = "hevc",
-            pixFmt = "yuv420p10le",
-            sourceHdr = true,
-            highBitDepth = true
-        )
-        val fallback = PlaybackPlanner.plan(hdrProbe)
+        val source = tenBitHevc.copy(sourceHdr = true, highBitDepth = true)
+        val fallback = PlaybackPlanner.plan(source)
         assertEquals(PlaybackMode.Hls, fallback.mode)
         assertEquals(PlaybackReason.HdrUnsupported, fallback.reason)
         assertFalse(fallback.requestHdr)
@@ -198,10 +161,10 @@ class PlaybackPlannerTest {
         val highBitOnly = PlaybackCapabilities(highBitDepthVideoCodecs = setOf("hevc"))
         assertEquals(
             PlaybackReason.HdrUnsupported,
-            PlaybackPlanner.plan(hdrProbe, highBitOnly).reason
+            PlaybackPlanner.plan(source, highBitOnly).reason
         )
 
-        val direct = PlaybackPlanner.plan(hdrProbe, hdrCapabilities)
+        val direct = PlaybackPlanner.plan(source, hdrCapabilities)
         assertEquals(PlaybackMode.Direct, direct.mode)
         assertEquals(PlaybackReason.DirectSupported, direct.reason)
         assertFalse(direct.requestHdr)
@@ -209,75 +172,61 @@ class PlaybackPlannerTest {
 
     @Test
     fun `derives HDR and high bit depth from transfer and pix fmt when flags are absent`() {
-        val hdr = probe(video = "hevc", colorTransfer = "smpte2084", pixFmt = "yuv420p10le")
+        val hdr = tenBitHevc.copy(colorTransfer = "smpte2084")
         assertEquals(PlaybackReason.HdrUnsupported, PlaybackPlanner.plan(hdr).reason)
 
-        val hlg = probe(video = "hevc", colorTransfer = "arib-std-b67", pixFmt = "yuv420p10le")
+        val hlg = tenBitHevc.copy(colorTransfer = "arib-std-b67")
         assertEquals(PlaybackReason.HdrUnsupported, PlaybackPlanner.plan(hlg).reason)
 
-        val tenBit = probe(video = "hevc", pixFmt = "yuv420p10le")
-        assertEquals(PlaybackReason.HighBitDepth, PlaybackPlanner.plan(tenBit).reason)
+        assertEquals(PlaybackReason.HighBitDepth, PlaybackPlanner.plan(tenBitHevc).reason)
     }
 
     @Test
     fun `HDR opt in requires server output and device HDR codec support`() {
-        val hdrProbe = probe(
-            video = "h264",
-            pixFmt = "yuv420p10le",
-            sourceHdr = true,
-            highBitDepth = true,
-            hdrOutputAvailable = true,
-            hdrOutputCodec = "hevc"
-        )
-        val plan = PlaybackPlanner.plan(hdrProbe, hdrCapabilities)
+        val tenBit = hdrProbe.copy(videoPixFmt = "yuv420p10le")
+        val plan = PlaybackPlanner.plan(tenBit, hdrCapabilities)
         assertEquals(PlaybackMode.Hls, plan.mode)
         assertEquals(PlaybackReason.HdrUnsupported, plan.reason)
         assertTrue(plan.requestHdr)
 
-        val serverUnavailable = hdrProbe.copy(hdrOutputAvailable = false)
+        val serverUnavailable = tenBit.copy(hdrOutputAvailable = false)
         assertFalse(PlaybackPlanner.plan(serverUnavailable, hdrCapabilities).requestHdr)
 
-        val missingCodec = hdrProbe.copy(hdrOutputCodec = null)
+        val missingCodec = tenBit.copy(hdrOutputCodec = null)
         assertFalse(PlaybackPlanner.plan(missingCodec, hdrCapabilities).requestHdr)
 
-        val unsupportedCodec = probe(
-            video = "h264",
-            sourceHdr = true,
-            highBitDepth = true,
-            hdrOutputAvailable = true,
-            hdrOutputCodec = "av1"
-        )
+        val unsupportedCodec = hdrProbe.copy(hdrOutputCodec = "av1")
         val onlyHevc = PlaybackCapabilities(hdrVideoCodecs = setOf("hevc"))
         assertFalse(PlaybackPlanner.plan(unsupportedCodec, onlyHevc).requestHdr)
 
         val sdrProbe =
-            probe(video = "h264", audio = "dts", hdrOutputAvailable = true, hdrOutputCodec = "hevc")
+            probe.copy(
+                videoCodec = "h264",
+                audioCodec = "dts",
+                hdrOutputAvailable = true,
+                hdrOutputCodec = "hevc"
+            )
         assertFalse(PlaybackPlanner.plan(sdrProbe, hdrCapabilities).requestHdr)
     }
 
     @Test
     fun `expected mode hides probe fallbacks and incomplete predictions`() {
-        assertEquals(PlaybackMode.Direct, PlaybackPlanner.expectedMode(probe()))
+        assertEquals(PlaybackMode.Direct, PlaybackPlanner.expectedMode(probe))
         assertEquals(
             PlaybackMode.Hls,
-            PlaybackPlanner.expectedMode(probe(container = "matroska", video = "theora"))
+            PlaybackPlanner.expectedMode(probe.copy(container = "matroska", videoCodec = "theora"))
         )
         assertNull(PlaybackPlanner.expectedMode(null))
-        assertNull(PlaybackPlanner.expectedMode(probe(state = PlaybackProbeState.Pending)))
-        assertNull(PlaybackPlanner.expectedMode(probe(state = PlaybackProbeState.Failed)))
-        assertNull(PlaybackPlanner.expectedMode(probe(container = null)))
-        assertNull(PlaybackPlanner.expectedMode(probe(video = null, audio = null)))
+        assertNull(
+            PlaybackPlanner.expectedMode(probe.copy(probeState = PlaybackProbeState.Pending))
+        )
+        assertNull(PlaybackPlanner.expectedMode(probe.copy(probeState = PlaybackProbeState.Failed)))
+        assertNull(PlaybackPlanner.expectedMode(probe.copy(container = null)))
+        assertNull(PlaybackPlanner.expectedMode(probe.copy(videoCodec = null, audioCodec = null)))
     }
 
     @Test
     fun `fallback after playback error reports HLS and preserves HDR opt in`() {
-        val hdrProbe = probe(
-            video = "h264",
-            sourceHdr = true,
-            highBitDepth = true,
-            hdrOutputAvailable = true,
-            hdrOutputCodec = "hevc"
-        )
         val plan = PlaybackPlanner.fallbackAfterPlaybackError(hdrProbe, hdrCapabilities)
         assertEquals(PlaybackMode.Hls, plan.mode)
         assertEquals(PlaybackReason.PlaybackError, plan.reason)
@@ -293,15 +242,15 @@ class PlaybackPlannerTest {
     fun `codec aliases normalize for planning`() {
         assertEquals(
             PlaybackMode.Direct,
-            PlaybackPlanner.plan(probe(video = "avc1", audio = "aac_latm")).mode
+            PlaybackPlanner.plan(probe.copy(videoCodec = "avc1", audioCodec = "aac_latm")).mode
         )
         assertEquals(
             PlaybackMode.Direct,
-            PlaybackPlanner.plan(probe(video = "hvc1", audio = "ac3")).mode
+            PlaybackPlanner.plan(probe.copy(videoCodec = "hvc1", audioCodec = "ac3")).mode
         )
         assertEquals(
             PlaybackMode.Direct,
-            PlaybackPlanner.plan(probe(video = "av01", audio = "opus")).mode
+            PlaybackPlanner.plan(probe.copy(videoCodec = "av01", audioCodec = "opus")).mode
         )
     }
 

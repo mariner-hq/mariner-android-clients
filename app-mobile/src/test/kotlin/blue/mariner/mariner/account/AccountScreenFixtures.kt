@@ -3,6 +3,7 @@ package blue.mariner.mariner.account
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,6 +118,11 @@ internal fun loadedAccountState(
     sessions: List<AccountSessionUi> = listOf(accountSessionUi(context))
 ): AccountUiState = AccountUiState(
     profile = accountProfileUi(context),
+    signOutFence = SessionSignOutFence(
+        serverUrl = "https://media.example.com",
+        userId = "user-1",
+        generation = 1L
+    ),
     editDisplayName = "Alex Rivera",
     stats = stats,
     devices = devices,

@@ -14,11 +14,14 @@ import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadOptionsOutcome
+import blue.mariner.mariner.offline.OfflineFakeSessionGateway
 import blue.mariner.mariner.offline.OfflineRequestDownloadOutcome
+import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -36,6 +39,117 @@ class DownloadOptionsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `submit waits for the purge verdict and the first catalogue snapshot`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val verdict = CompletableDeferred<Boolean>()
+        val snapshot = CompletableDeferred<List<OfflineDownloadEntity>>()
+        gateway.observePendingPurgeProvider = { flow { emit(verdict.await()) } }
+        gateway.observeProvider = { flow { emit(snapshot.await()) } }
+        val model = createViewModel(gateway, FakeSessionGateway())
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        model.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+        verdict.complete(false)
+        model.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+        snapshot.complete(listOf(sampleDownloadEntity()))
+        model.uiState.awaitState { it.existingLocked }
+        model.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+        assertTrue(gateway.pendingPurgeCalls.isEmpty())
+        assertEquals(1, gateway.optionsRequests.size)
+    }
+
+    @Test
+    fun `purge during submit discards late acceptance and permits one new request`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val pending = MutableStateFlow(false)
+        gateway.observePendingPurgeProvider = { pending }
+        val release = CompletableDeferred<Unit>()
+        gateway.requestHandler = { _, _, _ ->
+            release.await()
+            OfflineRequestDownloadOutcome.Accepted(sampleDownloadEntity(), null)
+        }
+        val model = createViewModel(gateway, FakeSessionGateway())
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        model.submit()
+        model.submit()
+        assertEquals(1, gateway.requestCalls.size)
+        pending.value = true
+        model.uiState.awaitState { it.pendingPurge }
+        model.submit()
+        assertEquals(1, gateway.requestCalls.size)
+        pending.value = false
+        model.uiState.awaitState { !it.pendingPurge }
+        model.submit()
+        assertEquals(1, gateway.requestCalls.size)
+        release.complete(Unit)
+        val cleared = model.uiState.awaitState { !it.isSubmitting }
+        assertNull(cleared.queued)
+        assertNull(cleared.existing)
+        assertNull(cleared.submitError)
+        model.submit()
+        model.submit()
+        model.uiState.awaitState { it.queued != null }
+        assertEquals(2, gateway.requestCalls.size)
+        assertEquals(1, gateway.optionsRequests.size)
+    }
+
+    @Test
+    fun `purge does not suppress sign in expiry for the current submitter`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = FakeSessionGateway()
+        val pending = MutableStateFlow(false)
+        gateway.observePendingPurgeProvider = { pending }
+        val release = CompletableDeferred<Unit>()
+        gateway.requestHandler = { _, _, _ ->
+            release.await()
+            OfflineRequestDownloadOutcome.Failure(
+                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+            )
+        }
+        val model = createViewModel(gateway, session)
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.displayState is DownloadOptionsState.Loaded }
+        model.submit()
+        pending.value = true
+        model.uiState.awaitState { it.pendingPurge }
+        release.complete(Unit)
+        model.uiState.awaitState { !it.isSubmitting }
+        assertEquals(1, session.unauthorizedCalls)
+        assertNull(session.session.value)
+    }
+
+    @Test
+    fun `same user replacement hides existing copy while its catalogue awaits purge`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        val pending = MutableStateFlow(false)
+        gateway.observePendingPurgeProvider = { pending }
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "Old"))
+        val model = createViewModel(gateway, session)
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.existing?.title == "Old" }
+        session.replaceLogin()
+        model.uiState.awaitState { it.itemId.isEmpty() }
+        pending.value = true
+        model.load("item-1", "Arrival")
+        val current = model.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        assertTrue(current.pendingPurge)
+        assertNull(current.existing)
+        assertNull(current.queued)
+        model.submit()
+        assertTrue(gateway.requestCalls.isEmpty())
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "New"))
+        pending.value = false
+        val restored = model.uiState.awaitState { it.existing?.title == "New" }
+        assertFalse(restored.pendingPurge)
+        assertEquals(2, gateway.optionsRequests.size)
+    }
 
     @Test
     fun `loads options with sensible tier and codec defaults`() = runTest {
@@ -203,6 +317,41 @@ class DownloadOptionsViewModelTest {
             viewModel.uiState.awaitState { it.queued != null }
             assertEquals(1, gateway.requestCalls.size)
         }
+
+    @Test
+    fun `replacement during options expiry resets the sheet without clearing login`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        val original = checkNotNull(session.currentSignOutFence())
+        session.beforeExpiry = { session.replaceLogin() }
+        gateway.optionsHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        val sheet = createViewModel(gateway, session)
+        sheet.load("item-1", "Arrival")
+        testScheduler.runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertTrue(original != session.currentSignOutFence())
+        assertEquals(testSession(), session.session.value)
+        assertEquals(DownloadOptionsUiState(), sheet.uiState.value)
+    }
+
+    @Test
+    fun `submit 401 before same user replacement is observed cannot clear new session`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        gateway.requestHandler = { _, _, _ ->
+            session.replaceLogin()
+            throw MarinerError.Unauthorized()
+        }
+        val sheet = createViewModel(gateway, session)
+        sheet.load("item-1", "Arrival")
+        sheet.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
+        sheet.submit()
+        testScheduler.runCurrent()
+        assertEquals(1, gateway.requestCalls.size)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertEquals(DownloadOptionsUiState(), sheet.uiState.value)
+    }
 
     @Test
     fun `unauthorized options and submit failures route session expiry`() = runTest {
@@ -396,7 +545,7 @@ class DownloadOptionsViewModelTest {
 
     private fun createViewModel(
         gateway: FakeOfflineDownloadsGateway,
-        session: FakeSessionGateway
+        session: SessionGateway
     ): DownloadOptionsViewModel = DownloadOptionsViewModel(
         sessionGateway = session,
         downloadsGateway = gateway,

@@ -1,6 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
 import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
@@ -24,8 +23,8 @@ internal class DiscoveryFilterController(
     discoveryGateway: DiscoveryGateway,
     failureMessage: String,
     lookupFailureMessage: String,
-    currentAccount: () -> AccountIdentity?,
-    onUnauthorized: () -> Unit
+    requests: DiscoveryBreadthRequests,
+    signedIn: () -> Boolean
 ) {
     private val lookupStore = DiscoveryFilterLookupStore(
         breadthGateway = breadthGateway,
@@ -33,9 +32,8 @@ internal class DiscoveryFilterController(
         mapper = mapper,
         failureMessage = failureMessage,
         lookupFailureMessage = lookupFailureMessage,
-        scope = scope,
-        currentAccount = currentAccount,
-        onUnauthorized = onUnauthorized
+        requests = requests,
+        signedIn = signedIn
     )
     private val mutableApplied = MutableStateFlow(DiscoveryFilterDraft.empty())
     private val mutableSheet = MutableStateFlow<DiscoveryFilterDraft?>(null)

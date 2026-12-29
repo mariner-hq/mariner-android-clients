@@ -78,11 +78,7 @@ internal fun DiscoveryActionRow(
     rowDescription: String? = null,
     openDescription: String? = null,
     onClick: (() -> Unit)? = null,
-    actionText: String? = null,
-    actionDescription: String? = null,
-    actionEnabled: Boolean = true,
-    onAction: (() -> Unit)? = null,
-    errorMessage: String? = null
+    action: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
     val openLabel = openDescription
@@ -156,32 +152,33 @@ internal fun DiscoveryActionRow(
                     }
                 }
             }
-            if (actionText != null && onAction != null) {
-                MarinerSecondaryButton(
-                    text = actionText,
-                    onClick = onAction,
-                    enabled = actionEnabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (actionDescription != null) {
-                                Modifier.semantics {
-                                    contentDescription = actionDescription
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                )
-            }
-            errorMessage?.takeIf(String::isNotBlank)?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.Error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
+            action?.invoke()
         }
+    }
+}
+
+@Composable
+internal fun DiscoveryRowAction(
+    actionText: String,
+    actionDescription: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+    errorMessage: String?,
+    destructive: Boolean = false
+) {
+    MarinerSecondaryButton(
+        text = actionText,
+        onClick = onAction,
+        enabled = actionEnabled,
+        destructive = destructive,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = actionDescription }
+    )
+    errorMessage?.takeIf(String::isNotBlank)?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MarinerPalette.Error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
     }
 }

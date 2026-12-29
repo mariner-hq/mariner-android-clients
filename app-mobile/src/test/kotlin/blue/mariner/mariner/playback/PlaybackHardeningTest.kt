@@ -1,13 +1,9 @@
 package blue.mariner.mariner.playback
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -18,45 +14,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class PlaybackHardeningTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
+internal class PlaybackHardeningTest : PlaybackViewModelFixture() {
+    private fun probePendingOnlyForOldItem() {
+        gateway.technicalInfoHandler = { itemId ->
+            if (itemId == "item-old") {
+                sampleTechnicalInfo(probeState = "pending")
+            } else {
+                sampleTechnicalInfo(itemId = itemId)
+            }
+        }
+    }
 
     @Test
     fun `unknown hls duration never fabricates duration or writes completion`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "live-session",
-                masterPlaylistUrl = "/api/v1/hls/live-session/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 0.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
+            hlsResponse(request, "live-session", durationSeconds = 0.0)
         }
-        val engine = FakePlaybackEngine()
         engine.duration = 10_000L
-        val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-        viewModel.load("item-1", "Live")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        val viewModel = createPlayer()
+        viewModel.loadReady("Live")
         assertEquals(0L, viewModel.uiState.value.durationMs)
 
         engine.positionMs = 10_000L
@@ -79,33 +61,20 @@ class PlaybackHardeningTest {
 
     @Test
     fun `unknown hls duration uses only reliable probe duration for progress`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = {
             sampleTechnicalInfo(container = "asf", durationSeconds = 300.0)
         }
         gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-session-1",
-                masterPlaylistUrl = "/api/v1/hls/session-1/master.m3u8",
-                activeTiers = listOf("720p"),
+            hlsResponse(
+                request,
+                "hls-session-1",
                 durationSeconds = 0.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
+                masterUrl = "/api/v1/hls/session-1/master.m3u8"
             )
         }
-        val engine = FakePlaybackEngine()
         engine.duration = 10_000L
-        val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            ticker = ticker
-        )
-        viewModel.load("item-1", "Reliable")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        val viewModel = createPlayer()
+        viewModel.loadReady("Reliable")
         assertEquals(300_000L, viewModel.uiState.value.durationMs)
 
         engine.duration = 1_200_000L
@@ -119,24 +88,17 @@ class PlaybackHardeningTest {
 
     @Test
     fun `hls playlist readiness retries transient statuses until ready`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         val statuses = mutableListOf(404, 503, 200)
         gateway.hlsPlaylistStatusHandler = {
             if (statuses.isNotEmpty()) statuses.removeAt(0) else 200
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("Adaptive")
 
         assertEquals(
-            listOf(
-                "/api/v1/hls/session-1/master.m3u8",
-                "/api/v1/hls/session-1/master.m3u8",
-                "/api/v1/hls/session-1/master.m3u8"
-            ),
+            List(3) { "/api/v1/hls/session-1/master.m3u8" },
             gateway.hlsPlaylistStatusRequests
         )
         assertEquals(1, gateway.startHlsRequests.size)
@@ -146,144 +108,83 @@ class PlaybackHardeningTest {
     @Test
     fun `hls playlist persistent 404 times out deletes session and shows localized error`() =
         runTest {
-            val gateway = FakePlaybackGateway()
-            gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+            pendingProbe()
             gateway.hlsPlaylistStatusHandler = { 404 }
-            val engine = FakePlaybackEngine()
             val timing = testPlaybackTiming.copy(
                 hlsPlaylistPollIntervalMs = 5L,
                 hlsPlaylistTimeoutMs = 40L
             )
-            val viewModel = createPlaybackViewModel(
-                context = context,
-                gateway = gateway,
-                engine = engine,
-                timing = timing
-            )
+            val viewModel = createPlayer(timing = timing)
 
             viewModel.load("item-1", "Adaptive")
-            val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-            assertEquals(
-                context.getString(R.string.playback_errorPlaylistTimeout),
-                (failed.phase as PlaybackUiPhase.Failed).message
-            )
+            viewModel.assertFailure(R.string.playback_errorPlaylistTimeout)
             assertTrue(gateway.hlsPlaylistStatusRequests.size >= 2)
             assertTrue(engine.prepares.isEmpty())
-            awaitCondition { gateway.endHlsRequests.size == 1 }
-            assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+            assertSingleDelete("hls-session-1")
             assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
         }
 
     @Test
     fun `closing during playlist polling cancels and deletes hls session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         gateway.hlsPlaylistStatusHandler = { 404 }
-        val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(
             hlsPlaylistPollIntervalMs = 10L,
             hlsPlaylistTimeoutMs = 1_000L
         )
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            timing = timing
-        )
+        val viewModel = createPlayer(timing = timing)
 
         viewModel.load("item-1", "Adaptive")
         awaitCondition { gateway.hlsPlaylistStatusRequests.isNotEmpty() }
         assertEquals(0, gateway.endHlsRequests.size)
         viewModel.close()
 
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        assertSingleDelete("hls-session-1")
         assertTrue(engine.prepares.isEmpty())
         assertEquals(PlaybackUiPhase.Idle, viewModel.uiState.value.phase)
     }
 
     @Test
     fun `stale playlist polling after item replacement is fenced and deleted`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { itemId ->
-            if (itemId == "item-old") {
-                sampleTechnicalInfo(probeState = "pending")
-            } else {
-                sampleTechnicalInfo(itemId = itemId)
-            }
-        }
+        probePendingOnlyForOldItem()
         gateway.hlsPlaylistStatusHandler = { 404 }
-        val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(
             hlsPlaylistPollIntervalMs = 10L,
             hlsPlaylistTimeoutMs = 1_000L
         )
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            timing = timing
-        )
+        val viewModel = createPlayer(timing = timing)
 
         viewModel.load("item-old", "Old")
         awaitCondition { gateway.hlsPlaylistStatusRequests.isNotEmpty() }
-        viewModel.load("item-new", "New")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("New", itemId = "item-new")
 
         assertEquals(PlaybackMode.Direct, engine.prepares.single().request.source.mode)
         assertEquals(listOf("item-new"), gateway.directRequests)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        assertSingleDelete("hls-session-1")
         assertEquals("New", viewModel.uiState.value.title)
         assertEquals(1, gateway.startHlsRequests.size)
     }
 
     @Test
     fun `playlist 401 routes session expiry and deletes hls session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         gateway.hlsPlaylistStatusHandler = { 401 }
-        val session = FakeSessionGateway()
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine
-        )
+        val viewModel = createPlayer()
 
         viewModel.load("item-1", "Adaptive")
         awaitCondition { session.unauthorizedCalls == 1 && gateway.endHlsRequests.size == 1 }
 
-        assertEquals(1, session.unauthorizedCalls)
-        assertNull(session.session.value)
+        assertExpired()
         assertTrue(engine.prepares.isEmpty())
         awaitCondition { viewModel.uiState.value.phase == PlaybackUiPhase.Idle }
     }
 
     @Test
     fun `far forward hls seek reanchors fresh session and preserves play intent`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = {
-            samplePlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
-        }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl = "/api/v1/hls/session-${gateway.startHlsRequests.size}" +
-                    "/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
-        }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        resumedHls(100.0)
+        val viewModel = createPlayer()
 
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("Adaptive")
         assertEquals(100.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
         engine.emit(PlaybackEngineEvent.Ready)
         viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
@@ -296,9 +197,8 @@ class PlaybackHardeningTest {
         assertEquals(0L, forwardPrepare.startPositionMs)
         assertTrue(forwardPrepare.playWhenReady)
         assertEquals(200.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
-        assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        assertEquals("client-session-2", gateway.startHlsRequests.last().clientSessionId)
+        assertSingleDelete("hls-session-1")
         assertEquals(200_000L, viewModel.uiState.value.positionMs)
 
         engine.emit(PlaybackEngineEvent.Ready)
@@ -310,7 +210,7 @@ class PlaybackHardeningTest {
         awaitCondition { engine.prepares.size == 3 }
         assertFalse(engine.prepares.last().playWhenReady)
         assertEquals(250.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
-        assertEquals("client-session-1", gateway.startHlsRequests.last().clientSessionId)
+        assertEquals("client-session-3", gateway.startHlsRequests.last().clientSessionId)
         awaitCondition { gateway.endHlsRequests.size == 2 }
     }
 
@@ -318,14 +218,12 @@ class PlaybackHardeningTest {
     fun `background during loading parks preparation without autoplay`() = runTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = {
             started.complete(Unit)
             release.await()
             sampleTechnicalInfo()
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
         viewModel.load("item-1", "Arrival")
         awaitCondition { started.isCompleted }
@@ -345,12 +243,9 @@ class PlaybackHardeningTest {
 
     @Test
     fun `background during loading after prepare pauses active engine`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("Arrival")
         assertEquals(PlaybackUiPhase.Loading, viewModel.uiState.value.phase)
         assertTrue(engine.playing)
 
@@ -366,26 +261,20 @@ class PlaybackHardeningTest {
 
     @Test
     fun `hls start 503 busy retries and succeeds`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         var calls = 0
         gateway.startHlsHandler = { request ->
             calls += 1
             if (calls <= 2) throw MarinerError.Server(503, "busy", "busy")
-            HlsSessionResponse(
-                sessionId = "hls-session-$calls",
-                masterPlaylistUrl = "/api/v1/hls/session-$calls/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
+            hlsResponse(
+                request,
+                "hls-session-$calls",
+                masterUrl = "/api/v1/hls/session-$calls/master.m3u8"
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("Adaptive")
 
         assertEquals(3, gateway.startHlsRequests.size)
         assertEquals(1, gateway.hlsPlaylistStatusRequests.size)
@@ -394,20 +283,15 @@ class PlaybackHardeningTest {
 
     @Test
     fun `hls start 503 exhaustion preserves typed localized failure`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         gateway.startHlsHandler = {
             throw MarinerError.Server(503, "busy raw prose", "busy")
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
         viewModel.load("item-1", "Adaptive")
-        val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-
-        val failure = failed.phase as PlaybackUiPhase.Failed
-        assertEquals(context.getString(R.string.errors_requestFailed), failure.message)
-        assertFalse(failure.message.contains("busy raw prose"))
+        val message = viewModel.assertFailure(R.string.errors_requestFailed)
+        assertFalse(message.contains("busy raw prose"))
         assertEquals(3, gateway.startHlsRequests.size)
         assertTrue(gateway.hlsPlaylistStatusRequests.isEmpty())
         assertTrue(engine.prepares.isEmpty())
@@ -415,40 +299,19 @@ class PlaybackHardeningTest {
 
     @Test
     fun `stale hls start retry after item replacement is fenced`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { itemId ->
-            if (itemId == "item-old") {
-                sampleTechnicalInfo(probeState = "pending")
-            } else {
-                sampleTechnicalInfo(itemId = itemId)
-            }
-        }
+        probePendingOnlyForOldItem()
         var oldCalls = 0
-        val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(hlsStartRetryDelaysMs = listOf(60L))
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            timing = timing
-        )
+        val viewModel = createPlayer(timing = timing)
         gateway.startHlsHandler = { first ->
             oldCalls += 1
             if (oldCalls == 1) throw MarinerError.Server(503, "busy", "busy")
-            HlsSessionResponse(
-                sessionId = "late-$oldCalls",
-                masterPlaylistUrl = "/api/v1/hls/late-$oldCalls/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = first.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
-            )
+            hlsResponse(first, "late-$oldCalls")
         }
 
         viewModel.load("item-old", "Old")
         awaitCondition { gateway.startHlsRequests.size == 1 }
-        viewModel.load("item-new", "New")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("New", itemId = "item-new")
         withContext(Dispatchers.Default) { delay(100L) }
 
         assertEquals(1, gateway.startHlsRequests.size)
@@ -460,56 +323,39 @@ class PlaybackHardeningTest {
 
     @Test
     fun `malformed master playlist url fails safely and deletes session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+        pendingProbe()
         gateway.hlsMediaRequestFailure = IllegalArgumentException("malformed url")
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
         viewModel.load("item-1", "Adaptive")
-        val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-
-        val failure = failed.phase as PlaybackUiPhase.Failed
-        assertEquals(context.getString(R.string.playback_errorMessage), failure.message)
-        assertFalse(failure.message.contains("malformed url"))
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        val message = viewModel.assertFailure(R.string.playback_errorMessage)
+        assertFalse(message.contains("malformed url"))
+        assertSingleDelete("hls-session-1")
         assertTrue(engine.prepares.isEmpty())
     }
 
     @Test
     fun `synchronous engine prepare failure fails safely and ends hls session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        val engine = FakePlaybackEngine()
+        pendingProbe()
         engine.prepareFailure = IllegalStateException("engine exploded")
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
         viewModel.load("item-1", "Adaptive")
-        val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-
-        assertEquals(
-            context.getString(R.string.playback_errorMessage),
-            (failed.phase as PlaybackUiPhase.Failed).message
-        )
+        viewModel.assertFailure(R.string.playback_errorMessage)
         assertEquals(1, engine.prepares.size)
-        awaitCondition { gateway.endHlsRequests.size == 1 }
-        assertEquals("hls-session-1", gateway.endHlsRequests.single().sessionId)
+        assertSingleDelete("hls-session-1")
     }
 
     @Test
     fun `replay after ended starts at zero while gated final completion still persists`() =
         runTest {
-            val gateway = FakePlaybackGateway()
             gateway.technicalInfoHandler = { sampleTechnicalInfo() }
             gateway.playbackStateHandler = {
                 samplePlaybackState(positionSeconds = 80.0, durationSeconds = 100.0)
             }
-            val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = createPlayer()
 
-            viewModel.load("item-1", "Arrival")
-            awaitCondition { engine.prepares.size == 1 }
+            viewModel.prepareFirst("Arrival")
             assertEquals(80_000L, engine.prepares.single().startPositionMs)
             assertEquals(1, gateway.playbackStateRequests.size)
             engine.duration = 100_000L
@@ -553,38 +399,15 @@ class PlaybackHardeningTest {
 
     @Test
     fun `hdr request delivered as sdr tone mapped is carried into state`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = {
-            sampleTechnicalInfo(
-                videoCodec = "h264",
-                videoPixFmt = "yuv420p10le",
-                sourceHdr = true,
-                highBitDepth = true,
-                hdrOutputAvailable = true,
-                hdrOutputCodec = "hevc",
-                durationSeconds = 300.0
-            )
-        }
+        gateway.technicalInfoHandler = { hdrTechnicalInfo() }
         gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "hls-hdr",
-                masterPlaylistUrl = "/api/v1/hls/hls-hdr/master.m3u8",
-                activeTiers = listOf("1080p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0,
-                deliveredMode = "sdr_tone_mapped"
+            hlsResponse(request, "hls-hdr", durationSeconds = 300.0).copy(
+                activeTiers = listOf("1080p")
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            engine = engine,
-            capabilities = hdrCapabilities
-        )
+        val viewModel = createPlayer(capabilities = hdrCapabilities)
 
-        viewModel.load("item-1", "HDR")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("HDR")
 
         val state = viewModel.uiState.value
         assertTrue(state.hdrRequested)
@@ -601,46 +424,36 @@ class PlaybackHardeningTest {
             429 to R.string.errors_rateLimited
         )
         expected.forEach { (status, messageResource) ->
-            val gateway = FakePlaybackGateway()
-            gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-            val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
-            viewModel.load("item-1", "Adaptive")
-            awaitCondition { engine.prepares.size == 1 }
-            engine.emit(PlaybackEngineEvent.Ready)
-            viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
-
-            engine.emit(PlaybackEngineEvent.Failed(statusCode = status, code = "server_code"))
-            val failed = viewModel.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
-            assertEquals(
-                context.getString(messageResource),
-                (failed.phase as PlaybackUiPhase.Failed).message
+            val isolatedGateway = FakePlaybackGateway().apply {
+                technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
+            }
+            val isolatedEngine = FakePlaybackEngine()
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = isolatedGateway,
+                engine = isolatedEngine
             )
+            viewModel.load("item-1", "Adaptive")
+            viewModel.readyFirstSource(isolatedEngine)
+
+            isolatedEngine.emit(
+                PlaybackEngineEvent.Failed(statusCode = status, code = "server_code")
+            )
+            viewModel.assertFailure(messageResource)
         }
     }
 
     @Test
     fun `delayed hls delete does not block session expiry`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.technicalInfoHandler = { sampleTechnicalInfo(probeState = "pending") }
-        val session = FakeSessionGateway()
-        val engine = FakePlaybackEngine()
+        pendingProbe()
         val deleteStarted = CompletableDeferred<Unit>()
         val deleteGate = CompletableDeferred<Unit>()
         gateway.endHlsHandler = { _, _ ->
             deleteStarted.complete(Unit)
             deleteGate.await()
         }
-        val viewModel = createPlaybackViewModel(
-            context = context,
-            gateway = gateway,
-            session = session,
-            engine = engine
-        )
-        viewModel.load("item-1", "Adaptive")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        val viewModel = createPlayer()
+        viewModel.loadReady("Adaptive")
 
         engine.emit(PlaybackEngineEvent.Failed(statusCode = 401))
         awaitCondition { session.unauthorizedCalls == 1 }
@@ -653,14 +466,8 @@ class PlaybackHardeningTest {
 
     @Test
     fun `automatic paused event saves final progress without duplicates`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
-        engine.duration = 100_000L
-        engine.emit(PlaybackEngineEvent.Ready)
-        viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        val viewModel = createPlayer()
+        viewModel.loadReady("Arrival", durationMs = 100_000L)
         engine.positionMs = 25_000L
 
         engine.emit(PlaybackEngineEvent.Paused)
@@ -675,7 +482,6 @@ class PlaybackHardeningTest {
 
     @Test
     fun `mismatched saved playback state item id is ignored`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.technicalInfoHandler = { sampleTechnicalInfo() }
         gateway.playbackStateHandler = {
             samplePlaybackState(
@@ -684,11 +490,9 @@ class PlaybackHardeningTest {
                 durationSeconds = 100.0
             )
         }
-        val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = createPlayer()
 
-        viewModel.load("item-1", "Arrival")
-        awaitCondition { engine.prepares.size == 1 }
+        viewModel.prepareFirst("Arrival")
 
         assertEquals(0L, engine.prepares.single().startPositionMs)
         assertNull(gateway.directStartSeconds.single())

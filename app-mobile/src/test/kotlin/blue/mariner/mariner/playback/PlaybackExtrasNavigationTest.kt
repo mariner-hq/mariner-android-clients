@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.testing.MainDispatcherRule
@@ -109,7 +110,7 @@ class PlaybackExtrasNavigationViewModelTest {
 @RunWith(RobolectricTestRunner::class)
 class PlaybackExtrasNavigationTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -189,7 +190,7 @@ class PlaybackExtrasNavigationTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("ep-2", "Episode Two"))
         }
         val engine = FakePlaybackEngine()
-        val playbackViewModel = createPlaybackViewModel(
+        val playbackViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,

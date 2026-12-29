@@ -1,7 +1,6 @@
 package blue.mariner.mariner.party
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,25 +19,23 @@ class PartyLeaveDispatcher(
     private val sessionGateway: SessionGateway,
     private val scope: CoroutineScope
 ) {
-    fun leave(partyId: String, onFinished: () -> Unit = {}) {
-        if (partyId.isBlank()) {
+    fun leave(partyId: String, onFinished: () -> Unit = {}) =
+        leave(partyId, sessionGateway.partyOwner(), onFinished)
+
+    internal fun leave(partyId: String, owner: PartyOwner?, onFinished: () -> Unit = {}) {
+        if (partyId.isBlank() || owner == null) {
             onFinished()
             return
         }
         scope.launch {
             try {
+                if (owner != sessionGateway.partyOwner()) return@launch
                 partyGateway.leaveParty(partyId)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
                 if (error is MarinerError.Unauthorized) {
-                    try {
-                        sessionGateway.handleUnauthorized()
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: SessionStorageException) {
-                        // The session gateway has already exposed the expiry notice.
-                    }
+                    sessionGateway.expirePartyOwner(owner)
                 }
             } finally {
                 onFinished()

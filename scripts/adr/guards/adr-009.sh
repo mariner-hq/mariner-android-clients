@@ -17,19 +17,12 @@ EM_DASH="$(printf '\xe2\x80\x94')"
 MDASH_ENTITY='&md'"ash;"
 MDASH_NUMERIC='&#82'"12;"
 em_pattern="${EM_DASH}|${MDASH_ENTITY}|${MDASH_NUMERIC}"
-hits=""
-while IFS= read -r file; do
-  [ -n "$file" ] || continue
-  case "$file" in
-    *.png|*.jpg|*.jpeg|*.webp|*.woff2|*.pdf|*.gif|*.ico|*.zip|*.tar|*.gz|*.jar) continue ;;
-  esac
-  found="$(grep -InE "$em_pattern" "$file" 2>/dev/null || true)"
-  if [ -n "$found" ]; then
-    hits+="${found}"$'\n'
-  fi
-done < <(find . \( -type d \( -name .git -o -name .gradle -o -name build -o -name .kotlin -o -name .idea \) -prune \) -o -type f -print | sort)
+hits="$(find . \( -type d \( -name .git -o -name .gradle -o -name build -o -name .kotlin -o -name .idea \) -prune \) -o \
+  -type f ! \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.woff2' -o \
+    -name '*.pdf' -o -name '*.gif' -o -name '*.ico' -o -name '*.zip' -o -name '*.tar' -o -name '*.gz' -o -name '*.jar' \) \
+  -exec bash -c 'grep -IHnE "$@" || [ "$?" -eq 1 ]' _ "$em_pattern" {} +)"
 if [ -n "$hits" ]; then
-  printf '%s' "$hits" >&2
+  printf '%s\n' "$hits" >&2
   fail "em dash found; use commas, colons, parentheses or -- instead"
 fi
 ok "documentation, ADR discipline and typography intact"

@@ -6,11 +6,12 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
+import blue.mariner.mariner.tv.session.expireSession
+import blue.mariner.mariner.tv.session.observeProfileAndOwner
 import blue.mariner.mariner.tv.theme.TvThemeState
 import blue.mariner.mariner.tv.theme.TvThemeStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,9 +37,7 @@ class TvAccountViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(TvAccountUiState())
     val uiState: StateFlow<TvAccountUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: TvAccountIdentity? =
-        sessionGateway.session.value?.let(TvAccountIdentity::from)
-    private var accountGeneration = 0L
+    private var observedAccount: SessionSignOutFence? = null
     private var avatarOperation = 0L
     private var unauthorizedRouted = false
     private var foreground = true
@@ -46,9 +45,9 @@ class TvAccountViewModel @Inject constructor(
     private var themeState = TvThemeState()
 
     init {
-        sessionGateway.session.value?.let(::bindAccount)
+        onSessionChanged(sessionGateway.session.value, sessionGateway.currentSignOutFence())
         viewModelScope.launch {
-            sessionGateway.session.collect(::onSessionChanged)
+            sessionGateway.observeProfileAndOwner(::onSessionChanged)
         }
         viewModelScope.launch {
             themeStore.state.collect(::onThemeState)
@@ -59,7 +58,6 @@ class TvAccountViewModel @Inject constructor(
     fun onVisible() {
         visible = true
         onForeground()
-        loadCatalogIfAvailable()
     }
 
     fun onHidden() {
@@ -85,7 +83,7 @@ class TvAccountViewModel @Inject constructor(
     fun selectTheme(themeId: String?) {
         if (!visible || !foreground) return
         val account = observedAccount ?: return
-        if (!isCurrentAccount(account, accountGeneration)) return
+        if (sessionGateway.currentSignOutFence() != account) return
         val theme = mutableState.value.theme
         if (!theme.visible || theme.selectingTheme) return
         themeStore.selectTheme(themeId)
@@ -105,6 +103,7 @@ class TvAccountViewModel @Inject constructor(
         val current = mutableState.value
         if (current.isSavingAvatar) return
         val account = observedAccount ?: return
+        if (sessionGateway.currentSignOutFence() != account) return
         val session = sessionGateway.session.value ?: return
         val normalized = if (key == null) {
             null
@@ -113,15 +112,16 @@ class TvAccountViewModel @Inject constructor(
         }
         val displayName = current.profile?.displayName?.trim()?.takeIf(String::isNotEmpty)
             ?: session.effectiveDisplayName
-        val generation = accountGeneration
         val operation = ++avatarOperation
+        fun isCurrent() = operation == avatarOperation &&
+            sessionGateway.currentSignOutFence() == account
+
         mutableState.update { it.copy(isSavingAvatar = true, avatarError = null) }
         viewModelScope.launch {
+            if (!isCurrent()) return@launch
             try {
                 val updated = accountGateway.updateProfile(displayName, normalized)
-                if (!isCurrentAccount(account, generation) || operation != avatarOperation) {
-                    return@launch
-                }
+                if (!isCurrent()) return@launch
                 val base = mutableState.value.profile ?: mapper.mapProfile(session)
                 val mapped = mapper.applyProfile(base, updated)
                 val notStored = sessionGateway.notice.value == SessionNotice.SessionNotSaved ||
@@ -141,12 +141,13 @@ class TvAccountViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (!isCurrentAccount(account, generation) || operation != avatarOperation) {
-                    return@launch
-                }
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
                     mutableState.update { it.copy(isSavingAvatar = false) }
-                    routeUnauthorized(account, generation)
+                    if (!unauthorizedRouted) {
+                        unauthorizedRouted = true
+                        sessionGateway.expireSession(account)
+                    }
                 } else {
                     mutableState.update {
                         it.copy(
@@ -156,9 +157,7 @@ class TvAccountViewModel @Inject constructor(
                     }
                 }
             } catch (_: Exception) {
-                if (!isCurrentAccount(account, generation) || operation != avatarOperation) {
-                    return@launch
-                }
+                if (!isCurrent()) return@launch
                 mutableState.update {
                     it.copy(
                         isSavingAvatar = false,
@@ -169,50 +168,23 @@ class TvAccountViewModel @Inject constructor(
         }
     }
 
-    private fun bindAccount(session: Session) {
-        observedAccount = TvAccountIdentity.from(session)
-        accountGeneration += 1L
-        unauthorizedRouted = false
-        avatarOperation += 1L
-        mutableState.value = TvAccountUiState(profile = mapper.mapProfile(session))
-        applyAccountThemeState()
-    }
-
-    private fun onSessionChanged(session: Session?) {
-        val account = session?.let(TvAccountIdentity::from)
+    private fun onSessionChanged(session: Session?, account: SessionSignOutFence?) {
+        val profile = session?.let(mapper::mapProfile)
         if (account != observedAccount) {
-            if (session == null || account == null) {
-                resetForSignedOut()
-            } else {
-                bindAccount(session)
-            }
-            return
+            observedAccount = account
+            avatarOperation += 1L
+            unauthorizedRouted = false
+            mutableState.value = TvAccountUiState(profile = profile)
+        } else {
+            mutableState.update { it.copy(profile = profile) }
         }
-        if (session != null) {
-            val mapped = mapper.mapProfile(session)
-            mutableState.update { it.copy(profile = mapped) }
-            applyAccountThemeState()
-        }
-    }
-
-    private fun resetForSignedOut() {
-        observedAccount = null
-        accountGeneration += 1L
-        avatarOperation += 1L
-        unauthorizedRouted = false
-        mutableState.value = TvAccountUiState()
         applyAccountThemeState()
     }
 
     private fun onThemeState(state: TvThemeState) {
         themeState = state
         applyAccountThemeState()
-        if (visible &&
-            foreground &&
-            state.bootSettled &&
-            state.engineEnabled &&
-            observedAccount != null
-        ) {
+        if (canAutoLoadCatalog()) {
             themeStore.loadCatalog()
         }
     }
@@ -244,27 +216,19 @@ class TvAccountViewModel @Inject constructor(
         mutableState.update { it.copy(theme = mapped) }
     }
 
+    private fun canAutoLoadCatalog(): Boolean = visible &&
+        foreground &&
+        observedAccount != null &&
+        themeState.bootSettled &&
+        themeState.engineEnabled &&
+        !themeState.catalogLoaded &&
+        themeState.catalogError == null &&
+        !themeState.catalogLoading &&
+        !themeState.authExpired
+
     private fun loadCatalogIfAvailable() {
-        if (!visible || !foreground) return
-        if (observedAccount == null) return
-        if (!themeState.bootSettled || !themeState.engineEnabled) return
-        themeStore.loadCatalog()
-    }
-
-    private suspend fun routeUnauthorized(account: TvAccountIdentity, generation: Long) {
-        if (unauthorizedRouted || !isCurrentAccount(account, generation)) return
-        unauthorizedRouted = true
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
+        if (canAutoLoadCatalog()) {
+            themeStore.loadCatalog()
         }
-    }
-
-    private fun isCurrentAccount(account: TvAccountIdentity, generation: Long): Boolean {
-        if (observedAccount != account || accountGeneration != generation) return false
-        return sessionGateway.session.value?.let(TvAccountIdentity::from) == account
     }
 }

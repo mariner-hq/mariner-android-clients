@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -127,10 +127,11 @@ internal fun PartyLiveBottomControls(
             style = MaterialTheme.typography.bodySmall,
             color = MarinerPalette.OnMedia
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             MarinerSecondaryButton(
                 text = stringResource(R.string.party_goBack10),

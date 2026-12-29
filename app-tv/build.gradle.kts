@@ -10,8 +10,6 @@ android {
 
     defaultConfig {
         applicationId = "blue.mariner.mariner.tv"
-        versionCode = 1
-        versionName = "0.1.0"
     }
 
     flavorDimensions += "store"
@@ -29,10 +27,16 @@ android {
     }
 }
 
+// Both store test tasks run concurrently and produce identically named previews.
+tasks.withType<Test>().configureEach {
+    if (name.startsWith("testAmazon")) {
+        systemProperty("mariner.tv.previewRoot", "build/outputs/amazon")
+    }
+}
+
 dependencies {
     implementation(project(":core:api"))
     implementation(project(":core:design"))
-    implementation(project(":core:offline"))
     implementation(project(":core:playback"))
     implementation(project(":core:session"))
 

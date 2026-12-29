@@ -34,8 +34,8 @@ fun interface MarinerImageFetcher {
  * keyed by namespace, path and rendition, deduplicated waiters per key,
  * cancellation when the last waiter leaves or the namespace changes, bounded
  * transient retry/backoff (honouring Retry-After floors for 429/503), source
- * pixel checking before decode, JPEG EXIF orientation and exact downscaling to
- * the rendition's largest side. Namespace and fetcher updates are atomic under
+ * pixel checking before decode, JPEG EXIF orientation and budgeted downscaling
+ * within the rendition's largest side. Namespace and fetcher updates are atomic under
  * one lock so account switches never mix them.
  */
 class MarinerImageLoader(
@@ -65,12 +65,17 @@ class MarinerImageLoader(
     private val queue = ArrayDeque<LoadJob>()
     private var cacheCost = 0L
     private var runningSlots = 0
-    private var activeNamespace: String? = null
+
+    // Identity distinguishes sign-out and sign-in even if Compose skips the intervening frame.
+    internal class Session(val namespace: String?)
+
+    private var activeSession = Session(null)
     private var fetcher: MarinerImageFetcher? = null
-    private val namespaceState = mutableStateOf<String?>(null)
+    private val sessionState = mutableStateOf(activeSession)
+    internal val session: Session get() = sessionState.value
 
     /** Current session namespace read through Compose state. */
-    val namespace: String? get() = namespaceState.value
+    val namespace: String? get() = session.namespace
 
     /**
      * Sets the namespace and fetcher atomically under the loader lock so a
@@ -80,18 +85,19 @@ class MarinerImageLoader(
      * cancelled and cancels running loads. Passing a null fetcher with a null
      * namespace clears the session in one step.
      */
-    fun configure(namespace: String?, fetcher: MarinerImageFetcher?) {
-        val changed = synchronized(lock) {
+    fun configure(namespace: String?, fetcher: MarinerImageFetcher?) =
+        configure(namespace, fetcher, replaceSession = false)
+
+    internal fun configure(
+        namespace: String?,
+        fetcher: MarinerImageFetcher?,
+        replaceSession: Boolean
+    ) {
+        val stale = synchronized(lock) {
             this.fetcher = fetcher
-            if (activeNamespace == namespace) {
-                false
-            } else {
-                activeNamespace = namespace
-                clearNamespaceLocked()
-                true
-            }
+            switchSessionLocked(namespace, replaceSession)
         }
-        if (changed) namespaceState.value = namespace
+        cancelLoads(stale)
     }
 
     fun setFetcher(fetcher: MarinerImageFetcher?) {
@@ -105,63 +111,55 @@ class MarinerImageLoader(
      * account artwork can never paint or be reused.
      */
     fun setNamespace(namespace: String?) {
-        val changed = synchronized(lock) {
-            if (activeNamespace == namespace) return
-            activeNamespace = namespace
-            clearNamespaceLocked()
-            true
-        }
-        if (changed) namespaceState.value = namespace
+        cancelLoads(synchronized(lock) { switchSessionLocked(namespace) })
     }
 
-    private fun clearNamespaceLocked() {
+    private fun switchSessionLocked(
+        namespace: String?,
+        replaceSession: Boolean = false
+    ): List<LoadJob> {
+        if (!replaceSession && activeSession.namespace == namespace) return emptyList()
+        activeSession = Session(namespace)
+        val stale = clearLocked()
+        sessionState.value = activeSession
+        return stale
+    }
+
+    private fun clearLocked(): List<LoadJob> {
         val jobs = pending.values.toList()
         pending.clear()
         queue.clear()
         cache.clear()
         cacheCost = 0L
-        for (job in jobs) {
-            val waiters = job.waiters.toList()
-            job.waiters.clear()
-            for (waiter in waiters) {
-                waiter.deferred.complete(
-                    MarinerImageResult.Unavailable(MarinerImageUnavailableReason.Cancelled)
-                )
-            }
-            job.task?.cancel()
-        }
+        return jobs
+    }
+
+    // Cancellation and completion can resume callers inline. Never run them under the lock.
+    private fun cancelLoads(jobs: List<LoadJob>) {
+        for (job in jobs) job.task?.cancel()
+        for (job in jobs) job.result.complete(cancelled)
     }
 
     /** Clears cached images and cancels in-flight work for the current namespace. */
     fun clear() {
-        synchronized(lock) {
-            val jobs = pending.values.toList()
-            pending.clear()
-            queue.clear()
-            cache.clear()
-            cacheCost = 0L
-            for (job in jobs) {
-                val waiters = job.waiters.toList()
-                job.waiters.clear()
-                for (waiter in waiters) {
-                    waiter.deferred.complete(
-                        MarinerImageResult.Unavailable(MarinerImageUnavailableReason.Cancelled)
-                    )
-                }
-                job.task?.cancel()
-            }
-        }
+        cancelLoads(synchronized(lock) { clearLocked() })
     }
 
     /** Returns a cached decoded image for the current namespace, if present. */
     fun cachedImage(
         pathOrUrl: String,
         rendition: MarinerImageRendition = MarinerImageRendition.Card
+    ): ImageBitmap? = cachedImage(pathOrUrl, rendition, null)
+
+    internal fun cachedImage(
+        pathOrUrl: String,
+        rendition: MarinerImageRendition,
+        expected: Session?
     ): ImageBitmap? {
         val path = pathOrUrl.trim()
         if (path.isEmpty()) return null
         synchronized(lock) {
-            return cache[CacheKey(activeNamespace, path, rendition)]?.image
+            return cache[CacheKey(expected ?: activeSession, path, rendition)]?.image
         }
     }
 
@@ -173,6 +171,12 @@ class MarinerImageLoader(
     suspend fun load(
         pathOrUrl: String,
         rendition: MarinerImageRendition = MarinerImageRendition.Card
+    ): MarinerImageResult = load(pathOrUrl, rendition, null)
+
+    internal suspend fun load(
+        pathOrUrl: String,
+        rendition: MarinerImageRendition,
+        expected: Session?
     ): MarinerImageResult {
         val path = pathOrUrl.trim()
         if (path.isEmpty()) {
@@ -180,36 +184,30 @@ class MarinerImageLoader(
                 MarinerImageUnavailableReason.Missing
             )
         }
-        val waiter = Waiter()
-        val lookup = synchronized(lock) { lookupLocked(path, rendition, waiter) }
-        return when (lookup) {
-            is Lookup.Hit -> MarinerImageResult.Success(lookup.image)
-            is Lookup.Failed -> MarinerImageResult.Unavailable(lookup.reason)
-            is Lookup.Joined -> try {
-                waiter.deferred.await()
-            } catch (cancellation: CancellationException) {
-                cancelWaiter(lookup.job, waiter)
-                throw cancellation
+        currentCoroutineContext().ensureActive()
+        val job = synchronized(lock) {
+            if (expected != null && expected !== activeSession) return cancelled
+            val key = CacheKey(activeSession, path, rendition)
+            cache[key]?.let { return MarinerImageResult.Success(it.image) }
+            val currentFetcher = fetcher
+                ?: return MarinerImageResult.Unavailable(MarinerImageUnavailableReason.NoFetcher)
+            val load = pending[key] ?: LoadJob(key, currentFetcher).also {
+                pending[key] = it
+                queueOrStartLocked(it)
             }
+            load.waiters++
+            load
         }
-    }
-
-    private fun lookupLocked(
-        path: String,
-        rendition: MarinerImageRendition,
-        waiter: Waiter
-    ): Lookup {
-        val key = CacheKey(activeNamespace, path, rendition)
-        cache[key]?.let { return Lookup.Hit(it.image) }
-        val currentFetcher = fetcher
-            ?: return Lookup.Failed(MarinerImageUnavailableReason.NoFetcher)
-        val existing = pending[key]
-        val job = existing ?: LoadJob(key, currentFetcher).also {
-            pending[key] = it
-            queueOrStartLocked(it)
+        val result = try {
+            job.result.await()
+        } catch (cancellation: CancellationException) {
+            cancelWaiter(job)
+            throw cancellation
         }
-        job.waiters.add(waiter)
-        return Lookup.Joined(job)
+        // A completed result can sit on the caller's dispatcher across a session change.
+        return synchronized(lock) {
+            if (job.key.session === activeSession) result else cancelled
+        }
     }
 
     private fun queueOrStartLocked(job: LoadJob) {
@@ -221,21 +219,17 @@ class MarinerImageLoader(
     }
 
     private fun startLocked(job: LoadJob) {
-        job.started = true
         runningSlots += 1
         val task = scope.launch(start = CoroutineStart.LAZY) { runJob(job) }
         job.task = task
-        task.invokeOnCompletion { releaseSlot(job) }
+        task.invokeOnCompletion { releaseSlot() }
         task.start()
     }
 
-    private fun releaseSlot(job: LoadJob) {
+    private fun releaseSlot() {
         synchronized(lock) {
-            if (job.started) {
-                job.started = false
-                runningSlots = (runningSlots - 1).coerceAtLeast(0)
-            }
-            pumpLocked()
+            runningSlots--
+            if (queue.isNotEmpty()) startLocked(queue.removeFirst())
         }
     }
 
@@ -278,7 +272,12 @@ class MarinerImageLoader(
             return MarinerImageResult.Unavailable(MarinerImageUnavailableReason.TooLarge)
         }
         currentCoroutineContext().ensureActive()
-        val bitmap = withContext(Dispatchers.Default) {
+        val dispatcher = if (job.key.rendition == MarinerImageRendition.Backdrop) {
+            backdropDispatcher
+        } else {
+            decodeDispatcher
+        }
+        val bitmap = withContext(dispatcher) {
             MarinerImageDecoder.decode(
                 bytes = bytes,
                 maxPixelSize = job.key.rendition.maxPixelSize,
@@ -321,21 +320,11 @@ class MarinerImageLoader(
 
     private fun finish(job: LoadJob, outcome: MarinerImageResult?) {
         synchronized(lock) {
-            if (pending[job.key] === job) {
-                pending.remove(job.key)
-                if (outcome is MarinerImageResult.Success &&
-                    job.key.namespace == activeNamespace
-                ) {
-                    cachePutLocked(job.key, outcome.image)
-                }
-                val result = outcome
-                    ?: MarinerImageResult.Unavailable(MarinerImageUnavailableReason.Cancelled)
-                val waiters = job.waiters.toList()
-                job.waiters.clear()
-                for (waiter in waiters) waiter.deferred.complete(result)
-            }
-            pumpLocked()
+            if (pending[job.key] !== job) return
+            pending.remove(job.key)
+            if (outcome is MarinerImageResult.Success) cachePutLocked(job.key, outcome.image)
         }
+        job.result.complete(outcome ?: cancelled)
     }
 
     private fun cachePutLocked(key: CacheKey, image: ImageBitmap) {
@@ -353,61 +342,30 @@ class MarinerImageLoader(
         }
     }
 
-    private fun cancelWaiter(job: LoadJob, waiter: Waiter) {
-        var taskToCancel: Job? = null
-        synchronized(lock) {
-            if (!job.waiters.remove(waiter)) return
-            if (job.waiters.isEmpty() && pending[job.key] === job) {
-                pending.remove(job.key)
-                if (job.started) {
-                    taskToCancel = job.task
-                } else {
-                    queue.remove(job)
-                }
-            }
+    private fun cancelWaiter(job: LoadJob) {
+        val task = synchronized(lock) {
+            if (pending[job.key] !== job) return
+            job.waiters--
+            if (job.waiters > 0) return
+            pending.remove(job.key)
+            if (job.task == null) queue.remove(job)
+            job.task
         }
-        taskToCancel?.cancel()
-    }
-
-    private fun pumpLocked() {
-        while (runningSlots < maxConcurrentLoads && queue.isNotEmpty()) {
-            val next = queue.removeFirst()
-            if (pending[next.key] !== next || next.key.namespace != activeNamespace) {
-                val waiters = next.waiters.toList()
-                next.waiters.clear()
-                for (waiter in waiters) {
-                    waiter.deferred.complete(
-                        MarinerImageResult.Unavailable(MarinerImageUnavailableReason.Cancelled)
-                    )
-                }
-                continue
-            }
-            startLocked(next)
-        }
+        task?.cancel()
     }
 
     private data class CacheKey(
-        val namespace: String?,
+        val session: Session,
         val pathOrUrl: String,
         val rendition: MarinerImageRendition
     )
 
     private class CachedImage(val image: ImageBitmap, val cost: Long)
 
-    private class Waiter {
-        val deferred = CompletableDeferred<MarinerImageResult>()
-    }
-
     private class LoadJob(val key: CacheKey, val fetcher: MarinerImageFetcher) {
-        val waiters = ArrayList<Waiter>()
+        val result = CompletableDeferred<MarinerImageResult>()
+        var waiters = 0
         var task: Job? = null
-        var started: Boolean = false
-    }
-
-    private sealed interface Lookup {
-        data class Hit(val image: ImageBitmap) : Lookup
-        data class Failed(val reason: MarinerImageUnavailableReason) : Lookup
-        data class Joined(val job: LoadJob) : Lookup
     }
 
     companion object {
@@ -423,6 +381,14 @@ class MarinerImageLoader(
         val Shared: MarinerImageLoader = MarinerImageLoader()
 
         private const val BYTES_PER_PIXEL = 4L
+
+        // Share two decode slots across loaders, only one of which may hold a backdrop.
+        // Fetch concurrency is independent. A backdrop plus a card needs at most
+        // 42.3 MiB of simultaneous sampled and scaled ARGB pixels, excluding codec overhead.
+        private val decodeDispatcher = Dispatchers.Default.limitedParallelism(2)
+        private val backdropDispatcher = decodeDispatcher.limitedParallelism(1)
+        private val cancelled =
+            MarinerImageResult.Unavailable(MarinerImageUnavailableReason.Cancelled)
         private const val MILLIS_PER_SECOND = 1_000L
         private val TRANSIENT_STATUSES = setOf(408, 429, 500, 502, 503, 504)
     }

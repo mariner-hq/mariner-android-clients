@@ -3,11 +3,11 @@ package blue.mariner.mariner.playback
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import java.io.IOException
@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlaybackNextUpPlaybackTest {
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -40,7 +40,7 @@ class PlaybackNextUpPlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -66,7 +66,11 @@ class PlaybackNextUpPlaybackTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -107,7 +111,7 @@ class PlaybackNextUpPlaybackTest {
         val engine = FakePlaybackEngine()
         engine.duration = 100_000L
         val ticker = FakePlaybackTicker()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -140,7 +144,7 @@ class PlaybackNextUpPlaybackTest {
             val gateway = FakePlaybackGateway()
             gateway.nextUpHandler = { result }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
                 context = context,
                 gateway = gateway,
                 engine = engine
@@ -160,7 +164,7 @@ class PlaybackNextUpPlaybackTest {
         val errorGateway = FakePlaybackGateway()
         errorGateway.nextUpHandler = { throw MarinerError.Network(IOException("offline")) }
         val errorEngine = FakePlaybackEngine()
-        val errorViewModel = createPlaybackViewModel(
+        val errorViewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = errorGateway,
             engine = errorEngine
@@ -183,7 +187,7 @@ class PlaybackNextUpPlaybackTest {
         gateway.nextUpHandler = { throw MarinerError.Unauthorized() }
         val session = FakeSessionGateway()
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             session = session,
@@ -209,7 +213,7 @@ class PlaybackNextUpPlaybackTest {
         }
         val engine = FakePlaybackEngine()
         val timing = testPlaybackTiming.copy(nextUpTimeoutMs = 25L)
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context = context,
             gateway = gateway,
             engine = engine,
@@ -239,7 +243,11 @@ class PlaybackNextUpPlaybackTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -272,7 +280,11 @@ class PlaybackNextUpPlaybackTest {
             }
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -313,7 +325,11 @@ class PlaybackNextUpPlaybackTest {
             )
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Arrival")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -338,7 +354,11 @@ class PlaybackNextUpPlaybackTest {
             release.await()
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine
+        )
         viewModel.load("item-1", "Old")
         awaitCondition { engine.prepares.size == 1 }
         engine.emit(PlaybackEngineEvent.Ready)
@@ -375,7 +395,11 @@ class PlaybackNextUpPlaybackTest {
                 PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
             }
             val engine = FakePlaybackEngine()
-            val viewModel = createPlaybackViewModel(context, gateway = gateway, engine = engine)
+            val viewModel = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
             viewModel.load("item-1", "Arrival")
             awaitCondition { engine.prepares.size == 1 }
             engine.emit(PlaybackEngineEvent.Ready)
@@ -407,7 +431,7 @@ class PlaybackNextUpPlaybackTest {
             PlaybackNextUpResult.Available(PlaybackNextUpItem("item-2", "Next Episode"))
         }
         val engine = FakePlaybackEngine()
-        val viewModel = createPlaybackViewModel(
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(
             context,
             gateway = gateway,
             engine = engine,

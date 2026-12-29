@@ -5,8 +5,16 @@ data class EpisodeUi(
     val id: String,
     val title: String,
     val subtitle: String? = null,
-    val episodeNumber: Long? = null
-)
+    val episodeNumber: Long? = null,
+    val metadata: List<String> = emptyList(),
+    val hasArtwork: Boolean = false,
+    val posterPath: String? = null,
+    val backdropPath: String? = null
+) {
+    val artworkPath: String?
+        get() = backdropPath?.trim()?.takeIf(String::isNotEmpty)
+            ?: posterPath?.trim()?.takeIf(String::isNotEmpty)
+}
 
 /** Immutable season detail content mapped from the server contract. */
 data class SeasonDetailUi(
@@ -20,7 +28,10 @@ data class SeasonDetailUi(
     val crew: List<CreditUi> = emptyList(),
     val trailers: List<TrailerUi> = emptyList(),
     val posterPath: String? = null,
-    val backdropPath: String? = null
+    val backdropPath: String? = null,
+    val showTitle: String? = null,
+    val seasonNumber: Long? = null,
+    val year: Long? = null
 )
 
 /** Loading, loaded with paging or error state for season detail. */

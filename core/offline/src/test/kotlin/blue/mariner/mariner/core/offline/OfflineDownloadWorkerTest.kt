@@ -1,50 +1,37 @@
 package blue.mariner.mariner.core.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class OfflineDownloadWorkerTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private lateinit var fileStore: OfflineFileStore
-    private lateinit var repository: OfflineDownloadRepository
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-worker").toFile()
-        fileStore = OfflineFileStore(root)
-        repository = OfflineDownloadRepository(database, fileStore)
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
+internal class OfflineDownloadWorkerTest : OfflineRepositoryFixture() {
+    @Test
+    fun `runtime registry installs and clears the active runtime`() {
+        assertNull(DownloadWorkRuntimeRegistry.current())
+        val runtime = FakeRuntime(repository, DownloadFileTransport { _, _, _ -> 0L })
+        DownloadWorkRuntimeRegistry.install(runtime)
+        try {
+            assertNotNull(DownloadWorkRuntimeRegistry.current())
+            assertTrue(DownloadWorkRuntimeRegistry.current() === runtime)
+        } finally {
+            DownloadWorkRuntimeRegistry.clear()
+        }
+        assertNull(DownloadWorkRuntimeRegistry.current())
     }
 
     @Test
@@ -141,7 +128,7 @@ class OfflineDownloadWorkerTest {
             throw DownloadTransferException("http_403", retryable = false)
         }
         val finalOutcome = DownloadWorkExecutor(
-            FakeRuntime(repository, finalTransport, FakeOwnership())
+            FakeRuntime(repository, finalTransport)
         ).execute(workRequest("item-2", "download-2"))
         assertEquals(DownloadWorkOutcome.Failed("http_403"), finalOutcome)
         assertEquals(
@@ -154,7 +141,7 @@ class OfflineDownloadWorkerTest {
             throw IOException("boom")
         }
         val crashOutcome = DownloadWorkExecutor(
-            FakeRuntime(repository, crashTransport, FakeOwnership())
+            FakeRuntime(repository, crashTransport)
         ).execute(workRequest("item-3", "download-3"))
         assertEquals(
             DownloadWorkOutcome.Failed(OfflineDownloadErrorCodes.DOWNLOAD_FAILED),
@@ -171,7 +158,7 @@ class OfflineDownloadWorkerTest {
             1L
         }
         val mismatchOutcome = DownloadWorkExecutor(
-            FakeRuntime(repository, shortTransport, FakeOwnership())
+            FakeRuntime(repository, shortTransport)
         ).execute(workRequest("item-4", "download-4"))
         assertEquals(
             DownloadWorkOutcome.Failed(OfflineDownloadErrorCodes.SIZE_MISMATCH),
@@ -198,7 +185,7 @@ class OfflineDownloadWorkerTest {
             started.complete(Unit)
             awaitCancellation()
         }
-        val runtime = FakeRuntime(repository, transport, FakeOwnership())
+        val runtime = FakeRuntime(repository, transport)
         val executor = DownloadWorkExecutor(runtime)
         val job = launch { executor.execute(workRequest("item-1", "download-1")) }
 
@@ -218,11 +205,7 @@ class OfflineDownloadWorkerTest {
     @Test
     fun `worker rejects stale or revoked sessions before start and around commit`() = runTest {
         createQueued("item-1", "download-1", 3)
-        var calls = 0
-        val preRevoked = FakeOwnership {
-            calls += 1
-            false
-        }
+        val preRevoked = FakeOwnership { false }
         var transportCalls = 0
         val recordingTransport = DownloadFileTransport { _, destination, _ ->
             transportCalls += 1
@@ -240,11 +223,7 @@ class OfflineDownloadWorkerTest {
         )
         assertNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
 
-        var revokeCalls = 0
-        val revokedDuringTransfer = FakeOwnership {
-            revokeCalls += 1
-            revokeCalls == 1
-        }
+        val revokedDuringTransfer = FakeOwnership { it == 1 }
         val duringTransfer = DownloadWorkExecutor(
             FakeRuntime(repository, recordingTransport, revokedDuringTransfer)
         ).execute(workRequest("item-1", "download-1"))
@@ -257,11 +236,7 @@ class OfflineDownloadWorkerTest {
         assertEquals(0, publishedFileCount("item-1"))
 
         createQueued("item-2", "download-2", 3)
-        var publishRaceCalls = 0
-        val revokedBeforePublish = FakeOwnership {
-            publishRaceCalls += 1
-            publishRaceCalls <= 2
-        }
+        val revokedBeforePublish = FakeOwnership { it <= 2 }
         val beforePublish = DownloadWorkExecutor(
             FakeRuntime(repository, recordingTransport, revokedBeforePublish)
         ).execute(workRequest("item-2", "download-2"))
@@ -274,11 +249,7 @@ class OfflineDownloadWorkerTest {
         assertEquals(0, publishedFileCount("item-2"))
 
         createQueued("item-3", "download-3", 3)
-        var afterPublishCalls = 0
-        val revokedAfterPublish = FakeOwnership {
-            afterPublishCalls += 1
-            afterPublishCalls <= 3
-        }
+        val revokedAfterPublish = FakeOwnership { it <= 3 }
         val afterPublish = DownloadWorkExecutor(
             FakeRuntime(repository, recordingTransport, revokedAfterPublish)
         ).execute(workRequest("item-3", "download-3"))
@@ -291,6 +262,117 @@ class OfflineDownloadWorkerTest {
         assertEquals(0, publishedFileCount("item-3"))
     }
 
+    @Test
+    fun `restore and same rendition refresh preserve a running transfer`() = runTest {
+        createQueued("item-1", "download-1", 2)
+        val transport = DownloadFileTransport { _, destination, _ ->
+            destination.writeBytes(byteArrayOf(1, 2))
+            assertTrue(destination.setLastModified(1))
+            now += OfflineDownloadRepository.DEFAULT_STAGING_MAX_AGE_MILLIS
+            val restored = repository.restoreLocalCatalogue("server-a", "account-1")
+            assertTrue(restored.removedItemIds.isEmpty())
+            assertTrue(destination.exists())
+            repository.updateLocalState(
+                "server-a",
+                "account-1",
+                "item-1",
+                DownloadLocalState.QUEUED
+            )
+            2L
+        }
+        val executor = DownloadWorkExecutor(FakeRuntime(repository, transport))
+        val request = workRequest("item-1", "download-1")
+        assertTrue(executor.execute(request) is DownloadWorkOutcome.Completed)
+        assertEquals(
+            DownloadWorkOutcome.Failed(DownloadWorkExecutor.ERROR_STALE_REQUEST),
+            executor.execute(request)
+        )
+        assertArrayEquals(
+            byteArrayOf(1, 2),
+            repository.readLocalBytes("server-a", "account-1", "item-1")
+        )
+    }
+
+    @Test
+    fun `late progress and retryable failure cannot touch a replacement rendition`() = runTest {
+        createQueued("item-1", "download-1", 2)
+        val transport = DownloadFileTransport { _, destination, progress ->
+            destination.writeBytes(byteArrayOf(1))
+            createQueued("item-1", "download-2", 4)
+            progress(DownloadTransferProgress(1, 2, 50.0, 10.0))
+            throw DownloadTransferException("network", retryable = true)
+        }
+        val outcome = DownloadWorkExecutor(FakeRuntime(repository, transport))
+            .execute(workRequest("item-1", "download-1"))
+
+        assertEquals(DownloadWorkOutcome.Failed(DownloadWorkExecutor.ERROR_STALE_REQUEST), outcome)
+        val row = requireNotNull(repository.findItem("server-a", "account-1", "item-1"))
+        assertEquals("download-2", row.downloadId)
+        assertEquals(DownloadLocalState.QUEUED, row.localState)
+        assertEquals(0L, row.progressDone)
+        assertTrue(root.walk().none { it.isFile })
+    }
+
+    @Test
+    fun `same id retry owns the final path when the first worker loses its session`() = runTest {
+        createQueued("item-1", "download-1", 2)
+        val request = workRequest("item-1", "download-1")
+        val transport = DownloadFileTransport { _, destination, _ ->
+            destination.writeBytes(byteArrayOf(1, 2))
+            2L
+        }
+        val replacement = DownloadFileTransport { _, destination, _ ->
+            destination.writeBytes(byteArrayOf(3, 4))
+            2L
+        }
+        val ownership = FakeOwnership { call ->
+            if (call == 3) {
+                val retry = DownloadWorkExecutor(FakeRuntime(repository, replacement))
+                assertTrue(retry.execute(request) is DownloadWorkOutcome.Completed)
+                false
+            } else {
+                true
+            }
+        }
+        val first = DownloadWorkExecutor(FakeRuntime(repository, transport, ownership))
+        assertEquals(
+            DownloadWorkOutcome.Failed(DownloadWorkExecutor.ERROR_STALE_REQUEST),
+            first.execute(request)
+        )
+        assertArrayEquals(
+            byteArrayOf(3, 4),
+            repository.readLocalBytes("server-a", "account-1", "item-1")
+        )
+        assertEquals(1, root.walk().count { it.isFile })
+    }
+
+    @Test
+    fun `purge between rename and publication removes unpublished bytes`() = runTest {
+        createQueued("item-1", "download-1", 2)
+        val transport = DownloadFileTransport { _, destination, _ ->
+            destination.writeBytes(byteArrayOf(1, 2))
+            2L
+        }
+        val ownership = FakeOwnership { call ->
+            if (call == 3) {
+                assertEquals(1, publishedFileCount("item-1"))
+                assertNull(repository.lookupLocalCopy("server-a", "account-1", "item-1"))
+                assertTrue(repository.purgeAccount("server-a", "account-1").complete)
+                assertEquals(0, publishedFileCount("item-1"))
+                createQueued("item-1", "download-1", 2)
+            }
+            true
+        }
+        val executor = DownloadWorkExecutor(FakeRuntime(repository, transport, ownership))
+        assertEquals(
+            DownloadWorkOutcome.Failed(DownloadWorkExecutor.ERROR_STALE_REQUEST),
+            executor.execute(workRequest("item-1", "download-1"))
+        )
+        val recreated = requireNotNull(repository.findItem("server-a", "account-1", "item-1"))
+        assertEquals(DownloadLocalState.QUEUED, recreated.localState)
+        assertEquals("", recreated.error)
+    }
+
     private suspend fun publishedFileCount(itemId: String): Int {
         val accountDir = fileStore.accountDirectory("server-a", "account-1")
         val itemDir = OfflineStoragePaths.itemDirectory(accountDir, itemId)
@@ -299,43 +381,13 @@ class OfflineDownloadWorkerTest {
 
     private suspend fun createQueued(itemId: String, downloadId: String, bytes: Int) {
         repository.upsertServerDownload(
-            OfflineDownloadMetadata(
-                serverKey = "server-a",
-                accountId = "account-1",
+            metadata(
                 itemId = itemId,
                 downloadId = downloadId,
-                title = "Title $itemId",
-                container = "mp4",
-                videoCodec = "h264",
-                audioCodec = "aac",
                 serverStatus = DownloadServerStatus.READY,
                 expectedSizeBytes = bytes.toLong(),
                 finalSizeBytes = bytes.toLong()
             )
         )
     }
-
-    private fun workRequest(itemId: String, downloadId: String) = DownloadWorkRequest(
-        serverKey = "server-a",
-        accountId = "account-1",
-        itemId = itemId,
-        downloadId = downloadId,
-        container = "mp4"
-    )
-
-    private class FakeOwnership(private val responder: (Int) -> Boolean = { true }) :
-        DownloadSessionOwnership {
-        var calls = 0
-
-        override suspend fun isActive(serverKey: String, accountId: String): Boolean {
-            calls += 1
-            return responder(calls)
-        }
-    }
-
-    private class FakeRuntime(
-        override val repository: OfflineDownloadRepository,
-        override val transport: DownloadFileTransport,
-        override val sessionOwnership: DownloadSessionOwnership
-    ) : DownloadWorkRuntime
 }

@@ -100,11 +100,21 @@ internal fun PartyAvatar(
 @Composable
 internal fun PartyBadge(live: Boolean, modifier: Modifier = Modifier) {
     val label = stringResource(if (live) R.string.party_live else R.string.party_lobby)
+    val container = if (live) {
+        MarinerPalette.PortLightActionContainer
+    } else {
+        MarinerPalette.SurfaceContainerHigh
+    }
+    val content = if (live) {
+        MarinerPalette.PortLightActionContent
+    } else {
+        MarinerPalette.TextFoam
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(MarinerRadius.small),
-        color = if (live) MarinerPalette.Accent else MarinerPalette.SurfaceContainerHigh,
-        contentColor = if (live) MarinerPalette.OnPrimary else MarinerPalette.TextFoam
+        color = container,
+        contentColor = content
     ) {
         Text(
             text = label,
@@ -236,7 +246,11 @@ internal fun PartyChatMessageRow(
                 Text(
                     text = name,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (mine) MarinerPalette.TextMuted else MarinerPalette.Accent
+                    color = if (mine) {
+                        MarinerPalette.TextMuted
+                    } else {
+                        MarinerPalette.PortLightForeground
+                    }
                 )
                 Text(
                     text = message.body,

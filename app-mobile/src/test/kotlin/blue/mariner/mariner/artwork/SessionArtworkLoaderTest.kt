@@ -1,6 +1,7 @@
 package blue.mariner.mariner.artwork
 
 import blue.mariner.mariner.account.AccountFakeSessionGateway
+import blue.mariner.mariner.account.GenerationSession
 import blue.mariner.mariner.account.accountSession
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
@@ -9,7 +10,7 @@ import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerImageResult
 import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
-import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ class SessionArtworkLoaderTest {
     }
 
     private fun createLoader(
-        session: AccountFakeSessionGateway,
+        session: SessionGateway,
         fetcher: SessionArtworkFetcher
     ): SessionArtworkLoader = SessionArtworkLoader(
         sessionGateway = session,
@@ -56,6 +57,30 @@ class SessionArtworkLoaderTest {
         scope = scope,
         clientFetcher = fetcher
     )
+
+    @Test
+    fun `same account sign in evicts artwork while profile edits keep it`() = runTest {
+        val sessions =
+            GenerationSession(AccountFakeSessionGateway(accountSession(), client = client))
+        var fetches = 0
+        val artwork = SessionArtworkLoader(sessions, loader, backgroundScope) { _, _, _ ->
+            fetches++
+            ArtworkFetchResult.Success(testPngBytes(), "image/png")
+        }
+        artwork.start()
+        artwork.start()
+        testScheduler.runCurrent()
+        assertEquals("https://media.example.com|user-1", loader.namespace)
+        assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
+        sessions.sessionState.value = accountSession(displayName = "Updated")
+        testScheduler.runCurrent()
+        assertTrue(loader.cachedImage("/poster.png") != null)
+        sessions.relogin()
+        testScheduler.runCurrent()
+        assertNull(loader.cachedImage("/poster.png"))
+        assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
+        assertEquals(2, fetches)
+    }
 
     @Test
     fun `sign in configures server user namespace and fetches through authenticated client`() =
@@ -97,7 +122,7 @@ class SessionArtworkLoaderTest {
         assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
         assertTrue(loader.cachedImage("/poster.png", MarinerImageRendition.Card) != null)
 
-        val staleAccount = AccountIdentity.from(session.sessionState.value!!)
+        val staleAccount = checkNotNull(session.currentSignOutFence())
         session.sessionState.value = accountSession(userId = "user-2")
         awaitCondition { loader.namespace == "https://media.example.com|user-2" }
         assertNull(loader.cachedImage("/poster.png", MarinerImageRendition.Card))

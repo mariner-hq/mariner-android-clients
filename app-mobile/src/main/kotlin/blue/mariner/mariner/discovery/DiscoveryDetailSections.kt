@@ -1,37 +1,27 @@
 package blue.mariner.mariner.discovery
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
-import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.people.PersonInitialsAvatar
@@ -94,41 +84,10 @@ internal fun DetailSectionTitle(title: String) {
     MarinerSectionHeader(title = title)
 }
 
-/** Remote backdrop/poster hero with Port Light placeholder fallback. */
 @Composable
-internal fun DetailArtworkHero(
-    hasArtwork: Boolean,
-    modifier: Modifier = Modifier,
-    posterPath: String? = null,
-    backdropPath: String? = null
-) {
-    val noArtworkDescription = stringResource(R.string.home_noPosterDescription)
-    val path = backdropPath?.trim()?.takeIf(String::isNotEmpty)
-        ?: posterPath?.trim()?.takeIf(String::isNotEmpty)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f),
-        shape = RoundedCornerShape(MarinerRadius.large),
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
-    ) {
-        MarinerRemoteImage(
-            path = path,
-            contentDescription = if (hasArtwork) null else noArtworkDescription,
-            rendition = MarinerImageRendition.Backdrop,
-            modifier = Modifier.fillMaxSize()
-        )
-    }
-}
-
-@Composable
-internal fun DetailOverviewSection(title: String, overview: String) {
+internal fun DetailOverviewSection(title: String, overview: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
         DetailSectionTitle(title)
@@ -241,51 +200,5 @@ internal fun DetailTrailersSection(title: String, trailers: List<TrailerUi>) {
                 }
             )
         }
-    }
-}
-
-@Composable
-internal fun DetailSeasonsSection(
-    title: String,
-    seasons: List<SeasonUi>,
-    onOpenSeason: (String) -> Unit
-) {
-    if (seasons.isEmpty()) return
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-    ) {
-        DetailSectionTitle(title)
-        seasons.forEach { season ->
-            MarinerListRow(
-                title = season.title,
-                subtitle = season.subtitle,
-                onClick = { onOpenSeason(season.id) },
-                leadingContent = { SeasonRowArtwork(path = season.artworkPath) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SeasonRowArtwork(path: String?) {
-    Surface(
-        modifier = Modifier
-            .width(MarinerSpacing.minTouchTarget * 1.5f)
-            .aspectRatio(16f / 9f)
-            .clearAndSetSemantics {},
-        shape = RoundedCornerShape(MarinerRadius.small),
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
-    ) {
-        MarinerRemoteImage(
-            path = path,
-            contentDescription = null,
-            rendition = MarinerImageRendition.Card,
-            modifier = Modifier.fillMaxSize()
-        )
     }
 }

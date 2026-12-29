@@ -29,6 +29,7 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFFF8FAFC), MarinerPalette.TextFoam)
         assertEquals(Color(0xFF94A3B8), MarinerPalette.TextMuted)
         assertEquals(Color(0xFFF8FAFC), MarinerPalette.OnMedia)
+        assertEquals(Color(0xB3000000), MarinerPalette.OverlayScrim)
         assertEquals(Color(0xFF14B8A6), MarinerPalette.Accent)
         assertEquals(Color(0xFF2A3040), MarinerPalette.OnPrimary)
         assertEquals(Color(0xFF909096), MarinerPalette.Outline)
@@ -36,7 +37,10 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFFFFB4AB), MarinerPalette.Error)
         assertEquals(Color(0xFFFBBF24), MarinerPalette.Warning)
         assertEquals(Color(0xFF37D2BC), MarinerPalette.PortLight)
+        assertEquals(Color(0xFF37D2BC), MarinerPalette.PortLightForeground)
         assertEquals(Color(0xFFC9FFF3), MarinerPalette.PortLightGlow)
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.FocusRing)
+        assertEquals(Color(0xFF131314), MarinerPalette.FocusRingSeparator)
     }
 
     @Test
@@ -48,6 +52,20 @@ class MarinerPaletteTest {
         assertEquals(Color(0xFF0F766E), MarinerPalette.Primary)
         assertEquals(Color(0xFF115E59), MarinerPalette.Accent)
         assertEquals(Color(0xFF115E59), MarinerPalette.PortLight)
+        assertEquals(Color(0xFF115E59), MarinerPalette.PortLightForeground)
         assertEquals(Color(0xFFCCFBF1), MarinerPalette.PortLightGlow)
+        assertEquals(Color(0xFF0F172A), MarinerPalette.FocusRing)
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.FocusRingSeparator)
+    }
+
+    @Test
+    fun `backgroundFor resolves an explicit snapshot without changing runtime`() {
+        MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight)
+
+        assertEquals(
+            Color(0xFF131314),
+            MarinerPalette.backgroundFor(MarinerThemeSnapshot.MarinerDark)
+        )
+        assertEquals(Color(0xFFF8FAFC), MarinerPalette.Background)
     }
 }

@@ -9,7 +9,7 @@ import blue.mariner.mariner.core.design.MarinerImageResult
 import blue.mariner.mariner.core.design.MarinerImageUnavailableReason
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.artwork.TvArtworkLoader
-import blue.mariner.mariner.tv.session.TvAccountIdentity
+import blue.mariner.mariner.tv.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +51,7 @@ class TvArtworkLoaderTest {
     }
 
     private fun createLoader(
-        session: FakeTvSessionGateway,
+        session: SessionGateway,
         fetcher: blue.mariner.mariner.tv.artwork.TvArtworkFetcher
     ): TvArtworkLoader = TvArtworkLoader(
         sessionGateway = session,
@@ -103,7 +103,7 @@ class TvArtworkLoaderTest {
         assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
         assertTrue(loader.cachedImage("/poster.png", MarinerImageRendition.Card) != null)
 
-        val staleAccount = TvAccountIdentity.from(session.sessionState.value!!)
+        val staleAccount = checkNotNull(session.currentSignOutFence())
         session.sessionState.value = testTvSession(userId = "user-2")
         awaitTvCondition { loader.namespace == "https://media.example.com|user-2" }
         assertNull(loader.cachedImage("/poster.png", MarinerImageRendition.Card))
@@ -136,6 +136,49 @@ class TvArtworkLoaderTest {
             (result as MarinerImageResult.Unavailable).reason
         )
         assertEquals(0, session.unauthorizedCalls)
+    }
+
+    @Test
+    fun `same account sign in evicts decoded artwork and cancels previous loads`() = runTest {
+        val session = TvExpiryFixture()
+        session.gateway.client = client
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        var posters = 0
+        val artwork = createLoader(session) { _, path, _ ->
+            if (path == "/pending.png") {
+                started.complete(Unit)
+                gate.await()
+            } else {
+                posters++
+            }
+            ArtworkFetchResult.Success(testTvPngBytes(), "image/png")
+        }
+        artwork.start()
+        artwork.start()
+        assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
+        session.gateway.sessionState.value = testTvSession(displayName = "Updated")
+        assertTrue(loader.cachedImage("/poster.png") != null)
+        val pending = async { loader.load("/pending.png") }
+        started.await()
+        try {
+            val owner = session.currentSignOutFence()
+            session.signOutFence.value = owner.copy(generation = owner.generation + 1)
+            assertNull(loader.cachedImage("/poster.png"))
+            assertEquals(
+                ArtworkFetchResult.Unauthorized,
+                artwork.fetchFor(owner, "/poster.png", 1024L)
+            )
+            assertEquals(
+                MarinerImageUnavailableReason.Cancelled,
+                (pending.await() as MarinerImageResult.Unavailable).reason
+            )
+            assertTrue(loader.load("/poster.png") is MarinerImageResult.Success)
+            assertEquals(2, posters)
+            assertEquals(1, session.signOutFence.subscriptionCount.value)
+        } finally {
+            gate.complete(Unit)
+        }
     }
 
     @Test

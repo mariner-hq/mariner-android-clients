@@ -50,7 +50,13 @@ import androidx.media3.extractor.text.SubtitleExtractor
  * overlay remains the primary accurate path for HLS offsets.
  */
 object PlaybackMedia3Boundary {
-    /** Builds the HTTP data source factory carrying the request's transport. */
+    /**
+     * Builds the HTTP data source factory carrying the request's transport.
+     *
+     * Opts into Media3's unstable HTTP data source factory API only at this
+     * boundary.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createDataSourceFactory(request: PlaybackMediaRequest): HttpDataSource.Factory {
         val client = request.httpClient
         if (client != null) {
@@ -81,7 +87,11 @@ object PlaybackMedia3Boundary {
      * Requests with subtitle configurations wrap the main source and one
      * WebVTT [ProgressiveMediaSource] per subtitle in a [MergingMediaSource];
      * both use the same scoped data source factory.
+     *
+     * Opts into Media3's unstable media source factories and merging source
+     * only at this boundary.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createMediaSource(request: PlaybackMediaRequest): MediaSource {
         val dataSourceFactory = createDataSourceFactory(request)
         val mediaItem = createMediaItem(request)
@@ -122,28 +132,52 @@ object PlaybackMedia3Boundary {
      * side-loaded text track once tracks are known, so the app-selected track
      * wins over embedded or default tracks.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun createPlayer(
         context: Context,
         request: PlaybackMediaRequest,
         startPositionMs: Long = 0L,
         playWhenReady: Boolean = false
+    ): ExoPlayer = createPreparedPlayer(
+        context,
+        startPositionMs,
+        playWhenReady,
+        request.subtitleConfigurations.singleOrNull { it.explicitlySelected }
+    ) { createMediaSource(request) }
+
+    /** Owns the new player until preparation succeeds, including for local file sources. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun createPreparedPlayer(
+        context: Context,
+        startPositionMs: Long,
+        playWhenReady: Boolean,
+        selectedSubtitle: PlaybackSubtitleConfiguration? = null,
+        createSource: () -> MediaSource
     ): ExoPlayer {
         require(startPositionMs >= 0L) { "start position must be non-negative" }
+        val source = createSource()
         val player = createPlayerBuilder(context).build()
-        val explicitlySelected = request.subtitleConfigurations.filter { it.explicitlySelected }
-        val selectedSubtitle = explicitlySelected.singleOrNull()
-        if (selectedSubtitle != null) {
-            player.addListener(object : Player.Listener {
-                override fun onTracksChanged(tracks: Tracks) {
-                    applySelectedSubtitleOverride(player, tracks, selectedSubtitle)
-                }
-            })
+        try {
+            if (selectedSubtitle != null) {
+                player.addListener(object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        applySelectedSubtitleOverride(player, tracks, selectedSubtitle)
+                    }
+                })
+            }
+            player.setMediaSource(source)
+            player.seekTo(startPositionMs)
+            player.playWhenReady = playWhenReady
+            player.prepare()
+            return player
+        } catch (failure: Throwable) {
+            try {
+                player.release()
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            }
+            throw failure
         }
-        player.setMediaSource(createMediaSource(request))
-        player.seekTo(startPositionMs)
-        player.playWhenReady = playWhenReady
-        player.prepare()
-        return player
     }
 
     /**
@@ -192,6 +226,11 @@ object PlaybackMedia3Boundary {
         return builder.build()
     }
 
+    /**
+     * Opts into Media3's unstable format, subtitle extraction and progressive
+     * source APIs only at this side-loaded subtitle boundary.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun createSubtitleMediaSource(
         dataSourceFactory: HttpDataSource.Factory,
         configuration: PlaybackSubtitleConfiguration,

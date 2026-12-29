@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -33,19 +30,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DiscoveryActionRow
-import blue.mariner.mariner.discovery.DiscoveryEntryKind
+import blue.mariner.mariner.discovery.DiscoveryMediaRow
+import blue.mariner.mariner.discovery.ListingError
+import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingLoading
+import blue.mariner.mariner.discovery.dedupeKey
+import blue.mariner.mariner.discovery.openEntry
 
 @Composable
 fun SmartPlaylistDetailRoute(
@@ -96,41 +94,38 @@ fun SmartPlaylistDetailScreen(
         ?: state.title.ifBlank { fallbackName }.ifBlank {
             stringResource(R.string.smartPlaylists_title)
         }
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-    ) {
-        MarinerTopBar(
-            title = displayName,
-            backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack
-        )
+    // Keep unbounded user-supplied names in scrolling content, outside the fixed toolbar.
+    SmartPlaylistLayout(stringResource(R.string.smartPlaylists_title), onBack, modifier) { body ->
         when (val content = state.state) {
-            SmartPlaylistDetailState.Loading -> SmartPlaylistDetailLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is SmartPlaylistDetailState.Error -> SmartPlaylistDetailError(
+            SmartPlaylistDetailState.Loading -> Column(
+                modifier = body.verticalScroll(rememberScrollState()).padding(MarinerSpacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ListingLoading(
+                    label = stringResource(R.string.smartPlaylists_detailLoading),
+                    description = stringResource(R.string.smartPlaylists_detailLoadingAccessibility)
+                )
+                PlaylistName(displayName)
+            }
+            is SmartPlaylistDetailState.Error -> ListingError(
+                title = stringResource(R.string.smartPlaylists_detailCouldNotLoad),
                 message = content.message,
                 onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body,
+                header = { PlaylistName(displayName) }
             )
             is SmartPlaylistDetailState.Loaded -> SmartPlaylistDetailLoaded(
                 state = state,
                 loaded = content,
+                displayName = displayName,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
                 onEdit = { onEdit(displayName) },
                 onDeleteClick = { showDelete = true },
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
         }
     }
@@ -169,47 +164,13 @@ fun SmartPlaylistDetailScreen(
 }
 
 @Composable
-private fun SmartPlaylistDetailLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.smartPlaylists_detailLoadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.smartPlaylists_detailLoading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun SmartPlaylistDetailError(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.smartPlaylists_detailCouldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
-    }
+private fun PlaylistName(name: String) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.titleLarge,
+        color = MarinerPalette.TextFoam,
+        modifier = Modifier.semantics { heading() }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -217,6 +178,7 @@ private fun SmartPlaylistDetailError(
 private fun SmartPlaylistDetailLoaded(
     state: SmartPlaylistDetailUiState,
     loaded: SmartPlaylistDetailState.Loaded,
+    displayName: String,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onEdit: () -> Unit,
@@ -225,7 +187,6 @@ private fun SmartPlaylistDetailLoaded(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val separator = stringResource(R.string.common_listSeparator)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -236,12 +197,7 @@ private fun SmartPlaylistDetailLoaded(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                Text(
-                    text = loaded.header.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.TextFoam,
-                    modifier = Modifier.semantics { heading() }
-                )
+                PlaylistName(displayName)
                 Text(
                     text = stringResource(R.string.smartPlaylists_autoUpdating),
                     style = MaterialTheme.typography.labelMedium,
@@ -257,11 +213,7 @@ private fun SmartPlaylistDetailLoaded(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurface
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
+                SmartPlaylistActionRow {
                     Text(
                         text = stringResource(R.string.common_itemCount, loaded.total),
                         style = MaterialTheme.typography.bodySmall,
@@ -291,7 +243,7 @@ private fun SmartPlaylistDetailLoaded(
                     )
                     val deleteDescription = stringResource(
                         R.string.smartPlaylists_deleteDescription,
-                        loaded.header.name
+                        displayName
                     )
                     MarinerSecondaryButton(
                         text = stringResource(R.string.smartPlaylists_delete),
@@ -353,72 +305,20 @@ private fun SmartPlaylistDetailLoaded(
         } else {
             items(
                 items = loaded.entries,
-                key = { "${it.kind.name}-${it.id}" }
+                key = { it.dedupeKey }
             ) { entry ->
-                val subtitle = listOfNotNull(entry.subtitle, entry.metadata)
-                    .joinToString(separator)
-                    .takeIf { it.isNotEmpty() }
-                val title = entry.title.ifBlank {
-                    stringResource(R.string.detail_untitled)
+                DiscoveryMediaRow(entry, R.string.smartPlaylists_openDescription) {
+                    openEntry(entry, onOpenItem, onOpenShow)
                 }
-                DiscoveryActionRow(
-                    title = title,
-                    subtitle = subtitle,
-                    hasArtwork = entry.hasArtwork,
-                    artworkPath = entry.artworkPath,
-                    openDescription = stringResource(
-                        R.string.smartPlaylists_openDescription,
-                        title
-                    ),
-                    onClick = {
-                        when (entry.kind) {
-                            DiscoveryEntryKind.Item -> onOpenItem(entry.id)
-                            DiscoveryEntryKind.Show -> onOpenShow(entry.id)
-                        }
-                    }
-                )
             }
         }
         item {
-            SmartPlaylistDetailFooter(loaded = loaded, onLoadMore = onLoadMore)
-        }
-    }
-}
-
-@Composable
-private fun SmartPlaylistDetailFooter(
-    loaded: SmartPlaylistDetailState.Loaded,
-    onLoadMore: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when {
-            loaded.loadMoreError != null -> MarinerInlineError(
-                message = loaded.loadMoreError,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onLoadMore
-            )
-            loaded.hasMore -> MarinerSecondaryButton(
-                text = stringResource(
-                    if (loaded.isLoadingMore) {
-                        R.string.common_loadingMore
-                    } else {
-                        R.string.common_loadMore
-                    }
-                ),
-                onClick = onLoadMore,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !loaded.isLoadingMore
-            )
-            else -> Text(
-                text = stringResource(R.string.smartPlaylists_detailEndOfList),
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
+            ListingFooter(
+                hasMore = loaded.hasMore,
+                isLoadingMore = loaded.isLoadingMore,
+                loadMoreError = loaded.loadMoreError,
+                endLabel = stringResource(R.string.smartPlaylists_detailEndOfList),
+                onLoadMore = onLoadMore
             )
         }
     }

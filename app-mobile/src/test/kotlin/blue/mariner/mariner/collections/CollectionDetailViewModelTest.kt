@@ -1,43 +1,95 @@
 package blue.mariner.mariner.collections
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
-import blue.mariner.mariner.discovery.FakeSessionGateway
-import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleCollection
 import blue.mariner.mariner.discovery.sampleMediaEntry
 import blue.mariner.mariner.discovery.sampleShowEntry
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class CollectionDetailViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+internal class CollectionDetailViewModelTest : CollectionDetailFixture() {
+    @Test
+    fun `removing a member cancels a stale page and permits paging at the shifted offset`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            gateway.collectionItemsHandler = { _, offset, _ ->
+                when (offset) {
+                    0L -> collectionPage("m1", "m2").copy(total = 3)
+                    2L -> {
+                        withContext(NonCancellable) { gate.await() }
+                        throw MarinerError.Unauthorized()
+                    }
+                    else -> collectionPage("m3").copy(offset = 1, total = 2)
+                }
+            }
+            viewModel.load("c1", "Original")
+            viewModel.loadMore()
+            val initial = viewModel.uiState.value.state as CollectionDetailState.Loaded
+            assertTrue(initial.isLoadingMore)
+            viewModel.removeEntry(initial.entries.first())
+            viewModel.loadMore()
+            gate.complete(Unit)
+            runCurrent()
+            val page = viewModel.uiState.value.state as CollectionDetailState.Loaded
+            assertFalse(page.isLoadingMore)
+            assertEquals(0, session.unauthorizedCalls)
+            assertEquals(listOf(0L, 2L, 1L), gateway.collectionItemsCalls.map { it.offset })
+            assertEquals(listOf("m2", "m3"), page.entries.map { it.id })
+        }
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    @Test
+    fun `rename does not orphan a pending entry removal`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        gateway.collectionItemsHandler = { _, _, _ -> collectionPage("m1", "m2") }
+        gateway.removeCollectionItemHandler = { _, _ -> gate.await() }
+        viewModel.load("c1", "Original")
+        val initial = viewModel.uiState.value.state as CollectionDetailState.Loaded
+        viewModel.removeEntry(initial.entries.first())
+        viewModel.rename("Renamed")
+        gate.complete(Unit)
+        runCurrent()
+
+        val result = viewModel.uiState.value
+        assertEquals("Renamed", result.collectionName)
+        assertTrue(result.removingEntryIds.isEmpty())
+        val page = result.state as CollectionDetailState.Loaded
+        assertEquals(listOf("m2"), page.entries.map { it.id })
+        assertEquals(1, page.nextOffset)
+    }
+
+    @Test
+    fun `foreground refresh cannot strand a rename or replace its title`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        gateway.updateCollectionHandler = { id, name ->
+            gate.await()
+            sampleCollection(id = id, name = name)
+        }
+        viewModel.load("c1", "Original")
+        viewModel.rename("Renamed")
+        viewModel.onForeground()
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isMutating)
+        assertEquals("Renamed", viewModel.uiState.value.collectionName)
+    }
 
     @Test
     fun `loads collection metadata and pages deduped entries with title fallback`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.collectionHandler = { id ->
             sampleCollection(id = id, name = "Weekend", itemCount = 3)
         }
@@ -63,7 +115,6 @@ class CollectionDetailViewModelTest {
                 )
             }
         }
-        val viewModel = createViewModel(gateway)
         assertEquals("", viewModel.uiState.value.collectionName)
         viewModel.load("collection-1", "Route Name")
         val loaded = viewModel.uiState.awaitState {
@@ -88,7 +139,6 @@ class CollectionDetailViewModelTest {
 
     @Test
     fun `remove entry is busy per entry removes on success and errors inline`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.collectionHandler =
             { id -> sampleCollection(id = id, name = "Weekend", itemCount = 2) }
         gateway.collectionItemsHandler = { _, _, _ ->
@@ -112,7 +162,6 @@ class CollectionDetailViewModelTest {
                 throw MarinerError.Server(500, "raw")
             }
         }
-        val viewModel = createViewModel(gateway)
         viewModel.load("collection-1", "Weekend")
         val initial = viewModel.uiState.awaitState {
             it.state is CollectionDetailState.Loaded
@@ -144,13 +193,10 @@ class CollectionDetailViewModelTest {
 
     @Test
     fun `rename updates name and delete marks deleted with busy and error states`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.collectionHandler = { id -> sampleCollection(id = id, name = "Old", itemCount = 0) }
-        gateway.collectionItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
         gateway.updateCollectionHandler = { id, name ->
             sampleCollection(id = id, name = name, itemCount = 0)
         }
-        val viewModel = createViewModel(gateway)
         viewModel.load("collection-1", "Route")
         viewModel.uiState.awaitState { it.state is CollectionDetailState.Loaded }
 
@@ -169,8 +215,7 @@ class CollectionDetailViewModelTest {
     }
 
     @Test
-    fun `errors unauthorized foreground refresh and account fencing`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
+    fun `foreground refresh after retry and unauthorized delete`() = runTest {
         var calls = 0
         gateway.collectionHandler = { id ->
             calls += 1
@@ -179,9 +224,6 @@ class CollectionDetailViewModelTest {
                 else -> sampleCollection(id = id, name = "Name $calls", itemCount = 0)
             }
         }
-        gateway.collectionItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
-        val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
         viewModel.load("collection-1", "Fallback")
         val failed = viewModel.uiState.awaitState { it.state is CollectionDetailState.Error }
         assertEquals("Fallback", failed.collectionName)
@@ -205,44 +247,26 @@ class CollectionDetailViewModelTest {
         viewModel.delete()
         viewModel.uiState.awaitState { it.state is CollectionDetailState.Loading }
         assertEquals(1, session.unauthorizedCalls)
+    }
 
-        val freshGateway = FakeDiscoveryBreadthGateway()
-        freshGateway.collectionHandler =
+    @Test
+    fun `account switch clears the loaded collection`() = runTest {
+        gateway.collectionHandler =
             { id -> sampleCollection(id = id, name = "X", itemCount = 0) }
-        freshGateway.collectionItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
-        val freshSession = FakeSessionGateway()
-        val freshViewModel = createViewModel(freshGateway, freshSession)
-        freshViewModel.load("collection-1", "X")
-        freshViewModel.uiState.awaitState { it.state is CollectionDetailState.Loaded }
-        freshSession.sessionState.value = testSession(userId = "user-2", username = "other")
-        freshViewModel.uiState.awaitState { it.state is CollectionDetailState.Loading }
-        assertEquals("", freshViewModel.uiState.value.collectionId)
+        viewModel.load("collection-1", "X")
+        viewModel.uiState.awaitState { it.state is CollectionDetailState.Loaded }
+        session.sessionState.value = testSession(userId = "user-2", username = "other")
+        viewModel.uiState.awaitState { it.state is CollectionDetailState.Loading }
+        assertEquals("", viewModel.uiState.value.collectionId)
     }
 
     @Test
     fun `removing a collection entry shifts pagination so load more does not skip an item`() =
         runTest {
-            val gateway = FakeDiscoveryBreadthGateway()
             val serverItems = (1..21).map { index ->
                 sampleMediaEntry(id = "item-$index", title = "Item $index")
             }.toMutableList()
-            gateway.collectionHandler = { id ->
-                sampleCollection(id = id, name = "Weekend", itemCount = serverItems.size.toLong())
-            }
-            gateway.collectionItemsHandler = { _, offset, limit ->
-                val start = (offset ?: 0L).toInt()
-                val size = (limit ?: 20L).toInt()
-                PaginatedLibraryEntries(
-                    items = serverItems.drop(start).take(size),
-                    total = serverItems.size.toLong(),
-                    offset = offset ?: 0L,
-                    limit = limit ?: 20L
-                )
-            }
-            gateway.removeCollectionItemHandler = { _, itemId ->
-                serverItems.removeAll { it.item?.id == itemId }
-            }
-            val viewModel = createViewModel(gateway)
+            serveCollection(serverItems)
             viewModel.load("collection-1", "Weekend")
             val initial = viewModel.uiState.awaitState {
                 (it.state as? CollectionDetailState.Loaded)?.entries?.size == 20
@@ -274,7 +298,6 @@ class CollectionDetailViewModelTest {
 
     @Test
     fun `refresh failure while load more is in flight clears loading flags`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.collectionHandler = { id -> sampleCollection(id = id, name = "Weekend") }
         val loadMoreStarted = CompletableDeferred<Unit>()
         val loadMoreGate = CompletableDeferred<Unit>()
@@ -299,7 +322,6 @@ class CollectionDetailViewModelTest {
                 }
             }
         }
-        val viewModel = createViewModel(gateway)
         viewModel.load("collection-1", "Weekend")
         viewModel.uiState.awaitState {
             (it.state as? CollectionDetailState.Loaded)?.hasMore == true
@@ -324,14 +346,11 @@ class CollectionDetailViewModelTest {
 
     @Test
     fun `route entry refreshes a retained loaded collection`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         var calls = 0
         gateway.collectionHandler = { id ->
             calls += 1
             sampleCollection(id = id, name = "Weekend", itemCount = calls.toLong())
         }
-        gateway.collectionItemsHandler = { _, _, _ -> PaginatedLibraryEntries() }
-        val viewModel = createViewModel(gateway)
         viewModel.onRouteEntered("collection-1", "Weekend")
         viewModel.uiState.awaitState { it.state is CollectionDetailState.Loaded }
         assertEquals(1, gateway.collectionCalls.size)
@@ -343,19 +362,4 @@ class CollectionDetailViewModelTest {
         assertEquals(2, gateway.collectionCalls.size)
         assertEquals(2, gateway.collectionItemsCalls.size)
     }
-
-    private fun createViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): CollectionDetailViewModel = CollectionDetailViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = DiscoveryBreadthMapper(
-            context,
-            DiscoveryContentMapper(context),
-            GenreLabels(context)
-        ),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
 }

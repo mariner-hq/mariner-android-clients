@@ -1,0 +1,182 @@
+package blue.mariner.mariner.party
+
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackEngineEvent
+import blue.mariner.mariner.core.playback.party.PartyDetail
+import blue.mariner.mariner.core.playback.party.PartyEndReason
+import blue.mariner.mariner.core.playback.party.PartyState
+import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.playback.awaitCondition
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
+    @Test
+    fun `room ended event shows stream failure`() = runTest {
+        loadReady()
+        val endedState = emitStreamFailure()
+        assertEquals(
+            PartyEndReason.StreamFailed,
+            (endedState.phase as PartyLivePhase.Ended).reason
+        )
+    }
+
+    @Test
+    fun `room update without viewer seat reports access lost`() = runTest {
+        loadReady()
+        stream.tryEmit(
+            roomFrame(
+                "party.updated",
+                """{"event":"party.updated","state":"live","seats":[
+                    {"user_id":"user-2","display_name":"Bob","ready":false,"connected":true}
+                ],"transport":null}"""
+            )
+        )
+        val lostState = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
+        assertEquals(
+            context.getString(R.string.party_notAMember),
+            (lostState.phase as PartyLivePhase.Failed).message
+        )
+    }
+
+    @Test
+    fun `room removed during stream reconnect ends playback`() = runTest {
+        onRefetch { throw MarinerError.Server(404) }
+        gateway.partyEventsHandler = { flow { throw MarinerError.Server(404) } }
+        viewModel.load("party-1")
+        val removedState = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        assertEquals(
+            PartyEndReason.ItemCompleted,
+            (removedState.phase as PartyLivePhase.Ended).reason
+        )
+    }
+
+    @Test
+    fun `engine failure shows a localized error`() = runTest {
+        loadReady()
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 500))
+        val failed = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
+        assertEquals(
+            context.getString(R.string.errors_requestFailed),
+            (failed.phase as PartyLivePhase.Failed).message
+        )
+    }
+
+    @Test
+    fun `engine ended does not auto play another item`() = runTest {
+        loadReady()
+        engine.emit(PlaybackEngineEvent.Ended)
+        val ended = viewModel.uiState.awaitState { it.phase is PartyLivePhase.PlaybackEnded }
+        assertEquals(1, engine.prepares.size)
+        assertEquals(PartyLivePhase.PlaybackEnded, ended.phase)
+    }
+
+    @Test
+    fun `unauthorized engine failure expires the session`() = runTest {
+        loadReady()
+        engine.emit(PlaybackEngineEvent.Failed(unauthorized = true))
+        viewModel.uiState.awaitState { session.sessionState.value == null }
+        assertEquals(1, session.unauthorizedCalls)
+    }
+
+    @Test
+    fun `engine 404 while live resyncs re-mints and reattaches the fresh transport session`() =
+        runTest {
+            val initial = samplePartyDetail(
+                state = PartyState.Live,
+                transport = samplePartyTransport(session = samplePartySession("s-1"))
+            )
+            onRefetch(initial) {
+                samplePartyDetail(
+                    state = PartyState.Live,
+                    transport = samplePartyTransport(
+                        positionSeconds = 30.0,
+                        session = samplePartySession("s-2", startSeconds = 20.0)
+                    )
+                )
+            }
+            loadReady()
+            val streamStarts = gateway.partyEventLastIds.size
+
+            engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
+            viewModel.uiState.awaitState { engine.prepares.size == 2 }
+            assertEquals(streamStarts, gateway.partyEventLastIds.size)
+            assertTrue(
+                engine.prepares.last().request.source.url.contains("s-2/master.m3u8")
+            )
+            val ready = emitReadyAndAwaitPlayback()
+            assertEquals("s-2", ready.detail?.transport?.session?.sessionId)
+            assertTrue(gateway.leaveRequests.isEmpty())
+            viewModel.onBackground()
+        }
+
+    @Test
+    fun `engine 404 with gone detail resync ends the party`() = runTest {
+        onRefetch { throw MarinerError.Server(404, code = "not_found") }
+        loadReady()
+
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
+        val ended = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Ended }
+        assertEquals(
+            PartyEndReason.ItemCompleted,
+            (ended.phase as PartyLivePhase.Ended).reason
+        )
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `non-404 playback failure offers retry and retry reloads and plays again`() = runTest {
+        loadReady()
+
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 500))
+        val failed = viewModel.uiState.awaitState { it.phase is PartyLivePhase.Failed }
+        val phase = failed.phase as PartyLivePhase.Failed
+        assertTrue(phase.canRetry)
+        assertEquals(context.getString(R.string.errors_requestFailed), phase.message)
+
+        viewModel.retry()
+        viewModel.uiState.awaitState { engine.prepares.size == 2 }
+        emitReadyAndAwaitPlayback()
+        assertEquals(2, engine.prepares.size)
+        viewModel.onBackground()
+    }
+
+    @Test
+    fun `new transport wins over a late recovery snapshot without transport`() = runTest {
+        loadReady()
+
+        val recovery = CompletableDeferred<Unit>()
+        gateway.partyHandler = {
+            recovery.await()
+            samplePartyDetail(state = PartyState.Live, transport = null)
+        }
+        engine.emit(PlaybackEngineEvent.Failed(statusCode = 404))
+        awaitCondition { gateway.partyRequests.size == 2 }
+        emitTransport(position = 45.0, playing = true, sessionId = "new")
+        awaitCondition { engine.prepares.size == 2 }
+        emitReadyAndAwaitPlayback()
+        recovery.complete(Unit)
+        runCurrent()
+
+        assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
+        assertEquals("new", viewModel.uiState.value.detail?.transport?.session?.sessionId)
+        assertTrue(engine.playing)
+    }
+
+    private fun onRefetch(
+        initial: PartyDetail = samplePartyDetail(state = PartyState.Live),
+        response: () -> PartyDetail
+    ) {
+        var calls = 0
+        gateway.partyHandler = { if (++calls == 1) initial else response() }
+    }
+}

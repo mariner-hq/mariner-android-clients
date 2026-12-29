@@ -12,23 +12,21 @@ import blue.mariner.mariner.core.offline.DownloadTransferProgress
 import blue.mariner.mariner.core.offline.DownloadTransportRequest
 import blue.mariner.mariner.core.offline.OfflineDownloadErrorCodes
 import blue.mariner.mariner.core.playback.PlaybackOkHttpDataSource
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,22 +48,9 @@ class ScopedDownloadFileTransport(
         destination: File,
         onProgress: suspend (DownloadTransferProgress) -> Unit
     ): Long {
-        val activeKey = sessionGateway.session.value?.let(OfflineAccountIdentity::from)
-        if (
-            activeKey == null ||
-            activeKey.serverKey != request.serverKey ||
-            activeKey.accountId != request.accountId
-        ) {
-            throw DownloadTransferException(
-                OfflineDownloadErrorCodes.SESSION_INACTIVE,
-                retryable = false
-            )
-        }
-        val client = sessionGateway.authenticatedClient()
-            ?: throw DownloadTransferException(
-                OfflineDownloadErrorCodes.SESSION_INACTIVE,
-                retryable = false
-            )
+        val key = OfflineAccountKey(request.serverKey, request.accountId)
+        val fence = sessionGateway.downloadFence(key) ?: throw inactiveSession()
+        val client = sessionGateway.downloadClient(fence) ?: throw inactiveSession()
         val mediaRequest = try {
             client.mediaRequests.downloadFileRequest(request.downloadId)
         } catch (_: IllegalArgumentException) {
@@ -77,35 +62,36 @@ class ScopedDownloadFileTransport(
             .readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS)
             .build()
         val dataSource = PlaybackOkHttpDataSource(scopedClient)
-        return coroutineScope {
-            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+        return try {
+            withContext(ioDispatcher) {
+                // Attach to the reader's job, not its parent. The reader must already be
+                // cancelling when the interrupted socket reports an IOException.
+                val cancellation = Job(coroutineContext.job)
+                cancellation.invokeOnCompletion { cause ->
+                    if (cause != null) dataSource.cancel()
+                }
                 try {
-                    awaitCancellation()
+                    if (sessionGateway.currentSignOutFence() != fence) throw inactiveSession()
+                    streamIntoFile(
+                        request,
+                        mediaRequest,
+                        dataSource,
+                        destination,
+                        onProgress,
+                        fence
+                    )
                 } finally {
+                    cancellation.complete()
                     closeDataSource(dataSource)
                 }
             }
-            try {
-                withContext(ioDispatcher) {
-                    streamIntoFile(request, mediaRequest, dataSource, destination, onProgress)
-                }
-            } catch (cancellation: CancellationException) {
-                removePartialDestination(destination)
-                throw cancellation
-            } catch (failure: DownloadTransferException) {
-                removePartialDestination(destination)
-                throw failure
-            } catch (failure: IOException) {
-                currentCoroutineContext().ensureActive()
-                removePartialDestination(destination)
-                throw mapIoFailure(failure)
-            } catch (failure: Exception) {
-                currentCoroutineContext().ensureActive()
-                removePartialDestination(destination)
-                throw failure
-            } finally {
-                watcher.cancel()
-                closeDataSource(dataSource)
+        } catch (failure: Exception) {
+            removePartialDestination(destination)
+            currentCoroutineContext().ensureActive()
+            throw when (failure) {
+                is DownloadTransferException -> failure
+                is IOException -> mapIoFailure(failure)
+                else -> failure
             }
         }
     }
@@ -116,13 +102,14 @@ class ScopedDownloadFileTransport(
         mediaRequest: MediaRequest,
         dataSource: PlaybackOkHttpDataSource,
         destination: File,
-        onProgress: suspend (DownloadTransferProgress) -> Unit
+        onProgress: suspend (DownloadTransferProgress) -> Unit,
+        fence: SessionSignOutFence
     ): Long {
         try {
             dataSource.open(DataSpec(mediaRequest.urlString.toUri()))
         } catch (error: HttpDataSource.InvalidResponseCodeException) {
             currentCoroutineContext().ensureActive()
-            throw responseFailure(error.responseCode)
+            throw responseFailure(error.responseCode, fence)
         } catch (error: IOException) {
             currentCoroutineContext().ensureActive()
             throw mapIoFailure(error)
@@ -132,7 +119,7 @@ class ScopedDownloadFileTransport(
             throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
         }
         if (code != HTTP_OK && code != HTTP_PARTIAL_CONTENT) {
-            throw responseFailure(code)
+            throw responseFailure(code, fence)
         }
         val responseHeaders = dataSource.responseHeaders
         val contentRange = parseContentRange(responseHeaders)
@@ -209,13 +196,13 @@ class ScopedDownloadFileTransport(
         return bytesWritten
     }
 
-    private suspend fun responseFailure(statusCode: Int): DownloadTransferException {
+    private suspend fun responseFailure(
+        statusCode: Int,
+        fence: SessionSignOutFence
+    ): DownloadTransferException {
         if (statusCode == HTTP_UNAUTHORIZED) {
-            handleUnauthorized()
-            return DownloadTransferException(
-                OfflineDownloadErrorCodes.SESSION_INACTIVE,
-                retryable = false
-            )
+            sessionGateway.expireIfCurrent(fence)
+            return inactiveSession()
         }
         return DownloadTransferException(
             "http_$statusCode",
@@ -223,15 +210,8 @@ class ScopedDownloadFileTransport(
         )
     }
 
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The store clears in-memory session state before surfacing this error.
-        }
-    }
+    private fun inactiveSession() =
+        DownloadTransferException(OfflineDownloadErrorCodes.SESSION_INACTIVE, retryable = false)
 
     private fun mapIoFailure(error: IOException): DownloadTransferException {
         val chain = generateSequence<Throwable>(error) { it.cause }

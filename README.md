@@ -7,43 +7,69 @@
 <h1 align="center">Mariner for Android</h1>
 
 <p align="center"><strong>Your media. Your server. Your rules, forever.</strong></p>
-<p align="center"><a href="https://github.com/mariner-hq">Mariner</a> · <a href="https://github.com/mariner-hq/mariner-docs">Documentation</a> · <a href="https://github.com/mariner-hq/mariner/releases">Releases</a> · <a href="https://github.com/mariner-hq/mariner-docs/blob/main/docs/roadmap.md">Roadmap</a></p>
+<p align="center"><a href="https://github.com/mariner-hq">Mariner</a> · <a href="https://github.com/mariner-hq/mariner-docs">Documentation</a> · <a href="https://github.com/mariner-hq/mariner-android-clients/releases">Android releases</a> · <a href="https://github.com/mariner-hq/mariner-docs/blob/main/docs/roadmap.md">Roadmap</a></p>
 
-Native Mariner applications for Android phones, tablets, Android TV, Google TV and Fire TV.
+Watch movies and shows from your own [Mariner server](https://github.com/mariner-hq/mariner) on Android phones, tablets, Android TV, Google TV and Fire TV.
 
-Connect to your own Mariner server, browse your collection, pick up where you left off and take something with you when you're heading offline (offline downloads are mobile-only today).
+Start a film on your TV, pick it up on your phone or save a few episodes for the trip home. Your server keeps track of where you left off.
 
-## Availability
+![Mariner Home on a phone and TV, showing a film ready to resume and shelves of titles from a sample library](.github/assets/home.jpg)
 
-| Platform | Status |
-|---|---|
-| Android phone and tablet | In development |
-| Android TV | In development |
-| Google TV | In development |
-| Fire TV | In development |
+## What's inside
 
-## Project status
+- **Your library.** Browse by title, genre or cast. Open a show to explore its seasons and episodes.
+- **Playback.** Stream directly or let the server adapt the video to your connection. Jump ten seconds in either direction and resume from your last position.
+- **Phone and tablet.** Download for offline viewing, organize collections, build smart playlists and watch together with synchronized playback, chat and reactions.
+- **TV.** Browse with the remote, move sideways through a shelf and press Back to return to the title you were exploring.
 
-The Android mobile shell now includes Milestone 1 (sign in against your Mariner server with encrypted session persistence and a read-only Home feed), Milestone 2 (discovery read path: libraries, browsable library pages with paging, item/show/season detail, and search with people and title results), Milestone 3 (Media3 playback: direct and adaptive HLS playback, resume/progress sync, playlist readiness, fallback, player controls and cleanup), Milestone 4 (account-scoped offline downloads with WorkManager staging/atomic commits, Downloads management/options, local-only sign-out purge and offline local playback with persisted resume/progress), Milestone 5 player extras (subtitle selection/management with WebVTT overlay, subtitle search/preview/download/delete, chapters/markers and skip windows, trickplay seek previews, next-up card/navigation), Milestone 6 watch parties and live events (party discovery, lobby seats/ready/start, live shared-session playback sync, paced chat/reactions, shared burn-in subtitles, viewer-scoped live refresh hints and hardened SSE/lifecycle recovery), Milestone 7 discovery breadth (favorites, collections with membership pickers, smart playlists with rule editor and live preview, localized genres and people/person detail), Milestone 8 account and onboarding (profile editing, password change with safe wrong-password handling, watch stats, own devices and sessions management, first-run/manual welcome tour, storage notices and preferences-backed onboarding), and Milestone 9 preferences and preference-driven playback (registry-driven Preferences screen, runtime interface language with server-default locale boot, next-up autoplay countdown, finish navigation, resume prompt, default volume and subtitle defaults). Milestone 10 adds the Android TV, Google TV and Fire TV shell foundation: encrypted session restore/sign-out and typed notices, global dismissible signed-in notices, Home/Browse/Item/Show/Season/Search/Account navigation with remote focus and Back handling, direct/adaptive HLS playback with background/foreground policy, progress sync, HLS validation/reanchor duration preservation, no-HDR SDR default and one-time direct-to-HLS fallback notice while active. Milestone 11 adds mobile discovery polish: shared Browse/Favorites/Person-credit filter, sort and grid/list query controls with active-filter chips, 422 recovery and account-fenced lookup loading/retry; People role/sort/direction controls; and Home watch party start invitations. Milestone 12 adds server theme runtime and remote artwork/avatar transport across mobile and TV: theme boot/catalog/selection, account-scoped cached snapshots, complete Material3 palette role mapping, localized built-in theme names, rating capability gating, scoped fetched artwork/headshots/season art/avatars with bounded EXIF-aware decode/cache/retry, lazy avatar pickers and typed image-serving contract endpoints. The shared core modules, Gradle convention plugins, Hilt, Room, DataStore, WorkManager, Media3, localization catalogues, OpenAPI contract manifest and verification gates are in place. Remaining mobile parity items are People grid view, the wider server filter operator matrix beyond the shared smart-playlist subset, Home invite music-library exclusion and UTC-day Featured spotlight rotation, original-file save/share and subtitle/HDR download options. TV subtitles/burn-in, markers/chapters, trickplay, next-up/autoplay/finish, resume prompt/restart/preferences/volume, account management beyond sign-out, offline downloads, favorites/collections/genres/people/smart playlists, parties, music/album UX and runtime interface language remain deferred on TV. Layout roles are parsed but not applied on Android; Collections overview and SmartPlaylist list rows have no poster paths; offline Downloads rows have no poster metadata; People grid remains unexposed.
+## Getting started
 
-The shared server contract lives in the [Mariner repository](https://github.com/mariner-hq/mariner). User documentation lives in [mariner-docs](https://github.com/mariner-hq/mariner-docs).
+1. [Set up Mariner](https://github.com/mariner-hq/mariner-docs/blob/main/docs/guide/quick-start.md) or ask the person hosting your library for the server address and an account.
+2. Choose your device below. The Android apps are in release-candidate development. Until the first [Android release](https://github.com/mariner-hq/mariner-android-clients/releases) is published, [build from source](#quickstart).
+3. Enter the server address, including `https://`, and sign in. Use HTTPS whenever possible. Plain HTTP sends credentials and media unencrypted.
 
-## Development
+| Device | APK to choose | Development command |
+|---|---|---|
+| Android phone or tablet | `mobile` | `./scripts/dev.sh` |
+| Android TV or Google TV | `tv-playstore` | `./scripts/dev.sh tv` |
+| Fire TV | `tv-amazon` | `./scripts/dev.sh amazon` |
 
-Requirements: JDK 25, Android SDK with platform 37.2 and build-tools 37.0.0, and the committed Gradle wrapper.
+The apps require Android 7.0 (API 24) or newer. Both TV builds share an application ID. Install the one for your device.
+
+**Watching offline?** On a phone or tablet, open a title, choose a download and wait for it to appear as ready in Downloads. Signing out removes this account's local copies. It leaves the server library intact.
+
+## Build from source
+
+### Quickstart
+
+Install JDK 25 and the Android SDK with platform 37.2, build tools 37.0.0, command-line tools, platform tools and the emulator. Set `ANDROID_HOME` to your SDK directory.
 
 ```sh
-./gradlew test
-./gradlew :app-mobile:assembleDebug
-./gradlew :app-tv:assemblePlaystoreDebug :app-tv:assembleAmazonDebug
-bash scripts/verify.sh --all
+git clone https://github.com/mariner-hq/mariner-android-clients.git
+cd mariner-android-clients
+./scripts/dev.sh
 ```
 
-[Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Release](docs/release.md) · [Decisions](.agents/decisions/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+The launcher builds the current checkout, creates or reuses a development emulator, installs the app while preserving its data and opens it. If an SDK image is missing, it prints the exact installation command. Both TV variants use the Android TV emulator. Fire OS testing requires a Fire TV device.
+
+From the emulator, use `10.0.2.2` to reach a server running on your computer. For example, `http://10.0.2.2:7797` reaches Mariner on its default port. Inside the emulator, `localhost` refers to the emulator itself.
+
+```sh
+./scripts/dev.sh --help          # Emulator and preview options
+bash scripts/verify.sh --all     # Run the same checks as CI
+```
+
+## Under the hood
+
+The apps use Kotlin, Jetpack Compose and Media3. The mobile and TV interfaces share networking, encrypted session storage, playback and design components. Mobile downloads use Room and WorkManager.
+
+[Architecture](docs/architecture.md) · [Decisions](.agents/decisions/README.md) · [Testing](docs/testing.md) · [Release guide](docs/release.md) · [Server API](https://github.com/mariner-hq/mariner/blob/main/openapi/spec.json)
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Security reports go through the private process in [SECURITY.md](SECURITY.md).
+Bug reports, translations and playback compatibility reports are welcome. Include the device model, Android or Fire OS version, app version and server version. Remove server addresses and credentials from logs and screenshots.
+
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 Available under your choice of the [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE) license. [Credits](NOTICE)
 

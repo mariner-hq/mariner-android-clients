@@ -1,21 +1,42 @@
 package blue.mariner.mariner.playback
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconButton
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -24,67 +45,109 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaybackSettingsPanel(
-    extras: PlaybackExtrasUi,
-    itemTitle: String,
+internal fun PlaybackSettingsSheet(
+    state: PlaybackUiState,
     controlsEnabled: Boolean,
     onClose: () -> Unit,
     onSelectSubtitle: (String?) -> Unit,
     onReloadSubtitles: () -> Unit,
     onManageSubtitles: () -> Unit,
     onSeekChapter: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    subtitlesOnly: Boolean = false
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.sm),
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow
+    val extras = state.extras
+    val itemTitle = state.title.trim().ifEmpty {
+        stringResource(R.string.detail_untitled)
+    }
+    val sheetTitle = stringResource(
+        if (subtitlesOnly) R.string.playback_subtitlesSection else R.string.playback_settingsTitle
+    )
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        modifier = Modifier
+            .testTag("playback-settings-sheet")
+            .semantics { paneTitle = sheetTitle },
+        sheetState = sheetState,
+        sheetMaxWidth = MarinerSpacing.maxContentWidth,
+        shape = RoundedCornerShape(
+            topStart = MarinerRadius.large,
+            topEnd = MarinerRadius.large
+        ),
+        containerColor = MarinerPalette.SurfaceContainerLow,
+        scrimColor = BottomSheetDefaults.ScrimColor,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = MarinerSpacing.xl),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+            Text(
+                text = sheetTitle,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MarinerPalette.OnSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            MarinerIconButton(
+                icon = MarinerIcon.Close,
+                contentDescription = stringResource(R.string.playback_settingsClose),
+                modifier = Modifier.background(MarinerPalette.SurfaceContainerHigh, CircleShape),
+                onClick = onClose
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(MarinerSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
+        ) {
+            if (!controlsEnabled) {
                 Text(
-                    text = stringResource(R.string.playback_settingsTitle),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.OnSurface,
-                    modifier = Modifier.semantics { heading() }
+                    text = stringResource(R.string.playback_settingsUnavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.playback_settingsClose),
-                    onClick = onClose
-                )
-                if (!controlsEnabled) {
-                    Text(
-                        text = stringResource(R.string.playback_settingsUnavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                }
             }
+            if (!subtitlesOnly) PlaybackModeDetails(state = state)
             SubtitlesSection(
+                showHeading = !subtitlesOnly,
                 extras = extras,
                 itemTitle = itemTitle,
                 controlsEnabled = controlsEnabled,
-                onSelectSubtitle = onSelectSubtitle,
+                onSelectSubtitle = {
+                    onSelectSubtitle(it)
+                    if (subtitlesOnly) onClose()
+                },
                 onReloadSubtitles = onReloadSubtitles,
                 onManageSubtitles = onManageSubtitles
             )
-            ChaptersSection(
-                chapters = extras.chapters,
-                controlsEnabled = controlsEnabled,
-                onSeekChapter = onSeekChapter
-            )
+            if (!subtitlesOnly) {
+                ChaptersSection(
+                    chapters = extras.chapters,
+                    controlsEnabled = controlsEnabled,
+                    onSeekChapter = {
+                        onSeekChapter(it)
+                        onClose()
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun SubtitlesSection(
+    showHeading: Boolean,
     extras: PlaybackExtrasUi,
     itemTitle: String,
     controlsEnabled: Boolean,
@@ -93,12 +156,14 @@ private fun SubtitlesSection(
     onManageSubtitles: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
-        Text(
-            text = stringResource(R.string.playback_subtitlesSection),
-            style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnSurface,
-            modifier = Modifier.semantics { heading() }
-        )
+        if (showHeading) {
+            Text(
+                text = stringResource(R.string.playback_subtitlesSection),
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.OnSurface,
+                modifier = Modifier.semantics { heading() }
+            )
+        }
         when (val subtitles = extras.subtitles) {
             PlaybackSubtitlesUi.Unavailable -> Unit
             PlaybackSubtitlesUi.Loading -> {
@@ -152,7 +217,8 @@ private fun SubtitlesSection(
                         } else {
                             null
                         },
-                        modifier = Modifier.semantics { contentDescription = offDescription }
+                        modifier = Modifier.trackStyle(extras.offSubtitleSelected)
+                            .semantics { contentDescription = offDescription }
                     )
                     subtitles.options.forEach { option ->
                         SubtitleOptionRow(
@@ -198,11 +264,22 @@ private fun SubtitlesSection(
             R.string.playback_subtitlesManageDescription,
             itemTitle
         )
-        MarinerSecondaryButton(
-            text = stringResource(R.string.playback_subtitlesManage),
+        TextButton(
             onClick = onManageSubtitles,
-            modifier = Modifier.semantics { contentDescription = manageDescription }
-        )
+            modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget)
+                .semantics { contentDescription = manageDescription }
+        ) {
+            MarinerIconGlyph(
+                icon = MarinerIcon.Subtitles,
+                tint = MarinerPalette.PortLightForeground,
+                modifier = Modifier.size(MarinerSpacing.xl)
+            )
+            Text(
+                stringResource(R.string.playback_subtitlesManage),
+                modifier = Modifier.padding(start = MarinerSpacing.sm),
+                color = MarinerPalette.PortLightForeground
+            )
+        }
     }
 }
 
@@ -249,11 +326,23 @@ private fun SubtitleOptionRow(
     val clickable = enabled && option.selectable
     MarinerListRow(
         title = option.label,
+        modifier = Modifier.trackStyle(option.selected),
         subtitle = metadata.ifEmpty { null },
         trailingText = trailing,
         enabled = clickable,
         onClick = if (clickable) onSelect else null
     )
+}
+
+@Composable
+private fun Modifier.trackStyle(active: Boolean): Modifier {
+    val color = if (active) {
+        MarinerPalette.PortLight.copy(alpha = 0.14f)
+    } else {
+        MarinerPalette.SurfaceContainer
+    }
+    return background(color, RoundedCornerShape(MarinerRadius.medium))
+        .semantics { selected = active }
 }
 
 @Composable

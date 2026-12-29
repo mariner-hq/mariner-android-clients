@@ -43,20 +43,29 @@ class AccountAvatarUiTest {
         MarinerImageLoader.Shared.clear()
     }
 
-    @Test
-    fun `avatar picker shows selected remote preview clear option busy error and callbacks`() {
-        val selected = mutableListOf<String?>()
+    private fun renderPicker(
+        profile: AccountProfileUi = accountProfileUi(context).copy(avatarKey = "38"),
+        busy: Boolean = false,
+        error: String? = null,
+        onSelect: (String?) -> Unit = {}
+    ) {
         composeRule.setContent {
             MarinerTheme {
                 AccountAvatarPickerDialog(
-                    profile = accountProfileUi(context).copy(avatarKey = "38"),
-                    busy = false,
-                    error = null,
-                    onSelect = { selected += it },
+                    profile = profile,
+                    busy = busy,
+                    error = error,
+                    onSelect = onSelect,
                     onDismiss = {}
                 )
             }
         }
+    }
+
+    @Test
+    fun `avatar picker shows selected portrait and forwards clear and crew choices`() {
+        val selected = mutableListOf<String?>()
+        renderPicker { selected += it }
         composeRule.onNodeWithText(context.getString(R.string.account_avatarTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.account_avatarHint))
@@ -88,17 +97,11 @@ class AccountAvatarUiTest {
                 blue.mariner.mariner.core.api.MarinerError.Network(java.io.IOException("offline"))
             )
         }
-        composeRule.setContent {
-            MarinerTheme {
-                AccountAvatarPickerDialog(
-                    profile = accountProfileUi(context).copy(avatarKey = "39"),
-                    busy = true,
-                    error = context.getString(R.string.account_profileFailed),
-                    onSelect = {},
-                    onDismiss = {}
-                )
-            }
-        }
+        renderPicker(
+            profile = accountProfileUi(context).copy(avatarKey = "39"),
+            busy = true,
+            error = context.getString(R.string.account_profileFailed)
+        )
         composeRule.onNodeWithText(context.getString(R.string.account_profileFailed))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_loading))
@@ -158,17 +161,7 @@ class AccountAvatarUiTest {
     @Test
     @Config(qualifiers = "ar-w640dp-h1000dp", fontScale = 1.4f)
     fun `avatar picker supports RTL and large fonts`() {
-        composeRule.setContent {
-            MarinerTheme {
-                AccountAvatarPickerDialog(
-                    profile = accountProfileUi(context).copy(avatarKey = "38"),
-                    busy = false,
-                    error = null,
-                    onSelect = {},
-                    onDismiss = {}
-                )
-            }
-        }
+        renderPicker()
         composeRule.onNodeWithText(context.getString(R.string.account_avatarTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
@@ -186,20 +179,7 @@ class AccountAvatarUiTest {
             requests += path
             ArtworkFetchResult.Success(pngBytes(), "image/png")
         }
-        composeRule.setContent {
-            MarinerTheme {
-                AccountAvatarPickerDialog(
-                    profile = accountProfileUi(context).copy(
-                        avatarKey = "38",
-                        initials = ""
-                    ),
-                    busy = false,
-                    error = null,
-                    onSelect = {},
-                    onDismiss = {}
-                )
-            }
-        }
+        renderPicker(accountProfileUi(context).copy(avatarKey = "38", initials = ""))
         composeRule.waitUntil(5_000) { requests.contains("/avatars/38.webp") }
         composeRule.waitForIdle()
         assertTrue(requests.size < AvatarCatalog.keys.size)

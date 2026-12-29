@@ -11,6 +11,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /** Internal Retrofit surface implementing the endpoint catalog paths. */
 internal interface MarinerApiService {
@@ -115,6 +116,8 @@ internal interface MarinerApiService {
         @Path("id", encoded = true) id: String
     ): Response<List<SubtitleCandidateResponse>>
 
+    // Let SubtitlePreviewReader enforce the byte cap before Retrofit buffers the body.
+    @Streaming
     @Headers("Accept: text/vtt, text/plain")
     @POST(MarinerApiPaths.SUBTITLE_PREVIEW)
     suspend fun previewSubtitle(

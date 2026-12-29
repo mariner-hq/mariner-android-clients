@@ -19,7 +19,8 @@ fun MarinerMessage(
     message: String,
     modifier: Modifier = Modifier,
     actionText: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    titleModifier: Modifier = Modifier
 ) {
     val action = onAction
     Column(
@@ -36,7 +37,9 @@ fun MarinerMessage(
             style = MaterialTheme.typography.titleLarge,
             color = MarinerPalette.OnSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .semantics { heading() }
+                .then(titleModifier)
         )
         Text(
             text = message,

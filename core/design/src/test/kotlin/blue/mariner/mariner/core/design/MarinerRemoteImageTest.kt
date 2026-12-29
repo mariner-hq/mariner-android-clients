@@ -1,10 +1,9 @@
 package blue.mariner.mariner.core.design
 
-import android.graphics.Bitmap
-import android.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,9 +22,9 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import blue.mariner.mariner.core.api.ArtworkFetchResult
 import blue.mariner.mariner.core.api.MarinerError
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -87,12 +86,7 @@ class MarinerRemoteImageTest {
         composeRule.onNodeWithText("ph-Loading-Poster").assertIsDisplayed()
 
         gate.complete(ArtworkFetchResult.Success(bytes, "image/png"))
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("Poster")
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
-        composeRule.onNodeWithContentDescription("Poster").assertIsDisplayed()
+        awaitPoster()
         composeRule.onNodeWithText("ph-Loading-Poster").assertDoesNotExist()
     }
 
@@ -110,45 +104,22 @@ class MarinerRemoteImageTest {
         composeRule.setContent {
             MarinerTheme {
                 Column {
-                    MarinerRemoteImage(
-                        path = "missing",
-                        contentDescription = "Missing art",
-                        loader = loader,
-                        placeholder = { state ->
-                            Text("${state.contentDescription}-${state.kind.name}")
-                        }
-                    )
-                    MarinerRemoteImage(
-                        path = "unsupported",
-                        contentDescription = "Unsupported art",
-                        loader = loader,
-                        placeholder = { state ->
-                            Text("${state.contentDescription}-${state.kind.name}")
-                        }
-                    )
-                    MarinerRemoteImage(
-                        path = "error",
-                        contentDescription = "Failed art",
-                        loader = loader,
-                        placeholder = { state ->
-                            Text("${state.contentDescription}-${state.kind.name}")
-                        }
-                    )
+                    for ((path, description) in listOf(
+                        "missing" to "Missing art",
+                        "unsupported" to "Unsupported art",
+                        "error" to "Failed art"
+                    )) {
+                        MarinerRemoteImage(
+                            path = path,
+                            contentDescription = description,
+                            loader = loader,
+                            placeholder = { Text("${it.contentDescription}-${it.kind.name}") }
+                        )
+                    }
                 }
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(
-                "Missing art-Missing"
-            ).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText("Unsupported art-Unsupported")
-                    .fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText("Failed art-Unavailable")
-                    .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Missing art-Missing").assertIsDisplayed()
-        composeRule.onNodeWithText("Unsupported art-Unsupported").assertIsDisplayed()
-        composeRule.onNodeWithText("Failed art-Unavailable").assertIsDisplayed()
+        awaitText("Missing art-Missing", "Unsupported art-Unsupported", "Failed art-Unavailable")
     }
 
     @Test
@@ -157,31 +128,28 @@ class MarinerRemoteImageTest {
         var response: ArtworkFetchResult = ArtworkFetchResult.Success(bytes, "image/png")
         val loader = MarinerImageLoader()
         loader.configure("account-a") { _, _ -> response }
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerRemoteImage(
-                    path = "poster.png",
-                    contentDescription = "Poster",
-                    modifier = Modifier.size(80.dp),
-                    loader = loader,
-                    placeholder = { state -> Text("ph-${state.kind.name}") }
-                )
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("Poster")
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
-        composeRule.onNodeWithContentDescription("Poster").assertIsDisplayed()
+        composeRule.setContent { Poster(loader, Modifier.size(80.dp)) }
+        awaitPoster()
 
         response = ArtworkFetchResult.Missing
         composeRule.runOnIdle { loader.setNamespace("account-b") }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("ph-Missing").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("ph-Missing").assertIsDisplayed()
+        awaitText("ph-Missing")
         composeRule.onNodeWithContentDescription("Poster").assertDoesNotExist()
+    }
+
+    @Test
+    fun `signing back into the same account before a frame discards rendered artwork`() {
+        val loader = MarinerImageLoader()
+        val bytes = pngBytes(12, 12)
+        loader.configure("account-a") { _, _ -> ArtworkFetchResult.Success(bytes, "image/png") }
+        composeRule.setContent { Poster(loader, Modifier.size(80.dp)) }
+        awaitPoster()
+        composeRule.runOnIdle {
+            loader.configure(null, null)
+            loader.configure("account-a") { _, _ -> ArtworkFetchResult.Missing }
+        }
+        composeRule.onNodeWithContentDescription("Poster").assertDoesNotExist()
+        awaitText("ph-Missing")
     }
 
     @Test
@@ -223,7 +191,7 @@ class MarinerRemoteImageTest {
 
     @Test
     fun `transient failures recover automatically within the bounded retry policy`() {
-        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val calls = AtomicInteger()
         val bytes = pngBytes(16, 8)
         val loader = MarinerImageLoader(
             maxTransientAttempts = 2,
@@ -238,20 +206,8 @@ class MarinerRemoteImageTest {
                 ArtworkFetchResult.Success(bytes, "image/png")
             }
         }
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerRemoteImage(
-                    path = "poster.png",
-                    contentDescription = "Poster",
-                    loader = loader,
-                    placeholder = { state -> Text("ph-${state.kind.name}") }
-                )
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("Poster")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.setContent { Poster(loader) }
+        awaitPoster()
         assertTrue(calls.get() >= 2)
     }
 
@@ -259,7 +215,7 @@ class MarinerRemoteImageTest {
     fun `retry revision reloads unavailable artwork and clears the placeholder`() {
         var revision by mutableStateOf(0)
         var fail = true
-        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val calls = AtomicInteger()
         val bytes = pngBytes(16, 8)
         val loader = MarinerImageLoader(maxTransientAttempts = 1)
         loader.configure("account-a") { _, _ ->
@@ -270,27 +226,12 @@ class MarinerRemoteImageTest {
                 ArtworkFetchResult.Success(bytes, "image/png")
             }
         }
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerRemoteImage(
-                    path = "poster.png",
-                    contentDescription = "Poster",
-                    loader = loader,
-                    placeholder = { state -> Text("ph-${state.kind.name}") },
-                    retryRevision = revision
-                )
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("ph-Unavailable").fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.setContent { Poster(loader, revision = revision) }
+        awaitText("ph-Unavailable")
         assertEquals(1, calls.get())
         fail = false
         composeRule.runOnIdle { revision += 1 }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("Poster")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitPoster()
         composeRule.onNodeWithText("ph-Unavailable").assertDoesNotExist()
         assertEquals(2, calls.get())
     }
@@ -303,7 +244,7 @@ class MarinerRemoteImageTest {
         val registry = owner.lifecycle as LifecycleRegistry
         registry.currentState = Lifecycle.State.RESUMED
         var fail = true
-        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val calls = AtomicInteger()
         val bytes = pngBytes(16, 8)
         val loader = MarinerImageLoader(maxTransientAttempts = 1)
         loader.configure("account-a") { _, _ ->
@@ -316,34 +257,48 @@ class MarinerRemoteImageTest {
         }
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                MarinerTheme {
-                    MarinerRemoteImage(
-                        path = "poster.png",
-                        contentDescription = "Poster",
-                        loader = loader,
-                        placeholder = { state -> Text("ph-${state.kind.name}") }
-                    )
-                }
+                Poster(loader)
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("ph-Unavailable").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitText("ph-Unavailable")
         fail = false
         composeRule.runOnIdle { registry.currentState = Lifecycle.State.STARTED }
         composeRule.runOnIdle { registry.currentState = Lifecycle.State.RESUMED }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithContentDescription("Poster")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitPoster()
         assertTrue(calls.get() >= 2)
     }
 
-    private fun pngBytes(width: Int, height: Int): ByteArray {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.RED)
-        val output = ByteArrayOutputStream()
-        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-        return output.toByteArray()
+    @Composable
+    private fun Poster(
+        loader: MarinerImageLoader,
+        modifier: Modifier = Modifier,
+        revision: Int = 0
+    ) {
+        MarinerTheme {
+            MarinerRemoteImage(
+                path = "poster.png",
+                contentDescription = "Poster",
+                modifier = modifier,
+                loader = loader,
+                placeholder = { Text("ph-${it.kind.name}") },
+                retryRevision = revision
+            )
+        }
+    }
+
+    private fun awaitPoster() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription(
+                "Poster"
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Poster").assertIsDisplayed()
+    }
+
+    private fun awaitText(vararg labels: String) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            labels.all { composeRule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        }
+        for (label in labels) composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 }

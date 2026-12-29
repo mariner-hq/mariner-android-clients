@@ -274,4 +274,76 @@ class HomeContentMapperTest {
         assertEquals(3, rowCard.episodeCount)
         assertFalse(rowCard.hasArtwork)
     }
+
+    @Test
+    fun `library covers use the first usable artwork in the matching recent row`() {
+        val series = MediaLibrary(id = "s", name = "Series", type = " SHOW ", itemCount = 3)
+        val movies = MediaLibrary(id = "m", name = "Movies", type = "movie")
+        val item = MediaItem(id = "item", posterUrl = "poster")
+        val show = Show(id = "show", title = "Series", backdropUrl = "  backdrop  ")
+        val mixed = LibraryEntry(kind = " Series ", item = item, show = show)
+        val row = HomeLibraryRow(
+            library = series,
+            recentlyAdded = listOf(
+                LibraryEntry(kind = "tv", item = MediaItem(id = "blank", posterUrl = " ")),
+                mixed,
+                mixed.copy(kind = "movie")
+            )
+        )
+        val content = mapper.map(
+            HomeResponse(libraries = listOf(movies, series), recentlyAdded = listOf(row))
+        )
+        val (movieLibrary, seriesLibrary) = content.libraries
+        assertNull(movieLibrary.coverPath)
+        assertEquals("backdrop", seriesLibrary.coverPath)
+        assertEquals(context.getString(R.string.browse_showCount, 3), seriesLibrary.itemCountLabel)
+        assertEquals(context.getString(R.string.home_libraryTypeTv), seriesLibrary.typeLabel)
+        val entries = content.recentlyAdded.single().entries
+        assertEquals(listOf("blank", "show", "item"), entries.map { it.id })
+        assertEquals("poster", entries.last().posterPath)
+    }
+
+    @Test
+    fun `progress uses only valid playback values and clamps overruns`() {
+        val item = MediaItem(id = "one", positionSeconds = 12.0, durationSeconds = 10.0)
+        val response = HomeResponse(
+            continueWatching = listOf(
+                item,
+                item.copy(positionSeconds = Double.NaN),
+                item.copy(durationSeconds = Double.POSITIVE_INFINITY),
+                item.copy(positionSeconds = -1.0)
+            )
+        )
+        val cards = mapper.map(response).continueWatching
+        assertEquals(listOf(1f, null, null, null), cards.map { it.progress })
+        assertEquals(listOf(12.0, null, 12.0, null), cards.map { it.positionSeconds })
+        assertEquals(listOf(10.0, 10.0, null, 10.0), cards.map { it.durationSeconds })
+    }
+
+    @Test
+    fun `libraries only response maps libraries with empty media content`() {
+        val movies = MediaLibrary(
+            id = "lib-movies",
+            name = "Movies",
+            type = "movie",
+            itemCount = 28
+        )
+        val response = HomeResponse(
+            libraries = listOf(
+                movies,
+                MediaLibrary(id = "lib-series", name = "Series", type = "tv", itemCount = 6)
+            ),
+            recentlyAdded = listOf(
+                HomeLibraryRow(library = movies, recentlyAdded = emptyList())
+            )
+        )
+
+        val content = mapper.map(response)
+        assertTrue(content.hasLibraries)
+        assertTrue(content.isEmpty)
+        assertEquals(listOf("Movies", "Series"), content.libraries.map { it.name })
+        assertEquals(listOf(28, 6), content.libraries.map { it.itemCount })
+        assertTrue(content.recentlyAdded.isEmpty())
+        assertTrue(content.featured.isEmpty())
+    }
 }

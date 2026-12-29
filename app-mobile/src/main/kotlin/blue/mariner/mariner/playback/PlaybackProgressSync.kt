@@ -5,7 +5,7 @@ import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
-import blue.mariner.mariner.session.AccountIdentity
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,8 +21,8 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class PlaybackProgressSync(
     private val gateway: PlaybackGateway,
-    private val isCurrentAccount: (AccountIdentity?) -> Boolean,
-    private val onUnauthorized: () -> Unit,
+    private val isCurrentAccount: (SessionSignOutFence) -> Boolean,
+    private val onUnauthorized: (SessionSignOutFence) -> Unit,
     private val timing: PlaybackTiming = PlaybackTiming(),
     private val clock: () -> Long = System::currentTimeMillis
 ) {
@@ -60,16 +60,16 @@ internal class PlaybackProgressSync(
         durationMs: Long,
         trigger: PlaybackProgressTrigger,
         isOperationCurrent: () -> Boolean,
-        account: AccountIdentity?,
+        account: SessionSignOutFence,
         local: Boolean = false
     ): Job? {
         if (durationMs <= 0L) return null
         val saveEpoch = epoch
         val positionSeconds = positionMs / 1000.0
         val durationSeconds = durationMs / 1000.0
-        val expectedAccount = account?.let { PlaybackLocalAccount(it.serverUrl, it.userId) }
         return scope.launch {
             mutex.withLock {
+                if (!isCurrentAccount(account)) return@withLock
                 val stale = saveEpoch != epoch
                 val preserveReplayFinal = trigger == PlaybackProgressTrigger.Final &&
                     saveEpoch == allowedPreviousFinalEpoch
@@ -80,15 +80,13 @@ internal class PlaybackProgressSync(
                 val decision = policy.decide(positionSeconds, durationSeconds, trigger)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 if (local) {
-                    val saved = saveLocal(itemId, save, expectedAccount)
+                    val saved = saveLocal(itemId, save, account)
                     if (saved) {
                         if (saveEpoch == epoch) policy.onSaveSucceeded(save)
                         scheduleServerSync(
                             scope = scope,
                             itemId = itemId,
                             save = save,
-                            expectedAccount = expectedAccount,
-                            saveEpoch = saveEpoch,
                             account = account,
                             allowed = saveEpoch == epoch || preserveReplayFinal
                         )
@@ -103,14 +101,14 @@ internal class PlaybackProgressSync(
     private suspend fun saveLocal(
         itemId: String,
         save: PlaybackProgressDecision.Save,
-        expectedAccount: PlaybackLocalAccount?
+        account: SessionSignOutFence
     ): Boolean = try {
         gateway.saveLocalResume(
             itemId = itemId,
             positionSeconds = save.positionSeconds,
             durationSeconds = save.durationSeconds,
             completed = save.completesPlayback,
-            expectedAccount = expectedAccount
+            expectedAccount = PlaybackLocalAccount(account.serverUrl, account.userId)
         )
     } catch (cancellation: CancellationException) {
         throw cancellation
@@ -123,7 +121,7 @@ internal class PlaybackProgressSync(
     private suspend fun saveOnline(
         save: PlaybackProgressDecision.Save,
         itemId: String,
-        account: AccountIdentity?,
+        account: SessionSignOutFence,
         saveEpoch: Long
     ) {
         try {
@@ -136,11 +134,7 @@ internal class PlaybackProgressSync(
             throw cancellation
         } catch (error: MarinerError) {
             if (saveEpoch == epoch) policy.onSaveFailed()
-            if (error is MarinerError.Unauthorized &&
-                (account == null || isCurrentAccount(account))
-            ) {
-                onUnauthorized()
-            }
+            if (error is MarinerError.Unauthorized) onUnauthorized(account)
         }
     }
 
@@ -148,13 +142,11 @@ internal class PlaybackProgressSync(
         scope: CoroutineScope,
         itemId: String,
         save: PlaybackProgressDecision.Save,
-        expectedAccount: PlaybackLocalAccount?,
-        saveEpoch: Long,
-        account: AccountIdentity?,
+        account: SessionSignOutFence,
         allowed: Boolean
     ) {
         if (!allowed) return
-        if (account != null && !isCurrentAccount(account)) return
+        if (!isCurrentAccount(account)) return
         if (clock() < serverNextAttemptAt) return
         if (serverSyncJob?.isActive == true) return
         val token = ++serverSyncToken
@@ -168,10 +160,9 @@ internal class PlaybackProgressSync(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (error is MarinerError.Unauthorized &&
-                    (account == null || isCurrentAccount(account))
-                ) {
-                    onUnauthorized()
+                if (token != serverSyncToken) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    onUnauthorized(account)
                 } else {
                     recordServerFailure(token)
                 }

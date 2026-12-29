@@ -1,203 +1,451 @@
 package blue.mariner.mariner.home
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerInlineError
-import blue.mariner.mariner.core.design.MarinerListRow
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerRemoteImage
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.party.PartySummary
-import blue.mariner.mariner.party.PartyArtworkPlaceholder
-import blue.mariner.mariner.party.PartyAvatar
-import blue.mariner.mariner.party.PartyBadge
-import kotlin.math.roundToInt
 
 @Composable
 internal fun HomeLoaded(
     state: HomeState.Loaded,
+    refreshEnabled: Boolean,
     onRefresh: () -> Unit,
     onOpenLibrary: (HomeLibraryUi) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
+    onPlay: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     partySpotlight: PartySummary? = null,
     onOpenParty: (String) -> Unit = {},
     partyInvite: HomeTogetherInvite? = null,
     partyInviteBusy: Boolean = false,
     partyInviteError: String? = null,
-    onStartParty: () -> Unit = {}
+    onStartParty: () -> Unit = {},
+    maintenanceNotice: String? = null,
+    onDismissMaintenanceNotice: () -> Unit = {},
+    listState: LazyListState
 ) {
-    if (state.content.isEmpty &&
-        state.content.libraries.isEmpty() &&
+    val content = state.content
+    val density = LocalDensity.current
+    val safeTop = with(density) {
+        WindowInsets.safeDrawing.getTop(this).toDp()
+    }
+    if (content.isEmpty &&
+        content.libraries.isEmpty() &&
         partySpotlight == null &&
         partyInvite == null
     ) {
-        EmptyHome(
-            hasLibraries = state.content.hasLibraries,
-            isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
+        Box(
             modifier = modifier
-        )
-        return
-    }
-    val loadingDescription = stringResource(R.string.home_loadingAccessibility)
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xxl)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = MarinerSpacing.maxContentWidth)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
             ) {
-                HomeRefreshButton(
-                    isRefreshing = state.isRefreshing,
+                HomeMasthead(
+                    refreshEnabled = refreshEnabled,
                     onRefresh = onRefresh
                 )
-            }
-        }
-        if (state.isRefreshing) {
-            item {
-                LinearProgressIndicator(
+                EmptyHome(
+                    hasLibraries = content.hasLibraries,
+                    refreshError = state.refreshError,
+                    onRefresh = onRefresh,
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(MarinerSpacing.xs)
-                        .semantics { contentDescription = loadingDescription },
-                    color = MarinerPalette.PortLight,
-                    trackColor = MarinerPalette.SurfaceContainerHigh
+                        .weight(1f)
                 )
             }
         }
-        state.refreshError?.let { message ->
-            item {
-                MarinerInlineError(
-                    message = message,
-                    retryText = stringResource(R.string.common_tryAgain),
-                    onRetry = onRefresh
+        return
+    }
+    val spotlight = HomeSpotlightSelection.select(content)
+    val remaining = HomeSpotlightSelection.remaining(content, spotlight)
+    val continueTitle = stringResource(R.string.home_continueWatching)
+    val featuredTitle = if (spotlight?.source == HomeSpotlightSource.Featured &&
+        remaining.featured.isNotEmpty()
+    ) {
+        stringResource(R.string.home_moreToDiscover)
+    } else {
+        stringResource(R.string.home_featured)
+    }
+    val upNextTitle = stringResource(R.string.home_upNext)
+    val favoritesTitle = stringResource(R.string.home_favorites)
+    val recentlyAddedTitle = stringResource(R.string.home_recentlyAdded)
+    val rails = buildList {
+        if (remaining.continueWatching.isNotEmpty()) {
+            add(
+                HomeMediaRail(
+                    key = "continue",
+                    title = continueTitle,
+                    cards = remaining.continueWatching,
+                    wide = true
                 )
+            )
+        }
+        if (remaining.featured.isNotEmpty()) {
+            add(
+                HomeMediaRail(
+                    key = "featured",
+                    title = featuredTitle,
+                    cards = remaining.featured
+                )
+            )
+        }
+        if (remaining.upNext.isNotEmpty()) {
+            add(
+                HomeMediaRail(
+                    key = "upnext",
+                    title = upNextTitle,
+                    cards = remaining.upNext,
+                    wide = true
+                )
+            )
+        }
+        if (content.favorites.isNotEmpty()) {
+            add(
+                HomeMediaRail(
+                    key = "favorites",
+                    title = favoritesTitle,
+                    cards = content.favorites
+                )
+            )
+        }
+        val recentRows = content.recentlyAdded.filter { it.entries.isNotEmpty() }
+        if (recentRows.isNotEmpty()) {
+            add(
+                HomeMediaRail(
+                    key = "recent",
+                    title = recentlyAddedTitle,
+                    rows = recentRows
+                )
+            )
+        }
+    }
+    val primaryRail = rails.firstOrNull()
+    val leadingMediaId = spotlight?.card?.id ?: primaryRail?.let { rail ->
+        rail.cards.firstOrNull()?.id ?: rail.rows.firstOrNull()?.entries?.firstOrNull()?.id
+    }
+    val inviteMatchesLeading = partyInvite?.itemId == leadingMediaId
+    val hasInterposedContent = partySpotlight != null ||
+        partyInvite != null ||
+        content.libraries.isNotEmpty()
+    val splitRecent = primaryRail?.takeIf { it.rows.isNotEmpty() && hasInterposedContent }
+    val splitRecentRowKeys = splitRecent?.let { rail ->
+        homeItemKeys("rail-${rail.key}-row", rail.rows.map { it.libraryId })
+    }
+    val remainingRails = if (primaryRail == null) emptyList() else rails.drop(1)
+    val hasFeedback = maintenanceNotice != null || state.isRefreshing || state.refreshError != null
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                )
+            )
+    ) {
+        val maxFeedbackHeight = maxHeight * 0.45f
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (hasFeedback) {
+                HomeFeedback(
+                    isRefreshing = state.isRefreshing,
+                    refreshError = state.refreshError,
+                    maintenanceNotice = maintenanceNotice,
+                    onDismissMaintenanceNotice = onDismissMaintenanceNotice,
+                    onRefresh = onRefresh,
+                    maxHeight = maxFeedbackHeight,
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+                    )
+                )
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val feedHeight = maxHeight
+                val feedWidth = maxWidth
+                val topInset = if (hasFeedback) 0.dp else safeTop
+                val metricsHeight = (feedHeight - topInset).coerceAtLeast(0.dp)
+                val horizontalPadding = HomeLayoutMetrics.horizontalPadding(feedWidth)
+                val posterWidth = HomeLayoutMetrics.posterWidth(feedWidth)
+                val coverWidth = HomeLayoutMetrics.libraryCoverWidth(feedWidth)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (spotlight == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = topInset),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            HomeMasthead(
+                                refreshEnabled = refreshEnabled,
+                                onRefresh = onRefresh,
+                                horizontalPadding = horizontalPadding,
+                                modifier = Modifier
+                                    .widthIn(max = MarinerSpacing.maxContentWidth)
+                                    .fillMaxWidth()
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("home-feed"),
+                        contentPadding = PaddingValues(
+                            top = if (spotlight == null) MarinerSpacing.sm else 0.dp,
+                            bottom = MarinerSpacing.xxl
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(
+                            HomeLayoutMetrics.sectionSpacing
+                        )
+                    ) {
+                        spotlight?.let { lead ->
+                            item(key = "spotlight") {
+                                HomeSpotlightCard(
+                                    spotlight = lead,
+                                    viewportWidth = feedWidth,
+                                    viewportHeight = metricsHeight,
+                                    refreshEnabled = refreshEnabled,
+                                    onRefresh = onRefresh,
+                                    onOpenItem = onOpenItem,
+                                    onOpenShow = onOpenShow,
+                                    onPlay = onPlay,
+                                    topInset = topInset
+                                )
+                            }
+                        }
+                        if (splitRecent != null && splitRecentRowKeys != null) {
+                            item(key = "rail-${splitRecent.key}-title") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding)
+                                ) {
+                                    SectionTitle(text = splitRecent.title)
+                                }
+                            }
+                            item(key = splitRecentRowKeys[0]) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding)
+                                ) {
+                                    HomeRecentlyAddedRow(
+                                        row = splitRecent.rows[0],
+                                        posterWidth = posterWidth,
+                                        onOpenItem = onOpenItem,
+                                        onOpenShow = onOpenShow
+                                    )
+                                }
+                            }
+                        } else {
+                            primaryRail?.let { rail ->
+                                homeMediaRailItems(
+                                    rail = rail,
+                                    posterWidth = posterWidth,
+                                    horizontalPadding = horizontalPadding,
+                                    onOpenItem = onOpenItem,
+                                    onOpenShow = onOpenShow,
+                                    onPlay = onPlay
+                                )
+                            }
+                        }
+                        if (partySpotlight != null) {
+                            item(key = "spotlight-party") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .widthIn(max = MarinerSpacing.maxContentWidth)
+                                            .fillMaxWidth()
+                                    ) {
+                                        PartySpotlightCard(
+                                            room = partySpotlight,
+                                            onOpen = { onOpenParty(partySpotlight.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (partyInvite != null) {
+                            item(key = "invite") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .widthIn(max = MarinerSpacing.maxContentWidth)
+                                            .fillMaxWidth()
+                                    ) {
+                                        HomePartyInviteCard(
+                                            invite = partyInvite,
+                                            busy = partyInviteBusy,
+                                            errorMessage = partyInviteError,
+                                            onStartParty = onStartParty,
+                                            matchesLeadingMedia = inviteMatchesLeading
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (content.isEmpty) {
+                            item(key = "empty-guidance") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    HomeEmptyGuidance(
+                                        hasLibraries = content.hasLibraries
+                                    )
+                                }
+                            }
+                        }
+                        if (content.libraries.isNotEmpty()) {
+                            item(key = "libraries") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = horizontalPadding)
+                                ) {
+                                    HomeLibrariesRail(
+                                        libraries = content.libraries,
+                                        coverWidth = coverWidth,
+                                        onOpenLibrary = onOpenLibrary
+                                    )
+                                }
+                            }
+                        }
+                        if (splitRecent != null && splitRecentRowKeys != null) {
+                            val trailingRows = splitRecent.rows.drop(1)
+                            if (trailingRows.isNotEmpty()) {
+                                item(key = "rail-${splitRecent.key}-title-rest") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = horizontalPadding)
+                                    ) {
+                                        SectionTitle(text = splitRecent.title)
+                                    }
+                                }
+                                itemsIndexed(
+                                    items = trailingRows,
+                                    key = { index, _ -> splitRecentRowKeys[index + 1] }
+                                ) { _, row ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = horizontalPadding)
+                                    ) {
+                                        HomeRecentlyAddedRow(
+                                            row = row,
+                                            posterWidth = posterWidth,
+                                            onOpenItem = onOpenItem,
+                                            onOpenShow = onOpenShow
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        remainingRails.forEach { rail ->
+                            homeMediaRailItems(
+                                rail = rail,
+                                posterWidth = posterWidth,
+                                horizontalPadding = horizontalPadding,
+                                onOpenItem = onOpenItem,
+                                onOpenShow = onOpenShow,
+                                onPlay = onPlay
+                            )
+                        }
+                    }
+                }
             }
         }
-        if (partySpotlight != null) {
-            item {
-                PartySpotlightCard(
-                    room = partySpotlight,
-                    onOpen = { onOpenParty(partySpotlight.id) }
-                )
-            }
-        } else if (partyInvite != null) {
-            item {
-                HomePartyInviteCard(
-                    invite = partyInvite,
-                    busy = partyInviteBusy,
-                    errorMessage = partyInviteError,
-                    onStartParty = onStartParty
-                )
-            }
-        }
-        if (state.content.libraries.isNotEmpty()) {
-            item {
-                SectionTitle(text = stringResource(R.string.home_libraries))
-            }
-            items(
-                items = state.content.libraries,
-                key = { "library-${it.id}" }
-            ) { library ->
-                MarinerListRow(
-                    title = library.name,
-                    subtitle = library.typeLabel,
-                    trailingText = library.itemCountLabel,
-                    onClick = { onOpenLibrary(library) }
-                )
-            }
-        }
-        if (state.content.featured.isNotEmpty()) {
-            item {
-                HomeCardSection(
-                    title = stringResource(R.string.home_featured),
-                    cards = state.content.featured,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
-                )
-            }
-        }
-        if (state.content.continueWatching.isNotEmpty()) {
-            item {
-                HomeCardSection(
-                    title = stringResource(R.string.home_continueWatching),
-                    cards = state.content.continueWatching,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
-                )
-            }
-        }
-        if (state.content.upNext.isNotEmpty()) {
-            item {
-                HomeCardSection(
-                    title = stringResource(R.string.home_upNext),
-                    cards = state.content.upNext,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
-                )
-            }
-        }
-        if (state.content.favorites.isNotEmpty()) {
-            item {
-                HomeCardSection(
-                    title = stringResource(R.string.home_favorites),
-                    cards = state.content.favorites,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
-                )
-            }
-        }
-        if (state.content.recentlyAdded.isNotEmpty()) {
-            item {
-                SectionTitle(text = stringResource(R.string.home_recentlyAdded))
-            }
-            items(state.content.recentlyAdded) { row ->
-                RecentlyAddedRow(
-                    row = row,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
-                )
-            }
+        HomeStatusScrim(listState, safeTop, spotlight != null)
+    }
+}
+
+@Composable
+private fun HomeEmptyGuidance(hasLibraries: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .widthIn(max = MarinerSpacing.maxContentWidth)
+            .fillMaxWidth()
+            .testTag("home-empty-guidance"),
+        shape = RoundedCornerShape(MarinerRadius.medium),
+        color = MarinerPalette.SurfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(MarinerSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        ) {
+            Text(
+                text = stringResource(R.string.home_noHighlightsTitle),
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.OnSurface
+            )
+            Text(
+                text = stringResource(
+                    if (hasLibraries) {
+                        R.string.home_noHighlightsMessage
+                    } else {
+                        R.string.home_emptyNoLibraries
+                    }
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         }
     }
 }
@@ -205,277 +453,43 @@ internal fun HomeLoaded(
 @Composable
 private fun EmptyHome(
     hasLibraries: Boolean,
-    isRefreshing: Boolean,
+    refreshError: String?,
     onRefresh: () -> Unit,
+    maintenanceNotice: String?,
+    onDismissMaintenanceNotice: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Box(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        MarinerMessage(
-            title = stringResource(R.string.home_emptyTitle),
-            message = stringResource(
-                if (hasLibraries) R.string.home_emptyNoItems else R.string.home_emptyNoLibraries
-            )
-        )
-        Spacer(modifier = Modifier.height(MarinerSpacing.sm))
-        HomeRefreshButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-    }
-}
-
-@Composable
-private fun HomeRefreshButton(
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val description = stringResource(R.string.home_refreshDescription)
-    MarinerSecondaryButton(
-        text = stringResource(R.string.home_refresh),
-        onClick = onRefresh,
-        modifier = modifier.semantics { contentDescription = description },
-        enabled = !isRefreshing
-    )
-}
-
-@Composable
-private fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
-    val creator = room.createdByName.trim().ifEmpty {
-        stringResource(R.string.party_unknownCreator)
-    }
-    val watching = stringResource(R.string.party_watchingFormat, room.seatCount)
-    val startedBy = stringResource(R.string.party_startedByFormat, creator)
-    val shape = RoundedCornerShape(MarinerRadius.large)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .semantics(mergeDescendants = true) {}
-            .padding(vertical = MarinerSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-    ) {
-        Text(
-            text = stringResource(R.string.party_activeRoom),
-            style = MaterialTheme.typography.labelLarge,
-            color = MarinerPalette.Accent,
-            modifier = Modifier.semantics { heading() }
-        )
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
-            PartyArtworkPlaceholder(
-                modifier = Modifier.size(
-                    width = MarinerSpacing.minTouchTarget * 1.5f,
-                    height = MarinerSpacing.minTouchTarget * 2f
-                ),
-                posterUrl = room.posterUrl
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = room.itemTitle.trim().ifEmpty {
-                        stringResource(R.string.detail_untitled)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.TextFoam
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PartyAvatar(name = creator, avatarKey = room.createdByAvatarKey)
-                    Text(
-                        text = startedBy,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PartyBadge(live = room.isLive)
-                    Text(
-                        text = watching,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleLarge,
-        color = MarinerPalette.OnSurface,
-        modifier = Modifier.semantics { heading() }
-    )
-}
-
-@Composable
-private fun HomeCardSection(
-    title: String,
-    cards: List<HomeCard>,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-        SectionTitle(text = title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-            items(cards) { card ->
-                HomeCardView(
-                    card = card,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
+            maintenanceNotice?.let { notice ->
+                MaintenanceNotice(
+                    message = notice,
+                    onDismiss = onDismissMaintenanceNotice
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RecentlyAddedRow(
-    row: HomeLibraryRowUi,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
-        Text(
-            text = row.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnSurface
-        )
-        Text(
-            text = row.typeLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.PortLight
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-            items(row.entries) { card ->
-                HomeCardView(
-                    card = card,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow
+            MarinerMessage(
+                title = stringResource(R.string.home_emptyTitle),
+                message = stringResource(
+                    if (hasLibraries) R.string.home_emptyNoItems else R.string.home_emptyNoLibraries
+                )
+            )
+            refreshError?.let { message ->
+                MarinerInlineError(
+                    message = message,
+                    retryText = stringResource(R.string.common_tryAgain),
+                    onRetry = onRefresh
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HomeCardView(
-    card: HomeCard,
-    onOpenItem: (String) -> Unit,
-    onOpenShow: (String) -> Unit
-) {
-    val noPosterDescription = stringResource(R.string.home_noPosterDescription)
-    val seasonNumber = card.seasonNumber
-    val episodeNumber = card.episodeNumber
-    val episodeCount = card.episodeCount
-    val metadata = when {
-        seasonNumber != null && episodeNumber != null -> stringResource(
-            R.string.home_seasonEpisode,
-            seasonNumber,
-            episodeNumber
-        )
-        episodeNumber != null -> stringResource(R.string.home_episode, episodeNumber)
-        seasonNumber != null -> stringResource(R.string.home_season, seasonNumber)
-        episodeCount != null -> stringResource(R.string.home_episodeCount, episodeCount)
-        else -> null
-    }
-    val artworkDescription = if (card.hasArtwork) null else noPosterDescription
-    val cardWidth = MarinerSpacing.minTouchTarget * 3
-    val artworkHeight = MarinerSpacing.minTouchTarget * 4
-    val handleClick: (() -> Unit)? = when (card.destination) {
-        HomeCardDestination.Item -> ({ onOpenItem(card.id) })
-        HomeCardDestination.Show -> ({ onOpenShow(card.id) })
-        null -> null
-    }
-    val shape = RoundedCornerShape(MarinerRadius.medium)
-    Column(
-        modifier = Modifier
-            .width(cardWidth)
-            .clip(shape)
-            .then(
-                if (handleClick != null) {
-                    Modifier
-                        .clickable(role = Role.Button, onClick = handleClick)
-                        .semantics(mergeDescendants = true) {}
-                } else {
-                    Modifier
-                }
-            ),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(artworkHeight),
-            shape = shape,
-            color = MarinerPalette.MaritimeInner,
-            border = BorderStroke(
-                width = MarinerSpacing.xs / 2,
-                color = MarinerPalette.OutlineVariant
-            )
-        ) {
-            MarinerRemoteImage(
-                path = card.posterPath ?: card.backdropPath,
-                contentDescription = artworkDescription,
-                rendition = MarinerImageRendition.Card,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        card.progress?.let { progress ->
-            val label = stringResource(
-                R.string.home_progressPercentage,
-                (progress.coerceIn(0f, 1f) * 100f).roundToInt()
-            )
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(MarinerSpacing.xs)
-                    .semantics { contentDescription = label },
-                color = MarinerPalette.PortLight,
-                trackColor = MarinerPalette.SurfaceContainerHigh
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.PortLight
-            )
-        }
-        Text(
-            text = card.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnSurface
-        )
-        card.subtitle?.let { subtitle ->
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
-        }
-        metadata?.let { label ->
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(MarinerSpacing.xs))
         }
     }
 }

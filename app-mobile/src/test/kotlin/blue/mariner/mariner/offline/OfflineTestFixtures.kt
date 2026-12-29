@@ -2,6 +2,8 @@ package blue.mariner.mariner.offline
 
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
+import blue.mariner.mariner.core.api.AuthCredentials
+import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.DownloadOptionsResponse
 import blue.mariner.mariner.core.api.DownloadProgressResponse
 import blue.mariner.mariner.core.api.DownloadResponse
@@ -15,12 +17,19 @@ import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.session.SessionGateway
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.builtins.ListSerializer
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,6 +51,24 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     val noticeState = MutableStateFlow<SessionNotice?>(null)
     override val session: StateFlow<Session?> = sessionState
     override val notice: StateFlow<SessionNotice?> = noticeState
+    private val generation = MutableStateFlow(0L)
+    override val signOutFence = session.combine(generation) { active, id ->
+        active?.let { SessionSignOutFence.from(it, id) }
+    }.distinctUntilChanged()
+
+    override fun currentSignOutFence() =
+        session.value?.let { SessionSignOutFence.from(it, generation.value) }
+
+    fun replaceLogin() {
+        generation.value += 1
+    }
+
+    var beforeExpiry: suspend () -> Unit = {}
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        beforeExpiry()
+        return super.handleUnauthorized(fence)
+    }
 
     var client: MarinerApiClient? = null
     var restoreCalls = 0
@@ -49,6 +76,23 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
     var unauthorizedCalls = 0
     var signInCalls = 0
     var onSignOut: suspend () -> Unit = {}
+    var beforeAcceptSignOut: suspend () -> Unit = {}
+    var acceptCompletionFailure: Throwable? = null
+
+    fun connectTo(base: String, userId: String = "user-1"): Session {
+        val session = offlineTestSession(serverUrl = base, userId = userId)
+        sessionState.value = session
+        client = MarinerApiClient(
+            baseUrl = base,
+            credentials = AuthCredentialsProvider {
+                sessionState.value?.let { active ->
+                    AuthCredentials(active.sessionToken, active.deviceToken)
+                }
+            },
+            languageProvider = { "fr-CA" }
+        )
+        return session
+    }
 
     override fun authenticatedClient(): MarinerApiClient? = client
 
@@ -66,6 +110,23 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
         onSignOut()
     }
 
+    override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult {
+        beforeAcceptSignOut()
+        val current = sessionState.value
+        if (current == null || currentSignOutFence() != fence) {
+            return SessionSignOutResult.Stale
+        }
+        sessionState.value = null
+        return SessionSignOutResult.accepted(
+            outgoing = current,
+            completionFailure = acceptCompletionFailure,
+            remoteLogout = {
+                signOutCalls += 1
+                onSignOut()
+            }
+        )
+    }
+
     override suspend fun handleUnauthorized() {
         unauthorizedCalls += 1
         sessionState.value = null
@@ -74,6 +135,18 @@ internal class OfflineFakeSessionGateway(initialSession: Session?) : SessionGate
 
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         false
+}
+
+internal fun offlineGatewayFor(baseUrl: String): OfflineFakeSessionGateway =
+    OfflineFakeSessionGateway(null).apply { connectTo(baseUrl) }
+
+internal fun MockWebServer.replaceLoginOnRequest(gateway: OfflineFakeSessionGateway) {
+    dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            gateway.replaceLogin()
+            return offlineJsonResponse(401, """{"code":"unauthorized"}""")
+        }
+    }
 }
 
 internal class RecordingScheduler : DownloadWorkScheduler {
@@ -97,7 +170,10 @@ internal class RecordingScheduler : DownloadWorkScheduler {
         return request.id
     }
 
+    var onCancelUnique: () -> Unit = {}
+
     override fun cancelUnique(name: String) {
+        onCancelUnique()
         cancelledNames.add(name)
     }
 
@@ -168,8 +244,43 @@ internal fun downloadListJson(downloads: List<DownloadResponse>): String =
 internal fun downloadJson(download: DownloadResponse): String =
     MarinerJson.encodeToString(DownloadResponse.serializer(), download)
 
+internal fun MockWebServer.enqueueDownload(download: DownloadResponse) {
+    enqueue(offlineJsonResponse(200, downloadJson(download)))
+}
+
+internal fun MockWebServer.enqueueDownloads(vararg downloads: DownloadResponse) {
+    enqueue(offlineJsonResponse(200, downloadListJson(downloads.toList())))
+}
+
 internal fun optionsJson(options: DownloadOptionsResponse = DownloadOptionsResponse()): String =
     MarinerJson.encodeToString(DownloadOptionsResponse.serializer(), options)
+
+internal suspend fun OfflineDownloadRepository.seedRow(
+    key: OfflineAccountKey,
+    itemId: String,
+    downloadId: String,
+    status: DownloadServerStatus,
+    size: Long = 0,
+    expiresAt: Long? = null,
+    title: String = "Title $itemId"
+) {
+    upsertServerDownload(
+        OfflineDownloadMetadata(
+            serverKey = key.serverKey,
+            accountId = key.accountId,
+            itemId = itemId,
+            downloadId = downloadId,
+            title = title,
+            container = "mp4",
+            videoCodec = "h264",
+            audioCodec = "aac",
+            serverStatus = status,
+            expectedSizeBytes = size,
+            finalSizeBytes = size,
+            expiresAt = expiresAt
+        )
+    )
+}
 
 internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     serverKey: String,
@@ -180,21 +291,14 @@ internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     expiresAt: Long? = null,
     title: String = "Title $itemId"
 ) {
-    upsertServerDownload(
-        OfflineDownloadMetadata(
-            serverKey = serverKey,
-            accountId = accountId,
-            itemId = itemId,
-            downloadId = downloadId,
-            title = title,
-            container = "mp4",
-            videoCodec = "h264",
-            audioCodec = "aac",
-            serverStatus = DownloadServerStatus.READY,
-            expectedSizeBytes = bytes.size.toLong(),
-            finalSizeBytes = bytes.size.toLong(),
-            expiresAt = expiresAt
-        )
+    seedRow(
+        OfflineAccountKey(serverKey, accountId),
+        itemId,
+        downloadId,
+        DownloadServerStatus.READY,
+        size = bytes.size.toLong(),
+        expiresAt = expiresAt,
+        title = title
     )
     val staged = requireNotNull(
         beginDownload(serverKey, accountId, itemId, downloadId, "mp4")
@@ -213,9 +317,7 @@ internal suspend fun OfflineDownloadRepository.seedReadyCopy(
     )
 }
 
-internal fun expectedWorkRequest(
-    serverKey: String,
-    accountId: String,
+internal fun OfflineAccountKey.expectedWorkRequest(
     itemId: String,
     downloadId: String,
     container: String

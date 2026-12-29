@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,7 +37,6 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
-import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryContentMapper
 import blue.mariner.mariner.discovery.GenreLabels
 
@@ -74,20 +71,22 @@ fun SmartPlaylistEditorRoute(
         onBack = { if (!state.saving) onBack() },
         onRetry = { viewModel.load(playlistId, name) },
         onNameChange = viewModel::onNameChange,
-        onAddClause = viewModel::addClause,
-        onAddGroup = viewModel::addGroup,
-        onSetConjunction = viewModel::setConjunction,
-        onRemoveNode = viewModel::removeNode,
-        onUpdateField = viewModel::updateClauseField,
-        onUpdateOperator = viewModel::updateClauseOperator,
-        onTextChange = viewModel::onTextValueChange,
-        onNumberChange = viewModel::onNumberValueChange,
-        onBoolChange = viewModel::onBoolValueChange,
-        onToggleListValue = viewModel::toggleListValue,
-        onProviderChange = viewModel::updateProvider,
-        onMetricChange = viewModel::updateMetric,
-        onThresholdChange = viewModel::onProviderThresholdChange,
-        onPersonQueryChange = viewModel::onPersonQueryChange,
+        actions = SmartPlaylistRuleEditorActions(
+            onAddClause = viewModel::addClause,
+            onAddGroup = viewModel::addGroup,
+            onSetConjunction = viewModel::setConjunction,
+            onRemoveNode = viewModel::removeNode,
+            onUpdateField = viewModel::updateClauseField,
+            onUpdateOperator = viewModel::updateClauseOperator,
+            onTextChange = viewModel::onTextValueChange,
+            onNumberChange = viewModel::onNumberValueChange,
+            onBoolChange = viewModel::onBoolValueChange,
+            onToggleListValue = viewModel::toggleListValue,
+            onProviderChange = viewModel::updateProvider,
+            onMetricChange = viewModel::updateMetric,
+            onThresholdChange = viewModel::onProviderThresholdChange,
+            onPersonQueryChange = viewModel::onPersonQueryChange
+        ),
         onAddSort = viewModel::addSort,
         onUpdateSortField = viewModel::updateSortField,
         onToggleSortDirection = viewModel::toggleSortDirection,
@@ -105,20 +104,7 @@ fun SmartPlaylistEditorScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onNameChange: (String) -> Unit,
-    onAddClause: (String) -> Unit,
-    onAddGroup: (String) -> Unit,
-    onSetConjunction: (String, SmartPlaylistConjunction) -> Unit,
-    onRemoveNode: (String) -> Unit,
-    onUpdateField: (String, SmartPlaylistRuleField) -> Unit,
-    onUpdateOperator: (String, SmartPlaylistFilterOperator) -> Unit,
-    onTextChange: (String, String) -> Unit,
-    onNumberChange: (String, String) -> Unit,
-    onBoolChange: (String, Boolean) -> Unit,
-    onToggleListValue: (String, String) -> Unit,
-    onProviderChange: (String, String) -> Unit,
-    onMetricChange: (String, String) -> Unit,
-    onThresholdChange: (String, String) -> Unit,
-    onPersonQueryChange: (String) -> Unit,
+    actions: SmartPlaylistRuleEditorActions,
     onAddSort: () -> Unit,
     onUpdateSortField: (String, SmartPlaylistSortField) -> Unit,
     onToggleSortDirection: (String) -> Unit,
@@ -127,66 +113,29 @@ fun SmartPlaylistEditorScreen(
     onSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-    ) {
-        MarinerTopBar(
-            title = stringResource(
-                if (isNew) R.string.smartPlaylists_newTitle else R.string.smartPlaylists_editTitle
-            ),
-            backContentDescription = stringResource(R.string.common_back),
-            onBack = onBack
-        )
+    val title = if (isNew) R.string.smartPlaylists_newTitle else R.string.smartPlaylists_editTitle
+    SmartPlaylistLayout(stringResource(title), onBack, modifier) { body ->
         when {
-            state.loading -> EditorLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            state.loading -> EditorLoading(body)
             state.loadError != null -> EditorError(
                 message = state.loadError,
                 onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
-            state.draft == null -> EditorLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            state.draft == null -> EditorLoading(body)
             else -> EditorContent(
                 state = state,
                 draft = state.draft,
                 mapper = mapper,
                 onNameChange = onNameChange,
-                actions = SmartPlaylistRuleEditorActions(
-                    onSetConjunction = onSetConjunction,
-                    onAddClause = onAddClause,
-                    onAddGroup = onAddGroup,
-                    onRemoveNode = onRemoveNode,
-                    onUpdateField = onUpdateField,
-                    onUpdateOperator = onUpdateOperator,
-                    onTextChange = onTextChange,
-                    onNumberChange = onNumberChange,
-                    onBoolChange = onBoolChange,
-                    onToggleListValue = onToggleListValue,
-                    onProviderChange = onProviderChange,
-                    onMetricChange = onMetricChange,
-                    onThresholdChange = onThresholdChange,
-                    onPersonQueryChange = onPersonQueryChange
-                ),
+                actions = actions,
                 onAddSort = onAddSort,
                 onUpdateSortField = onUpdateSortField,
                 onToggleSortDirection = onToggleSortDirection,
                 onRemoveSort = onRemoveSort,
                 onRetryPreview = onRetryPreview,
                 onSave = onSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = body
             )
         }
     }

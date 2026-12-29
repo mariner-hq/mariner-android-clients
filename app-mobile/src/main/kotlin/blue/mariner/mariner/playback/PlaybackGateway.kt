@@ -21,6 +21,22 @@ import kotlinx.coroutines.flow.emptyFlow
 data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
 
 /**
+ * Ends an HLS reader with the exact client generation that started it.
+ * Cleanup is fenced to that generation, so it skips rather than borrowing a
+ * replacement client or sending an anonymous DELETE after a switch, expiry,
+ * sign-out or same-user re-login.
+ */
+fun interface PlaybackHlsCleanup {
+    suspend fun endHlsSession(sessionId: String, clientSessionId: String?)
+}
+
+/** HLS start response paired with the cleanup bound to the client that started it. */
+class PlaybackHlsSessionStart internal constructor(
+    val response: HlsSessionResponse,
+    val cleanup: PlaybackHlsCleanup
+)
+
+/**
  * One server-scoped media URL resolved through `core:api`. Credentials stay in
  * the scoped transport and never appear in this value or its text form.
  */
@@ -103,6 +119,18 @@ interface PlaybackGateway {
         subtitleTrackId: String? = null,
         hdr: Boolean? = null
     ): HlsSessionResponse
+
+    /**
+     * Starts an HLS session and returns cleanup bound to the exact
+     * generation-fenced client used for that start.
+     */
+    suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double? = null,
+        clientSessionId: String? = null,
+        subtitleTrackId: String? = null,
+        hdr: Boolean? = null
+    ): PlaybackHlsSessionStart
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
 

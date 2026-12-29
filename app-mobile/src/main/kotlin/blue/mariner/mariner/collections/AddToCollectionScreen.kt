@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,15 +19,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -37,6 +32,8 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
 import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DiscoveryActionRow
+import blue.mariner.mariner.discovery.DiscoveryRowAction
+import blue.mariner.mariner.discovery.ListingLoading
 
 @Composable
 fun AddToCollectionRoute(
@@ -87,25 +84,27 @@ fun AddToCollectionScreen(
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )
-        Column(
+        LazyColumn(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = MarinerSpacing.maxContentWidth)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(MarinerSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
-            Text(
-                text = stringResource(
-                    R.string.collections_rowDescription,
-                    targetTitle,
-                    targetKindLabel
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
+            item(key = "target") {
+                Text(
+                    text = stringResource(
+                        R.string.collections_rowDescription,
+                        targetTitle,
+                        targetKindLabel
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurface,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+            item(key = "name") {
                 MarinerTextField(
                     value = state.newName,
                     onValueChange = onNewNameChange,
@@ -113,170 +112,104 @@ fun AddToCollectionScreen(
                     enabled = !state.isCreating,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+            item(key = "create") {
                 MarinerPrimaryButton(
                     text = stringResource(R.string.addToCollection_createAndAdd),
                     onClick = onCreateAndAdd,
                     enabled = state.newName.trim().isNotEmpty() && !state.isCreating,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-            if (state.isCreating) {
-                val description = stringResource(R.string.addToCollection_busy)
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(MarinerSpacing.xs)
-                        .semantics { contentDescription = description },
-                    color = MarinerPalette.PortLight,
-                    trackColor = MarinerPalette.SurfaceContainerHigh
-                )
-            }
-            state.mutationError?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.Error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-        }
-        when (val content = state.state) {
-            AddToCollectionState.Loading -> AddToCollectionLoading(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is AddToCollectionState.Error -> AddToCollectionError(
-                message = content.message,
-                onRetry = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-            is AddToCollectionState.Loaded -> AddToCollectionLoaded(
-                state = state,
-                loaded = content,
-                onToggle = onToggle,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddToCollectionLoading(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.addToCollection_loadingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.addToCollection_loading),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun AddToCollectionError(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        MarinerMessage(
-            title = stringResource(R.string.addToCollection_couldNotLoad),
-            message = message,
-            actionText = stringResource(R.string.common_tryAgain),
-            onAction = onRetry
-        )
-    }
-}
-
-@Composable
-private fun AddToCollectionLoaded(
-    state: AddToCollectionUiState,
-    loaded: AddToCollectionState.Loaded,
-    onToggle: (CollectionUi) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val targetTitle = state.target?.title.orEmpty()
-    val displayTarget = targetTitle.ifBlank { stringResource(R.string.detail_untitled) }
-    if (loaded.collections.isEmpty()) {
-        Column(
-            modifier = modifier
-                .verticalScroll(rememberScrollState())
-                .padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            MarinerMessage(
-                title = stringResource(R.string.addToCollection_emptyTitle),
-                message = stringResource(R.string.addToCollection_emptyMessage)
-            )
-        }
-        return
-    }
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
-        items(
-            items = loaded.collections,
-            key = { "add-collection-${it.id}" }
-        ) { collection ->
-            val inCollection = collection.containsTarget == true
-            val isBusy = state.busyCollectionIds.contains(collection.id)
-            val status = stringResource(
-                if (inCollection) {
-                    R.string.addToCollection_inCollection
-                } else {
-                    R.string.addToCollection_notInCollection
+                if (state.isCreating) {
+                    val description = stringResource(R.string.addToCollection_busy)
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(MarinerSpacing.xs)
+                            .semantics { contentDescription = description },
+                        color = MarinerPalette.PortLight,
+                        trackColor = MarinerPalette.SurfaceContainerHigh
+                    )
                 }
-            )
-            DiscoveryActionRow(
-                title = collection.name,
-                subtitle = collection.itemCountLabel,
-                metadata = status,
-                openDescription = null,
-                onClick = null,
-                actionText = stringResource(
-                    when {
-                        isBusy && inCollection -> R.string.addToCollection_removing
-                        isBusy -> R.string.addToCollection_adding
-                        inCollection -> R.string.addToCollection_remove
-                        else -> R.string.addToCollection_add
+                state.mutationError?.let { MutationErrorText(it) }
+            }
+            when (val content = state.state) {
+                AddToCollectionState.Loading -> item {
+                    ListingLoading(
+                        label = stringResource(R.string.addToCollection_loading),
+                        description = stringResource(R.string.addToCollection_loadingAccessibility),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                is AddToCollectionState.Error -> item {
+                    MarinerMessage(
+                        title = stringResource(R.string.addToCollection_couldNotLoad),
+                        message = content.message,
+                        actionText = stringResource(R.string.common_tryAgain),
+                        onAction = onRetry,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                is AddToCollectionState.Loaded -> {
+                    if (content.collections.isEmpty()) {
+                        item {
+                            MarinerMessage(
+                                title = stringResource(R.string.addToCollection_emptyTitle),
+                                message = stringResource(R.string.addToCollection_emptyMessage),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
-                ),
-                actionDescription = stringResource(
-                    if (inCollection) {
-                        R.string.addToCollection_removeDescription
-                    } else {
-                        R.string.addToCollection_addDescription
-                    },
-                    displayTarget,
-                    collection.name
-                ),
-                actionEnabled = !isBusy && !state.isCreating,
-                onAction = { onToggle(collection) },
-                errorMessage = state.collectionErrors[collection.id]
-            )
+                    items(content.collections, key = { "add-collection-${it.id}" }) { collection ->
+                        MembershipRow(collection, targetTitle, state, onToggle)
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun MembershipRow(
+    collection: CollectionUi,
+    targetTitle: String,
+    state: AddToCollectionUiState,
+    onToggle: (CollectionUi) -> Unit
+) {
+    val displayTarget = targetTitle.ifBlank { stringResource(R.string.detail_untitled) }
+    val inCollection = collection.containsTarget == true
+    val isBusy = collection.id in state.busyCollectionIds
+    val status = if (inCollection) {
+        R.string.addToCollection_inCollection
+    } else {
+        R.string.addToCollection_notInCollection
+    }
+    DiscoveryActionRow(
+        title = collection.name,
+        subtitle = collection.itemCountLabel,
+        metadata = stringResource(status)
+    ) {
+        DiscoveryRowAction(
+            actionText = stringResource(
+                when {
+                    isBusy && inCollection -> R.string.addToCollection_removing
+                    isBusy -> R.string.addToCollection_adding
+                    inCollection -> R.string.addToCollection_remove
+                    else -> R.string.addToCollection_add
+                }
+            ),
+            actionDescription = stringResource(
+                if (inCollection) {
+                    R.string.addToCollection_removeDescription
+                } else {
+                    R.string.addToCollection_addDescription
+                },
+                displayTarget,
+                collection.name
+            ),
+            actionEnabled = !isBusy && !state.isCreating,
+            onAction = { onToggle(collection) },
+            errorMessage = state.collectionErrors[collection.id]
+        )
     }
 }

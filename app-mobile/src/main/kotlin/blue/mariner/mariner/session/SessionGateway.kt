@@ -5,12 +5,17 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.core.session.theme.ThemeSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /** App-facing view of the core session store, so screens can be tested with fakes. */
-interface SessionGateway {
-    val session: StateFlow<Session?>
+interface SessionGateway : ThemeSession {
+    override val session: StateFlow<Session?>
 
     val notice: StateFlow<SessionNotice?>
 
@@ -29,13 +34,35 @@ interface SessionGateway {
      * optional-auth boot that must not apply anonymous data to an account.
      * Test fakes default to a no-op; the production store performs the call.
      */
-    suspend fun validateSession() {}
+    override suspend fun validateSession() {}
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
 
     suspend fun signOut()
 
-    suspend fun handleUnauthorized()
+    /**
+     * Atomically validates [fence] and clears local state, returning an accepted
+     * operation with the outgoing session and best-effort remote completion, or
+     * [SessionSignOutResult.Stale] without changing anything.
+     */
+    suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult {
+        if (currentSignOutFence() != fence) return SessionSignOutResult.Stale
+        val outgoing = session.value
+        val failure = try {
+            signOut()
+            null
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            error
+        }
+        return SessionSignOutResult.accepted(
+            outgoing = outgoing,
+            completionFailure = failure
+        )
+    }
+
+    override suspend fun handleUnauthorized()
 
     /**
      * Applies a server-confirmed profile update to the active session when
@@ -59,6 +86,10 @@ interface SessionGateway {
 class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override val session: StateFlow<Session?> = store.session
 
+    override val signOutFence: Flow<SessionSignOutFence?> = store.signOutFence
+
+    override fun currentSignOutFence(): SessionSignOutFence? = store.currentSignOutFence()
+
     override val notice: StateFlow<SessionNotice?> = store.notice
 
     override fun authenticatedClient(): MarinerApiClient? = store.authenticatedClient()
@@ -81,9 +112,15 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
         store.signOut()
     }
 
+    override suspend fun acceptSignOut(fence: SessionSignOutFence): SessionSignOutResult =
+        store.acceptSignOut(fence)
+
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()
     }
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean =
+        store.handleUnauthorized(fence)
 
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         store.applyProfile(profile, expectedProfileId)

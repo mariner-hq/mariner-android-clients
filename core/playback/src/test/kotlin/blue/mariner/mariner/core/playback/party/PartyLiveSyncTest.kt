@@ -90,106 +90,61 @@ class PartyLiveSyncTest {
         )
     }
 
+    private fun directive(
+        transport: PartyTransport,
+        attachedSessionId: String? = "s1",
+        playerSeconds: Double? = 0.0,
+        isReady: Boolean = true,
+        isPlaying: Boolean = true
+    ) = PartyTransportSyncPlanner.directive(
+        transport = transport,
+        attachedSessionId = attachedSessionId,
+        timebase = PartyTimebase(100.0, 300.0),
+        playerSeconds = playerSeconds,
+        isReady = isReady,
+        hasItem = true,
+        isPlaying = isPlaying
+    )
+
     @Test
     fun `transport sync planner ignores malformed snapshots and attaches changed sessions`() {
-        val timebase = PartyTimebase(100.0, 300.0)
         val base = transport()
         assertEquals(
             PartyTransportDirective.Ignore,
-            PartyTransportSyncPlanner.directive(
-                base.copy(session = null),
-                attachedSessionId = null,
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            )
+            directive(base.copy(session = null), attachedSessionId = null)
         )
         assertEquals(
             PartyTransportDirective.Ignore,
-            PartyTransportSyncPlanner.directive(
-                base.copy(session = session(id = " ")),
-                attachedSessionId = null,
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            )
+            directive(base.copy(session = session(id = " ")), attachedSessionId = null)
         )
         assertEquals(
             PartyTransportDirective.Ignore,
-            PartyTransportSyncPlanner.directive(
-                base.copy(positionSeconds = Double.NaN),
-                attachedSessionId = "s1",
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            )
+            directive(base.copy(positionSeconds = Double.NaN))
         )
         assertEquals(
             PartyTransportDirective.Ignore,
-            PartyTransportSyncPlanner.directive(
-                base.copy(positionSeconds = -1.0),
-                attachedSessionId = "s1",
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            )
+            directive(base.copy(positionSeconds = -1.0))
         )
         assertEquals(
             PartyTransportDirective.Ignore,
-            PartyTransportSyncPlanner.directive(
-                base.copy(session = session(start = Double.NaN)),
-                attachedSessionId = "s1",
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            )
+            directive(base.copy(session = session(start = Double.NaN)))
         )
-        val attach = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = null,
-            timebase = timebase,
-            playerSeconds = 0.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
-        ) as PartyTransportDirective.Attach
+        val attach = directive(base, attachedSessionId = null) as PartyTransportDirective.Attach
         assertEquals("s1", attach.session.sessionId)
         assertEquals(base, attach.transport)
         assertTrue(
-            PartyTransportSyncPlanner.directive(
-                base,
-                attachedSessionId = "old",
-                timebase = timebase,
-                playerSeconds = 0.0,
-                isReady = true,
-                hasItem = true,
-                isPlaying = true
-            ) is PartyTransportDirective.Attach
+            directive(base, attachedSessionId = "old") is PartyTransportDirective.Attach
         )
     }
 
     @Test
     fun `transport sync planner updates authoritative state and compensates drift with seek`() {
-        val timebase = PartyTimebase(100.0, 300.0)
         val base = transport(position = 150.0, playing = true)
 
-        val notReady = PartyTransportSyncPlanner.directive(
+        val notReady = directive(
             base,
-            attachedSessionId = "s1",
-            timebase = timebase,
             playerSeconds = 10.0,
             isReady = false,
-            hasItem = true,
             isPlaying = false
         ) as PartyTransportDirective.Update
         assertEquals(150.0, notReady.update.positionSeconds, 0.0)
@@ -197,116 +152,55 @@ class PartyLiveSyncTest {
         assertNull(notReady.update.seekPlayerSeconds)
         assertNull(notReady.update.localPlaybackChange)
 
-        val inBand = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = 52.5,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
-        ) as PartyTransportDirective.Update
+        val inBand = directive(base, playerSeconds = 52.5) as PartyTransportDirective.Update
         assertNull(inBand.update.seekPlayerSeconds)
         assertNull(inBand.update.localPlaybackChange)
 
-        val drifted = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = 60.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
-        ) as PartyTransportDirective.Update
+        val drifted = directive(base, playerSeconds = 60.0) as PartyTransportDirective.Update
         assertEquals(50.0, drifted.update.seekPlayerSeconds ?: -1.0, 0.0)
 
-        val behind = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = 40.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
-        ) as PartyTransportDirective.Update
+        val behind = directive(base, playerSeconds = 40.0) as PartyTransportDirective.Update
         assertEquals(50.0, behind.update.seekPlayerSeconds ?: -1.0, 0.0)
 
-        val nullPlayer = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = null,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
-        ) as PartyTransportDirective.Update
+        val nullPlayer = directive(base, playerSeconds = null) as PartyTransportDirective.Update
         assertNull(nullPlayer.update.seekPlayerSeconds)
 
-        val nanPlayer = PartyTransportSyncPlanner.directive(
+        val nanPlayer = directive(
             base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = Double.NaN,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
+            playerSeconds = Double.NaN
         ) as PartyTransportDirective.Update
         assertNull(nanPlayer.update.seekPlayerSeconds)
-        val negativePlayer = PartyTransportSyncPlanner.directive(
+        val negativePlayer = directive(
             base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = -10.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
+            playerSeconds = -10.0
         ) as PartyTransportDirective.Update
         assertNull(negativePlayer.update.seekPlayerSeconds)
 
         val pausedTransport = base.copy(playing = false)
-        val pauseChange = PartyTransportSyncPlanner.directive(
+        val pauseChange = directive(
             pausedTransport,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = 50.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true
+            playerSeconds = 50.0
         ) as PartyTransportDirective.Update
         assertEquals(false, pauseChange.update.localPlaybackChange)
-        val playChange = PartyTransportSyncPlanner.directive(
+        val playChange = directive(
             base,
-            attachedSessionId = "s1",
-            timebase = timebase,
             playerSeconds = 50.0,
-            isReady = true,
-            hasItem = true,
             isPlaying = false
         ) as PartyTransportDirective.Update
         assertEquals(true, playChange.update.localPlaybackChange)
 
-        val wideTolerance = PartyTransportSyncPlanner.directive(
-            base,
+        fun withTolerance(tolerance: Double) = PartyTransportSyncPlanner.directive(
+            transport = base,
             attachedSessionId = "s1",
-            timebase = timebase,
+            timebase = PartyTimebase(100.0, 300.0),
             playerSeconds = 55.0,
             isReady = true,
             hasItem = true,
             isPlaying = true,
-            tolerance = 10.0
+            tolerance = tolerance
         ) as PartyTransportDirective.Update
-        assertNull(wideTolerance.update.seekPlayerSeconds)
-        val invalidTolerance = PartyTransportSyncPlanner.directive(
-            base,
-            attachedSessionId = "s1",
-            timebase = timebase,
-            playerSeconds = 55.0,
-            isReady = true,
-            hasItem = true,
-            isPlaying = true,
-            tolerance = Double.NaN
-        ) as PartyTransportDirective.Update
-        assertNull(invalidTolerance.update.seekPlayerSeconds)
+        assertNull(withTolerance(10.0).update.seekPlayerSeconds)
+        assertNull(withTolerance(Double.NaN).update.seekPlayerSeconds)
     }
 
     @Test
@@ -423,15 +317,9 @@ class PartyLiveSyncTest {
 
     @Test
     fun `reconnection resync ignores stale events and attaches or seeks fresh session`() {
-        val seat = PartySeat("host", "Host", ready = true, connected = true)
-        val initial = PartyDetail(
-            id = "p1",
-            itemId = "i1",
-            itemTitle = "Movie",
-            posterUrl = "/poster",
+        val initial = partyDetail(
             state = PartyState.Live,
-            createdBy = PartyMember("host", "Host"),
-            seats = listOf(seat),
+            seats = listOf(seat("host", displayName = "Host", ready = true)),
             durationSeconds = 300.0,
             transport = transport(session("s1", 100.0), 150.0)
         )

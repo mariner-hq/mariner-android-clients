@@ -1,33 +1,47 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
+import blue.mariner.mariner.tv.discovery.TvEntryKind
+import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.discovery.TvPersonUi
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
-import blue.mariner.mariner.tv.discovery.TvSearchScreen
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
 import blue.mariner.mariner.tv.discovery.TvSearchViewModel
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import java.net.ConnectException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +68,49 @@ class TvSearchViewModelTest {
         errorMessages = TvErrorMessages(context),
         context = context
     )
+
+    @Test
+    fun `old search expiry cannot sign out a replacement sign in for the same user`() = runTest {
+        val gateway = FakeTvGateway()
+        val session = FakeTvSessionGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.searchHandler = { _, _, _, _ ->
+            withContext(NonCancellable) { release.await() }
+            throw MarinerError.Unauthorized()
+        }
+        val viewModel = createViewModel(gateway, session)
+        viewModel.onQueryChange("Arrival")
+        viewModel.submit()
+        assertTrue(viewModel.uiState.value.result is TvSearchResultState.Loading)
+        session.replaceSignIn()
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(TvSearchUiState(), viewModel.uiState.value)
+        gateway.searchHandler = { _, _, _, _ -> sampleTvSearchResponse() }
+        viewModel.onSuggestionClick("Arrival")
+        assertTrue(viewModel.uiState.value.result is TvSearchResultState.Success)
+    }
+
+    @Test
+    fun `search rejects late success when the client changes without a session emission`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val session = FakeTvSessionGateway()
+            session.replaceSignIn()
+            val release = CompletableDeferred<Unit>()
+            gateway.searchHandler = { _, _, _, _ ->
+                release.await()
+                sampleTvSearchResponse()
+            }
+            val viewModel = createViewModel(gateway, session)
+            viewModel.onSuggestionClick("Arrival")
+            assertTrue(viewModel.uiState.value.result is TvSearchResultState.Loading)
+            session.replaceSignIn()
+            release.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            assertEquals(TvSearchUiState(), viewModel.uiState.value)
+        }
 
     @Test
     fun `blank query stays idle without a request`() = runTest {
@@ -120,6 +177,45 @@ class TvSearchViewModelTest {
         assertEquals("second", latest.query)
         assertEquals("new", latest.items.single().id)
     }
+
+    @Test
+    fun `resubmitting the same query rejects late paging expiry and keeps typed spaces`() =
+        runTest {
+            val gateway = FakeTvGateway()
+            val session = FakeTvSessionGateway()
+            val release = CompletableDeferred<Unit>()
+            var submissions = 0
+            gateway.searchHandler = { _, _, offset, _ ->
+                if (offset != 0) {
+                    withContext(NonCancellable) { release.await() }
+                    throw MarinerError.Unauthorized()
+                }
+                submissions++
+                SearchResponse(
+                    items = listOf(sampleTvMediaEntry(id = "movie-$submissions")),
+                    total = 2,
+                    limit = 1
+                )
+            }
+            val viewModel = createViewModel(gateway, session)
+            viewModel.onQueryChange("Arrival")
+            viewModel.submit()
+            viewModel.loadMore()
+            viewModel.onQueryChange(" Arrival ")
+            val busy = viewModel.uiState.value.result as TvSearchResultState.Success
+            assertTrue(busy.isLoadingMore)
+            viewModel.submit()
+            release.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            val current = viewModel.uiState.value
+            assertEquals(" Arrival ", current.query)
+            assertEquals(
+                "movie-2",
+                (current.result as TvSearchResultState.Success).items.single().id
+            )
+            assertEquals(listOf(0, 1, 0), gateway.searchRequests.map { it.third.first })
+            assertEquals(0, session.unauthorizedCalls)
+        }
 
     @Test
     fun `load more uses offset and appends distinct items and people`() = runTest {
@@ -242,21 +338,89 @@ class TvSearchScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun `remote traverses lazy titles and read only people and retains deep focus during paging`() {
+        var result by mutableStateOf(
+            TvSearchResultState.Success(
+                query = "Harbor",
+                items = List(20) { TvEntryUi("$it", TvEntryKind.Item, "Film $it") },
+                people = List(12) { TvPersonUi("$it", "Person $it") },
+                hasMore = true
+            )
+        )
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            MarinerTheme {
+                SearchScreenFixture(
+                    state = TvSearchUiState(query = result.query, result = result),
+                    onLoadMore = { result = result.copy(isLoadingMore = true) },
+                    onOpenItem = { opened += it }
+                )
+            }
+        }
+        fun press(title: String, key: Key) {
+            composeRule.onNodeWithText(title).assertIsFocused().performKeyInput { pressKey(key) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Film 19").assertDoesNotExist()
+        composeRule.onNodeWithText("Person 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Person 3").assertDoesNotExist()
+        composeRule.captureTvPreview("tv-search", "titles.png", 960, 540, 4)
+        composeRule.onNodeWithText("Person 11").assertDoesNotExist()
+        repeat(19) { press("Film $it", Key.DirectionRight) }
+        press("Film 19", Key.DirectionCenter)
+        assertEquals(listOf("19"), opened)
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+            .performScrollTo().performClick()
+        composeRule.onNodeWithText("Film 19").assertIsFocused()
+        press("Film 19", Key.DirectionDown)
+        composeRule.onNodeWithText("Person 2").assertHasNoClickAction()
+        for (index in 2 until 11) press("Person $index", Key.DirectionRight)
+        composeRule.onNodeWithText("Person 11").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp", fontScale = 2f)
+    fun `large RTL query keeps back and submit reachable in one row`() {
+        var backs = 0
+        composeRule.setContent {
+            MarinerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    SearchScreenFixture(
+                        state = TvSearchUiState(query = "الميناء"),
+                        onBack = { backs += 1 }
+                    )
+                }
+            }
+        }
+        val field = composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        val back = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvCommon_back)
+        )
+        val submit = composeRule.onNodeWithText(context.getString(R.string.tvSearch_submit))
+        val bounds = field.fetchSemanticsNode().boundsInRoot
+        val start = back.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val end = submit.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(start.left >= bounds.right && end.right <= bounds.left)
+        assertTrue(start.center.y in bounds.top..bounds.bottom)
+        assertTrue(end.center.y in bounds.top..bounds.bottom)
+        composeRule.captureTvPreview("tv-search", "rtl-200.png", 960, 540, 4)
+        field.performKeyInput { pressKey(Key.DirectionUp) }
+        back.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        field.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        back.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(1, backs)
+    }
+
+    @Test
     fun `initial screen focuses query and ime submits`() {
         var query by mutableStateOf(TvSearchUiState())
         var submits = 0
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = query,
                     onQueryChange = { query = query.copy(query = it) },
-                    onSubmit = { submits += 1 },
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onSubmit = { submits += 1 }
                 )
             }
         }
@@ -287,17 +451,13 @@ class TvSearchScreenTest {
         val openedItems = mutableListOf<String>()
         val openedShows = mutableListOf<String>()
         var loadMore = 0
-        var suggested = mutableListOf<String>()
+        val suggested = mutableListOf<String>()
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = TvSearchUiState(query = "Arr", result = success),
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
                     onLoadMore = { loadMore += 1 },
                     onSuggestionClick = { suggested += it },
-                    onBack = {},
                     onOpenItem = { openedItems += it },
                     onOpenShow = { openedShows += it }
                 )
@@ -305,6 +465,10 @@ class TvSearchScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.tvSearch_suggestion, "Arrival"))
             .assertIsDisplayed()
+        composeRule.captureTvPreview("tv-search", "suggestion.png", 960, 540, 4)
+        val pager = composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
+        val screen = composeRule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(pager.assertIsDisplayed().getUnclippedBoundsInRoot().bottom <= screen.bottom)
         composeRule.onNodeWithText(context.getString(R.string.tvSearch_peopleReadOnly))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Amy Adams").assertIsDisplayed()
@@ -330,16 +494,9 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = { retries += 1 },
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    onRetry = { retries += 1 }
                 )
             }
         }
@@ -380,16 +537,8 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
-                    state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                SearchScreenFixture(
+                    state = state
                 )
             }
         }
@@ -464,22 +613,15 @@ class TvSearchScreenTest {
         )
         composeRule.setContent {
             MarinerTheme {
-                TvSearchScreen(
+                SearchScreenFixture(
                     state = state,
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
                     onLoadMore = {
                         state = state.copy(
                             result = (state.result as TvSearchResultState.Success).copy(
                                 isLoadingMore = true
                             )
                         )
-                    },
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {}
+                    }
                 )
             }
         }

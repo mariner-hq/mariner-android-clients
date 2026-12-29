@@ -129,7 +129,11 @@ private fun MarinerThemeSnapshot.materialColorScheme(): ColorScheme {
 fun MarinerTheme(content: @Composable () -> Unit) {
     val snapshot = MarinerThemeRuntime.current
     val colorScheme = remember(snapshot) { snapshot.materialColorScheme() }
-    CompositionLocalProvider(LocalMarinerThemeSnapshot provides snapshot) {
+    val reducedMotion = MarinerMotion.rememberReducedMotion()
+    CompositionLocalProvider(
+        LocalMarinerThemeSnapshot provides snapshot,
+        MarinerMotion.LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = MarinerMaterialTypography,

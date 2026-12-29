@@ -5,12 +5,9 @@ import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.core.playback.party.PartySummary
-import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -111,10 +108,8 @@ class PartyDiscoveryStore(
     private val mutableState = MutableStateFlow(PartyDiscoveryState())
     override val state: StateFlow<PartyDiscoveryState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? = null
-    private var currentSession: Session? = null
+    private var owner = sessionGateway.partyOwner()
     private var generation: Long = 0L
-    private var authRevision: Long = 0L
     private var unauthorizedRouted = false
     private var activeRefresh: ActiveRefresh? = null
     private val refreshQueue = ViewerTrailingRefresh(scope)
@@ -123,22 +118,19 @@ class PartyDiscoveryStore(
     private var foreground = false
 
     init {
-        onSessionChanged(sessionGateway.session.value)
-        scope.launch {
-            sessionGateway.session.collect(::onSessionChanged)
-        }
+        sessionGateway.observePartyOwner(scope, ::onSessionChanged)
         invalidations.observe(
             target = ViewerInvalidationTarget.Parties,
             scope = scope,
             refresher = refreshQueue,
-            enabled = { mutableState.value.hasLoaded && currentSession != null }
+            enabled = { mutableState.value.hasLoaded && hasCurrentOwner() }
         ) {
             runInvalidationRefresh()
         }
     }
 
     override suspend fun refresh() {
-        if (currentSession == null) return
+        if (!hasCurrentOwner()) return
         val active = activeRefresh
         if (active != null) {
             active.done.await()
@@ -152,14 +144,12 @@ class PartyDiscoveryStore(
 
     override suspend fun refreshIfLoaded() {
         val snapshot = mutableState.value
-        if (!snapshot.hasLoaded || snapshot.authExpired || currentSession == null) return
+        if (!snapshot.hasLoaded || snapshot.authExpired || !hasCurrentOwner()) return
         refresh()
     }
 
     override fun apply(detail: PartyDetail) {
-        val account = observedAccount ?: return
-        val current = currentSession ?: return
-        if (AccountIdentity.from(current) != account) return
+        if (!hasCurrentOwner()) return
         invalidateRefresh()
         val summary = PartySummary(
             id = detail.id,
@@ -205,22 +195,17 @@ class PartyDiscoveryStore(
         stopMonitor()
     }
 
-    private fun onSessionChanged(session: Session?) {
-        val account = session?.let(AccountIdentity::from)
-        if (account == observedAccount && session == currentSession) return
-        observedAccount = account
-        currentSession = session
-        generation += 1
-        authRevision += 1
+    private fun hasCurrentOwner() = owner != null && owner == sessionGateway.partyOwner()
+
+    private fun onSessionChanged(current: PartyOwner?) {
+        // Profile edits keep the same sign-in and its confirmed discovery snapshot.
+        if (owner == current) return
+        owner = current
         unauthorizedRouted = false
-        activeRefresh?.let { run ->
-            activeRefresh = null
-            run.done.complete(Unit)
-        }
-        refreshQueue.cancel()
+        invalidateRefresh()
         stopMonitor()
         mutableState.value = PartyDiscoveryState()
-        if (account != null && foreground) ensureMonitor()
+        if (current != null && foreground) ensureMonitor()
     }
 
     private fun ensureMonitor() {
@@ -246,7 +231,7 @@ class PartyDiscoveryStore(
     }
 
     private fun isActiveForPolling(): Boolean =
-        foreground && visibleScreens.isNotEmpty() && currentSession != null
+        foreground && visibleScreens.isNotEmpty() && hasCurrentOwner()
 
     private fun refreshIfLoadedInBackground() {
         if (!mutableState.value.hasLoaded) return
@@ -264,7 +249,7 @@ class PartyDiscoveryStore(
     }
 
     private suspend fun runInvalidationRefresh() {
-        if (currentSession == null || !mutableState.value.hasLoaded) return
+        if (!hasCurrentOwner() || !mutableState.value.hasLoaded) return
         val run = ActiveRefresh()
         activeRefresh = run
         executeRefreshRun(run)
@@ -273,8 +258,8 @@ class PartyDiscoveryStore(
     private suspend fun executeRefreshRun(run: ActiveRefresh) {
         try {
             val operation = generation
-            val account = observedAccount ?: return
-            performRefresh(operation, account)
+            val origin = owner ?: return
+            performRefresh(operation, origin)
         } finally {
             if (activeRefresh === run) activeRefresh = null
             run.done.complete(Unit)
@@ -285,67 +270,43 @@ class PartyDiscoveryStore(
         val done = CompletableDeferred<Unit>()
     }
 
-    private suspend fun performRefresh(operation: Long, account: AccountIdentity) {
-        if (!isCurrent(operation, account)) return
+    private suspend fun performRefresh(operation: Long, origin: PartyOwner) {
+        if (!isCurrent(operation, origin)) return
         mutableState.update { it.copy(isRefreshing = true) }
-        val requestAuthRevision = authRevision
         try {
             val parties = partyGateway.listParties()
-            if (!isCurrent(operation, account)) return
+            if (!isCurrent(operation, origin)) return
             mutableState.update { state ->
                 state.copy(
                     summaries = parties,
                     hasLoaded = true,
                     isRefreshing = false,
                     errorMessage = null,
-                    authExpired = if (authRevision == requestAuthRevision) {
-                        false
-                    } else {
-                        state.authExpired
-                    }
+                    authExpired = false
                 )
             }
         } catch (cancellation: CancellationException) {
+            if (isCurrent(operation, origin)) {
+                mutableState.update { it.copy(isRefreshing = false) }
+            }
             throw cancellation
         } catch (error: MarinerError) {
-            if (!isCurrent(operation, account)) return
-            if (error is MarinerError.Unauthorized) {
-                authRevision += 1
-                mutableState.update {
-                    it.copy(
-                        isRefreshing = false,
-                        authExpired = true,
-                        errorMessage = errorMessages.partyMessage(error)
-                    )
-                }
-                if (!unauthorizedRouted) {
-                    unauthorizedRouted = true
-                    handleUnauthorized()
-                }
-            } else {
-                mutableState.update {
-                    it.copy(
-                        isRefreshing = false,
-                        errorMessage = errorMessages.partyMessage(error)
-                    )
-                }
+            if (!isCurrent(operation, origin)) return
+            val unauthorized = error is MarinerError.Unauthorized
+            mutableState.update {
+                it.copy(
+                    isRefreshing = false,
+                    authExpired = it.authExpired || unauthorized,
+                    errorMessage = errorMessages.partyMessage(error)
+                )
+            }
+            if (unauthorized && !unauthorizedRouted) {
+                unauthorizedRouted = true
+                sessionGateway.expirePartyOwner(origin)
             }
         }
     }
 
-    private fun isCurrent(operation: Long, account: AccountIdentity): Boolean {
-        if (operation != generation) return false
-        val active = sessionGateway.session.value ?: return false
-        return AccountIdentity.from(active) == account
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
+    private fun isCurrent(operation: Long, origin: PartyOwner): Boolean =
+        operation == generation && origin == sessionGateway.partyOwner()
 }

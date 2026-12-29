@@ -495,6 +495,15 @@ Build media with `PlaybackMedia3Boundary.createMediaSource(request)`:
   cancels an in-flight call while closing streams on `close()`.
 - Without `httpClient`, the header-free/local fallback stays on
   `DefaultHttpDataSource` with cross-protocol redirects disabled.
+- Pinned Media3 1.11.2 marks its adapter APIs `@UnstableApi`. Each adapter
+  declaration in this boundary opts in explicitly with
+  `@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)`;
+  there is no module-wide opt-in, lint exclusion or baseline. Public playback
+  models remain independent of that opt-in, and Media3 role flags are annotated
+  with `C.RoleFlags` so subtitle combinations such as `ROLE_FLAG_SUBTITLE` plus
+  `ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND` for hearing-impaired tracks keep their
+  Media3 contract while server `is_default` and forced metadata stay in
+  selection flags.
 
 `PlaybackMedia3Boundary.createPlayer(context, request, startPositionMs,
 playWhenReady)` attaches the source to an `ExoPlayer.Builder` player, always

@@ -1,52 +1,17 @@
 package blue.mariner.mariner.core.offline
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class OfflineLocalPlaybackTest {
-    private lateinit var database: OfflineDatabase
-    private lateinit var root: File
-    private var now = 1_000L
-    private lateinit var fileStore: OfflineFileStore
-    private lateinit var repository: OfflineDownloadRepository
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, OfflineDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        root = Files.createTempDirectory("offline-playback").toFile()
-        now = 1_000L
-        fileStore = OfflineFileStore(root, clock = { now })
-        repository = OfflineDownloadRepository(
-            database = database,
-            fileStore = fileStore,
-            clock = { now }
-        )
-    }
-
-    @After
-    fun tearDown() {
-        database.close()
-        root.deleteRecursively()
-    }
-
+internal class OfflineLocalPlaybackTest : OfflineRepositoryFixture() {
     @Test
     fun `save read clear clamps completion and rejects invalid playback state`() = runTest {
         publishReady("server-a", "account-1", "item-1", "download-1", byteArrayOf(1, 2))
@@ -262,47 +227,6 @@ class OfflineLocalPlaybackTest {
         assertNull(repository.readLocalPlaybackState("server-a", "account-1", "item-4"))
         assertNull(
             database.playbackState().find("server-a", "account-1", "item-4")
-        )
-    }
-
-    private suspend fun publishReady(
-        serverKey: String,
-        accountId: String,
-        itemId: String,
-        downloadId: String,
-        bytes: ByteArray,
-        expiresAt: Long? = null
-    ): OfflineDownloadEntity {
-        repository.upsertServerDownload(
-            OfflineDownloadMetadata(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                title = "Title $itemId",
-                container = "mp4",
-                videoCodec = "h264",
-                audioCodec = "aac",
-                serverStatus = DownloadServerStatus.READY,
-                expectedSizeBytes = bytes.size.toLong(),
-                finalSizeBytes = bytes.size.toLong(),
-                expiresAt = expiresAt
-            )
-        )
-        val active = requireNotNull(
-            repository.beginDownload(serverKey, accountId, itemId, downloadId, "mp4")
-        )
-        active.stagedFile.stagingFile.writeBytes(bytes)
-        val committed = requireNotNull(repository.commitStagedDownload(active))
-        return requireNotNull(
-            repository.publishCommittedDownload(
-                serverKey = serverKey,
-                accountId = accountId,
-                itemId = itemId,
-                downloadId = downloadId,
-                relativePath = committed.relativePath,
-                finalSizeBytes = committed.sizeBytes
-            )
         )
     }
 }

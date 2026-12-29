@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
+import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleEditorActions
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,26 +56,15 @@ class DiscoverySheetsTest {
                     lookup = DiscoveryFilterLookupUi(),
                     mapper = mapper,
                     actions = DiscoveryFilterSheetActions(
-                        onDismiss = {},
                         onClear = {
                             cleared += 1
                             draft = DiscoveryFilterDraft.empty()
                         },
                         onApply = { applied += 1 },
-                        onSetConjunction = { _, value -> conjunction = value },
-                        onAddClause = { added += 1 },
-                        onAddGroup = {},
-                        onRemoveNode = {},
-                        onUpdateField = { _, _ -> },
-                        onUpdateOperator = { _, _ -> },
-                        onTextChange = { _, _ -> },
-                        onNumberChange = { _, _ -> },
-                        onBoolChange = { _, _ -> },
-                        onToggleListValue = { _, _ -> },
-                        onProviderChange = { _, _ -> },
-                        onMetricChange = { _, _ -> },
-                        onThresholdChange = { _, _ -> },
-                        onPersonQueryChange = {}
+                        rules = SmartPlaylistRuleEditorActions(
+                            onSetConjunction = { _, value -> conjunction = value },
+                            onAddClause = { added += 1 }
+                        )
                     )
                 )
             }
@@ -116,26 +106,12 @@ class DiscoverySheetsTest {
                     lookup = DiscoveryFilterLookupUi(),
                     mapper = mapper,
                     actions = DiscoveryFilterSheetActions(
-                        onDismiss = {},
-                        onClear = {},
-                        onApply = {},
-                        onSetConjunction = { _, value ->
-                            conjunction = value
-                            draft = draft.setConjunction(draft.root.id, value)
-                        },
-                        onAddClause = {},
-                        onAddGroup = {},
-                        onRemoveNode = {},
-                        onUpdateField = { _, _ -> },
-                        onUpdateOperator = { _, _ -> },
-                        onTextChange = { _, _ -> },
-                        onNumberChange = { _, _ -> },
-                        onBoolChange = { _, _ -> },
-                        onToggleListValue = { _, _ -> },
-                        onProviderChange = { _, _ -> },
-                        onMetricChange = { _, _ -> },
-                        onThresholdChange = { _, _ -> },
-                        onPersonQueryChange = {}
+                        rules = SmartPlaylistRuleEditorActions(
+                            onSetConjunction = { _, value ->
+                                conjunction = value
+                                draft = draft.setConjunction(draft.root.id, value)
+                            }
+                        )
                     )
                 )
             }
@@ -167,23 +143,6 @@ class DiscoverySheetsTest {
                     ),
                     mapper = mapper,
                     actions = DiscoveryFilterSheetActions(
-                        onDismiss = {},
-                        onClear = {},
-                        onApply = {},
-                        onSetConjunction = { _, _ -> },
-                        onAddClause = {},
-                        onAddGroup = {},
-                        onRemoveNode = {},
-                        onUpdateField = { _, _ -> },
-                        onUpdateOperator = { _, _ -> },
-                        onTextChange = { _, _ -> },
-                        onNumberChange = { _, _ -> },
-                        onBoolChange = { _, _ -> },
-                        onToggleListValue = { _, _ -> },
-                        onProviderChange = { _, _ -> },
-                        onMetricChange = { _, _ -> },
-                        onThresholdChange = { _, _ -> },
-                        onPersonQueryChange = {},
                         onRetryLookups = { retries += 1 }
                     )
                 )
@@ -249,25 +208,7 @@ class DiscoverySheetsTest {
                     issues = draft.validationIssues(),
                     lookup = DiscoveryFilterLookupUi(),
                     mapper = mapper,
-                    actions = DiscoveryFilterSheetActions(
-                        onDismiss = {},
-                        onClear = {},
-                        onApply = {},
-                        onSetConjunction = { _, _ -> },
-                        onAddClause = {},
-                        onAddGroup = {},
-                        onRemoveNode = {},
-                        onUpdateField = { _, _ -> },
-                        onUpdateOperator = { _, _ -> },
-                        onTextChange = { _, _ -> },
-                        onNumberChange = { _, _ -> },
-                        onBoolChange = { _, _ -> },
-                        onToggleListValue = { _, _ -> },
-                        onProviderChange = { _, _ -> },
-                        onMetricChange = { _, _ -> },
-                        onThresholdChange = { _, _ -> },
-                        onPersonQueryChange = {}
-                    )
+                    actions = DiscoveryFilterSheetActions()
                 )
             }
         }

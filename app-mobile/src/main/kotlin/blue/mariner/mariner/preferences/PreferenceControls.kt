@@ -29,12 +29,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -49,6 +51,8 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToLong
+
+private const val LARGE_TEXT_SCALE = 1.3f
 
 @Composable
 internal fun PreferenceRowCard(
@@ -65,6 +69,7 @@ internal fun PreferenceRowCard(
             .padding(vertical = MarinerSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
+        val stackReset = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
@@ -108,14 +113,9 @@ internal fun PreferenceRowCard(
                     )
                 }
             }
-            val resetEnabled = !row.isBusy && !row.isDisabled
-            MarinerSecondaryButton(
-                text = stringResource(R.string.preferences_reset),
-                onClick = onReset,
-                enabled = resetEnabled,
-                modifier = Modifier.semantics { contentDescription = row.resetDescription }
-            )
+            if (!stackReset) PreferenceReset(row, onReset)
         }
+        if (stackReset) PreferenceReset(row, onReset)
         when {
             !row.isKnown -> row.displayValue?.let { value ->
                 Text(
@@ -146,6 +146,16 @@ internal fun PreferenceRowCard(
             }
         }
     }
+}
+
+@Composable
+private fun PreferenceReset(row: PreferenceRowUi, onReset: () -> Unit) {
+    MarinerSecondaryButton(
+        text = stringResource(R.string.preferences_reset),
+        onClick = onReset,
+        enabled = !row.isBusy && !row.isDisabled,
+        modifier = Modifier.semantics { contentDescription = row.resetDescription }
+    )
 }
 
 @Composable
@@ -223,6 +233,7 @@ private fun PreferenceSlider(row: PreferenceRowUi, onCommit: (Long) -> Unit) {
                 .semantics {
                     contentDescription = row.label
                     stateDescription = valueText
+                    if (!enabled) disabled()
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                     setProgress { value ->
                         if (!enabled) {

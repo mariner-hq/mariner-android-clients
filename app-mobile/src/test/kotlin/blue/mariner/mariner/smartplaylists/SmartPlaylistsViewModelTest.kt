@@ -1,42 +1,41 @@
 package blue.mariner.mariner.smartplaylists
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaLibrary
-import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
-import blue.mariner.mariner.discovery.FakeSessionGateway
-import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleGenre
 import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleSmartPlaylist
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class SmartPlaylistsViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
+internal class SmartPlaylistsViewModelTest :
+    SmartPlaylistViewModelFixture<SmartPlaylistsViewModel>() {
+    override fun createViewModel() = SmartPlaylistsViewModel(
+        breadthGateway = gateway,
+        sessionGateway = session,
+        mapper = mapper,
+        errorMessages = errors,
+        changeSignal = signal,
+        context = context
+    )
 
     @Test
     fun `loads refresh failure retry and unauthorized for list`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         var calls = 0
         gateway.smartPlaylistsHandler = {
             calls += 1
@@ -46,9 +45,6 @@ class SmartPlaylistsViewModelTest {
                 else -> throw MarinerError.Unauthorized()
             }
         }
-        val session = FakeSessionGateway()
-        val signal = SmartPlaylistChangeSignal()
-        val viewModel = createListViewModel(gateway, session, signal)
         viewModel.load()
         val failed = viewModel.uiState.awaitState { it.state is SmartPlaylistsState.Error }
         assertEquals(
@@ -77,7 +73,6 @@ class SmartPlaylistsViewModelTest {
                     {"kind":"clause","field":"person","operator":"in","value":{"type":"text_list","value":["person-1","missing-person"]}}
                 ]}"""
             )
-            val gateway = FakeDiscoveryBreadthGateway()
             gateway.smartPlaylistsHandler = {
                 listOf(sampleSmartPlaylist(id = "p1", name = "Picked", rules = rules))
             }
@@ -94,7 +89,6 @@ class SmartPlaylistsViewModelTest {
                     throw MarinerError.Server(404, "missing")
                 }
             }
-            val viewModel = createListViewModel(gateway)
             viewModel.load()
             val loaded = viewModel.uiState.awaitState {
                 val state = it.state as? SmartPlaylistsState.Loaded
@@ -120,25 +114,14 @@ class SmartPlaylistsViewModelTest {
         val rules = Json.parseToJsonElement(
             """{"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"x"}}"""
         )
-        val gateway = FakeDiscoveryBreadthGateway()
-        gateway.smartPlaylistsHandler = {
-            listOf(
-                sampleSmartPlaylist(
-                    id = "p1",
-                    name = "Old",
-                    rules = rules,
-                    sorts = "rating_desc,mystery_desc"
-                )
-            )
-        }
-        gateway.smartPlaylistHandler = { id ->
-            sampleSmartPlaylist(
-                id = id,
-                name = "Old",
-                rules = rules,
-                sorts = "rating_desc,mystery_desc"
-            )
-        }
+        val playlist = sampleSmartPlaylist(
+            id = "p1",
+            name = "Old",
+            rules = rules,
+            sorts = "rating_desc,mystery_desc"
+        )
+        gateway.smartPlaylistsHandler = { listOf(playlist) }
+        gateway.smartPlaylistHandler = { playlist }
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
         gateway.updateSmartPlaylistHandler = { id, request ->
@@ -146,7 +129,6 @@ class SmartPlaylistsViewModelTest {
             gate.await()
             sampleSmartPlaylist(id = id, name = request.name, request = request)
         }
-        val viewModel = createListViewModel(gateway)
         viewModel.load()
         viewModel.uiState.awaitState { it.state is SmartPlaylistsState.Loaded }
 
@@ -175,7 +157,6 @@ class SmartPlaylistsViewModelTest {
 
     @Test
     fun `delete removes row and failures or signal refresh behave as localized states`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         var listCalls = 0
         gateway.smartPlaylistsHandler = {
             listCalls += 1
@@ -188,8 +169,6 @@ class SmartPlaylistsViewModelTest {
                 listOf(sampleSmartPlaylist(id = "p2", name = "Two"))
             }
         }
-        val signal = SmartPlaylistChangeSignal()
-        val viewModel = createListViewModel(gateway, FakeSessionGateway(), signal)
         viewModel.load()
         viewModel.uiState.awaitState {
             (it.state as? SmartPlaylistsState.Loaded)?.playlists?.size == 2
@@ -227,8 +206,61 @@ class SmartPlaylistsViewModelTest {
     }
 
     @Test
+    fun `change signal during rename refreshes only after the write finishes`() = runTest {
+        var saved = sampleSmartPlaylist(id = "p1", name = "Old")
+        val gate = CompletableDeferred<Unit>()
+        val loadedNames = mutableListOf<String>()
+        gateway.smartPlaylistsHandler = {
+            loadedNames += saved.name
+            listOf(saved)
+        }
+        gateway.smartPlaylistHandler = { saved }
+        gateway.updateSmartPlaylistHandler = { _, request ->
+            gate.await()
+            saved.copy(name = request.name).also { saved = it }
+        }
+        viewModel.load()
+        viewModel.rename("p1", "New")
+        signal.notifyChanged()
+        viewModel.delete("p1")
+        assertTrue(gateway.deleteSmartPlaylistCalls.isEmpty())
+        assertTrue(viewModel.uiState.value.isMutating)
+        assertEquals(listOf("Old"), loadedNames)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("Old", "New"), loadedNames)
+        assertFalse(viewModel.uiState.value.isMutating)
+    }
+
+    @Test
+    fun `same-user login during rename lookup prevents updating the playlist`() = runTest {
+        verifyRenameFence { session.relogin() }
+    }
+
+    @Test
+    fun `account change during rename lookup prevents writing to the replacement account`() =
+        runTest {
+            verifyRenameFence { session.sessionState.value = testSession(userId = "user-2") }
+        }
+
+    private fun TestScope.verifyRenameFence(replaceSession: () -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        gateway.smartPlaylistHandler = { id ->
+            withContext(NonCancellable) { gate.await() }
+            sampleSmartPlaylist(id = id)
+        }
+        viewModel.rename("p1", "Renamed")
+        assertEquals(listOf("p1"), gateway.smartPlaylistCalls)
+        assertTrue(viewModel.uiState.value.isMutating)
+        replaceSession()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(gateway.saveSmartPlaylistCalls.isEmpty())
+        assertEquals(SmartPlaylistsUiState(), viewModel.uiState.value)
+    }
+
+    @Test
     fun `account switch clears list and fences stale responses`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
         gateway.smartPlaylistsHandler = {
@@ -236,8 +268,6 @@ class SmartPlaylistsViewModelTest {
             gate.await()
             listOf(sampleSmartPlaylist(id = "p1", name = "One"))
         }
-        val session = FakeSessionGateway()
-        val viewModel = createListViewModel(gateway, session, SmartPlaylistChangeSignal())
         viewModel.load()
         started.await()
         session.sessionState.value = testSession(userId = "user-2", username = "other")
@@ -246,23 +276,4 @@ class SmartPlaylistsViewModelTest {
         viewModel.uiState.awaitState { it.state is SmartPlaylistsState.Loading }
         assertEquals(SmartPlaylistsState.Loading, viewModel.uiState.value.state)
     }
-
-    private fun createListViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway(),
-        signal: SmartPlaylistChangeSignal = SmartPlaylistChangeSignal()
-    ): SmartPlaylistsViewModel = SmartPlaylistsViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = mapper(),
-        errorMessages = MarinerErrorMessages(context),
-        changeSignal = signal,
-        context = context
-    )
-
-    private fun mapper(): SmartPlaylistUiMapper = SmartPlaylistUiMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
-    )
 }

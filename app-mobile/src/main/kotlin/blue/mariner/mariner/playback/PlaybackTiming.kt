@@ -8,6 +8,7 @@ package blue.mariner.mariner.playback
 data class PlaybackTiming(
     val hlsPlaylistPollIntervalMs: Long = DEFAULT_HLS_PLAYLIST_POLL_INTERVAL_MS,
     val hlsPlaylistTimeoutMs: Long = DEFAULT_HLS_PLAYLIST_TIMEOUT_MS,
+    val hlsStartTimeoutMs: Long = DEFAULT_HLS_START_TIMEOUT_MS,
     val hlsStartRetryDelaysMs: List<Long> = DEFAULT_HLS_START_RETRY_DELAYS_MS,
     val hlsDeleteTimeoutMs: Long = DEFAULT_HLS_DELETE_TIMEOUT_MS,
     val progressServerRetryDelaysMs: List<Long> =
@@ -28,6 +29,7 @@ data class PlaybackTiming(
     companion object {
         const val DEFAULT_HLS_PLAYLIST_POLL_INTERVAL_MS: Long = 250L
         const val DEFAULT_HLS_PLAYLIST_TIMEOUT_MS: Long = 60_000L
+        const val DEFAULT_HLS_START_TIMEOUT_MS: Long = 30_000L
         val DEFAULT_HLS_START_RETRY_DELAYS_MS: List<Long> = listOf(1_000L, 1_500L)
         const val DEFAULT_HLS_DELETE_TIMEOUT_MS: Long = 5_000L
         val DEFAULT_PROGRESS_SERVER_RETRY_DELAYS_MS: List<Long> =

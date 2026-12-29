@@ -5,20 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.SmartPlaylistResponse
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.api.offsetPage
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
+import blue.mariner.mariner.discovery.DiscoveryBreadthRequests
 import blue.mariner.mariner.discovery.appendDistinctEntries
 import blue.mariner.mariner.discovery.firstDistinctEntries
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +27,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SmartPlaylistDetailViewModel @Inject constructor(
     private val breadthGateway: DiscoveryBreadthGateway,
-    private val sessionGateway: SessionGateway,
+    sessionGateway: SessionGateway,
     private val mapper: SmartPlaylistUiMapper,
     private val errorMessages: MarinerErrorMessages,
     private val changeSignal: SmartPlaylistChangeSignal,
@@ -38,30 +36,16 @@ class SmartPlaylistDetailViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(SmartPlaylistDetailUiState())
     val uiState: StateFlow<SmartPlaylistDetailUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-    private var generation: Long = 0L
-    private var lookupGeneration: Long = 0L
-    private var currentId: String? = null
-    private var currentTitle: String = ""
-    private var rawPlaylist: SmartPlaylistResponse? = null
+    private val currentId: String?
+        get() = mutableState.value.playlistId.takeIf { it.isNotBlank() }
+
     private var lookups = SmartPlaylistLookupNames()
-    private var loadJob: Job? = null
-    private var loadMoreJob: Job? = null
-    private var lookupJob: Job? = null
-    private var deleteJob: Job? = null
-    private var unauthorizedHandled = false
+    private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway) {
+        lookups = SmartPlaylistLookupNames()
+        mutableState.value = SmartPlaylistDetailUiState()
+    }
 
     init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
-            }
-        }
         viewModelScope.launch {
             changeSignal.revision.collect { revision ->
                 val loaded = mutableState.value.state is SmartPlaylistDetailState.Loaded
@@ -79,9 +63,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         ) {
             return
         }
-        currentId = playlistId
-        currentTitle = name
-        rawPlaylist = null
+        mutableState.value = SmartPlaylistDetailUiState(playlistId = playlistId, title = name)
         lookups = SmartPlaylistLookupNames()
         startFirstPage(resetContent = true)
     }
@@ -120,29 +102,28 @@ class SmartPlaylistDetailViewModel @Inject constructor(
     }
 
     fun loadMore() {
+        if (mutableState.value.isMutating) return
         val playlistId = currentId ?: return
         val loaded = mutableState.value.state as? SmartPlaylistDetailState.Loaded ?: return
         if (!loaded.hasMore || loaded.isLoadingMore || loaded.isRefreshing) return
-        val operation = generation
         val requestedOffset = loaded.nextOffset
-        loadMoreJob?.cancel()
         mutableState.update {
             val current = it.state as? SmartPlaylistDetailState.Loaded ?: return@update it
             it.copy(
                 state = current.copy(isLoadingMore = true, loadMoreError = null)
             )
         }
-        loadMoreJob = viewModelScope.launch {
+        requests.launch { isCurrent ->
             try {
                 val page = breadthGateway.smartPlaylistItems(
                     id = playlistId,
                     offset = requestedOffset.toLong(),
                     limit = PAGE_SIZE
                 )
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 val current = mutableState.value.state as? SmartPlaylistDetailState.Loaded
                     ?: return@launch
-                val pageResult = pageState(page, requestedOffset)
+                val pageResult = page.offsetPage(requestedOffset)
                 mutableState.update { state ->
                     val latest = state.state as? SmartPlaylistDetailState.Loaded
                         ?: return@update state
@@ -152,7 +133,7 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                                 page.items.mapNotNull(mapper::libraryEntry)
                             ),
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore,
                             isLoadingMore = false,
                             loadMoreError = null
@@ -162,9 +143,9 @@ class SmartPlaylistDetailViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
+                    requests.unauthorized()
                     mutableState.update { it.copy(state = SmartPlaylistDetailState.Loading) }
                 } else {
                     val latest = mutableState.value.state as? SmartPlaylistDetailState.Loaded
@@ -187,15 +168,19 @@ class SmartPlaylistDetailViewModel @Inject constructor(
     fun delete() {
         val playlistId = currentId ?: return
         if (mutableState.value.isMutating) return
-        val operation = ++generation
-        loadJob?.cancel()
-        loadMoreJob?.cancel()
-        val account = currentAccount()
-        mutableState.update { it.copy(isMutating = true, mutationError = null) }
-        deleteJob = viewModelScope.launch {
+        requests.cancelAll()
+        mutableState.update {
+            val loaded = it.state as? SmartPlaylistDetailState.Loaded
+            it.copy(
+                state = loaded?.copy(isRefreshing = false, isLoadingMore = false) ?: it.state,
+                isMutating = true,
+                mutationError = null
+            )
+        }
+        requests.launch { isCurrent ->
             try {
                 breadthGateway.deleteSmartPlaylist(playlistId)
-                if (operation != generation || currentAccount() != account) return@launch
+                if (!isCurrent()) return@launch
                 mutableState.update {
                     it.copy(isMutating = false, mutationError = null, deleted = true)
                 }
@@ -203,9 +188,9 @@ class SmartPlaylistDetailViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation || currentAccount() != account) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
+                    requests.unauthorized()
                     mutableState.update { it.copy(isMutating = false) }
                 } else {
                     mutableState.update {
@@ -222,12 +207,9 @@ class SmartPlaylistDetailViewModel @Inject constructor(
     }
 
     private fun startFirstPage(resetContent: Boolean) {
+        if (mutableState.value.isMutating) return
         val playlistId = currentId ?: return
-        val operation = ++generation
-        loadJob?.cancel()
-        loadMoreJob?.cancel()
-        lookupJob?.cancel()
-        loadMoreJob = null
+        requests.cancelAll()
         val previous = if (resetContent) {
             null
         } else {
@@ -235,8 +217,6 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         }
         mutableState.update { state ->
             state.copy(
-                playlistId = playlistId,
-                title = state.title.ifBlank { currentTitle },
                 state = if (previous != null) {
                     previous.copy(
                         isRefreshing = true,
@@ -251,18 +231,18 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                 deleted = false
             )
         }
-        loadJob = viewModelScope.launch {
+        requests.launch { isCurrent ->
             try {
                 val playlist = breadthGateway.smartPlaylist(playlistId)
+                if (!isCurrent()) return@launch
                 val page = breadthGateway.smartPlaylistItems(
                     id = playlistId,
                     offset = 0L,
                     limit = PAGE_SIZE
                 )
-                if (operation != generation) return@launch
-                rawPlaylist = playlist
+                if (!isCurrent()) return@launch
                 val header = mapper.header(playlist, lookups)
-                val pageResult = pageState(page, requestedOffset = 0)
+                val pageResult = page.offsetPage(requestedOffset = 0)
                 mutableState.update { state ->
                     if (state.playlistId != playlistId) return@update state
                     state.copy(
@@ -272,19 +252,19 @@ class SmartPlaylistDetailViewModel @Inject constructor(
                             entries = page.items.mapNotNull(mapper::libraryEntry)
                                 .firstDistinctEntries(),
                             total = page.total,
-                            nextOffset = pageResult.nextOffset,
+                            nextOffset = pageResult.nextOffsetInt,
                             hasMore = pageResult.hasMore
                         )
                     )
                 }
-                startLookups(playlist, operation)
+                startLookups(playlist)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 when {
                     error is MarinerError.Unauthorized -> {
-                        handleUnauthorizedOnce()
+                        requests.unauthorized()
                         mutableState.update { it.copy(state = SmartPlaylistDetailState.Loading) }
                     }
                     previous != null -> {
@@ -317,21 +297,19 @@ class SmartPlaylistDetailViewModel @Inject constructor(
         }
     }
 
-    private fun startLookups(playlist: SmartPlaylistResponse, operation: Long) {
-        val lookupOp = ++lookupGeneration
-        val account = currentAccount()
-        lookupJob = viewModelScope.launch {
+    private fun startLookups(playlist: SmartPlaylistResponse) {
+        requests.launch { isCurrent ->
             val resolved = resolveSmartPlaylistLookupNames(
                 breadthGateway = breadthGateway,
                 mapper = mapper,
                 rules = listOf(playlist.rules),
                 existing = lookups,
-                isCurrent = { isCurrentLookup(lookupOp, operation, account) },
-                onUnauthorized = ::handleUnauthorizedOnce
+                isCurrent = isCurrent,
+                onUnauthorized = requests::unauthorized
             ) ?: return@launch
+            if (!isCurrent()) return@launch
             lookups = resolved
-            if (!isCurrentLookup(lookupOp, operation, account)) return@launch
-            val header = rawPlaylist?.let { mapper.header(it, lookups) } ?: return@launch
+            val header = mapper.header(playlist, lookups)
             mutableState.update { state ->
                 val loaded = state.state as? SmartPlaylistDetailState.Loaded
                     ?: return@update state
@@ -339,64 +317,6 @@ class SmartPlaylistDetailViewModel @Inject constructor(
             }
         }
     }
-
-    private fun isCurrentLookup(
-        lookupOp: Long,
-        operation: Long,
-        account: AccountIdentity?
-    ): Boolean = lookupOp == lookupGeneration &&
-        operation == generation &&
-        currentAccount() == account
-
-    private fun pageState(page: PaginatedLibraryEntries, requestedOffset: Int): PageState {
-        val returnedOffset = if (page.offset != 0L || requestedOffset == 0) {
-            page.offset
-        } else {
-            requestedOffset.toLong()
-        }
-        val nextOffsetLong = returnedOffset + page.items.size.toLong()
-        val nextOffset = nextOffsetLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val hasMore = page.items.isNotEmpty() && nextOffsetLong < page.total
-        return PageState(nextOffset = nextOffset, hasMore = hasMore)
-    }
-
-    private fun currentAccount(): AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-
-    private fun resetForSessionChange() {
-        generation += 1
-        lookupGeneration += 1
-        loadJob?.cancel()
-        loadMoreJob?.cancel()
-        lookupJob?.cancel()
-        deleteJob?.cancel()
-        loadJob = null
-        loadMoreJob = null
-        lookupJob = null
-        deleteJob = null
-        currentId = null
-        currentTitle = ""
-        rawPlaylist = null
-        lookups = SmartPlaylistLookupNames()
-        unauthorizedHandled = false
-        mutableState.value = SmartPlaylistDetailUiState()
-    }
-
-    private fun handleUnauthorizedOnce() {
-        if (unauthorizedHandled) return
-        unauthorizedHandled = true
-        viewModelScope.launch {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The session gateway has already exposed the expiry notice.
-            }
-        }
-    }
-
-    private data class PageState(val nextOffset: Int, val hasMore: Boolean)
 
     private companion object {
         const val PAGE_SIZE = 20L

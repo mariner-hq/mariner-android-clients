@@ -124,7 +124,11 @@ class AccountLocalizationParityTest {
             "avatarOptionFormat",
             "avatarSelected",
             "avatarChange",
-            "avatarChangeDescription"
+            "avatarChangeDescription",
+            "signOutSectionTitle",
+            "signOutTitle",
+            "signOutMessage",
+            "signOutConfirm"
         )
     }
 }

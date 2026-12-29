@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.party.PartyChatKind
 import blue.mariner.mariner.core.playback.party.PartyControlAction
 import blue.mariner.mariner.core.playback.party.PartyState
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.playback.FakePlaybackGateway
@@ -221,6 +222,24 @@ class SessionPartyGatewayTest {
             val result = runCatching { gateway.listParties() }.exceptionOrNull()
 
             assertTrue(result is MarinerError.Unauthorized)
+        }
+    }
+
+    @Test
+    fun `same-account login during a successful request rejects the old response`() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val session = DiscoveryBreadthSessionFixture(sessionFor(server))
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    session.relogin()
+                    return jsonResponse(200, "[${summaryJson()}]")
+                }
+            }
+            val gateway = SessionPartyGateway(session, FakePlaybackGateway())
+            val result = runCatching { gateway.listParties() }.exceptionOrNull()
+            assertTrue(result is MarinerError.Unauthorized)
+            assertEquals(0, session.unauthorizedCalls)
         }
     }
 

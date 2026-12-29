@@ -1,33 +1,13 @@
 package blue.mariner.mariner.favorites
 
-import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryQueryUi
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 
-/** Paged favorites list state. */
-sealed interface FavoritesState {
-    data object Loading : FavoritesState
-
-    data class Error(val message: String) : FavoritesState
-
-    data class Loaded(
-        val entries: List<DiscoveryEntryUi> = emptyList(),
-        val total: Long = 0,
-        val nextOffset: Int = 0,
-        val hasMore: Boolean = false,
-        val offset: Long = 0,
-        val nextCursor: String? = null,
-        val isRefreshing: Boolean = false,
-        val refreshError: String? = null,
-        val isLoadingMore: Boolean = false,
-        val loadMoreError: String? = null
-    ) : FavoritesState
-}
-
 /** Immutable favorites screen state with filter, sort, layout and item feedback. */
 data class FavoritesUiState(
-    val state: FavoritesState = FavoritesState.Loading,
+    val state: BrowseState = BrowseState.Loading,
     val busyItemIds: Set<String> = emptySet(),
     val itemErrors: Map<String, String> = emptyMap(),
     val query: DiscoveryQueryUi = DiscoveryQueryUi(
@@ -37,4 +17,20 @@ data class FavoritesUiState(
 ) {
     val hasActiveFilters: Boolean
         get() = query.hasActiveFilters
+}
+
+internal fun BrowseState.Loaded.withoutFavorite(id: String): BrowseState.Loaded {
+    val remaining = entries.filterNot { it.id == id }
+    if (remaining.size == entries.size) return this
+    val newTotal = (total - 1).coerceAtLeast(0)
+    val next = (nextOffset - 1).coerceAtLeast(0)
+    return copy(
+        entries = remaining,
+        total = newTotal,
+        nextOffset = next,
+        hasMore = nextCursor != null || next < newTotal,
+        isRefreshing = false,
+        isLoadingMore = false,
+        loadMoreError = null
+    )
 }

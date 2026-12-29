@@ -6,20 +6,16 @@ import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
-import blue.mariner.mariner.core.playback.party.PartySummary
-import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.discovery.DiscoveryBreadthRequests
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.party.PartyGateway
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,44 +32,53 @@ class HomeViewModel @Inject constructor(
     private val errorMessages: MarinerErrorMessages,
     private val partyDiscovery: PartyDiscovery,
     private val partyGateway: PartyGateway,
-    private val invalidations: ViewerInvalidationBus
+    invalidations: ViewerInvalidationBus
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
-    private var requestGeneration: Long = 0L
-    private var partyStartGeneration: Long = 0L
-    private var partyJob: Job? = null
-    private var loadedAccount: AccountKey? = null
+    private val revisions = invalidations.revision(ViewerInvalidationTarget.Home)
+    private var consumedRevision = revisions.value
     private var foreground = true
     private var visible = false
-    private var pendingInvalidation = false
-    private var unauthorizedHandled = false
-    private var lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
     private val homeScreenKey = "home"
-    private val refreshQueue = ViewerTrailingRefresh(viewModelScope)
+    private var partyJob: Job? = null
+    private var initialLoad: Job? = null
+    private var refreshQueue = ViewerTrailingRefresh(viewModelScope)
+    private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway, ::resetSession)
 
     init {
+        loadSession()
         viewModelScope.launch {
-            sessionGateway.session.collect { session -> onSessionChanged(session) }
-        }
-        viewModelScope.launch {
-            partyDiscovery.state.collect { discovery ->
-                val content = (mutableState.value.state as? HomeState.Loaded)?.content
-                applyPartyState(
-                    spotlight = discovery.activeRoom,
-                    invite = content?.let { HomeTogetherSelection.invite(it, discovery) },
-                    clearError = false
-                )
+            sessionGateway.session.collect { session ->
+                // A profile edit only changes the masthead, never the shared feed.
+                if (session != null) {
+                    mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
+                }
             }
         }
         viewModelScope.launch {
-            invalidations.revision(ViewerInvalidationTarget.Home).collect { revision ->
-                if (revision == lastSeenRevision) return@collect
-                lastSeenRevision = revision
-                onHomeInvalidated()
+            partyDiscovery.state.collect {
+                if (sessionGateway.session.value != null) applyPartyState()
             }
         }
+        viewModelScope.launch { revisions.collect { drainPendingInvalidation() } }
+    }
+
+    private fun resetSession() {
+        refreshQueue.cancel()
+        refreshQueue = ViewerTrailingRefresh(viewModelScope)
+        consumedRevision = revisions.value
+        partyJob = null
+        loadSession()
+    }
+
+    private fun loadSession() {
+        val session = sessionGateway.session.value
+        mutableState.value = HomeUiState(displayName = session?.effectiveDisplayName.orEmpty())
+        if (session == null) return
+        // Home and Library share this eager load. A manual refresh may supersede it.
+        initialLoad = requests.launch { performHomeLoad() }
     }
 
     fun onVisible() {
@@ -99,29 +104,34 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
+        if (sessionGateway.session.value == null) return
+        initialLoad?.cancel()
+        initialLoad = null
         refreshQueue.request { performHomeLoad() }
     }
 
-    fun retry() {
-        refreshQueue.request { performHomeLoad() }
+    fun retry() = refresh()
+
+    private fun drainPendingInvalidation() {
+        if (!foreground || !visible || mutableState.value.state is HomeState.Loading) return
+        val revision = revisions.value
+        if (revision == consumedRevision) return
+        consumedRevision = revision
+        refresh()
     }
 
     fun startParty() {
         val state = mutableState.value
         val invite = state.partyInvite ?: return
         if (state.partyInviteBusy) return
-        val account = currentAccount()
-        val operation = ++partyStartGeneration
         mutableState.update {
             it.copy(partyInviteBusy = true, partyInviteError = null)
         }
         partyJob?.cancel()
-        partyJob = viewModelScope.launch {
+        partyJob = requests.launch { isCurrent ->
             try {
                 val created = partyGateway.createParty(invite.itemId)
-                if (operation != partyStartGeneration || currentAccount() != account) {
-                    return@launch
-                }
+                if (!isCurrent()) return@launch
                 mutableState.update {
                     it.copy(
                         partyInviteBusy = false,
@@ -130,15 +140,11 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 partyDiscovery.apply(created)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
-                if (operation != partyStartGeneration || currentAccount() != account) {
-                    return@launch
-                }
+                if (!isCurrent()) return@launch
                 mutableState.update { it.copy(partyInviteBusy = false) }
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorizedOnce()
+                    requests.unauthorized()
                 } else {
                     mutableState.update {
                         it.copy(partyInviteError = errorMessages.partyMessage(error))
@@ -152,165 +158,53 @@ class HomeViewModel @Inject constructor(
         mutableState.update { it.copy(openPartyId = null) }
     }
 
-    private fun currentAccount(): AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-
-    private fun clearPartyFlow() {
-        partyStartGeneration += 1
-        partyJob?.cancel()
-        partyJob = null
-        unauthorizedHandled = false
-    }
-
-    private fun applyPartyState(
-        spotlight: PartySummary?,
-        invite: HomeTogetherInvite?,
-        clearError: Boolean
-    ) {
-        val currentInvite = mutableState.value.partyInvite
-        val inviteChanged = currentInvite?.itemId != invite?.itemId
-        if (inviteChanged || invite == null) {
-            partyStartGeneration += 1
-        }
-        mutableState.update { state ->
-            val changed = state.partyInvite?.itemId != invite?.itemId
-            state.copy(
-                partySpotlight = spotlight,
+    private fun applyPartyState(newContent: HomeContent? = null) {
+        val discovery = partyDiscovery.state.value
+        val current = mutableState.value
+        val content = newContent ?: (current.state as? HomeState.Loaded)?.content
+        val invite = content?.let { HomeTogetherSelection.invite(it, discovery) }
+        val changed = current.partyInvite?.itemId != invite?.itemId
+        if (changed) partyJob?.cancel()
+        mutableState.update {
+            it.copy(
+                state = newContent?.let { feed -> HomeState.Loaded(feed) } ?: it.state,
+                partySpotlight = discovery.activeRoom,
                 partyInvite = invite,
-                partyInviteError = if (clearError || changed) null else state.partyInviteError,
-                partyInviteBusy = if (invite == null || changed) false else state.partyInviteBusy
+                partyInviteError = it.partyInviteError.takeUnless { changed || newContent != null },
+                partyInviteBusy = !changed && invite != null && it.partyInviteBusy
             )
-        }
-    }
-
-    private fun onSessionChanged(session: Session?) {
-        if (session == null) {
-            requestGeneration += 1
-            clearPartyFlow()
-            loadedAccount = null
-            pendingInvalidation = false
-            mutableState.value = HomeUiState()
-            return
-        }
-        val account = AccountKey(session.serverUrl, session.userId, session.username)
-        if (account != loadedAccount) {
-            loadedAccount = account
-            requestGeneration += 1
-            clearPartyFlow()
-            pendingInvalidation = false
-            lastSeenRevision = invalidations.revision(ViewerInvalidationTarget.Home).value
-            mutableState.value = HomeUiState(
-                displayName = session.effectiveDisplayName,
-                state = HomeState.Loading,
-                partySpotlight = partyDiscovery.state.value.activeRoom
-            )
-            viewModelScope.launch { performHomeLoad() }
-            return
-        }
-        if (mutableState.value.displayName != session.effectiveDisplayName) {
-            mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
         }
     }
 
     private suspend fun performHomeLoad() {
-        val operation = ++requestGeneration
-        val previous = mutableState.value.state
-        val loaded = previous as? HomeState.Loaded
-        if (loaded != null) {
-            mutableState.update {
-                it.copy(state = loaded.copy(isRefreshing = true, refreshError = null))
-            }
-        } else {
-            mutableState.update { it.copy(state = HomeState.Loading) }
-        }
-
-        val client = sessionGateway.authenticatedClient()
-        if (client == null) {
-            if (operation != requestGeneration) return
-            val message = if (loaded != null) {
-                context.getString(R.string.home_refreshFailed)
-            } else {
-                context.getString(R.string.errors_requestFailed)
-            }
-            finishWithError(loaded, message)
-            return
-        }
-
+        requests.ensureCurrent()
+        val retained = mutableState.value.state as? HomeState.Loaded
+        val loading = retained?.copy(isRefreshing = true, refreshError = null) ?: HomeState.Loading
+        mutableState.update { it.copy(state = loading) }
         try {
-            val response = client.home()
-            if (operation != requestGeneration) return
-            val content = contentMapper.map(response)
-            val discovery = partyDiscovery.state.value
-            mutableState.update { it.copy(state = HomeState.Loaded(content)) }
-            applyPartyState(
-                spotlight = discovery.activeRoom,
-                invite = HomeTogetherSelection.invite(content, discovery),
-                clearError = true
-            )
-            drainPendingInvalidation()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: MarinerError) {
-            if (operation != requestGeneration) return
-            if (error is MarinerError.Unauthorized) {
-                handleUnauthorized()
+            val response = sessionGateway.authenticatedClient()?.home()
+            requests.ensureCurrent()
+            if (response == null) {
+                finishWithError(retained, context.getString(R.string.errors_requestFailed))
             } else {
-                val message = if (loaded != null) {
-                    context.getString(R.string.home_refreshFailed)
-                } else {
-                    errorMessages.homeMessage(error)
-                }
-                finishWithError(loaded, message)
+                applyPartyState(contentMapper.map(response))
             }
-        }
-    }
-
-    private fun finishWithError(loaded: HomeState.Loaded?, message: String) {
-        if (loaded != null) {
-            mutableState.update {
-                it.copy(state = loaded.copy(isRefreshing = false, refreshError = message))
+        } catch (error: MarinerError) {
+            requests.ensureCurrent()
+            if (error is MarinerError.Unauthorized) {
+                requests.unauthorized()
+                return
             }
-        } else {
-            mutableState.update { it.copy(state = HomeState.Error(message)) }
+            finishWithError(retained, errorMessages.homeMessage(error))
         }
         drainPendingInvalidation()
     }
 
-    private fun onHomeInvalidated() {
-        if (canRefreshFromInvalidation()) {
-            pendingInvalidation = false
-            refreshQueue.request { performHomeLoad() }
-        } else {
-            pendingInvalidation = true
-        }
+    private fun finishWithError(retained: HomeState.Loaded?, message: String) {
+        val failed = retained?.copy(
+            isRefreshing = false,
+            refreshError = context.getString(R.string.home_refreshFailed)
+        ) ?: HomeState.Error(message)
+        mutableState.update { it.copy(state = failed) }
     }
-
-    private fun drainPendingInvalidation() {
-        if (!pendingInvalidation || !canRefreshFromInvalidation()) return
-        pendingInvalidation = false
-        refreshQueue.request { performHomeLoad() }
-    }
-
-    private fun canRefreshFromInvalidation(): Boolean = foreground &&
-        visible &&
-        loadedAccount != null &&
-        mutableState.value.state !is HomeState.Loading
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
-
-    private fun handleUnauthorizedOnce() {
-        if (unauthorizedHandled) return
-        unauthorizedHandled = true
-        viewModelScope.launch { handleUnauthorized() }
-    }
-
-    private data class AccountKey(val serverUrl: String, val userId: String, val username: String)
 }

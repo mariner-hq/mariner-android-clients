@@ -10,6 +10,10 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.session.InMemoryThemeCachePreferences
+import blue.mariner.mariner.core.testing.FakeThemeGateway
+import blue.mariner.mariner.core.testing.sampleTheme
+import blue.mariner.mariner.core.testing.sampleThemePayload
+import blue.mariner.mariner.core.testing.sampleThemeSummary
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.theme.TvThemeRepository
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +60,7 @@ class TvThemeRecompositionTest {
         composeRule.waitForIdle()
         assertEquals(Color(0xFF131314), background)
 
-        val gateway = FakeTvThemeGateway()
+        val gateway = FakeThemeGateway()
         val session = FakeTvSessionGateway(initialSession = testTvSession(userId = "user-1"))
         val repository = TvThemeRepository(
             themeGateway = gateway,
@@ -66,8 +70,8 @@ class TvThemeRecompositionTest {
             scope = scope
         )
         gateway.bootHandler = {
-            sampleTvThemePayload(
-                sampleTvTheme(
+            sampleThemePayload(
+                sampleTheme(
                     id = "custom-dark",
                     scheme = "dark",
                     background = "#112233",
@@ -85,8 +89,8 @@ class TvThemeRecompositionTest {
         assertEquals(Color(0xFF00AABB), schemePrimary)
 
         gateway.bootHandler = {
-            sampleTvThemePayload(
-                sampleTvTheme(
+            sampleThemePayload(
+                sampleTheme(
                     id = "mariner-light",
                     scheme = "light",
                     background = "#f8fafc",
@@ -94,7 +98,7 @@ class TvThemeRecompositionTest {
                 )
             )
         }
-        gateway.themesHandler = { listOf(sampleTvThemeSummary("paper")) }
+        gateway.themesHandler = { listOf(sampleThemeSummary("paper")) }
         session.sessionState.value = testTvSession(userId = "user-2")
         composeRule.waitUntil(5_000) { repository.state.value.resolvedThemeId == "mariner-light" }
         composeRule.waitForIdle()
@@ -103,8 +107,8 @@ class TvThemeRecompositionTest {
         assertEquals(Color(0xFF115E59), schemePrimary)
 
         gateway.bootHandler = {
-            sampleTvThemePayload(
-                sampleTvTheme(
+            sampleThemePayload(
+                sampleTheme(
                     id = "paper",
                     scheme = "light",
                     background = "#faf7f2",

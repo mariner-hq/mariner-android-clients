@@ -7,21 +7,21 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDeleteDownloadOutcome
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
 import blue.mariner.mariner.offline.OfflineDownloadFailure
 import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
+import blue.mariner.mariner.offline.OfflineFakeSessionGateway
 import blue.mariner.mariner.offline.OfflineSyncOutcome
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -42,6 +42,32 @@ class DownloadsViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun `repeat login hides old catalogue until local purge check finishes`() = runTest {
+        val session = DiscoveryBreadthSessionFixture()
+        val gateway = FakeOfflineDownloadsGateway()
+        gateway.rows.value = listOf(sampleDownloadEntity(title = "Old"))
+        val model = downloadsViewModel(gateway, session)
+        model.uiState.awaitState { it.content is DownloadsContentState.Loaded }
+        model.requestDelete("item-1")
+        val restoring = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val restore = gateway.restoreHandler
+        gateway.restoreHandler = {
+            restoring.complete(Unit)
+            release.await()
+            restore(it)
+        }
+        gateway.pendingPurgeHandler = { true }
+        session.relogin()
+        restoring.await()
+        assertNull(model.uiState.value.pendingDelete)
+        assertEquals(DownloadsContentState.Loading, model.uiState.value.content)
+        release.complete(Unit)
+        model.uiState.awaitState { it.content == DownloadsContentState.PendingDeletion }
+        assertEquals(1, gateway.syncRequests.size)
+    }
+
+    @Test
     fun `shows loading then loaded rows after local reconcile and server sync`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         val syncGate = CompletableDeferred<Unit>()
@@ -53,7 +79,7 @@ class DownloadsViewModelTest {
             syncSuccess()
         }
         val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
+        val viewModel = downloadsViewModel(gateway, session)
 
         syncStarted.await()
         assertTrue(viewModel.uiState.value.isRefreshing)
@@ -89,7 +115,7 @@ class DownloadsViewModelTest {
                     syncSuccess()
                 }
             }
-            val viewModel = createViewModel(gateway, FakeSessionGateway())
+            val viewModel = downloadsViewModel(gateway)
 
             val failed = viewModel.uiState.awaitState {
                 it.content is DownloadsContentState.Error
@@ -111,7 +137,7 @@ class DownloadsViewModelTest {
     @Test
     fun `empty sync renders empty state and refresh runs reconcile and sync again`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
-        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState {
             it.content == DownloadsContentState.Empty && !it.isRefreshing
         }
@@ -139,7 +165,7 @@ class DownloadsViewModelTest {
                 syncSuccess()
             }
         }
-        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState {
             it.content is DownloadsContentState.Loaded && !it.isRefreshing
         }
@@ -180,7 +206,7 @@ class DownloadsViewModelTest {
             gate.await()
             OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
         }
-        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
         viewModel.cancel("item-1")
@@ -193,6 +219,48 @@ class DownloadsViewModelTest {
         gate.complete(Unit)
         viewModel.uiState.awaitState { it.busyItemIds.isEmpty() }
         assertTrue(viewModel.uiState.value.busyItemIds.isEmpty())
+    }
+
+    @Test
+    fun `replacement during sync expiry preserves login and refreshes the new owner`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        session.beforeExpiry = { session.replaceLogin() }
+        var calls = 0
+        gateway.syncHandler = {
+            if (++calls == 1) throw MarinerError.Unauthorized()
+            syncSuccess()
+        }
+        val downloads = downloadsViewModel(gateway, session)
+        testScheduler.runCurrent()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertEquals(2, calls)
+        assertFalse(downloads.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `cancel 401 before replacement is observed cannot clear the new owner`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val session = OfflineFakeSessionGateway(testSession())
+        gateway.rows.value = listOf(
+            sampleDownloadEntity(
+                localState = DownloadLocalState.QUEUED,
+                serverStatus = DownloadServerStatus.PREPARING
+            )
+        )
+        gateway.cancelHandler = { _, _, _ ->
+            session.replaceLogin()
+            throw MarinerError.Unauthorized()
+        }
+        val downloads = downloadsViewModel(gateway, session)
+        downloads.uiState.awaitState { it.content is DownloadsContentState.Loaded }
+        downloads.cancel("item-1")
+        testScheduler.runCurrent()
+        assertEquals(1, gateway.cancelCalls.size)
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(testSession(), session.session.value)
+        assertTrue(downloads.uiState.value.busyItemIds.isEmpty())
     }
 
     @Test
@@ -210,7 +278,7 @@ class DownloadsViewModelTest {
             )
         }
         val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
+        val viewModel = downloadsViewModel(gateway, session)
         viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
         viewModel.cancel("item-1")
@@ -247,7 +315,7 @@ class DownloadsViewModelTest {
         )
         val rows = MutableStateFlow(listOf(failedItem, readyItem))
         gateway.observeProvider = { rows }
-        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState {
             (it.content as? DownloadsContentState.Loaded)?.items?.size == 2
         }
@@ -281,7 +349,7 @@ class DownloadsViewModelTest {
                 OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
             )
         }
-        val viewModel = createViewModel(gateway, FakeSessionGateway())
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
         viewModel.requestDelete("item-1")
@@ -303,7 +371,7 @@ class DownloadsViewModelTest {
             gateway.localCopyHandler = { _, itemId ->
                 sampleLocalCopy(file = file, itemId = itemId)
             }
-            val viewModel = createViewModel(gateway, FakeSessionGateway())
+            val viewModel = downloadsViewModel(gateway)
             viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
             viewModel.playLocal("item-1")
@@ -329,7 +397,7 @@ class DownloadsViewModelTest {
             gateway.localCopyHandler = { _, itemId ->
                 sampleLocalCopy(file = file, itemId = itemId, expiresAt = 1L)
             }
-            val viewModel = createViewModel(gateway, FakeSessionGateway())
+            val viewModel = downloadsViewModel(gateway)
             viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
             viewModel.playLocal("item-1")
@@ -374,7 +442,7 @@ class DownloadsViewModelTest {
             syncSuccess()
         }
         val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
+        val viewModel = downloadsViewModel(gateway, session)
         firstSyncStarted.await()
 
         session.sessionState.value = testSession(userId = "user-2", username = "other")
@@ -417,7 +485,7 @@ class DownloadsViewModelTest {
             if (session.userId == "user-1") gateway.rows else MutableStateFlow(emptyList())
         }
         val session = FakeSessionGateway()
-        val viewModel = createViewModel(gateway, session)
+        val viewModel = downloadsViewModel(gateway, session)
         viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
         viewModel.cancel("item-1")
         actionStarted.await()
@@ -432,19 +500,6 @@ class DownloadsViewModelTest {
         assertNull(viewModel.uiState.value.actionError)
         assertFalse("item-1" in viewModel.uiState.value.busyItemIds)
     }
-
-    private fun createViewModel(
-        gateway: FakeOfflineDownloadsGateway,
-        session: FakeSessionGateway
-    ): DownloadsViewModel = DownloadsViewModel(
-        sessionGateway = session,
-        downloadsGateway = gateway,
-        contentMapper = DownloadsContentMapper(context),
-        errorMessages = MarinerErrorMessages(context),
-        refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-        invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-        context = context
-    )
 
     private suspend fun awaitCondition(condition: () -> Boolean) {
         withContext(Dispatchers.Default) {

@@ -1,18 +1,26 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
+import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.awaitState
-import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,7 +50,7 @@ class DownloadsHardeningViewModelTest {
                     error = "network"
                 )
             )
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
             val item = (loaded.content as DownloadsContentState.Loaded).items.single()
             assertEquals(DownloadRetryAction.LocalTransfer, item.retryAction)
@@ -69,7 +77,7 @@ class DownloadsHardeningViewModelTest {
                     serverStatus = DownloadServerStatus.READY
                 )
             )
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
             val item = (loaded.content as DownloadsContentState.Loaded).items.single()
             assertEquals(DownloadCancelAction.LocalTransfer, item.cancelAction)
@@ -107,7 +115,7 @@ class DownloadsHardeningViewModelTest {
                 serverStatus = DownloadServerStatus.CANCELLED
             )
         )
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
         val loaded = viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
         val items = (loaded.content as DownloadsContentState.Loaded).items
         assertEquals(
@@ -175,7 +183,7 @@ class DownloadsHardeningViewModelTest {
             cancelGate.await()
             OfflineDownloadActionOutcome.Success(sampleDownloadEntity(itemId = itemId))
         }
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
         viewModel.uiState.awaitState {
             (it.content as? DownloadsContentState.Loaded)?.items?.size == 2
         }
@@ -209,7 +217,7 @@ class DownloadsHardeningViewModelTest {
         }
         gateway.pendingPurgeHandler = { pending }
         gateway.rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
 
         val state = viewModel.uiState.awaitState {
             it.content == DownloadsContentState.PendingDeletion
@@ -244,12 +252,85 @@ class DownloadsHardeningViewModelTest {
             pendingChecks >= 2
         }
         gateway.rows.value = listOf(sampleDownloadEntity(itemId = "item-1"))
-        val viewModel = createViewModel(gateway)
+        val viewModel = downloadsViewModel(gateway)
 
         viewModel.uiState.awaitState { it.content == DownloadsContentState.PendingDeletion }
 
         assertEquals(1, gateway.syncRequests.size)
         assertTrue(gateway.restoreRequests.isNotEmpty())
+    }
+
+    @Test
+    fun `pending purge state is not overwritten by concurrent catalogue row publish`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val restoreStarted = CompletableDeferred<Unit>()
+        val restoreGate = CompletableDeferred<Unit>()
+        val observedRows = MutableSharedFlow<List<OfflineDownloadEntity>>()
+        gateway.observeProvider = { observedRows }
+        // Establish a verified catalogue before a refresh discovers the purge marker.
+        val viewModel = downloadsViewModel(gateway)
+        viewModel.uiState.awaitState { it.content == DownloadsContentState.Empty }
+        assertEquals(1, gateway.syncRequests.size)
+        gateway.restoreHandler = {
+            restoreStarted.complete(Unit)
+            restoreGate.await()
+            OfflineRestoreResult(
+                ready = emptyList(),
+                removedItemIds = emptyList(),
+                pendingDeletionItemIds = listOf("item-1"),
+                pendingPurge = true
+            )
+        }
+        gateway.pendingPurgeHandler = { true }
+        val rowReadStarted = CountDownLatch(1)
+        val releaseRowRead = CountDownLatch(1)
+        val firstRead = AtomicBoolean(true)
+        val gatedRows = object : AbstractList<OfflineDownloadEntity>() {
+            override val size: Int = 1
+
+            override fun get(index: Int): OfflineDownloadEntity {
+                if (firstRead.compareAndSet(true, false)) {
+                    rowReadStarted.countDown()
+                    check(releaseRowRead.await(5, TimeUnit.SECONDS)) {
+                        "Timed out waiting to release catalogue row read"
+                    }
+                }
+                return sampleDownloadEntity(
+                    itemId = "item-1",
+                    localState = DownloadLocalState.DELETING,
+                    deletionRequestedAt = 1L
+                )
+            }
+        }
+        val publisher = Executors.newSingleThreadExecutor()
+        val viewModelJob = viewModel.viewModelScope.coroutineContext[Job]
+        try {
+            viewModel.refresh()
+            restoreStarted.await()
+            val publish = publisher.submit {
+                runBlocking {
+                    observedRows.emit(gatedRows)
+                }
+            }
+            assertTrue(rowReadStarted.await(5, TimeUnit.SECONDS))
+            restoreGate.complete(Unit)
+            viewModel.uiState.awaitState {
+                it.content == DownloadsContentState.PendingDeletion
+            }
+            releaseRowRead.countDown()
+            publish.get(5, TimeUnit.SECONDS)
+            assertEquals(
+                DownloadsContentState.PendingDeletion,
+                viewModel.uiState.value.content
+            )
+            assertEquals(1, gateway.syncRequests.size)
+        } finally {
+            releaseRowRead.countDown()
+            restoreGate.complete(Unit)
+            publisher.shutdownNow()
+            publisher.awaitTermination(5, TimeUnit.SECONDS)
+            runBlocking { viewModelJob?.cancelAndJoin() }
+        }
     }
 
     @Test
@@ -262,7 +343,7 @@ class DownloadsHardeningViewModelTest {
             gateway.localCopyHandler = { _, itemId ->
                 sampleLocalCopy(file = file, itemId = itemId, expiresAt = 1L)
             }
-            val viewModel = createViewModel(gateway)
+            val viewModel = downloadsViewModel(gateway)
             viewModel.uiState.awaitState { it.content is DownloadsContentState.Loaded }
 
             viewModel.playLocal("item-1")
@@ -307,10 +388,61 @@ class DownloadsHardeningViewModelTest {
             )
         )
 
+        assertTrue(localFailed.rowDetails.contains(context.getString(R.string.downloads_hdrTag)))
+        assertTrue(
+            localFailed.rowDetails.contains(
+                context.getString(R.string.downloads_metaSubtitle, "track-1")
+            )
+        )
+        assertTrue(localFailed.rowDetails.contains("Pixel 9"))
+
         val ready = mapper.map(sampleDownloadEntity(expiresAt = null))
         assertTrue(ready.metadata.contains(context.getString(R.string.downloads_metaNeverExpires)))
+        assertEquals(
+            listOf("720p", "MP4", "H264", "AAC"),
+            ready.rowDetails.take(4)
+        )
+        assertTrue(
+            ready.rowDetails.contains(context.getString(R.string.downloads_metaNeverExpires))
+        )
+        assertTrue(
+            localFailed.rowDetails.contains(
+                context.getString(R.string.downloads_deliveredSdrToneMapped)
+            )
+        )
+        assertTrue(localFailed.summary.any { it == "720p" })
+        assertTrue(localFailed.summary.none { it.contains("Pixel 9") })
+        assertTrue(
+            localFailed.summary.none {
+                it == context.getString(R.string.downloads_metaNeverExpires)
+            }
+        )
+        assertEquals(
+            context.getString(R.string.downloads_waitingPlayback),
+            mapper.map(
+                sampleDownloadEntity(
+                    localState = DownloadLocalState.QUEUED,
+                    serverStatus = DownloadServerStatus.WAITING,
+                    waitingReason = "playback_active"
+                )
+            ).waitingLabel
+        )
         val expiring = mapper.map(sampleDownloadEntity(expiresAt = 4_102_444_800_000L))
         assertTrue(expiring.metadata.any { it.startsWith("Expires:") })
+        assertTrue(expiring.summary.any { it.startsWith("Expires ") })
+        assertTrue(expiring.rowDetails.any { it.startsWith("Expires ") })
+        assertEquals(
+            context.getString(
+                R.string.downloads_metaProgress,
+                60
+            ),
+            mapper.map(
+                sampleDownloadEntity(
+                    localState = DownloadLocalState.DOWNLOADING,
+                    progressPercent = 60.0
+                )
+            ).rowDetails.first { it.startsWith("Progress") }
+        )
 
         val serverFailed = mapper.map(
             sampleDownloadEntity(
@@ -321,15 +453,4 @@ class DownloadsHardeningViewModelTest {
         )
         assertEquals(DownloadRetryAction.ServerPreparation, serverFailed.retryAction)
     }
-
-    private fun createViewModel(gateway: FakeOfflineDownloadsGateway): DownloadsViewModel =
-        DownloadsViewModel(
-            sessionGateway = blue.mariner.mariner.discovery.FakeSessionGateway(),
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
-        )
 }

@@ -5,12 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.session.SessionGateway
-import blue.mariner.mariner.tv.session.TvAccountIdentity
+import blue.mariner.mariner.tv.session.expireSession
+import blue.mariner.mariner.tv.session.observeProfileAndOwner
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Loads the TV home feed per account and fences stale or cross-session responses. */
@@ -34,13 +36,12 @@ class TvHomeViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(TvHomeUiState())
     val uiState: StateFlow<TvHomeUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: TvAccountIdentity? = null
-    private var generation: Long = 0L
+    private var observedAccount: SessionSignOutFence? = null
     private var loadJob: Job? = null
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect { session -> onSessionChanged(session) }
+            sessionGateway.observeProfileAndOwner(::onSessionChanged)
         }
     }
 
@@ -48,8 +49,7 @@ class TvHomeViewModel @Inject constructor(
 
     fun retry() = startLoad()
 
-    private fun onSessionChanged(session: Session?) {
-        val account = session?.let(TvAccountIdentity::from)
+    private fun onSessionChanged(session: Session?, account: SessionSignOutFence?) {
         if (account == observedAccount) {
             if (session != null && mutableState.value.displayName != session.effectiveDisplayName) {
                 mutableState.update { it.copy(displayName = session.effectiveDisplayName) }
@@ -57,7 +57,6 @@ class TvHomeViewModel @Inject constructor(
             return
         }
         observedAccount = account
-        generation += 1
         loadJob?.cancel()
         loadJob = null
         if (session == null) {
@@ -72,9 +71,9 @@ class TvHomeViewModel @Inject constructor(
     }
 
     private fun startLoad() {
-        if (observedAccount == null) return
-        val operation = ++generation
-        loadJob?.cancel()
+        val fence = observedAccount ?: return
+        if (fence != sessionGateway.currentSignOutFence()) return
+        if (loadJob?.isActive == true) return
         val previous = mutableState.value.state
         val loaded = previous as? TvHomeState.Loaded
         if (loaded != null) {
@@ -85,18 +84,20 @@ class TvHomeViewModel @Inject constructor(
             mutableState.update { it.copy(state = TvHomeState.Loading) }
         }
         loadJob = viewModelScope.launch {
+            fun isCurrent() = isActive && fence == sessionGateway.currentSignOutFence()
+            if (!isCurrent()) return@launch
             try {
                 val response = gateway.home()
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 mutableState.update {
                     it.copy(state = TvHomeState.Loaded(mapper.map(response)))
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
+                    sessionGateway.expireSession(fence)
                     return@launch
                 }
                 if (loaded != null) {
@@ -114,7 +115,7 @@ class TvHomeViewModel @Inject constructor(
                     }
                 }
             } catch (_: RuntimeException) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 if (loaded != null) {
                     mutableState.update {
                         it.copy(
@@ -130,16 +131,6 @@ class TvHomeViewModel @Inject constructor(
                     }
                 }
             }
-        }
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
         }
     }
 }

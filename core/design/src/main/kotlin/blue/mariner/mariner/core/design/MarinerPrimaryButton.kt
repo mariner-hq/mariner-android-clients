@@ -23,7 +23,8 @@ fun MarinerPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    loading: Boolean = false
+    loading: Boolean = false,
+    leadingIcon: MarinerIcon? = null
 ) {
     Button(
         onClick = onClick,
@@ -31,8 +32,8 @@ fun MarinerPrimaryButton(
         enabled = enabled && !loading,
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MarinerPalette.Primary,
-            contentColor = MarinerPalette.OnPrimary,
+            containerColor = MarinerPalette.PrimaryActionContainer,
+            contentColor = MarinerPalette.PrimaryActionContent,
             disabledContainerColor = MarinerPalette.SurfaceContainerHigh,
             disabledContentColor = MarinerPalette.TextMuted
         )
@@ -45,8 +46,16 @@ fun MarinerPrimaryButton(
                     modifier = Modifier
                         .size(MarinerSpacing.lg)
                         .clearAndSetSemantics {},
-                    color = MarinerPalette.PortLight,
+                    color = MarinerPalette.PortLightForeground,
                     strokeWidth = MarinerSpacing.xs / 2
+                )
+                Spacer(modifier = Modifier.width(MarinerSpacing.sm))
+            }
+            if (leadingIcon != null) {
+                MarinerIconGlyph(
+                    icon = leadingIcon,
+                    modifier = Modifier.size(MarinerSpacing.xl),
+                    tint = MarinerPalette.PrimaryActionContent
                 )
                 Spacer(modifier = Modifier.width(MarinerSpacing.sm))
             }

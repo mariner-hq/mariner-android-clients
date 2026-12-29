@@ -1,12 +1,9 @@
 package blue.mariner.mariner.core.session
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,13 +80,8 @@ class AppLanguagePreferencesTest {
     private suspend fun withPreferences(
         block: suspend (DataStoreAppLanguagePreferences, DataStore<Preferences>) -> Unit
     ) {
-        val directory = Files.createTempDirectory("mariner-language-test").toFile()
-        val file = File(directory, "language.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(produceFile = { file })
-        try {
+        withSessionDataStore { dataStore ->
             block(DataStoreAppLanguagePreferences(dataStore), dataStore)
-        } finally {
-            directory.deleteRecursively()
         }
     }
 }

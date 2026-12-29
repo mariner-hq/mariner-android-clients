@@ -1,5 +1,6 @@
 package blue.mariner.mariner.onboarding
 
+import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.account.AccountFakeSessionGateway
 import blue.mariner.mariner.account.FakeAccountGateway
 import blue.mariner.mariner.account.accountSession
@@ -11,9 +12,11 @@ import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.awaitState
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,16 +30,20 @@ class OnboardingShellViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val session = AccountFakeSessionGateway()
+    private val gateway = FakeAccountGateway()
+    private val viewModel by lazy { OnboardingShellViewModel(session, gateway) }
+
+    @After
+    fun tearDown() = viewModel.viewModelScope.cancel()
+
     @Test
     fun `loading does not flash tour and first run shows when preference is false`() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val gateway = FakeAccountGateway()
         gateway.preferencesHandler = {
             gate.await()
             preferencesResponse(false)
         }
-        val session = AccountFakeSessionGateway()
-        val viewModel = OnboardingShellViewModel(session, gateway)
 
         viewModel.onForeground()
         assertFalse(viewModel.uiState.value.loaded)
@@ -53,25 +60,22 @@ class OnboardingShellViewModelTest {
     }
 
     @Test
-    fun `completed preference suppresses the automatic tour and missing key is first run`() =
-        runTest {
-            val gateway = FakeAccountGateway()
-            gateway.preferencesHandler = { preferencesResponse(true) }
-            val session = AccountFakeSessionGateway()
-            val viewModel = OnboardingShellViewModel(session, gateway)
+    fun `completed preference suppresses the automatic tour`() = runTest {
+        gateway.preferencesHandler = { preferencesResponse(true) }
 
-            viewModel.onForeground()
+        viewModel.onForeground()
 
-            val completed = viewModel.uiState.awaitState { it.loaded }
-            assertFalse(completed.showTour)
-            assertFalse(completed.autoShowTour)
+        val completed = viewModel.uiState.awaitState { it.loaded }
+        assertFalse(completed.showTour)
+        assertFalse(completed.autoShowTour)
+    }
 
-            val missingGateway = FakeAccountGateway()
-            missingGateway.preferencesHandler = { PreferencesResponse(emptyList()) }
-            val missing = OnboardingShellViewModel(AccountFakeSessionGateway(), missingGateway)
-            missing.onForeground()
-            assertTrue(missing.uiState.awaitState { it.loaded && it.showTour }.autoShowTour)
-        }
+    @Test
+    fun `missing completion preference shows the first run tour`() = runTest {
+        gateway.preferencesHandler = { PreferencesResponse(emptyList()) }
+        viewModel.onForeground()
+        assertTrue(viewModel.uiState.awaitState { it.loaded && it.showTour }.autoShowTour)
+    }
 
     @Test
     fun `preference read failure skips auto show and manual replay still works without writes`() =
@@ -81,13 +85,11 @@ class OnboardingShellViewModelTest {
                 MarinerError.Server(500, "server failure"),
                 MarinerError.Decoding(IllegalArgumentException("bad json"))
             )
-            failures.forEach { error ->
-                val gateway = FakeAccountGateway()
+            failures.forEachIndexed { index, error ->
                 gateway.preferencesHandler = { throw error }
-                val viewModel = OnboardingShellViewModel(AccountFakeSessionGateway(), gateway)
-
                 viewModel.onForeground()
                 val failed = viewModel.uiState.awaitState { it.loaded }
+                assertEquals(index + 1, gateway.preferencesCalls)
                 assertFalse(failed.autoShowTour)
                 assertFalse(failed.showTour)
 
@@ -99,20 +101,22 @@ class OnboardingShellViewModelTest {
                 assertFalse(closed.showTour)
                 assertFalse(closed.manualTour)
                 assertTrue(gateway.setPreferenceCalls.isEmpty())
+                viewModel.onBackground()
             }
+            gateway.preferencesHandler = { preferencesResponse(false) }
+            viewModel.onForeground()
+            assertTrue(viewModel.uiState.value.autoShowTour)
+            assertEquals(failures.size + 1, gateway.preferencesCalls)
         }
 
     @Test
     fun `skip and done save preference and close only after server confirms`() = runTest {
-        val gateway = FakeAccountGateway()
         gateway.preferencesHandler = { preferencesResponse(false) }
         val saveGate = CompletableDeferred<Unit>()
         gateway.setPreferenceHandler = { key, value ->
             saveGate.await()
             PreferenceAppliedResponse(key, value, "profile", true)
         }
-        val session = AccountFakeSessionGateway()
-        val viewModel = OnboardingShellViewModel(session, gateway)
         viewModel.onForeground()
         viewModel.uiState.awaitState { it.loaded && it.showTour }
 
@@ -137,7 +141,6 @@ class OnboardingShellViewModelTest {
     @Test
     fun `failed save stays retryable until confirmation and applied false does not close`() =
         runTest {
-            val gateway = FakeAccountGateway()
             gateway.preferencesHandler = { preferencesResponse(false) }
             var calls = 0
             gateway.setPreferenceHandler = { key, value ->
@@ -148,7 +151,6 @@ class OnboardingShellViewModelTest {
                     else -> PreferenceAppliedResponse(key, value, "profile", applied = true)
                 }
             }
-            val viewModel = OnboardingShellViewModel(AccountFakeSessionGateway(), gateway)
             viewModel.onForeground()
             viewModel.uiState.awaitState { it.loaded && it.showTour }
 
@@ -172,36 +174,32 @@ class OnboardingShellViewModelTest {
         }
 
     @Test
-    fun `401 during load or save routes session expiry once`() = runTest {
-        val loadGateway = FakeAccountGateway()
-        loadGateway.preferencesHandler = { throw MarinerError.Unauthorized() }
-        val loadSession = AccountFakeSessionGateway()
-        val loadViewModel = OnboardingShellViewModel(loadSession, loadGateway)
-        loadViewModel.onForeground()
-        loadViewModel.uiState.awaitState {
-            loadSession.unauthorizedCalls == 1 && it == OnboardingUiState()
+    fun `401 during load routes session expiry once`() = runTest {
+        gateway.preferencesHandler = { throw MarinerError.Unauthorized() }
+        viewModel.onForeground()
+        viewModel.uiState.awaitState {
+            session.unauthorizedCalls == 1 && it == OnboardingUiState()
         }
-        assertEquals(1, loadSession.unauthorizedCalls)
-        assertFalse(loadViewModel.uiState.value.showTour)
+        assertEquals(1, session.unauthorizedCalls)
+        assertFalse(viewModel.uiState.value.showTour)
+    }
 
-        val saveGateway = FakeAccountGateway()
-        saveGateway.preferencesHandler = { preferencesResponse(false) }
-        saveGateway.setPreferenceHandler = { _, _ -> throw MarinerError.Unauthorized() }
-        val saveSession = AccountFakeSessionGateway()
-        val saveViewModel = OnboardingShellViewModel(saveSession, saveGateway)
-        saveViewModel.onForeground()
-        saveViewModel.uiState.awaitState { it.loaded && it.showTour }
-        saveViewModel.completeTour()
-        saveViewModel.uiState.awaitState {
-            saveSession.unauthorizedCalls == 1 && it == OnboardingUiState()
+    @Test
+    fun `401 during save routes session expiry once`() = runTest {
+        gateway.preferencesHandler = { preferencesResponse(false) }
+        gateway.setPreferenceHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        viewModel.onForeground()
+        viewModel.uiState.awaitState { it.loaded && it.showTour }
+        viewModel.completeTour()
+        viewModel.uiState.awaitState {
+            session.unauthorizedCalls == 1 && it == OnboardingUiState()
         }
-        assertEquals(1, saveSession.unauthorizedCalls)
-        assertFalse(saveViewModel.uiState.value.showTour)
+        assertEquals(1, session.unauthorizedCalls)
+        assertFalse(viewModel.uiState.value.showTour)
     }
 
     @Test
     fun `account switch and sign out reset onboarding state and fence stale loads`() = runTest {
-        val gateway = FakeAccountGateway()
         var calls = 0
         val firstGate = CompletableDeferred<Unit>()
         gateway.preferencesHandler = {
@@ -213,8 +211,6 @@ class OnboardingShellViewModelTest {
                 preferencesResponse(true)
             }
         }
-        val session = AccountFakeSessionGateway()
-        val viewModel = OnboardingShellViewModel(session, gateway)
         viewModel.onForeground()
         assertEquals(1, gateway.preferencesCalls)
         assertFalse(viewModel.uiState.value.showTour)
@@ -250,7 +246,6 @@ class OnboardingShellViewModelTest {
     @Test
     fun `account switch during save cancels stale completion and leaves new account retryable`() =
         runTest {
-            val gateway = FakeAccountGateway()
             var loads = 0
             gateway.preferencesHandler = {
                 loads += 1
@@ -261,8 +256,6 @@ class OnboardingShellViewModelTest {
                 saveGate.await()
                 PreferenceAppliedResponse(key, value, "profile", true)
             }
-            val session = AccountFakeSessionGateway()
-            val viewModel = OnboardingShellViewModel(session, gateway)
             viewModel.onForeground()
             viewModel.uiState.awaitState { it.loaded && it.showTour }
 

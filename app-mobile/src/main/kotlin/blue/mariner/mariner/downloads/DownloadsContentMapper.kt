@@ -19,6 +19,27 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         val percent = progressFraction(entity)
         val percentInt = percent?.let { (it * 100f).roundToInt() }
         val activeProgress = status in ACTIVE_PROGRESS_STATUSES
+        val bytes = entity.finalSizeBytes.takeIf { it > 0L }
+            ?: entity.expectedSizeBytes.takeIf { it > 0L }
+        val bytesLabel = bytes?.let {
+            Formatter.formatFileSize(context, it)
+        }
+        val expiresAt = entity.expiresAt?.takeIf { it > 0L }
+        val expiresLabel = expiresAt?.let {
+            DateFormat.getDateTimeInstance(
+                DateFormat.MEDIUM,
+                DateFormat.SHORT
+            ).format(Date(it))
+        }
+        val waitingPlayback = status == DownloadStatus.Waiting &&
+            entity.waitingReason.trim().lowercase() == WAITING_PLAYBACK
+        val summary = buildList {
+            entity.tierName.cleaned()?.let(::add)
+            bytesLabel?.let(::add)
+            expiresLabel?.let {
+                add(context.getString(R.string.downloads_expiresOn, it))
+            }
+        }
         val metadata = buildList {
             entity.tierName.cleaned()?.let {
                 add(context.getString(R.string.downloads_metaTier, it))
@@ -41,35 +62,49 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             entity.subtitleTrackId.cleaned()?.let {
                 add(context.getString(R.string.downloads_metaSubtitle, it))
             }
-            val bytes = entity.finalSizeBytes.takeIf { it > 0L }
-                ?: entity.expectedSizeBytes.takeIf { it > 0L }
-            bytes?.let {
-                add(
-                    context.getString(
-                        R.string.downloads_metaSize,
-                        Formatter.formatFileSize(context, it)
-                    )
-                )
+            bytesLabel?.let {
+                add(context.getString(R.string.downloads_metaSize, it))
             }
             if (percentInt != null) {
                 add(context.getString(R.string.downloads_metaProgress, percentInt))
             }
-            val expiresAt = entity.expiresAt?.takeIf { it > 0L }
-            if (expiresAt != null) {
-                val formatted = DateFormat.getDateTimeInstance(
-                    DateFormat.MEDIUM,
-                    DateFormat.SHORT
-                ).format(Date(expiresAt))
-                add(context.getString(R.string.downloads_metaExpires, formatted))
+            if (expiresLabel != null) {
+                add(context.getString(R.string.downloads_metaExpires, expiresLabel))
             } else if (status == DownloadStatus.Ready) {
                 add(context.getString(R.string.downloads_metaNeverExpires))
             }
             entity.deviceLabel.cleaned()?.let {
                 add(context.getString(R.string.downloads_metaDevice, it))
             }
-            if (status == DownloadStatus.Waiting &&
-                entity.waitingReason.trim().lowercase() == WAITING_PLAYBACK
-            ) {
+            if (waitingPlayback) {
+                add(context.getString(R.string.downloads_waitingPlayback))
+            }
+        }
+        val rowDetails = buildList {
+            entity.tierName.cleaned()?.let { add(it) }
+            entity.container.cleaned()?.let { add(it.uppercase()) }
+            entity.videoCodec.cleaned()?.let { add(it.uppercase()) }
+            entity.audioCodec.cleaned()?.let { add(it.uppercase()) }
+            if (entity.hdr) {
+                add(context.getString(R.string.downloads_hdrTag))
+            }
+            entity.deliveredMode.cleaned()?.let {
+                add(deliveredModeLabel(it))
+            }
+            entity.subtitleTrackId.cleaned()?.let {
+                add(context.getString(R.string.downloads_metaSubtitle, it))
+            }
+            bytesLabel?.let { add(it) }
+            percentInt?.let {
+                add(context.getString(R.string.downloads_metaProgress, it))
+            }
+            if (expiresLabel != null) {
+                add(context.getString(R.string.downloads_expiresOn, expiresLabel))
+            } else if (status == DownloadStatus.Ready) {
+                add(context.getString(R.string.downloads_metaNeverExpires))
+            }
+            entity.deviceLabel.cleaned()?.let { add(it) }
+            if (waitingPlayback) {
                 add(context.getString(R.string.downloads_waitingPlayback))
             }
         }
@@ -79,7 +114,9 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             title = entity.title.cleaned() ?: context.getString(R.string.home_unknownTitle),
             status = status,
             statusLabel = statusLabel(status),
+            summary = summary,
             metadata = metadata,
+            rowDetails = rowDetails,
             progress = if (activeProgress) percent else null,
             progressAccessibleLabel = when {
                 activeProgress && percentInt != null ->
@@ -91,6 +128,11 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             },
             showIndeterminateProgress = activeProgress && percent == null,
             errorLabel = errorLabel(status, entity.error),
+            waitingLabel = if (waitingPlayback) {
+                context.getString(R.string.downloads_waitingPlayback)
+            } else {
+                null
+            },
             cancelAction = cancelActionOf(entity, status),
             retryAction = retryActionOf(entity, status),
             canDelete = status != DownloadStatus.Deleting,

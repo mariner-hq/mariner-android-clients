@@ -6,6 +6,7 @@ area: android
 date: 2026-12-21
 enforced_by:
   - scripts/adr/guards/adr-001.sh
+  - scripts/verify/release-build.sh
 ---
 
 # ADR-001: One repository with shared core modules and separate mobile and TV shells
@@ -24,11 +25,17 @@ enforced_by:
    product flavors instead of a second TV codebase.
 5. Shared user-interface features live in core or feature modules rather than
    being duplicated in both app shells.
+6. Each shell packages the capabilities it uses. Mobile owns offline downloads.
+   Neither TV store variant initializes WorkManager or packages the offline
+   database. Review changes to TV permissions and startup initializers against
+   the merged release manifests.
 
 ## Enforcement
 
 - `scripts/adr/guards/adr-001.sh` checks required modules, app-to-core
   dependencies and that core modules do not depend on app modules.
+- `scripts/verify/release-build.sh` checks both TV release manifests for
+  permission and startup changes, including transitive dependencies.
 
 ## Consequences
 

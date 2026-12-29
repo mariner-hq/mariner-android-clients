@@ -115,7 +115,8 @@ fun PartyLobbyScreen(
             PartyLobbyPresentation.Failed -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(MarinerSpacing.lg),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MarinerSpacing.lg),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 MarinerMessage(

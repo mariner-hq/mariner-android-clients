@@ -1,6 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -13,17 +12,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,24 +29,16 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
-class ItemDetailScreenTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-
+internal class ItemDetailScreenTest : DetailScreenFixture() {
     @Test
     fun `loading state exposes progress title and back action`() {
         var backs = 0
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(ItemDetailState.Loading),
-                    onBack = { backs += 1 },
-                    onRetry = {}
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(ItemDetailState.Loading),
+                onBack = { backs += 1 },
+                onRetry = {}
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_itemTitle))
@@ -151,14 +139,12 @@ class ItemDetailScreenTest {
                 )
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {}
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                onBack = {},
+                onRetry = {}
+            )
         }
 
         composeRule.onNodeWithContentDescription(
@@ -175,14 +161,12 @@ class ItemDetailScreenTest {
     fun `error state renders localized message and retry`() {
         var retries = 0
         val message = context.getString(R.string.errors_timeout)
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(ItemDetailState.Error(message)),
-                    onBack = {},
-                    onRetry = { retries += 1 }
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(ItemDetailState.Error(message)),
+                onBack = {},
+                onRetry = { retries += 1 }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_couldNotLoad))
@@ -198,18 +182,17 @@ class ItemDetailScreenTest {
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized detail labels`() {
         val detail = mapper.itemDetail(sampleItemDetail())
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {}
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                onBack = {},
+                onRetry = {}
+            )
         }
 
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_itemTitle))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.detail_overview))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_genres))
@@ -219,6 +202,47 @@ class ItemDetailScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText("Overview").assertDoesNotExist()
+    }
+
+    @Test
+    fun `loaded hero renders metadata primary play and every secondary action callback`() {
+        val detail = mapper.itemDetail(sampleItemDetail())
+        var played: Pair<String, String>? = null
+        var downloaded: Pair<String, String>? = null
+        var subtitles: Pair<String, String>? = null
+        var favorited = 0
+        var added: Pair<String, String>? = null
+        var started: Pair<String, String>? = null
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(ItemDetailState.Loaded(detail)),
+                onBack = {},
+                onRetry = {},
+                onPlay = { id, title -> played = id to title },
+                onDownload = { id, title -> downloaded = id to title },
+                onSubtitles = { id, title -> subtitles = id to title },
+                onToggleFavorite = { favorited += 1 },
+                onAddToCollection = { id, title -> added = id to title },
+                onStartParty = { id, title -> started = id to title }
+            )
+        }
+
+        composeRule.onNodeWithText("2016, 116 min, PG-13").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_play))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        clickLabel(R.string.detail_download)
+        clickLabel(R.string.subtitles_title)
+        clickLabel(R.string.detail_favorite)
+        clickLabel(R.string.detail_addToCollection)
+        clickLabel(R.string.party_startParty)
+        assertEquals("item-1" to "Arrival", played)
+        assertEquals("item-1" to "Arrival", downloaded)
+        assertEquals("item-1" to "Arrival", subtitles)
+        assertEquals(1, favorited)
+        assertEquals("item-1" to "Arrival", added)
+        assertEquals("item-1" to "Arrival", started)
     }
 
     private class RecordingUriHandler : UriHandler {

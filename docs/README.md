@@ -11,6 +11,7 @@ harness. User-facing guides live in
 | [Architecture](architecture.md) | Modules, layers, server contract, design tokens, offline storage |
 | [Testing](testing.md) | Test strategy, ADR guards, verification gates, CI |
 | [Release](release.md) | Signing, store flavors, release readiness |
+| [UX redesign](ux-redesign.md) | Journey gaps, product direction, delivery slices, destination map and acceptance gates |
 
 ## API contract
 

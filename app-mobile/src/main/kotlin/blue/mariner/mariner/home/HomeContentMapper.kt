@@ -13,29 +13,45 @@ import javax.inject.Inject
 
 /** Maps the server home response into read-only, localized home sections. */
 class HomeContentMapper @Inject constructor(@ApplicationContext private val context: Context) {
-    fun map(response: HomeResponse): HomeContent = HomeContent(
-        hasLibraries = response.libraries.isNotEmpty(),
-        libraries = response.libraries.map(::library),
-        featured = response.featured.mapNotNull(::entryCard),
-        continueWatching = response.continueWatching.map(::mediaCard),
-        upNext = response.upNext.map(::mediaCard),
-        favorites = response.favorites.map(::mediaCard),
-        recentlyAdded = response.recentlyAdded.mapNotNull(::libraryRow)
-    )
+    private val seriesKinds = setOf("tv", "show", "series")
+    private val audioKinds = setOf("music", "audio", "track", "song")
 
-    private fun library(library: MediaLibrary): HomeLibraryUi = HomeLibraryUi(
+    fun map(response: HomeResponse): HomeContent {
+        val recentlyAdded = response.recentlyAdded.mapNotNull(::libraryRow)
+        val covers = recentlyAdded.associate { row ->
+            row.libraryId to row.entries.firstNotNullOfOrNull { card ->
+                card.posterPath ?: card.backdropPath
+            }
+        }
+        return HomeContent(
+            hasLibraries = response.libraries.isNotEmpty(),
+            libraries = response.libraries.map { library ->
+                library(library, covers[library.id])
+            },
+            featured = response.featured.mapNotNull(::entryCard),
+            continueWatching = response.continueWatching.map(::mediaCard),
+            upNext = response.upNext.map(::mediaCard),
+            favorites = response.favorites.map(::mediaCard),
+            recentlyAdded = recentlyAdded
+        )
+    }
+
+    private fun library(library: MediaLibrary, coverPath: String?): HomeLibraryUi = HomeLibraryUi(
         id = library.id,
         name = library.name.cleaned() ?: unknownLibrary(),
         type = library.type,
         typeLabel = libraryTypeLabel(library.type),
         itemCount = library.itemCount,
-        itemCountLabel = libraryCountLabel(library.type, library.itemCount)
+        itemCountLabel = libraryCountLabel(library.type, library.itemCount),
+        coverPath = coverPath
     )
 
     private fun libraryCountLabel(type: String, count: Int): String {
-        val normalized = type.trim().lowercase()
-        val isTv = normalized == "tv" || normalized == "show" || normalized == "series"
-        val labelRes = if (isTv) R.string.browse_showCount else R.string.common_itemCount
+        val labelRes = if (type.trim().lowercase() in seriesKinds) {
+            R.string.browse_showCount
+        } else {
+            R.string.common_itemCount
+        }
         return context.getString(labelRes, count)
     }
 
@@ -52,29 +68,26 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
 
     private fun libraryTypeLabel(type: String): String = when (type.trim().lowercase()) {
         "movie" -> context.getString(R.string.home_libraryTypeMovie)
-        "tv", "show", "series" -> context.getString(R.string.home_libraryTypeTv)
+        in seriesKinds -> context.getString(R.string.home_libraryTypeTv)
         "music", "audio" -> context.getString(R.string.home_libraryTypeMusic)
         else -> context.getString(R.string.home_libraryTypeOther)
     }
 
     private fun entryCard(entry: LibraryEntry): HomeCard? {
         val kind = entry.kind.trim().lowercase()
-        return when (kind) {
-            "tv", "show", "series" -> entry.show?.let { show ->
-                showCard(show, entry.episodeCount)
-            } ?: entry.item?.let(::mediaCard)
-            "music", "audio", "track", "song" -> entry.item?.let { item ->
-                mediaCard(item, allowParty = false)
-            } ?: entry.show?.let { show -> showCard(show, entry.episodeCount) }
-            else -> entry.item?.let(::mediaCard) ?: entry.show?.let { show ->
-                showCard(show, entry.episodeCount)
-            }
+        val item = entry.item
+        val show = entry.show
+        if (show != null && (kind in seriesKinds || item == null)) {
+            return showCard(show, entry.episodeCount)
         }
+        return item?.let { mediaCard(it, allowParty = kind !in audioKinds) }
     }
 
     private fun mediaCard(item: MediaItem, allowParty: Boolean = true): HomeCard {
-        val title = item.title.cleaned() ?: item.showTitle.cleaned() ?: unknownTitle()
         val showTitle = item.showTitle.cleaned()
+        val title = item.title.cleaned() ?: showTitle ?: unknownTitle()
+        val duration = item.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
+        val position = item.positionSeconds?.takeIf { it.isFinite() && it >= 0.0 }
         val subtitle = showTitle?.takeIf { it != title } ?: item.year?.toString()
         val eligible = allowParty &&
             item.id.isNotBlank() &&
@@ -84,14 +97,22 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
             id = item.id,
             title = title,
             subtitle = subtitle,
-            progress = progress(item.positionSeconds, item.durationSeconds),
+            progress = if (position != null && duration != null) {
+                (position / duration).toFloat().coerceIn(0f, 1f)
+            } else {
+                null
+            },
             seasonNumber = item.seasonNumber,
             episodeNumber = item.episodeNumber,
             hasArtwork = hasArtwork(item.posterUrl, item.backdropUrl),
             destination = HomeCardDestination.Item,
             canStartParty = eligible,
             posterPath = item.posterUrl.cleaned(),
-            backdropPath = item.backdropUrl.cleaned()
+            backdropPath = item.backdropUrl.cleaned(),
+            overview = item.overview.cleaned(),
+            durationSeconds = duration,
+            playable = eligible,
+            positionSeconds = position
         )
     }
 
@@ -104,7 +125,9 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
         destination = HomeCardDestination.Show,
         canStartParty = false,
         posterPath = show.posterUrl.cleaned(),
-        backdropPath = show.backdropUrl.cleaned()
+        backdropPath = show.backdropUrl.cleaned(),
+        overview = show.overview.cleaned(),
+        playable = false
     )
 
     private fun unknownTitle(): String = context.getString(R.string.home_unknownTitle)
@@ -115,11 +138,4 @@ class HomeContentMapper @Inject constructor(@ApplicationContext private val cont
 
     private fun hasArtwork(posterUrl: String?, backdropUrl: String?): Boolean =
         !posterUrl.isNullOrBlank() || !backdropUrl.isNullOrBlank()
-
-    private fun progress(position: Double?, duration: Double?): Float? {
-        if (position == null || duration == null) return null
-        if (!position.isFinite() || !duration.isFinite() || duration <= 0.0) return null
-        if (position < 0.0) return null
-        return (position / duration).toFloat().coerceIn(0f, 1f)
-    }
 }

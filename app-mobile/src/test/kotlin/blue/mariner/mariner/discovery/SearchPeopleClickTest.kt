@@ -27,29 +27,18 @@ class SearchPeopleClickTest {
         var opened: Pair<String, String>? = null
         composeRule.setContent {
             MarinerTheme {
-                SearchScreen(
-                    state = SearchUiState(
+                TestSearch(
+                    state = SearchResultState.Success(
                         query = "jane",
-                        result = SearchResultState.Success(
-                            query = "jane",
-                            people = listOf(
-                                PersonUi(
-                                    id = "person-1",
-                                    name = "Jane Doe",
-                                    subtitle = context.getString(R.string.search_creditCount, 4L)
-                                )
-                            ),
-                            total = 1
-                        )
-                    ),
-                    onQueryChange = {},
-                    onSubmit = {},
-                    onRetry = {},
-                    onLoadMore = {},
-                    onSuggestionClick = {},
-                    onBack = {},
-                    onOpenItem = {},
-                    onOpenShow = {},
+                        people = listOf(
+                            PersonUi(
+                                id = "person-1",
+                                name = "Jane Doe",
+                                subtitle = context.getString(R.string.search_creditCount, 4L)
+                            )
+                        ),
+                        total = 1
+                    ).asSearchState(),
                     onOpenPerson = { id, name -> opened = id to name }
                 )
             }

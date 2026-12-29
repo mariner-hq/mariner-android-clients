@@ -18,13 +18,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
-import blue.mariner.mariner.discovery.GenreLabels
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,50 +44,59 @@ class SmartPlaylistEditorScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = SmartPlaylistUiMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
+    private val mapper = playlistMapper(context)
+    private val arrivalRule = Json.parseToJsonElement(
+        """{"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}"""
     )
+
+    @androidx.compose.runtime.Composable
+    private fun Editor(
+        state: SmartPlaylistEditorUiState,
+        isNew: Boolean = false,
+        actions: SmartPlaylistRuleEditorActions = SmartPlaylistRuleEditorActions(),
+        onRetry: () -> Unit = {},
+        onNameChange: (String) -> Unit = {},
+        onAddSort: () -> Unit = {},
+        onUpdateSortField: (String, SmartPlaylistSortField) -> Unit = { _, _ -> },
+        onToggleSortDirection: (String) -> Unit = {},
+        onRemoveSort: (String) -> Unit = {},
+        onRetryPreview: () -> Unit = {},
+        onSave: () -> Unit = {}
+    ) {
+        MarinerTheme {
+            SmartPlaylistEditorScreen(
+                state = state,
+                mapper = mapper,
+                isNew = isNew,
+                onBack = {},
+                onRetry = onRetry,
+                onNameChange = onNameChange,
+                actions = actions,
+                onAddSort = onAddSort,
+                onUpdateSortField = onUpdateSortField,
+                onToggleSortDirection = onToggleSortDirection,
+                onRemoveSort = onRemoveSort,
+                onRetryPreview = onRetryPreview,
+                onSave = onSave
+            )
+        }
+    }
 
     @Test
     fun `loading error name validation and save states`() {
         var retries = 0
         var saves = 0
-        var state by androidx.compose.runtime.mutableStateOf(
+        var state by mutableStateOf(
             SmartPlaylistEditorUiState(loading = true)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = true,
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onNameChange = { state = state.copy(name = it) },
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = { saves += 1 }
-                )
-            }
+            Editor(
+                state = state,
+                isNew = true,
+                onRetry = { retries += 1 },
+                onNameChange = { state = state.copy(name = it) },
+                onSave = { saves += 1 }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_editorLoading))
             .assertIsDisplayed()
@@ -136,7 +144,7 @@ class SmartPlaylistEditorScreenTest {
         var updatedField: Pair<String, SmartPlaylistSortField>? = null
         val draft = SmartPlaylistDraft(rules = null, sorts = "rating_desc, mystery_asc")
         val ratingRow = draft.sortRows.first { !it.isUnfamiliar }
-        var state by androidx.compose.runtime.mutableStateOf(
+        var state by mutableStateOf(
             SmartPlaylistEditorUiState(
                 name = "Draft",
                 draft = draft,
@@ -145,36 +153,14 @@ class SmartPlaylistEditorScreenTest {
             )
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = { added += 1 },
-                    onUpdateSortField = { id, field -> updatedField = id to field },
-                    onToggleSortDirection = { toggled = it },
-                    onRemoveSort = { removed = it },
-                    onRetryPreview = { previewRetries += 1 },
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state,
+                onAddSort = { added += 1 },
+                onUpdateSortField = { id, field -> updatedField = id to field },
+                onToggleSortDirection = { toggled = it },
+                onRemoveSort = { removed = it },
+                onRetryPreview = { previewRetries += 1 }
+            )
         }
 
         composeRule.onNodeWithText("Preview failed")
@@ -203,12 +189,7 @@ class SmartPlaylistEditorScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addTiebreaker))
             .performClick()
         assertEquals(1, added)
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        )
+        ratingSortMenu()
             .performClick()
         composeRule.onNodeWithText(mapper.sortLabel(SmartPlaylistSortField.Year))
             .performClick()
@@ -234,15 +215,10 @@ class SmartPlaylistEditorScreenTest {
         var updatedOperator: Pair<String, SmartPlaylistFilterOperator>? = null
         var textChange: Pair<String, String>? = null
         val opaque = Json.parseToJsonElement("""{"kind":"future_rule","x":1}""")
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}},
-                {"kind":"future_rule","x":1}
-            ]}"""
-        )
+        val rules = allOfRules(arrivalRule, opaque)
         val draft = SmartPlaylistDraft(rules)
         val root = draft.root
-        val rootGroup = (root.kind as SmartPlaylistRuleNode.Kind.Group).group
+        val rootGroup = root.requireGroup()
         val clauseNode = rootGroup.children.first()
         val opaqueNode = rootGroup.children.last()
         val state = SmartPlaylistEditorUiState(
@@ -257,36 +233,18 @@ class SmartPlaylistEditorScreenTest {
             preview = SmartPlaylistPreviewUi.Count(2)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
                     onAddClause = { addedClauseTo = it },
                     onAddGroup = { addedGroupTo = it },
                     onSetConjunction = { id, value -> conjunction = id to value },
                     onRemoveNode = { removedNode = it },
                     onUpdateField = { id, field -> updatedField = id to field },
                     onUpdateOperator = { id, operator -> updatedOperator = id to operator },
-                    onTextChange = { id, value -> textChange = id to value },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+                    onTextChange = { id, value -> textChange = id to value }
                 )
-            }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleUnsupported))
             .assertIsDisplayed()
@@ -334,7 +292,7 @@ class SmartPlaylistEditorScreenTest {
             ]}"""
         )
         val draft = SmartPlaylistDraft(rules)
-        val clauses = (draft.root.kind as SmartPlaylistRuleNode.Kind.Group).group.children
+        val clauses = draft.root.requireGroup().children
         val boolId = clauses[0].id
         val genreId = clauses[1].id
         val personId = clauses[2].id
@@ -357,36 +315,17 @@ class SmartPlaylistEditorScreenTest {
             )
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
                     onNumberChange = { id, text -> numberChange = id to text },
                     onBoolChange = { id, value -> boolChange = id to value },
                     onToggleListValue = { id, value -> listToggle = id to value },
                     onProviderChange = { id, value -> providerChange = id to value },
                     onMetricChange = { id, value -> metricChange = id to value },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = { personQuery = it },
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+                    onPersonQueryChange = { personQuery = it }
                 )
-            }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleFalse))
             .performClick()
@@ -441,101 +380,102 @@ class SmartPlaylistEditorScreenTest {
             """{"kind":"clause","field":"year","operator":"gte","value":{"type":"number","value":2020}}"""
         )
         val draft = SmartPlaylistDraft(rules)
-        val yearClause = (draft.rootGroup!!.kind as SmartPlaylistRuleNode.Kind.Group)
-            .group.children.first()
+        val yearClause = draft.rootGroup!!.requireGroup().children.first()
         val state = SmartPlaylistEditorUiState(
             name = "Draft",
             draft = draft,
             loading = false
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { id, operator -> updatedOperator = id to operator },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
+            Editor(
+                state = state,
+                actions = SmartPlaylistRuleEditorActions(
+                    onUpdateOperator = { id, operator -> updatedOperator = id to operator }
                 )
-            }
-        }
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Gte)
             )
+        }
+        menu(
+            R.string.smartPlaylists_ruleOperatorLabel,
+            mapper.operatorLabel(SmartPlaylistFilterOperator.Gte)
         ).performClick()
         composeRule.onNodeWithText(mapper.operatorLabel(SmartPlaylistFilterOperator.Lte))
             .performClick()
         assertEquals(yearClause.id to SmartPlaylistFilterOperator.Lte, updatedOperator)
     }
 
-    @Test
-    fun `maximum group depth shows limit message and disables add group`() {
+    private fun deepestDraft(): SmartPlaylistDraft {
         var draft = SmartPlaylistDraft()
         var deepest = draft.root.id
         repeat(SmartPlaylistDraft.MAXIMUM_GROUP_DEPTH) {
             draft = draft.addGroup(deepest)
-            deepest = findDeepestGroup(draft.root)!!.id
+            deepest = checkNotNull(findDeepestGroup(draft.root)).id
         }
-        val state = SmartPlaylistEditorUiState(
-            name = "Deep",
-            draft = draft,
-            loading = false
+        return draft
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w320dp-h640dp", fontScale = 2f)
+    fun `deepest Arabic rule remains editable at double font size on compact phones`() {
+        val draft = deepestDraft()
+        var target: String? = null
+        var saves = 0
+        composeRule.setContent {
+            Editor(
+                state = SmartPlaylistEditorUiState(name = "قائمتي", draft = draft, loading = false),
+                actions = SmartPlaylistRuleEditorActions(onAddClause = { target = it }),
+                onSave = { saves++ }
+            )
+        }
+        val add = composeRule.onAllNodesWithText(
+            context.getString(R.string.smartPlaylists_addClause)
+        )[0]
+        add.performScrollTo().assertPlaylistTarget().performClick()
+        assertEquals(checkNotNull(findDeepestGroup(draft.root)).id, target)
+        composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
+            .performScrollTo().assertPlaylistTarget().performClick()
+        assertEquals(1, saves)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h720dp", fontScale = 2f)
+    fun `unsupported rule remains readable above delete in large German text`() {
+        val draft = SmartPlaylistDraft(
+            Json.parseToJsonElement("""{"kind":"future_rule","x":1}""")
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(SmartPlaylistEditorUiState(name = "Drama", draft = draft, loading = false))
         }
+        val warning = composeRule.onNodeWithText(
+            context.getString(R.string.smartPlaylists_ruleUnsupported)
+        )
+        val remove = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.smartPlaylists_removeRuleDescription, 1)
+        )
+        remove.performScrollTo().assertPlaylistTarget()
+        val message = warning.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(message.bottom <= remove.fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun `tablet editor bounds the name and save controls to the reading column`() {
+        composeRule.setContent {
+            val draft = SmartPlaylistDraft()
+            Editor(SmartPlaylistEditorUiState(name = "Drama", draft = draft, loading = false))
+        }
+        composeRule.assertPlaylistColumn(composeRule.onNode(hasSetTextAction()))
+        val save = composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
+        composeRule.assertPlaylistColumn(save.performScrollTo().assertPlaylistTarget())
+    }
+
+    @Test
+    fun `maximum group depth shows limit message and disables add group`() {
+        val state = SmartPlaylistEditorUiState(
+            name = "Deep",
+            draft = deepestDraft(),
+            loading = false
+        )
+        composeRule.setContent { Editor(state) }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupLimitReached))
             .assertIsDisplayed()
         val addGroups = composeRule.onAllNodesWithText(
@@ -556,36 +496,10 @@ class SmartPlaylistEditorScreenTest {
             saveError = context.getString(R.string.smartPlaylists_saveFailed)
         )
         composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = true,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
+            Editor(
+                state = state,
+                isNew = true
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_newTitle))
             .assertIsDisplayed()
@@ -599,52 +513,21 @@ class SmartPlaylistEditorScreenTest {
         composeRule.onNodeWithText("Save").assertDoesNotExist()
     }
 
-    @Test
-    fun `saving state disables all rule sort and name controls`() {
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}
-            ]}"""
-        )
+    private fun renderTitleRule(name: String, saving: Boolean = false) {
+        val rules = allOfRules(arrivalRule)
         val draft = SmartPlaylistDraft(rules = rules, sorts = "rating_desc")
         val state = SmartPlaylistEditorUiState(
-            name = "Saving playlist",
+            name = name,
             draft = draft,
             loading = false,
-            saving = true
+            saving = saving
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
-        }
+        composeRule.setContent { Editor(state) }
+    }
+
+    @Test
+    fun `saving state disables all rule sort and name controls`() {
+        renderTitleRule("Saving playlist", saving = true)
         composeRule.onNodeWithText("Saving playlist").assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addClause))
             .assertIsNotEnabled()
@@ -654,30 +537,10 @@ class SmartPlaylistEditorScreenTest {
             .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupOr))
             .assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleFieldLabel,
-                mapper.fieldLabel(SmartPlaylistRuleField.Title)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(
-            context.getString(
-                R.string.smartPlaylists_toggleSortDirectionDescription,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsNotEnabled()
+        titleFieldMenu().assertIsNotEnabled()
+        containsMenu().assertIsNotEnabled()
+        ratingSortMenu().assertIsNotEnabled()
+        ratingDirection().assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_addTiebreaker))
             .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_save))
@@ -686,79 +549,17 @@ class SmartPlaylistEditorScreenTest {
 
     @Test
     fun `menu controls announce current values and toggles expose selection semantics`() {
-        val rules = Json.parseToJsonElement(
-            """{"kind":"group","conjunction":"and","children":[
-                {"kind":"clause","field":"title","operator":"contains","value":{"type":"text","value":"Arrival"}}
-            ]}"""
-        )
-        val draft = SmartPlaylistDraft(rules = rules, sorts = "rating_desc")
-        val state = SmartPlaylistEditorUiState(
-            name = "Accessible playlist",
-            draft = draft,
-            loading = false
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleFieldLabel,
-                mapper.fieldLabel(SmartPlaylistRuleField.Title)
-            )
-        ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleOperatorLabel,
-                mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
-            )
-        ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_sortFieldLabel,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assertIsDisplayed()
+        renderTitleRule("Accessible playlist")
+        titleFieldMenu().assertIsDisplayed()
+        containsMenu().assertIsDisplayed()
+        ratingSortMenu().assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupAnd))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleGroupOr))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-        composeRule.onNodeWithContentDescription(
-            context.getString(
-                R.string.smartPlaylists_toggleSortDirectionDescription,
-                mapper.sortLabel(SmartPlaylistSortField.Rating)
-            )
-        ).assert(
+        ratingDirection().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
                 context.getString(R.string.smartPlaylists_sortDirectionDesc)
@@ -778,49 +579,14 @@ class SmartPlaylistEditorScreenTest {
             draft = draft,
             loading = false
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SmartPlaylistEditorScreen(
-                    state = state,
-                    mapper = mapper,
-                    isNew = false,
-                    onBack = {},
-                    onRetry = {},
-                    onNameChange = {},
-                    onAddClause = {},
-                    onAddGroup = {},
-                    onSetConjunction = { _, _ -> },
-                    onRemoveNode = {},
-                    onUpdateField = { _, _ -> },
-                    onUpdateOperator = { _, _ -> },
-                    onTextChange = { _, _ -> },
-                    onNumberChange = { _, _ -> },
-                    onBoolChange = { _, _ -> },
-                    onToggleListValue = { _, _ -> },
-                    onProviderChange = { _, _ -> },
-                    onMetricChange = { _, _ -> },
-                    onThresholdChange = { _, _ -> },
-                    onPersonQueryChange = {},
-                    onAddSort = {},
-                    onUpdateSortField = { _, _ -> },
-                    onToggleSortDirection = {},
-                    onRemoveSort = {},
-                    onRetryPreview = {},
-                    onSave = {}
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleProviderLabel,
-                context.getString(R.string.smartPlaylists_ruleProviderTvdb)
-            )
+        composeRule.setContent { Editor(state) }
+        menu(
+            R.string.smartPlaylists_ruleProviderLabel,
+            context.getString(R.string.smartPlaylists_ruleProviderTvdb)
         ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            menuDescription(
-                R.string.smartPlaylists_ruleMetricLabel,
-                context.getString(R.string.smartPlaylists_ruleMetricCriticRating)
-            )
+        menu(
+            R.string.smartPlaylists_ruleMetricLabel,
+            context.getString(R.string.smartPlaylists_ruleMetricCriticRating)
         ).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(context.getString(R.string.smartPlaylists_ruleMetricPopularity))
             .assertIsDisplayed()
@@ -828,24 +594,34 @@ class SmartPlaylistEditorScreenTest {
             .assertDoesNotExist()
     }
 
+    private fun ratingSortMenu() = menu(
+        R.string.smartPlaylists_sortFieldLabel,
+        mapper.sortLabel(SmartPlaylistSortField.Rating)
+    )
+
+    private fun titleFieldMenu() = menu(
+        R.string.smartPlaylists_ruleFieldLabel,
+        mapper.fieldLabel(SmartPlaylistRuleField.Title)
+    )
+
+    private fun containsMenu() = menu(
+        R.string.smartPlaylists_ruleOperatorLabel,
+        mapper.operatorLabel(SmartPlaylistFilterOperator.Contains)
+    )
+
+    private fun ratingDirection() = composeRule.onNodeWithContentDescription(
+        context.getString(
+            R.string.smartPlaylists_toggleSortDirectionDescription,
+            mapper.sortLabel(SmartPlaylistSortField.Rating)
+        )
+    )
+
+    private fun menu(labelRes: Int, current: String) =
+        composeRule.onNodeWithContentDescription(menuDescription(labelRes, current))
+
     private fun menuDescription(labelRes: Int, current: String): String = context.getString(
         R.string.smartPlaylists_ruleFieldValueFormat,
         context.getString(labelRes),
         current
     )
-
-    private fun findDeepestGroup(node: SmartPlaylistRuleNode): SmartPlaylistRuleNode? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        return group.children.mapNotNull(::findDeepestGroup).maxByOrNull {
-            depthOfGroup(node, it.id) ?: 0
-        } ?: node
-    }
-
-    private fun depthOfGroup(node: SmartPlaylistRuleNode, id: String): Int? {
-        val group = (node.kind as? SmartPlaylistRuleNode.Kind.Group)?.group ?: return null
-        if (node.id == id) return 0
-        return group.children.firstNotNullOfOrNull { child ->
-            depthOfGroup(child, id)?.let { it + 1 }
-        }
-    }
 }

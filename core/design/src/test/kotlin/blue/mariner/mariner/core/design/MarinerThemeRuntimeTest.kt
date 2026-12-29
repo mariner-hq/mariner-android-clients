@@ -35,22 +35,24 @@ class MarinerThemeRuntimeTest {
         var schemePrimary = Color.Unspecified
         var schemeOnSurface = Color.Unspecified
         var primary = Color.Unspecified
-        composeRule.setContent {
-            MarinerTheme {
-                background = MarinerPalette.Background
-                primary = MarinerPalette.Primary
-                schemeBackground = MaterialTheme.colorScheme.background
-                schemePrimary = MaterialTheme.colorScheme.primary
-                schemeOnSurface = MaterialTheme.colorScheme.onSurface
-                Text("theme probe")
-            }
+        composeRule.setMarinerContent {
+            background = MarinerPalette.Background
+            primary = MarinerPalette.Primary
+            schemeBackground = MaterialTheme.colorScheme.background
+            schemePrimary = MaterialTheme.colorScheme.primary
+            schemeOnSurface = MaterialTheme.colorScheme.onSurface
+            Text("theme probe")
         }
-        composeRule.waitForIdle()
-        assertEquals(Color(0xFF131314), background)
-        assertEquals(Color(0xFF131314), schemeBackground)
-        assertEquals(Color(0xFFC0C6DA), primary)
-        assertEquals(Color(0xFFC0C6DA), schemePrimary)
-        assertEquals(Color(0xFFE5E2E3), schemeOnSurface)
+        fun assertColors(expectedBackground: Color, expectedPrimary: Color, onSurface: Color) {
+            composeRule.waitForIdle()
+            assertEquals(expectedBackground, background)
+            assertEquals(expectedBackground, schemeBackground)
+            assertEquals(expectedPrimary, primary)
+            assertEquals(expectedPrimary, schemePrimary)
+            assertEquals(onSurface, schemeOnSurface)
+        }
+
+        assertColors(Color(0xFF131314), Color(0xFFC0C6DA), Color(0xFFE5E2E3))
 
         val light = ResolvedTheme(
             id = "mariner-light",
@@ -64,20 +66,11 @@ class MarinerThemeRuntimeTest {
             )
         )
         composeRule.runOnIdle { MarinerThemeRuntime.apply(light) }
-        composeRule.waitForIdle()
-        assertEquals(Color(0xFFF8FAFC), background)
-        assertEquals(Color(0xFFF8FAFC), schemeBackground)
-        assertEquals(Color(0xFF0F766E), primary)
-        assertEquals(Color(0xFF0F766E), schemePrimary)
-        assertEquals(Color(0xFF0F172A), schemeOnSurface)
+        assertColors(Color(0xFFF8FAFC), Color(0xFF0F766E), Color(0xFF0F172A))
         assertTrue(MarinerThemeRuntime.current.isLight)
 
         composeRule.runOnIdle { MarinerThemeRuntime.reset() }
-        composeRule.waitForIdle()
-        assertEquals(Color(0xFF131314), background)
-        assertEquals(Color(0xFF131314), schemeBackground)
-        assertEquals(Color(0xFFC0C6DA), primary)
-        assertEquals(Color(0xFFE5E2E3), schemeOnSurface)
+        assertColors(Color(0xFF131314), Color(0xFFC0C6DA), Color(0xFFE5E2E3))
         assertEquals(MarinerThemeSnapshot.MarinerDark, MarinerThemeRuntime.current)
     }
 

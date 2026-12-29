@@ -1,6 +1,5 @@
 package blue.mariner.mariner.core.design
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,16 +18,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
+
+/**
+ * Shared back control used by top bars and unified adaptive headers.
+ * The touch target stays at least [MarinerSpacing.minTouchTarget] and the
+ * arrow mirrors for RTL layouts.
+ */
+@Composable
+fun MarinerBackButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    layoutDirection: LayoutDirection,
+    modifier: Modifier = Modifier
+) {
+    val description = contentDescription
+    Box(
+        modifier = modifier
+            .size(MarinerSpacing.minTouchTarget)
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        MarinerBackArrowGlyph(
+            layoutDirection = layoutDirection,
+            color = MarinerPalette.OnSurface,
+            modifier = Modifier.size(MarinerSpacing.xxl)
+        )
+    }
+}
 
 /**
  * Stable top bar for discovery screens. Callers provide localized text and callbacks.
@@ -42,14 +67,15 @@ fun MarinerTopBar(
     backContentDescription: String? = null,
     onBack: (() -> Unit)? = null,
     actionText: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    containerColor: Color = MarinerPalette.Background
 ) {
     val handleBack = onBack
     val handleAction = onAction
     val layoutDirection = LocalLayoutDirection.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MarinerPalette.Background,
+        color = containerColor,
         contentColor = MarinerPalette.OnSurface
     ) {
         Row(
@@ -80,7 +106,7 @@ fun MarinerTopBar(
                     onClick = handleAction,
                     modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = MarinerPalette.PortLight,
+                        contentColor = MarinerPalette.PortLightForeground,
                         disabledContentColor = MarinerPalette.TextMuted
                     )
                 ) {
@@ -90,48 +116,6 @@ fun MarinerTopBar(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MarinerBackButton(
-    contentDescription: String,
-    onClick: () -> Unit,
-    layoutDirection: LayoutDirection
-) {
-    val description = contentDescription
-    Box(
-        modifier = Modifier
-            .size(MarinerSpacing.minTouchTarget)
-            .clip(RoundedCornerShape(MarinerRadius.medium))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = description },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(MarinerSpacing.xxl)) {
-            val isRtl = layoutDirection == LayoutDirection.Rtl
-            val width = size.width
-            val height = size.height
-            val tipX = if (isRtl) width * 0.8f else width * 0.2f
-            val armX = if (isRtl) width * 0.56f else width * 0.44f
-            val shaftEndX = if (isRtl) width * 0.2f else width * 0.8f
-            val arrowPath = Path().apply {
-                moveTo(armX, height * 0.25f)
-                lineTo(tipX, height * 0.5f)
-                lineTo(armX, height * 0.75f)
-                moveTo(tipX, height * 0.5f)
-                lineTo(shaftEndX, height * 0.5f)
-            }
-            drawPath(
-                path = arrowPath,
-                color = MarinerPalette.OnSurface,
-                style = Stroke(
-                    width = MarinerSpacing.xs.toPx() / 2,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
         }
     }
 }

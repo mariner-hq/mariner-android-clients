@@ -106,6 +106,17 @@ class MarinerThemeSnapshotTest {
     }
 
     @Test
+    fun `sign-in prompt muted token meets contrast on field surface in dark and light themes`() {
+        val snapshots = listOf(
+            MarinerThemeSnapshot.MarinerDark,
+            MarinerThemeSnapshot.MarinerLight
+        )
+        for (snapshot in snapshots) {
+            snapshot.assertTextContrast("text-muted", "surface-container-low")
+        }
+    }
+
+    @Test
     fun `incomplete light themes fall back to light baseline with readable contrast`() {
         val layout = ThemeLayout(
             nav = "rail",
@@ -140,29 +151,10 @@ class MarinerThemeSnapshotTest {
         assertFalse(snapshot.capabilities.showRatingText)
         assertEquals("#ffffff", snapshot.tokens["background"])
         assertEquals("#0f766e", snapshot.tokens["accent-sea-glass"])
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["text-foam"],
-            snapshot.tokens["text-foam"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["on-surface"],
-            snapshot.tokens["on-surface"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["on-primary"],
-            snapshot.tokens["on-primary"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["surface-container"],
-            snapshot.tokens["surface-container"]
-        )
-        assertTrue((snapshot.contrastRatio("text-foam", "background") ?: 0.0) >= 4.5)
-        assertTrue(
-            (snapshot.contrastRatio("text-muted", "surface-container") ?: 0.0) >= 4.5
-        )
-        assertTrue(
-            (snapshot.contrastRatio("accent-sea-glass", "on-primary") ?: 0.0) >= 4.5
-        )
+        snapshot.assertLightDefaults("text-foam", "on-surface", "on-primary", "surface-container")
+        snapshot.assertTextContrast("text-foam", "background")
+        snapshot.assertTextContrast("text-muted", "surface-container")
+        snapshot.assertTextContrast("accent-sea-glass", "on-primary")
     }
 
     @Test
@@ -183,35 +175,21 @@ class MarinerThemeSnapshotTest {
         )
         val snapshot = MarinerThemeSnapshot.from(malformed)
         assertEquals("light", snapshot.colorScheme)
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["background"],
-            snapshot.tokens["background"]
+        snapshot.assertLightDefaults(
+            "background",
+            "text-foam",
+            "text-muted",
+            "surface-container",
+            "accent-sea-glass"
         )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["text-foam"],
-            snapshot.tokens["text-foam"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["text-muted"],
-            snapshot.tokens["text-muted"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["surface-container"],
-            snapshot.tokens["surface-container"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["accent-sea-glass"],
-            snapshot.tokens["accent-sea-glass"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["accent-sea-glass"],
-            snapshot.tokens["outline"]
-        )
-        assertEquals(
-            MarinerThemeSnapshot.lightTokens["accent-sea-glass"],
-            snapshot.tokens["outline-variant"]
-        )
-        assertTrue((snapshot.contrastRatio("text-foam", "background") ?: 0.0) >= 4.5)
+        for (key in listOf("outline", "outline-variant")) {
+            assertEquals(
+                key,
+                MarinerThemeSnapshot.lightTokens["accent-sea-glass"],
+                snapshot.tokens[key]
+            )
+        }
+        snapshot.assertTextContrast("text-foam", "background")
 
         val unknownScheme = MarinerThemeSnapshot(
             id = "unknown",
@@ -262,5 +240,14 @@ class MarinerThemeSnapshotTest {
         assertEquals("large", snapshot.layout.typeScale)
         assertFalse(snapshot.capabilities.showRatingText)
         assertFalse(snapshot.showRatingText)
+    }
+
+    private fun MarinerThemeSnapshot.assertLightDefaults(vararg keys: String) {
+        for (key in keys) assertEquals(key, MarinerThemeSnapshot.lightTokens[key], tokens[key])
+    }
+
+    private fun MarinerThemeSnapshot.assertTextContrast(text: String, surface: String) {
+        val ratio = contrastRatio(text, surface) ?: 0.0
+        assertTrue("$id $text on $surface contrast $ratio should be at least 4.5", ratio >= 4.5)
     }
 }

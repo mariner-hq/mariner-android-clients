@@ -100,6 +100,7 @@ case "$SCOPE" in
             has_change "core/" && HAS_CORE=1
             has_change "build-logic/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "gradle/" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
+            has_change "gradle.properties" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "build.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "settings.gradle.kts" && { HAS_CORE=1; HAS_MOBILE=1; HAS_TV=1; }
             has_change "localization/" && { HAS_MOBILE=1; HAS_TV=1; }
@@ -148,8 +149,15 @@ fi
 
 echo "=== Mariner Android verification ==="
 printf 'Gates: %s\n' "${gates[*]}"
+started=$SECONDS
 for gate in "${gates[@]}"; do
     echo "--- $gate"
-    bash "scripts/verify/$gate.sh"
+    gate_started=$SECONDS
+    status=0
+    bash "scripts/verify/$gate.sh" || status=$?
+    printf 'Time: %s %ds (total %ds)\n' "$gate" "$((SECONDS - gate_started))" "$((SECONDS - started))"
+    if [ "$status" -ne 0 ]; then
+        exit "$status"
+    fi
 done
 echo "Verification passed"

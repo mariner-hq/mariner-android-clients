@@ -1,7 +1,6 @@
 package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.api.DownloadRequest
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.DownloadWorkQueue
 import blue.mariner.mariner.core.offline.OfflineDeleteOutcome
@@ -13,11 +12,11 @@ import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
 import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
 
 /**
  * Production download gateway combining the authenticated core:api downloads
@@ -43,19 +42,19 @@ class SessionOfflineDownloadsGateway(
     override suspend fun syncServerDownloads(session: Session): OfflineSyncOutcome {
         val key = OfflineAccountIdentity.from(session)
             ?: return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        if (!isActive(key)) return syncUnauthorized()
+        val fence = sessionGateway.downloadFence(key) ?: return syncUnauthorized()
         if (repository.isPurgePending(key.serverKey, key.accountId)) {
             return OfflineSyncOutcome.Success(emptySyncResult())
         }
-        val client = activeClient(key) ?: return syncUnauthorized()
+        val client = sessionGateway.downloadClient(fence) ?: return syncUnauthorized()
         val responses = try {
             client.downloads()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            return OfflineSyncOutcome.Failure(handleApiFailure(error))
+            return OfflineSyncOutcome.Failure(sessionGateway.downloadFailure(fence, error))
         }
-        if (!isActive(key)) return syncUnauthorized()
+        if (sessionGateway.currentSignOutFence() != fence) return syncUnauthorized()
         if (repository.isPurgePending(key.serverKey, key.accountId)) {
             return OfflineSyncOutcome.Success(emptySyncResult())
         }
@@ -73,16 +72,16 @@ class SessionOfflineDownloadsGateway(
     ): OfflineDownloadOptionsOutcome {
         val key = OfflineAccountIdentity.from(session)
             ?: return optionsFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        val client = activeClient(key)
-            ?: return OfflineDownloadOptionsOutcome.Failure(
-                OfflineDownloadFailure.Api(MarinerError.Unauthorized())
-            )
+        val fence = sessionGateway.downloadFence(key) ?: return optionsUnauthorized()
+        val client = sessionGateway.downloadClient(fence) ?: return optionsUnauthorized()
         return try {
-            OfflineDownloadOptionsOutcome.Success(client.downloadOptions(itemId))
+            val options = client.downloadOptions(itemId)
+            if (sessionGateway.currentSignOutFence() != fence) return optionsUnauthorized()
+            OfflineDownloadOptionsOutcome.Success(options)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            OfflineDownloadOptionsOutcome.Failure(handleApiFailure(error))
+            OfflineDownloadOptionsOutcome.Failure(sessionGateway.downloadFailure(fence, error))
         }
     }
 
@@ -123,7 +122,8 @@ class SessionOfflineDownloadsGateway(
     ): OfflineDeleteDownloadOutcome {
         val key = OfflineAccountIdentity.from(session)
             ?: return deleteFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-        if (!isActive(key)) {
+        val fence = sessionGateway.downloadFence(key)
+        if (fence == null) {
             return OfflineDeleteDownloadOutcome.Failure(
                 OfflineDownloadFailure.Api(MarinerError.Unauthorized())
             )
@@ -140,12 +140,9 @@ class SessionOfflineDownloadsGateway(
                 OfflineDeleteOutcome(deleted = true, pending = false)
             )
         }
-        val outcome = coordinator.deleteDownload(
-            key.serverKey,
-            key.accountId,
-            itemId,
-            effectiveId
-        )
+        val outcome = withContext(DownloadCleanupOwner(fence)) {
+            coordinator.deleteDownload(key.serverKey, key.accountId, itemId, effectiveId)
+        }
         return OfflineDeleteDownloadOutcome.Success(outcome)
     }
 
@@ -220,8 +217,8 @@ class SessionOfflineDownloadsGateway(
     override suspend fun retryPendingDeletions(session: Session): OfflineRetrySummary {
         val key = OfflineAccountIdentity.from(session)
             ?: return OfflineRetrySummary(0, 0)
-        if (!isActive(key)) return OfflineRetrySummary(0, 0)
-        return coordinator.retryPendingDeletions()
+        val fence = sessionGateway.downloadFence(key) ?: return OfflineRetrySummary(0, 0)
+        return withContext(DownloadCleanupOwner(fence)) { coordinator.retryPendingDeletions() }
     }
 
     override suspend fun signOutPurge(session: Session): OfflinePurgeOutcome {
@@ -236,21 +233,9 @@ class SessionOfflineDownloadsGateway(
         key.accountId
     )
 
-    private fun activeClient(key: OfflineAccountKey): MarinerApiClient? =
-        if (isActive(key)) sessionGateway.authenticatedClient() else null
-
-    private suspend fun handleApiFailure(error: MarinerError): OfflineDownloadFailure {
-        if (error is MarinerError.Unauthorized) {
-            try {
-                sessionGateway.handleUnauthorized()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: SessionStorageException) {
-                // The store clears in-memory state before surfacing this error.
-            }
-        }
-        return OfflineDownloadFailure.Api(error)
-    }
+    private fun optionsUnauthorized() = OfflineDownloadOptionsOutcome.Failure(
+        OfflineDownloadFailure.Api(MarinerError.Unauthorized())
+    )
 
     private fun emptySyncResult(): OfflineSyncResult = OfflineSyncResult(
         upserted = 0,

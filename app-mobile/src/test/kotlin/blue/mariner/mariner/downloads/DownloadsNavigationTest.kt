@@ -25,13 +25,12 @@ import blue.mariner.mariner.discovery.ItemDetailViewModel
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.sampleItemDetail
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeScreen
 import blue.mariner.mariner.home.HomeState
 import blue.mariner.mariner.home.HomeUiState
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
-import kotlinx.coroutines.flow.emptyFlow
+import blue.mariner.mariner.navigation.PrimaryDestination
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,9 +53,9 @@ class DownloadsNavigationViewModelTest {
         first.navigate(DiscoveryDestination.DownloadOptions("item 1/ä", "My | Title: 2"))
 
         val restored = DiscoveryNavigationViewModel(session, savedState)
+        assertEquals(PrimaryDestination.Downloads, restored.uiState.value.selected)
         assertEquals(
             listOf(
-                DiscoveryDestination.Home,
                 DiscoveryDestination.Downloads,
                 DiscoveryDestination.DownloadOptions("item 1/ä", "My | Title: 2")
             ),
@@ -65,11 +64,54 @@ class DownloadsNavigationViewModelTest {
         assertTrue(restored.back())
         assertEquals(DiscoveryDestination.Downloads, restored.uiState.value.current)
         assertTrue(restored.back())
+        assertEquals(PrimaryDestination.Home, restored.uiState.value.selected)
         assertEquals(DiscoveryDestination.Home, restored.uiState.value.current)
 
         restored.navigate(DiscoveryDestination.Downloads)
         session.sessionState.value = null
         restored.uiState.awaitState { it.backStack == listOf(DiscoveryDestination.Home) }
+    }
+
+    @Test
+    fun `downloads stack survives tab switches and clears on sign out`() = runTest {
+        val savedState = SavedStateHandle()
+        val session = FakeSessionGateway()
+        val navigation = DiscoveryNavigationViewModel(session, savedState)
+        val options = DiscoveryDestination.DownloadOptions("item-1", "Arrival")
+        navigation.navigate(DiscoveryDestination.Downloads)
+        navigation.navigate(options)
+
+        navigation.selectTab(PrimaryDestination.Search)
+        assertEquals(PrimaryDestination.Search, navigation.uiState.value.selected)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(
+            listOf(DiscoveryDestination.Downloads, options),
+            navigation.uiState.value.backStack
+        )
+        assertEquals(options, navigation.uiState.value.current)
+        assertTrue(navigation.back())
+        assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
+
+        navigation.selectTab(PrimaryDestination.Library)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
+
+        navigation.navigate(options)
+        navigation.selectTab(PrimaryDestination.Downloads)
+        assertEquals(
+            "reselecting the active Downloads tab pops it to root",
+            listOf(DiscoveryDestination.Downloads),
+            navigation.uiState.value.backStack
+        )
+
+        navigation.navigate(options)
+        session.sessionState.value = null
+        navigation.uiState.awaitState {
+            it.selected == PrimaryDestination.Home &&
+                it.current == DiscoveryDestination.Home &&
+                it.stackFor(PrimaryDestination.Downloads) ==
+                listOf(DiscoveryDestination.Downloads)
+        }
     }
 
     @Test
@@ -101,34 +143,16 @@ class DownloadsNavigationTest {
         val session = FakeSessionGateway()
         val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
         val gateway = FakeOfflineDownloadsGateway()
-        val downloadsViewModel = DownloadsViewModel(
-            sessionGateway = session,
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                DownloadsNavigationHarness(
-                    navigation = navigation,
-                    downloadsViewModel = downloadsViewModel
-                )
-            }
-        }
+        showNavigation(navigation, downloadsViewModel(gateway, session))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
-        ).performClick()
+        ).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
         composeRule.onNodeWithText(context.getString(R.string.downloads_title))
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
-            .performClick()
-        composeRule.waitForIdle()
+        pressBack()
         assertEquals(DiscoveryDestination.Home, navigation.uiState.value.current)
     }
 
@@ -156,25 +180,12 @@ class DownloadsNavigationTest {
             contentMapper = DownloadsContentMapper(context),
             errorMessages = MarinerErrorMessages(context)
         )
-        val downloadsViewModel = DownloadsViewModel(
-            sessionGateway = session,
-            downloadsGateway = gateway,
-            contentMapper = DownloadsContentMapper(context),
-            errorMessages = MarinerErrorMessages(context),
-            refreshTicker = DownloadsRefreshTicker { emptyFlow() },
-            invalidations = blue.mariner.mariner.realtime.ViewerInvalidationBus(),
-            context = context
+        showNavigation(
+            navigation,
+            downloadsViewModel(gateway, session),
+            itemViewModel,
+            optionsViewModel
         )
-        composeRule.setContent {
-            MarinerTheme {
-                DownloadsNavigationHarness(
-                    navigation = navigation,
-                    downloadsViewModel = downloadsViewModel,
-                    itemViewModel = itemViewModel,
-                    optionsViewModel = optionsViewModel
-                )
-            }
-        }
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodes(
                 androidx.compose.ui.test.hasText("Arrival")
@@ -205,34 +216,53 @@ class DownloadsNavigationTest {
         ).performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(DiscoveryDestination.Downloads, navigation.uiState.value.current)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
-            .performClick()
-        composeRule.waitForIdle()
+        pressBack()
         assertEquals(
             DiscoveryDestination.DownloadOptions("item-1", "Arrival"),
             navigation.uiState.value.current
         )
+        pressBack()
+        assertEquals(DiscoveryDestination.ItemDetail("item-1"), navigation.uiState.value.current)
+    }
+
+    private fun pressBack() {
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .performClick()
         composeRule.waitForIdle()
-        assertEquals(DiscoveryDestination.ItemDetail("item-1"), navigation.uiState.value.current)
+    }
+
+    private fun showNavigation(
+        navigation: DiscoveryNavigationViewModel,
+        downloadsViewModel: DownloadsViewModel,
+        itemViewModel: ItemDetailViewModel? = null,
+        optionsViewModel: DownloadOptionsViewModel? = null
+    ) {
+        composeRule.setContent {
+            MarinerTheme {
+                DownloadsNavigationHarness(
+                    navigation,
+                    downloadsViewModel,
+                    itemViewModel,
+                    optionsViewModel
+                )
+            }
+        }
     }
 
     @Composable
     private fun DownloadsNavigationHarness(
         navigation: DiscoveryNavigationViewModel,
         downloadsViewModel: DownloadsViewModel,
-        itemViewModel: ItemDetailViewModel? = null,
-        optionsViewModel: DownloadOptionsViewModel? = null
+        itemViewModel: ItemDetailViewModel?,
+        optionsViewModel: DownloadOptionsViewModel?
     ) {
         val state by navigation.uiState.collectAsStateWithLifecycle()
         when (val destination = state.current) {
             DiscoveryDestination.Home -> HomeScreen(
                 state = HomeUiState(
                     displayName = "Alex",
-                    state = HomeState.Loaded(HomeContent(hasLibraries = true))
+                    state = HomeState.Error(context.getString(R.string.errors_offline))
                 ),
-                onSignOut = {},
                 onRetry = {},
                 onRefresh = {},
                 onOpenDownloads = { navigation.navigate(DiscoveryDestination.Downloads) }

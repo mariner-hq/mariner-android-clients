@@ -1,17 +1,17 @@
 package blue.mariner.mariner.account
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,63 +33,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerImageRendition
+import blue.mariner.mariner.core.design.MarinerAccountAvatar
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
-
-/** Remote avatar with an initials/Port Light placeholder for missing art or errors. */
-@Composable
-internal fun AccountAvatarImage(
-    initials: String,
-    avatarKey: String?,
-    modifier: Modifier = Modifier
-) {
-    val path = AvatarCatalog.pathFor(avatarKey)
-    Surface(
-        modifier = modifier.clip(CircleShape),
-        shape = CircleShape,
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (path != null) {
-                MarinerRemoteImage(
-                    path = path,
-                    contentDescription = null,
-                    rendition = MarinerImageRendition.Avatar,
-                    modifier = Modifier.fillMaxSize(),
-                    placeholder = { AvatarFallback(initials = initials) }
-                )
-            } else {
-                AvatarFallback(initials = initials)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AvatarFallback(initials: String) {
-    if (initials.isNotBlank()) {
-        Text(
-            text = initials,
-            style = MaterialTheme.typography.titleLarge,
-            color = MarinerPalette.PortLight,
-            textAlign = TextAlign.Center
-        )
-    } else {
-        PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-            contentDescription = null
-        )
-    }
-}
 
 /** Built-in avatar grid with initials fallback matching the shipped Web/Apple artwork. */
 @Composable
@@ -123,32 +72,42 @@ internal fun AccountAvatarPickerDialog(
                     .padding(MarinerSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
-                Text(
-                    text = stringResource(R.string.account_avatarTitle),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.TextFoam,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = stringResource(R.string.account_avatarHint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-                if (busy) {
-                    AccountLoadingRow(text = loadingLabel, description = loadingLabel)
+                val grid = rememberLazyGridState()
+                LaunchedEffect(busy, error) {
+                    if (busy || error != null) grid.scrollToItem(0)
                 }
-                error?.let { AccountStatusText(text = it, isError = true) }
                 LazyVerticalGrid(
+                    state = grid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .selectableGroup(),
                     columns = GridCells.Adaptive(
-                        minSize = MarinerSpacing.minTouchTarget * 1.35f
+                        minSize = MarinerSpacing.minTouchTarget *
+                            if (useStackedAccountLayout()) 2.5f else 1.35f
                     ),
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                            Text(
+                                text = stringResource(R.string.account_avatarTitle),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MarinerPalette.TextFoam,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            Text(
+                                text = stringResource(R.string.account_avatarHint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MarinerPalette.OnSurfaceVariant
+                            )
+                            if (busy) {
+                                AccountLoadingRow(text = loadingLabel, description = loadingLabel)
+                            }
+                            error?.let { AccountStatusText(text = it, isError = true) }
+                        }
+                    }
                     item(key = CLEAR_AVATAR_KEY) {
                         AvatarChoice(
                             label = stringResource(R.string.account_avatarUseInitials),
@@ -157,7 +116,7 @@ internal fun AccountAvatarPickerDialog(
                             enabled = !busy,
                             onClick = { onSelect(null) }
                         ) {
-                            AccountAvatarImage(
+                            MarinerAccountAvatar(
                                 initials = initials,
                                 avatarKey = null,
                                 modifier = Modifier.size(MarinerSpacing.minTouchTarget)
@@ -173,7 +132,7 @@ internal fun AccountAvatarPickerDialog(
                             enabled = !busy,
                             onClick = { onSelect(key) }
                         ) {
-                            AccountAvatarImage(
+                            MarinerAccountAvatar(
                                 initials = initials,
                                 avatarKey = key,
                                 modifier = Modifier.size(MarinerSpacing.minTouchTarget)

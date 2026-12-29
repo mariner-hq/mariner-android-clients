@@ -2,7 +2,6 @@ package blue.mariner.mariner.core.api
 
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,10 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadMediaRequestTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
-
     @Test
     fun `download file request resolves scoped headers and range streaming`() {
         MockWebServer().use { server ->
@@ -29,16 +24,14 @@ class DownloadMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val request = resolver.downloadFileRequest("download/1")
 
             assertEquals(
                 server.url("/mariner/api/v1/downloads/download%2F1/file").toString(),
                 request.urlString
             )
-            assertEquals("Bearer session-token", request.header("Authorization"))
-            assertEquals("device-token", request.header("X-Mariner-Device"))
-            assertEquals("fr-CA", request.header("Accept-Language"))
+            request.assertScopedHeaders()
 
             resolver.mediaHttpClient().newCall(
                 requestBuilder(request).header("Range", "bytes=0-7").build()
@@ -57,9 +50,7 @@ class DownloadMediaRequestTest {
             val recorded = server.takeRequest()
             assertEquals("/mariner/api/v1/downloads/download%2F1/file", recorded.target)
             assertEquals("bytes=0-7", recorded.headers["Range"])
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            recorded.assertScopedHeaders()
         }
     }
 
@@ -77,16 +68,14 @@ class DownloadMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val request = resolver.originalDownloadRequest("item/1")
 
             assertEquals(
                 server.url("/mariner/api/v1/items/item%2F1/download/original").toString(),
                 request.urlString
             )
-            assertEquals("Bearer session-token", request.header("Authorization"))
-            assertEquals("device-token", request.header("X-Mariner-Device"))
-            assertEquals("fr-CA", request.header("Accept-Language"))
+            request.assertScopedHeaders()
 
             resolver.mediaHttpClient().newCall(requestBuilder(request).build())
                 .execute()
@@ -103,9 +92,7 @@ class DownloadMediaRequestTest {
 
             val recorded = server.takeRequest()
             assertEquals("/mariner/api/v1/items/item%2F1/download/original", recorded.target)
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            recorded.assertScopedHeaders()
         }
     }
 
@@ -120,7 +107,7 @@ class DownloadMediaRequestTest {
                     .build()
             )
             server.start()
-            val resolver = resolver(server.url("/").toString())
+            val resolver = mediaResolver(server.url("/").toString())
             val request = resolver.downloadFileRequest("download-1")
 
             resolver.mediaHttpClient().newCall(requestBuilder(request).build())
@@ -141,7 +128,7 @@ class DownloadMediaRequestTest {
 
     @Test
     fun `download media requests redact header values from text`() {
-        val resolver = resolver("https://media.example.com/mariner/")
+        val resolver = mediaResolver("https://media.example.com/mariner/")
         val fileRequest = resolver.downloadFileRequest("download-1")
         val originalRequest = resolver.originalDownloadRequest("item-1")
 
@@ -175,7 +162,7 @@ class DownloadMediaRequestTest {
                         .body("copy")
                         .build()
                 )
-                val resolver = resolver(allowed.url("/mariner/").toString())
+                val resolver = mediaResolver(allowed.url("/mariner/").toString())
                 val request = resolver.downloadFileRequest("download-1")
 
                 resolver.mediaHttpClient().newCall(requestBuilder(request).build())
@@ -184,14 +171,10 @@ class DownloadMediaRequestTest {
 
                 val first = allowed.takeRequest()
                 assertEquals("/mariner/api/v1/downloads/download-1/file", first.target)
-                assertEquals("Bearer session-token", first.headers["Authorization"])
-                assertEquals("device-token", first.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", first.headers["Accept-Language"])
+                first.assertScopedHeaders()
                 val second = other.takeRequest()
                 assertEquals("/copy.mp4", second.target)
-                assertNull(second.headers["Authorization"])
-                assertNull(second.headers["X-Mariner-Device"])
-                assertNull(second.headers["Accept-Language"])
+                second.assertNoScopedHeaders()
 
                 val crossOrigin = resolver.resolve(other.url("/downloads/d/file").toString())
                 val outOfMount = resolver.resolve(
@@ -225,7 +208,7 @@ class DownloadMediaRequestTest {
                     .body("copy")
                     .build()
             )
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val request = resolver.originalDownloadRequest("item-1")
 
             resolver.mediaHttpClient().newCall(requestBuilder(request).build())
@@ -237,9 +220,7 @@ class DownloadMediaRequestTest {
             assertEquals("Bearer session-token", first.headers["Authorization"])
             val second = server.takeRequest()
             assertEquals("/other/copy.mp4", second.target)
-            assertNull(second.headers["Authorization"])
-            assertNull(second.headers["X-Mariner-Device"])
-            assertNull(second.headers["Accept-Language"])
+            second.assertNoScopedHeaders()
         }
     }
 
@@ -249,7 +230,7 @@ class DownloadMediaRequestTest {
             server.start()
             val client = MarinerApiClient(
                 server.url("/mariner/").toString(),
-                credentials = credentials,
+                credentials = sessionCredentials,
                 languageProvider = { "ar-SA" }
             )
 
@@ -270,7 +251,7 @@ class DownloadMediaRequestTest {
             assertEquals("Bearer session-token", originalRequest.header("Authorization"))
         }
 
-        val resolver = resolver("https://media.example.com/mariner/")
+        val resolver = mediaResolver("https://media.example.com/mariner/")
         listOf("", "..", "../secret", "a\\b", "a%2Fb").forEach { unsafe ->
             listOf(
                 runCatching { resolver.downloadFileRequest(unsafe) }.exceptionOrNull(),
@@ -282,17 +263,5 @@ class DownloadMediaRequestTest {
                 )
             }
         }
-    }
-
-    private fun resolver(baseUrl: String): MediaRequestResolver = MediaRequestResolver(
-        baseUrl = baseUrl,
-        credentials = credentials,
-        languageProvider = { "fr-CA" }
-    )
-
-    private fun requestBuilder(request: MediaRequest): Request.Builder {
-        val builder = Request.Builder().url(request.url).get()
-        request.headers.forEach { (name, value) -> builder.header(name, value) }
-        return builder
     }
 }

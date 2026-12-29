@@ -1,26 +1,17 @@
 package blue.mariner.mariner.core.api
 
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarinerApiClientTest {
-    private val json = Json { ignoreUnknownKeys = true }
-
     @Test
     fun `login sends the request shape and parses auth plus device cookie`() = runTest {
         MockWebServer().use { server ->
@@ -37,16 +28,14 @@ class MarinerApiClientTest {
 
             val result = client.login("alex", "super-secret")
 
-            val request = server.takeRequest()
-            assertEquals("POST", request.method)
-            assertEquals("/api/v1/auth/login", request.target)
+            val request = server.expectRequest("POST", "/api/v1/auth/login")
             assertEquals(
                 "application/json",
                 request.headers["Content-Type"]?.substringBefore(';')
             )
             assertNull(request.headers["Authorization"])
             assertNull(request.headers["X-Mariner-Device"])
-            val body = json.parseToJsonElement(checkNotNull(request.body).utf8()).jsonObject
+            val body = request.jsonBody()
             assertEquals("alex", body.getValue("username").jsonPrimitive.content)
             assertEquals("super-secret", body.getValue("password").jsonPrimitive.content)
             assertEquals("session-token", result.auth.token)
@@ -56,76 +45,56 @@ class MarinerApiClientTest {
     }
 
     @Test
-    fun `me sends bearer and device headers and decodes the user`() = runTest {
-        MockWebServer().use { server ->
+    fun `me sends bearer and device headers and decodes the user`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(jsonResponse(200, userJson))
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
 
             val user = client.me()
 
-            val request = server.takeRequest()
-            assertEquals("GET", request.method)
-            assertEquals("/api/v1/auth/me", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
+            val request = server.expectRequest("GET", "/api/v1/auth/me")
+            request.assertAuthenticated()
             assertEquals("user-1", user.id)
             assertEquals("alex", user.username)
             assertEquals("Alex", user.displayName)
             assertTrue(user.isAdmin)
             assertEquals("standard", user.profile.kind)
         }
+
+    @Test
+    fun `home sends scoped credentials and decodes every rail`() = apiTest(::defaultLocaleClient) {
+        server.enqueue(jsonResponse(200, homeJson))
+
+        val home = client.home()
+
+        val request = server.expectRequest("GET", "/api/v1/home")
+        request.assertAuthenticated()
+        assertEquals(1, home.libraries.size)
+        assertEquals("Movies", home.libraries.single().name)
+        assertEquals(1, home.featured.size)
+        assertEquals("movie", home.featured.single().kind)
+        assertEquals(1, home.continueWatching.size)
+        assertEquals(120.5, home.continueWatching.single().positionSeconds ?: 0.0, 0.0)
+        assertEquals(1, home.upNext.size)
+        assertEquals("Sample Show", home.upNext.single().showTitle)
+        assertEquals(1, home.favorites.size)
+        assertEquals(1, home.recentlyAdded.size)
+        assertEquals("Movies", home.recentlyAdded.single().library.name)
     }
 
     @Test
-    fun `home sends scoped credentials and decodes every rail`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(jsonResponse(200, homeJson))
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
+    fun `logout posts once with scoped credentials`() = apiTest(::defaultLocaleClient) {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .body("""{"status":"logged_out"}""")
+                .build()
+        )
 
-            val home = client.home()
+        client.logout()
 
-            val request = server.takeRequest()
-            assertEquals("GET", request.method)
-            assertEquals("/api/v1/home", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
-            assertEquals(1, home.libraries.size)
-            assertEquals("Movies", home.libraries.single().name)
-            assertEquals(1, home.featured.size)
-            assertEquals("movie", home.featured.single().kind)
-            assertEquals(1, home.continueWatching.size)
-            assertEquals(120.5, home.continueWatching.single().positionSeconds ?: 0.0, 0.0)
-            assertEquals(1, home.upNext.size)
-            assertEquals("Sample Show", home.upNext.single().showTitle)
-            assertEquals(1, home.favorites.size)
-            assertEquals(1, home.recentlyAdded.size)
-            assertEquals("Movies", home.recentlyAdded.single().library.name)
-        }
-    }
-
-    @Test
-    fun `logout posts once with scoped credentials`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .body("""{"status":"logged_out"}""")
-                    .build()
-            )
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
-
-            client.logout()
-
-            val request = server.takeRequest()
-            assertEquals("POST", request.method)
-            assertEquals("/api/v1/auth/logout", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
-            assertEquals(1, server.requestCount)
-        }
+        val request = server.expectRequest("POST", "/api/v1/auth/logout")
+        request.assertAuthenticated()
+        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -142,8 +111,7 @@ class MarinerApiClientTest {
 
             val request = server.takeRequest()
             assertEquals("/mariner/api/v1/auth/me", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
+            request.assertAuthenticated()
         }
     }
 
@@ -160,13 +128,12 @@ class MarinerApiClientTest {
                         .build()
                 )
                 other.enqueue(jsonResponse(200, userJson))
-                val client = client(allowed, credentials = sessionCredentials)
+                val client = defaultLocaleClient(allowed)
 
                 val user = client.me()
 
                 val first = allowed.takeRequest()
-                assertEquals("Bearer session-token", first.headers["Authorization"])
-                assertEquals("device-token", first.headers["X-Mariner-Device"])
+                first.assertAuthenticated()
                 val second = other.takeRequest()
                 assertNull(second.headers["Authorization"])
                 assertNull(second.headers["X-Mariner-Device"])
@@ -197,28 +164,20 @@ class MarinerApiClientTest {
     }
 
     @Test
-    fun `session 401 responses map to Unauthorized for me home and logout`() = runTest {
-        MockWebServer().use { server ->
+    fun `session 401 responses map to Unauthorized for me home and logout`() =
+        apiTest(::defaultLocaleClient) {
             repeat(3) {
-                server.enqueue(
-                    jsonResponse(
-                        401,
-                        """{"code":"unauthorized","message":"authentication required"}"""
-                    )
-                )
+                server.enqueue(unauthorizedResponse())
             }
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
 
             assertUnauthorized { client.me() }
             assertUnauthorized { client.home() }
             assertUnauthorized { client.logout() }
         }
-    }
 
     @Test
-    fun `server errors decode the error body message and tolerate missing bodies`() = runTest {
-        MockWebServer().use { server ->
+    fun `server errors decode the error body message and tolerate missing bodies`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(
                 jsonResponse(
                     500,
@@ -231,8 +190,6 @@ class MarinerApiClientTest {
                     .body("upstream unavailable")
                     .build()
             )
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
 
             val withBody = runCatching { client.home() }.exceptionOrNull()
             assertEquals(
@@ -242,24 +199,19 @@ class MarinerApiClientTest {
             val withoutJson = runCatching { client.home() }.exceptionOrNull()
             assertEquals(MarinerError.Server(503, null, null), withoutJson)
         }
-    }
 
     @Test
-    fun `invalid response JSON maps to Decoding`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .body("not-json")
-                    .build()
-            )
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
+    fun `invalid response JSON maps to Decoding`() = apiTest(::defaultLocaleClient) {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .body("not-json")
+                .build()
+        )
 
-            val error = runCatching { client.me() }.exceptionOrNull()
+        val error = runCatching { client.me() }.exceptionOrNull()
 
-            assertTrue(error is MarinerError.Decoding)
-        }
+        assertTrue(error is MarinerError.Decoding)
     }
 
     @Test
@@ -378,8 +330,8 @@ class MarinerApiClientTest {
     }
 
     @Test
-    fun `cancellation is preserved instead of mapping to a network error`() = runTest {
-        MockWebServer().use { server ->
+    fun `cancellation is preserved instead of mapping to a network error`() =
+        apiTest(::defaultLocaleClient) {
             server.enqueue(
                 MockResponse.Builder()
                     .code(200)
@@ -387,52 +339,8 @@ class MarinerApiClientTest {
                     .headersDelay(5, TimeUnit.SECONDS)
                     .build()
             )
-            server.start()
-            val client = client(server, credentials = sessionCredentials)
-            val deferred = async(Dispatchers.IO) { client.home() }
-            val request = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertNotNull(request)
-            deferred.cancel()
-
-            val error = try {
-                deferred.await()
-                null
-            } catch (cancellation: CancellationException) {
-                cancellation
-            }
-
-            assertTrue(error is CancellationException)
+            assertCancelledInFlight { client.home() }
         }
-    }
-
-    private suspend fun assertUnauthorized(block: suspend () -> Unit) {
-        val error = runCatching { block() }.exceptionOrNull()
-        assertEquals(MarinerError.Unauthorized(), error)
-    }
-
-    private fun client(
-        server: MockWebServer,
-        credentials: AuthCredentialsProvider = AuthCredentialsProvider { null }
-    ): MarinerApiClient = MarinerApiClient(server.url("/").toString(), credentials = credentials)
-
-    private fun jsonResponse(
-        code: Int,
-        body: String,
-        vararg headers: Pair<String, String>
-    ): MockResponse {
-        val builder = MockResponse.Builder()
-            .code(code)
-            .addHeader("Content-Type", "application/json")
-            .body(body)
-        headers.forEach { (name, value) -> builder.addHeader(name, value) }
-        return builder.build()
-    }
-
-    private val sessionCredentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
 
     private val profileJson =
         """{"id":"profile-1","display_name":"Alex","kind":"standard","avatar_key":"1",""" +

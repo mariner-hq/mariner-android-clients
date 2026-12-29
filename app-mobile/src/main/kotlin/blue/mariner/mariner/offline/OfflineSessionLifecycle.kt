@@ -63,16 +63,10 @@ class OfflineSessionLifecycle(
             return repository.retryPendingDeletions(cleaner = null)
         }
         val key = OfflineAccountIdentity.from(session) ?: return OfflineRetrySummary(0, 0)
-        if (!OfflineAccountIdentity.matches(
-                sessionGateway.session.value,
-                key.serverKey,
-                key.accountId
-            )
-        ) {
-            return OfflineRetrySummary(0, 0)
-        }
+        val fence = sessionGateway.downloadFence(key) ?: return OfflineRetrySummary(0, 0)
         downloadsGateway.restoreLocalCatalogue(session)
-        return coordinator.retryPendingDeletions()
+        if (sessionGateway.currentSignOutFence() != fence) return OfflineRetrySummary(0, 0)
+        return downloadsGateway.retryPendingDeletions(session)
     }
 
     private suspend fun activate(session: Session): OfflineSessionActivationOutcome {
@@ -91,12 +85,8 @@ class OfflineSessionLifecycle(
             queue.cancelAccount(previous.serverKey, previous.accountId)
         }
         lastAccount = key
-        if (!OfflineAccountIdentity.matches(
-                sessionGateway.session.value,
-                key.serverKey,
-                key.accountId
-            )
-        ) {
+        val fence = sessionGateway.downloadFence(key)
+        if (fence == null) {
             return OfflineSessionActivationOutcome(
                 restore = null,
                 retry = OfflineRetrySummary(0, 0),
@@ -106,8 +96,11 @@ class OfflineSessionLifecycle(
             )
         }
         val restored = downloadsGateway.restoreLocalCatalogue(session)
+        if (sessionGateway.currentSignOutFence() != fence) {
+            return OfflineSessionActivationOutcome(restored, OfflineRetrySummary(0, 0), null)
+        }
         val retry = downloadsGateway.retryPendingDeletions(session)
-        val sync = if (restored.pendingPurge) {
+        val sync = if (restored.pendingPurge || sessionGateway.currentSignOutFence() != fence) {
             null
         } else {
             downloadsGateway.syncServerDownloads(session)

@@ -29,17 +29,27 @@ internal class PlaybackAttemptResolver(
     private val gateway: PlaybackGateway,
     private val capabilities: PlaybackCapabilities
 ) {
-    suspend fun resolveFresh(
+    suspend fun resolve(
         itemId: String,
-        startAtZero: Boolean = false,
-        fixedStartMs: Long? = null,
-        preferences: PlaybackPreferences = PlaybackPreferences(),
+        fixedStartMs: Long?,
+        preferences: PlaybackPreferences,
+        isCurrent: () -> Boolean
+    ): ResolvedPlayback? {
+        val local = resolveLocal(itemId, fixedStartMs, preferences, isCurrent)
+        if (local != null || !isCurrent()) return local
+        return resolveFresh(itemId, fixedStartMs, preferences, isCurrent)
+    }
+
+    private suspend fun resolveFresh(
+        itemId: String,
+        fixedStartMs: Long?,
+        preferences: PlaybackPreferences,
         isCurrent: () -> Boolean
     ): ResolvedPlayback? {
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val mappedProbe = info.toPlaybackProbeSummary()
-        val savedState = if (startAtZero || fixedStartMs != null) {
+        val savedState = if (fixedStartMs != null) {
             null
         } else {
             gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
@@ -49,7 +59,6 @@ internal class PlaybackAttemptResolver(
             ?.takeIf { it.isFinite() && it > 0.0 }
             ?: savedState?.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
         val resume = resolveStart(
-            startAtZero = startAtZero,
             fixedStartMs = fixedStartMs,
             savedPositionSeconds = savedState?.positionSeconds ?: 0.0,
             savedCompleted = savedState?.completed ?: false,
@@ -72,11 +81,10 @@ internal class PlaybackAttemptResolver(
      * storage only so starting or resuming a local copy makes zero network
      * calls. Rejected expired or missing copies are reconciled for cleanup.
      */
-    suspend fun resolveLocal(
+    private suspend fun resolveLocal(
         itemId: String,
-        startAtZero: Boolean = false,
-        fixedStartMs: Long? = null,
-        preferences: PlaybackPreferences = PlaybackPreferences(),
+        fixedStartMs: Long?,
+        preferences: PlaybackPreferences,
         isCurrent: () -> Boolean
     ): ResolvedPlayback? {
         val copy = try {
@@ -93,7 +101,7 @@ internal class PlaybackAttemptResolver(
             return null
         }
         if (!isCurrent()) return null
-        val savedState = if (startAtZero || fixedStartMs != null) {
+        val savedState = if (fixedStartMs != null) {
             null
         } else {
             localResume(itemId, copy)
@@ -102,7 +110,6 @@ internal class PlaybackAttemptResolver(
         val durationSeconds = savedState?.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
         val resume = resolveStart(
-            startAtZero = startAtZero,
             fixedStartMs = fixedStartMs,
             savedPositionSeconds = savedState?.positionSeconds ?: 0.0,
             savedCompleted = savedState?.completed ?: false,
@@ -137,14 +144,12 @@ internal class PlaybackAttemptResolver(
     )
 
     private fun resolveStart(
-        startAtZero: Boolean,
         fixedStartMs: Long?,
         savedPositionSeconds: Double,
         savedCompleted: Boolean,
         durationSeconds: Double,
         preferences: PlaybackPreferences
     ): StartDecision {
-        if (startAtZero) return StartDecision(startMs = 0L, promptMs = null)
         if (fixedStartMs != null) {
             return StartDecision(startMs = fixedStartMs.coerceAtLeast(0L), promptMs = null)
         }

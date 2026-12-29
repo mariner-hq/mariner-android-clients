@@ -1,24 +1,29 @@
 package blue.mariner.mariner.subtitles
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.playback.FakePlaybackGateway
+import blue.mariner.mariner.playback.PlaybackExpiryFixture
+import blue.mariner.mariner.playback.PlaybackSubtitleCandidate
 import blue.mariner.mariner.playback.awaitCondition
 import blue.mariner.mariner.playback.sampleCandidate
 import blue.mariner.mariner.playback.samplePlaybackSubtitleTrack
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,18 +41,51 @@ class SubtitleManagementViewModelTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun viewModel(
-        gateway: FakePlaybackGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): SubtitleManagementViewModel = SubtitleManagementViewModel(
-        playbackGateway = gateway,
-        sessionGateway = session,
-        errorMessages = MarinerErrorMessages(context)
-    )
+    private val gateway = FakePlaybackGateway()
+    private val session = FakeSessionGateway()
+    private val model by lazy {
+        SubtitleManagementViewModel(gateway, session, MarinerErrorMessages(context))
+    }
+
+    @After
+    fun tearDown() {
+        model.viewModelScope.cancel()
+    }
+
+    private suspend fun loadTracks(): List<SubtitleTrackUi> {
+        model.load("item-1", "Arrival")
+        val loaded = model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        return (loaded.tracks as SubtitleTracksState.Loaded).tracks
+    }
+
+    @Test
+    fun `subtitle expiry waiting at the store cannot clear a same-account replacement`() = runTest {
+        val sessions = PlaybackExpiryFixture()
+        val original = sessions.currentSignOutFence()
+        val subtitles = SubtitleManagementViewModel(
+            gateway,
+            sessions,
+            MarinerErrorMessages(context)
+        )
+        gateway.subtitlesHandler = { throw MarinerError.Unauthorized() }
+        try {
+            subtitles.load("item-1", "Arrival")
+            assertEquals(original, sessions.dispatched.await())
+            sessions.owner.relogin()
+            subtitles.uiState.awaitState { it.itemId.isEmpty() }
+            sessions.release.complete(Unit)
+
+            assertFalse(sessions.expired.await())
+            assertEquals(0, sessions.owner.unauthorizedCalls)
+            assertEquals("user-1", sessions.session.value?.userId)
+        } finally {
+            sessions.release.complete(Unit)
+            subtitles.viewModelScope.cancel()
+        }
+    }
 
     @Test
     fun `load maps tracks metadata availability and supports retry`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(
                 samplePlaybackSubtitleTrack(
@@ -79,12 +117,7 @@ class SubtitleManagementViewModelTest {
                 )
             )
         }
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        val loaded = model.uiState.awaitState {
-            it.tracks is SubtitleTracksState.Loaded
-        }
-        val tracks = (loaded.tracks as SubtitleTracksState.Loaded).tracks
+        val tracks = loadTracks()
         assertEquals(4, tracks.size)
         assertTrue(tracks[0].isDefault)
         assertTrue(tracks[0].forced)
@@ -96,12 +129,11 @@ class SubtitleManagementViewModelTest {
         assertEquals(SubtitleAvailabilityUi.BurnIn, tracks[2].availability)
         assertEquals(SubtitleAvailabilityUi.Unsupported, tracks[3].availability)
         assertEquals(listOf("item-1"), gateway.subtitlesRequests)
-        assertEquals("Arrival", loaded.title)
+        assertEquals("Arrival", model.uiState.value.title)
 
         gateway.subtitlesHandler = { emptyList() }
-        val emptyModel = viewModel(gateway)
-        emptyModel.load("item-2", "Empty")
-        val empty = emptyModel.uiState.awaitState {
+        model.load("item-2", "Empty")
+        val empty = model.uiState.awaitState {
             it.tracks is SubtitleTracksState.Loaded
         }
         assertTrue((empty.tracks as SubtitleTracksState.Loaded).tracks.isEmpty())
@@ -112,17 +144,16 @@ class SubtitleManagementViewModelTest {
             if (attempts == 1) throw MarinerError.Network(IOException("offline"))
             listOf(samplePlaybackSubtitleTrack(id = "en"))
         }
-        val retryModel = viewModel(gateway)
-        retryModel.load("item-3", "Retry")
-        val error = retryModel.uiState.awaitState {
+        model.load("item-3", "Retry")
+        val error = model.uiState.awaitState {
             it.tracks is SubtitleTracksState.Error
         }
         assertEquals(
             context.getString(R.string.errors_offline),
             (error.tracks as SubtitleTracksState.Error).message
         )
-        retryModel.retryTracks()
-        val recovered = retryModel.uiState.awaitState {
+        model.retryTracks()
+        val recovered = model.uiState.awaitState {
             it.tracks is SubtitleTracksState.Loaded
         }
         assertEquals(1, (recovered.tracks as SubtitleTracksState.Loaded).tracks.size)
@@ -130,13 +161,9 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `provider search exposes loading results empty and error states`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val deferred =
-            CompletableDeferred<List<blue.mariner.mariner.playback.PlaybackSubtitleCandidate>>()
+        val deferred = CompletableDeferred<List<PlaybackSubtitleCandidate>>()
         gateway.searchSubtitlesHandler = { deferred.await() }
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
 
         model.search()
         assertEquals(SubtitleSearchState.Loading, model.uiState.value.search)
@@ -164,12 +191,8 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `search unauthorized routes session expiry`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.searchSubtitlesHandler = { throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val model = viewModel(gateway, session)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
         model.search()
         awaitCondition { session.unauthorizedCalls == 1 }
         assertNull(session.session.value)
@@ -178,25 +201,20 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `preview sanitizes webvtt renders empty state and fences stale responses`() = runTest {
-        val gateway = FakePlaybackGateway()
         val candidates = listOf(
             sampleCandidate(providerFileId = "file-1"),
             sampleCandidate(providerFileId = "file-2", title = "French")
         )
         gateway.searchSubtitlesHandler = { candidates }
         val firstPreview = CompletableDeferred<String>()
-        var calls = 0
         gateway.previewSubtitleHandler = { _, request ->
-            calls += 1
             if (request.providerFileId == "file-1") {
-                firstPreview.await()
+                withContext(NonCancellable) { firstPreview.await() }
             } else {
                 "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v>Bonjour</v>\n"
             }
         }
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
         model.search()
         model.uiState.awaitState { it.search is SubtitleSearchState.Loaded }
 
@@ -213,13 +231,12 @@ class SubtitleManagementViewModelTest {
         assertEquals(candidates[1].key, preview.candidateKey)
         assertEquals("Bonjour", preview.text)
         firstPreview.complete("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nStale\n")
-        withContext(Dispatchers.Default) { delay(30L) }
         assertEquals(
             candidates[1].key,
             (model.uiState.value.preview as SubtitlePreviewState.Loaded).candidateKey
         )
         assertEquals("Bonjour", (model.uiState.value.preview as SubtitlePreviewState.Loaded).text)
-        assertEquals(2, calls)
+        assertEquals(2, gateway.previewSubtitleRequests.size)
         val request = gateway.previewSubtitleRequests.first().request
         assertEquals("opensubtitles", request.provider)
         assertEquals("file-1", request.providerFileId)
@@ -241,13 +258,33 @@ class SubtitleManagementViewModelTest {
     }
 
     @Test
-    fun `preview unauthorized routes session expiry`() = runTest {
-        val gateway = FakePlaybackGateway()
-        gateway.previewSubtitleHandler = { _, _ -> throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val model = viewModel(gateway, session)
+    fun `new search discards a late preview and its unauthorized response`() = runTest {
         model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        val candidate = sampleCandidate()
+        gateway.searchSubtitlesHandler = { listOf(candidate) }
+        model.search()
+
+        for (unauthorized in listOf(false, true)) {
+            val response = CompletableDeferred<Unit>()
+            gateway.previewSubtitleHandler = { _, _ ->
+                withContext(NonCancellable) { response.await() }
+                if (unauthorized) throw MarinerError.Unauthorized()
+                "Stale"
+            }
+            model.preview(candidate)
+            assertEquals(SubtitlePreviewState.Loading(candidate.key), model.uiState.value.preview)
+            model.search()
+            response.complete(Unit)
+            assertEquals(SubtitlePreviewState.Closed, model.uiState.value.preview)
+            assertEquals(0, session.unauthorizedCalls)
+            assertEquals(SubtitleSearchState.Loaded(listOf(candidate)), model.uiState.value.search)
+        }
+    }
+
+    @Test
+    fun `preview unauthorized routes session expiry`() = runTest {
+        gateway.previewSubtitleHandler = { _, _ -> throw MarinerError.Unauthorized() }
+        loadTracks()
         model.preview(sampleCandidate())
         awaitCondition { session.unauthorizedCalls == 1 }
         assertNull(session.session.value)
@@ -255,15 +292,11 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `download shows busy error and refreshes tracks on success`() = runTest {
-        val gateway = FakePlaybackGateway()
         val candidate = sampleCandidate()
-        val deferred =
-            CompletableDeferred<blue.mariner.mariner.core.playback.PlaybackSubtitleTrack>()
+        val deferred = CompletableDeferred<PlaybackSubtitleTrack>()
         gateway.downloadSubtitleHandler = { _, _ -> deferred.await() }
-        var trackLoads = 0
         gateway.subtitlesHandler = {
-            trackLoads += 1
-            if (trackLoads == 1) {
+            if (gateway.subtitlesRequests.size == 1) {
                 listOf(samplePlaybackSubtitleTrack(id = "en"))
             } else {
                 listOf(
@@ -276,9 +309,7 @@ class SubtitleManagementViewModelTest {
                 )
             }
         }
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
 
         model.download(candidate)
         assertEquals(candidate.key, model.uiState.value.downloadingCandidateKey)
@@ -304,7 +335,7 @@ class SubtitleManagementViewModelTest {
                 state.downloadingCandidateKey == null
         }
         assertTrue(afterDownload.downloadSucceeded)
-        awaitCondition { trackLoads == 2 }
+        assertEquals(2, gateway.subtitlesRequests.size)
         assertTrue(
             (afterDownload.tracks as SubtitleTracksState.Loaded).tracks.last().downloaded
         )
@@ -321,12 +352,8 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `download unauthorized routes session expiry and clears busy state`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.downloadSubtitleHandler = { _, _ -> throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val model = viewModel(gateway, session)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
         model.download(sampleCandidate())
         awaitCondition { session.unauthorizedCalls == 1 }
         assertNull(session.session.value)
@@ -334,11 +361,8 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `delete requires confirmation and handles busy error and refresh`() = runTest {
-        val gateway = FakePlaybackGateway()
-        var trackLoads = 0
         gateway.subtitlesHandler = {
-            trackLoads += 1
-            if (trackLoads == 1) {
+            if (gateway.subtitlesRequests.size == 1) {
                 listOf(
                     samplePlaybackSubtitleTrack(id = "embedded", source = "embedded"),
                     samplePlaybackSubtitleTrack(id = "downloaded-1", source = "downloaded")
@@ -349,10 +373,7 @@ class SubtitleManagementViewModelTest {
         }
         val gate = CompletableDeferred<Unit>()
         gateway.deleteSubtitleHandler = { _, _ -> gate.await() }
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        val loaded = model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
-        val tracks = (loaded.tracks as SubtitleTracksState.Loaded).tracks
+        val tracks = loadTracks()
 
         model.requestDelete(tracks[0])
         assertNull(model.uiState.value.pendingDeleteTrack)
@@ -403,16 +424,11 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `delete unauthorized routes session expiry`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = {
             listOf(samplePlaybackSubtitleTrack(id = "downloaded-1", source = "downloaded"))
         }
         gateway.deleteSubtitleHandler = { _, _ -> throw MarinerError.Unauthorized() }
-        val session = FakeSessionGateway()
-        val model = viewModel(gateway, session)
-        model.load("item-1", "Arrival")
-        val loaded = model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
-        val track = (loaded.tracks as SubtitleTracksState.Loaded).tracks.single()
+        val track = loadTracks().single()
         model.requestDelete(track)
         model.confirmDelete()
         awaitCondition { session.unauthorizedCalls == 1 }
@@ -420,15 +436,59 @@ class SubtitleManagementViewModelTest {
     }
 
     @Test
-    fun `account switch resets state and cancels in-flight work`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val deferred =
-            CompletableDeferred<List<blue.mariner.mariner.playback.PlaybackSubtitleCandidate>>()
-        gateway.searchSubtitlesHandler = { deferred.await() }
-        val session = FakeSessionGateway()
-        val model = viewModel(gateway, session)
+    fun `download refresh wins over an older track request`() = runTest {
+        val old = CompletableDeferred<List<PlaybackSubtitleTrack>>()
+        gateway.subtitlesHandler = { withContext(NonCancellable) { old.await() } }
         model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        val saved = samplePlaybackSubtitleTrack(id = "new", source = "downloaded")
+        gateway.downloadSubtitleHandler = { _, _ -> saved }
+        gateway.subtitlesHandler = { listOf(saved) }
+        model.download(sampleCandidate())
+        val refreshed = model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        assertEquals(SubtitleTracksState.Loaded(listOf(saved.toTrackUi())), refreshed.tracks)
+        old.complete(emptyList())
+        assertEquals(refreshed, model.uiState.value)
+        assertEquals(listOf("item-1", "item-1"), gateway.subtitlesRequests)
+    }
+
+    @Test
+    fun `late mutation results cannot refresh or expire another account on the same item`() =
+        runTest {
+            val saved = samplePlaybackSubtitleTrack(id = "saved", source = "downloaded")
+            gateway.subtitlesHandler = { listOf(saved) }
+            val track = loadTracks().single()
+            val response = CompletableDeferred<Unit>()
+            gateway.downloadSubtitleHandler = { _, _ ->
+                withContext(NonCancellable) { response.await() }
+                saved
+            }
+            gateway.deleteSubtitleHandler = { _, _ ->
+                withContext(NonCancellable) { response.await() }
+                throw MarinerError.Unauthorized()
+            }
+            model.download(sampleCandidate())
+            model.requestDelete(track)
+            model.confirmDelete()
+            assertNotNull(model.uiState.value.downloadingCandidateKey)
+            assertEquals(track.id, model.uiState.value.deletingTrackId)
+
+            session.sessionState.value = testSession(userId = "user-2", username = "other")
+            assertEquals(SubtitleManagementUiState(), model.uiState.value)
+            gateway.subtitlesHandler = { emptyList() }
+            assertTrue(loadTracks().isEmpty())
+            val current = model.uiState.value
+            response.complete(Unit)
+            assertEquals(current, model.uiState.value)
+            assertEquals(2, gateway.subtitlesRequests.size)
+            assertEquals(0, session.unauthorizedCalls)
+            assertEquals("user-2", session.session.value?.userId)
+        }
+
+    @Test
+    fun `account switch resets state and cancels in-flight work`() = runTest {
+        val deferred = CompletableDeferred<List<PlaybackSubtitleCandidate>>()
+        gateway.searchSubtitlesHandler = { withContext(NonCancellable) { deferred.await() } }
+        loadTracks()
         model.search()
         assertEquals(SubtitleSearchState.Loading, model.uiState.value.search)
 
@@ -436,17 +496,12 @@ class SubtitleManagementViewModelTest {
         val reset = model.uiState.awaitState { it.itemId.isEmpty() }
         assertEquals(SubtitleTracksState.Loading, reset.tracks)
         deferred.complete(listOf(sampleCandidate()))
-        withContext(Dispatchers.Default) { delay(30L) }
         assertEquals(SubtitleSearchState.Idle, model.uiState.value.search)
         assertEquals("", model.uiState.value.title)
     }
 
     @Test
     fun `stale unauthorized after item switch does not expire new item session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val session = FakeSessionGateway()
-        lateinit var model: SubtitleManagementViewModel
-        model = viewModel(gateway, session)
         gateway.subtitlesHandler =
             { itemId -> listOf(samplePlaybackSubtitleTrack(id = "t-$itemId")) }
         gateway.searchSubtitlesHandler = {
@@ -456,7 +511,6 @@ class SubtitleManagementViewModelTest {
         model.load("item-1", "One")
         model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
         model.search()
-        withContext(Dispatchers.Default) { delay(40L) }
         assertEquals(0, session.unauthorizedCalls)
         assertNotNull(session.session.value)
         assertEquals("item-2", model.uiState.value.itemId)
@@ -464,18 +518,12 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `stale unauthorized after account switch does not expire new account`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val session = FakeSessionGateway()
-        lateinit var model: SubtitleManagementViewModel
-        model = viewModel(gateway, session)
         gateway.searchSubtitlesHandler = {
             session.sessionState.value = testSession(userId = "user-2", username = "other")
             throw MarinerError.Unauthorized()
         }
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
         model.search()
-        withContext(Dispatchers.Default) { delay(40L) }
         assertEquals(0, session.unauthorizedCalls)
         assertEquals("user-2", session.session.value?.userId)
         assertEquals("", model.uiState.value.itemId)
@@ -483,18 +531,12 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `stale unauthorized after preview close does not expire session`() = runTest {
-        val gateway = FakePlaybackGateway()
-        val session = FakeSessionGateway()
-        lateinit var model: SubtitleManagementViewModel
-        model = viewModel(gateway, session)
         gateway.previewSubtitleHandler = { _, _ ->
             model.closePreview()
             throw MarinerError.Unauthorized()
         }
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
         model.preview(sampleCandidate())
-        withContext(Dispatchers.Default) { delay(40L) }
         assertEquals(0, session.unauthorizedCalls)
         assertNotNull(session.session.value)
         assertEquals(SubtitlePreviewState.Closed, model.uiState.value.preview)
@@ -502,12 +544,9 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `subtitle backend 422 and 429 map to distinct localized messages`() = runTest {
-        val gateway = FakePlaybackGateway()
         val disabled = context.getString(R.string.subtitles_errorDisabled)
         val quota = context.getString(R.string.subtitles_errorQuota)
-        val model = viewModel(gateway)
-        model.load("item-1", "Arrival")
-        model.uiState.awaitState { it.tracks is SubtitleTracksState.Loaded }
+        loadTracks()
 
         gateway.searchSubtitlesHandler = { throw MarinerError.Server(422) }
         model.search()
@@ -536,9 +575,7 @@ class SubtitleManagementViewModelTest {
 
     @Test
     fun `track list 422 maps to subtitle disabled message`() = runTest {
-        val gateway = FakePlaybackGateway()
         gateway.subtitlesHandler = { throw MarinerError.Server(422) }
-        val model = viewModel(gateway)
         model.load("item-1", "Arrival")
         val error = model.uiState.awaitState { it.tracks is SubtitleTracksState.Error }
         assertEquals(

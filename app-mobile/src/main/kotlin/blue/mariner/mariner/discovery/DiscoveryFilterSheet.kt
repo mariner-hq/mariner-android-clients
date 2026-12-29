@@ -25,8 +25,6 @@ import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.smartplaylists.SmartPlaylistConjunction
-import blue.mariner.mariner.smartplaylists.SmartPlaylistFilterOperator
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleEditorActions
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleNodeEditor
@@ -34,42 +32,12 @@ import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 
 /** Callbacks for the shared discovery filter sheet. */
 data class DiscoveryFilterSheetActions(
-    val onDismiss: () -> Unit,
-    val onClear: () -> Unit,
-    val onApply: () -> Unit,
-    val onSetConjunction: (String, SmartPlaylistConjunction) -> Unit,
-    val onAddClause: (String) -> Unit,
-    val onAddGroup: (String) -> Unit,
-    val onRemoveNode: (String) -> Unit,
-    val onUpdateField: (String, SmartPlaylistRuleField) -> Unit,
-    val onUpdateOperator: (String, SmartPlaylistFilterOperator) -> Unit,
-    val onTextChange: (String, String) -> Unit,
-    val onNumberChange: (String, String) -> Unit,
-    val onBoolChange: (String, Boolean) -> Unit,
-    val onToggleListValue: (String, String) -> Unit,
-    val onProviderChange: (String, String) -> Unit,
-    val onMetricChange: (String, String) -> Unit,
-    val onThresholdChange: (String, String) -> Unit,
-    val onPersonQueryChange: (String) -> Unit,
+    val onDismiss: () -> Unit = {},
+    val onClear: () -> Unit = {},
+    val onApply: () -> Unit = {},
+    val rules: SmartPlaylistRuleEditorActions = SmartPlaylistRuleEditorActions(),
     val onRetryLookups: () -> Unit = {}
-) {
-    fun ruleActions(): SmartPlaylistRuleEditorActions = SmartPlaylistRuleEditorActions(
-        onSetConjunction = onSetConjunction,
-        onAddClause = onAddClause,
-        onAddGroup = onAddGroup,
-        onRemoveNode = onRemoveNode,
-        onUpdateField = onUpdateField,
-        onUpdateOperator = onUpdateOperator,
-        onTextChange = onTextChange,
-        onNumberChange = onNumberChange,
-        onBoolChange = onBoolChange,
-        onToggleListValue = onToggleListValue,
-        onProviderChange = onProviderChange,
-        onMetricChange = onMetricChange,
-        onThresholdChange = onThresholdChange,
-        onPersonQueryChange = onPersonQueryChange
-    )
-}
+)
 
 @Composable
 internal fun DiscoveryFilterSheet(
@@ -157,7 +125,7 @@ internal fun DiscoveryFilterSheet(
                         lookups = lookup.lookups,
                         personQuery = lookup.personQuery,
                         mapper = mapper,
-                        actions = actions.ruleActions(),
+                        actions = actions.rules,
                         enabled = true
                     )
                     MarinerSecondaryButton(

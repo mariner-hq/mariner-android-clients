@@ -297,7 +297,6 @@ class SessionAccountGatewayTest {
             assertTrue(error is MarinerError.Server)
             assertEquals(401, (error as MarinerError.Server).statusCode)
             assertEquals("mot de passe incorrect", error.message)
-            assertFalse(error is MarinerError.Unauthorized)
             assertNotNull(sessionGateway.session.value)
             assertEquals(0, sessionGateway.unauthorizedCalls)
         }

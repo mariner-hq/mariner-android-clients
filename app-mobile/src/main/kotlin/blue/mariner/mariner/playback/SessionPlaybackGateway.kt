@@ -17,9 +17,9 @@ import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -64,6 +64,39 @@ class SessionPlaybackGateway(
         hdr = hdr
     )
 
+    override suspend fun startHlsSessionOwned(
+        itemId: String,
+        startSeconds: Double?,
+        clientSessionId: String?,
+        subtitleTrackId: String?,
+        hdr: Boolean?
+    ): PlaybackHlsSessionStart {
+        val owner = sessionGateway.currentSignOutFence() ?: throw MarinerError.Unauthorized()
+        val client = authenticatedClient()
+        if (sessionGateway.currentSignOutFence() != owner) throw MarinerError.Unauthorized()
+        val response = client.startHlsSession(
+            itemId = itemId,
+            startSeconds = startSeconds,
+            clientSessionId = clientSessionId,
+            subtitleTrackId = subtitleTrackId,
+            hdr = hdr
+        )
+        return PlaybackHlsSessionStart(
+            response = response,
+            cleanup = PlaybackHlsCleanup { sessionId, cleanupClientSessionId ->
+                // The exact start-generation client must still be the live authenticated
+                // client. A sign-out, switch, expiry or same-user re-login replaces the
+                // client or removes it, so cleanup skips instead of borrowing replacement
+                // credentials or going out anonymous.
+                if (sessionGateway.currentSignOutFence() == owner &&
+                    sessionGateway.authenticatedClient() === client
+                ) {
+                    client.endHlsSession(sessionId, cleanupClientSessionId)
+                }
+            }
+        )
+    }
+
     override suspend fun endHlsSession(sessionId: String, clientSessionId: String?) {
         authenticatedClient().endHlsSession(sessionId, clientSessionId)
     }
@@ -85,7 +118,7 @@ class SessionPlaybackGateway(
         itemId: String,
         request: SubtitleDownloadRequest
     ): PlaybackSubtitleTrack {
-        val account = currentAccount()
+        val account = sessionGateway.currentSignOutFence()
         val response = authenticatedClient().downloadSubtitle(itemId, request)
         val track = response.toPlaybackSubtitleTrack()
             ?: throw MarinerError.Decoding(IllegalArgumentException("Invalid subtitle track"))
@@ -94,7 +127,7 @@ class SessionPlaybackGateway(
     }
 
     override suspend fun deleteSubtitle(itemId: String, trackId: String) {
-        val account = currentAccount()
+        val account = sessionGateway.currentSignOutFence()
         authenticatedClient().deleteSubtitle(itemId, trackId)
         notifyTracksChanged(itemId, account)
     }
@@ -238,9 +271,8 @@ class SessionPlaybackGateway(
     ): Boolean {
         val session = sessionGateway.session.value ?: return false
         if (expectedAccount == null) return false
-        val active = AccountIdentity.from(session)
-        if (active.serverUrl != expectedAccount.serverUrl ||
-            active.userId != expectedAccount.userId
+        if (session.serverUrl != expectedAccount.serverUrl ||
+            session.userId != expectedAccount.userId
         ) {
             return false
         }
@@ -271,18 +303,8 @@ class SessionPlaybackGateway(
     private fun authenticatedClient(): MarinerApiClient =
         sessionGateway.authenticatedClient() ?: throw MarinerError.Unauthorized()
 
-    private fun currentAccount(): AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-
-    private fun notifyTracksChanged(itemId: String, account: AccountIdentity?) {
-        if (account == null) return
-        val active = currentAccount()
-        if (active == null ||
-            active.serverUrl != account.serverUrl ||
-            active.userId != account.userId
-        ) {
-            return
-        }
+    private fun notifyTracksChanged(itemId: String, account: SessionSignOutFence?) {
+        if (account == null || sessionGateway.currentSignOutFence() != account) return
         changeSignals.tryEmit(
             SubtitleTrackChange(itemId, account.serverUrl, account.userId)
         )

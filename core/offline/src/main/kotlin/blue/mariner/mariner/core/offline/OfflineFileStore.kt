@@ -195,6 +195,13 @@ class OfflineFileStore(
         serverKey: String,
         accountId: String,
         maxAgeMillis: Long? = null
+    ): Int = cleanupStaging(serverKey, accountId, maxAgeMillis, emptySet())
+
+    internal suspend fun cleanupStaging(
+        serverKey: String,
+        accountId: String,
+        maxAgeMillis: Long?,
+        running: Set<File>
     ): Int = withContext(ioDispatcher) {
         mutation.withLock {
             val accountDir = OfflineStoragePaths.accountDirectory(root, serverKey, accountId)
@@ -211,6 +218,7 @@ class OfflineFileStore(
                     if (!file.name.startsWith(STAGING_PREFIX) || !file.isFile) continue
                     val canonical = file.canonicalFile
                     if (!OfflineStoragePaths.isWithin(accountDir, canonical)) continue
+                    if (canonical in running) continue
                     if (maxAgeMillis != null && canonical.lastModified() > cutoff) continue
                     if (canonical.delete()) removed += 1
                 }

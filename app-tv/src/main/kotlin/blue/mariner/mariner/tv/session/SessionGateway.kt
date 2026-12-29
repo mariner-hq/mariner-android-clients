@@ -5,8 +5,33 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.session.SessionStore
+import blue.mariner.mariner.core.session.theme.ThemeSession
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+
+/** Profile changes and owner replacements can each leave the other flow unchanged. */
+internal suspend fun SessionGateway.observeProfileAndOwner(
+    update: (Session?, SessionSignOutFence?) -> Unit
+) {
+    session.combine(signOutFence) { profile, owner ->
+        profile to owner
+    }.collect { (profile, owner) ->
+        if (owner == currentSignOutFence() && profile == session.value) update(profile, owner)
+    }
+}
+
+internal suspend fun SessionGateway.expireSession(fence: SessionSignOutFence) {
+    try {
+        handleUnauthorized(fence)
+    } catch (_: SessionStorageException) {
+        // The session gateway has already exposed the expiry notice.
+    }
+}
 
 /** Identifies the signed-in account so TV screens and gateways can fence stale work. */
 data class TvAccountIdentity(val serverUrl: String, val userId: String, val username: String) {
@@ -20,8 +45,12 @@ data class TvAccountIdentity(val serverUrl: String, val userId: String, val user
 }
 
 /** App-facing view of the core session store, so TV screens can be tested with fakes. */
-interface SessionGateway {
-    val session: StateFlow<Session?>
+interface SessionGateway : ThemeSession {
+    override val session: StateFlow<Session?>
+
+    // Let simple TV gateways recheck client identity on each session update.
+    override val signOutFence: Flow<SessionSignOutFence?>
+        get() = session.map { currentSignOutFence() }
 
     val notice: StateFlow<SessionNotice?>
 
@@ -40,13 +69,13 @@ interface SessionGateway {
      * optional-auth boot that must not apply anonymous data to an account.
      * Test fakes default to a no-op; the production store performs the call.
      */
-    suspend fun validateSession() {}
+    override suspend fun validateSession() {}
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
 
     suspend fun signOut()
 
-    suspend fun handleUnauthorized()
+    override suspend fun handleUnauthorized()
 
     suspend fun applyProfile(profile: UserProfile, fence: SessionProfileFence): Boolean = false
 
@@ -59,6 +88,9 @@ interface SessionGateway {
 /** Production TV session gateway delegating every call to the core session store. */
 class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override val session: StateFlow<Session?> = store.session
+    override val signOutFence: Flow<SessionSignOutFence?> = store.signOutFence
+
+    override fun currentSignOutFence(): SessionSignOutFence? = store.currentSignOutFence()
 
     override val notice: StateFlow<SessionNotice?> = store.notice
 
@@ -85,6 +117,9 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override suspend fun handleUnauthorized() {
         store.handleUnauthorized()
     }
+
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean =
+        store.handleUnauthorized(fence)
 
     override suspend fun applyProfile(profile: UserProfile, expectedProfileId: String): Boolean =
         store.applyProfile(profile, expectedProfileId)

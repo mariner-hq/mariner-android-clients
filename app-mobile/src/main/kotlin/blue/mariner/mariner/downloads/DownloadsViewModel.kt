@@ -3,27 +3,21 @@ package blue.mariner.mariner.downloads
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionStorageException
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.offline.OfflineDeleteDownloadOutcome
-import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
 import blue.mariner.mariner.offline.OfflineDownloadFailure
-import blue.mariner.mariner.offline.OfflineDownloadLocalErrorCodes
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
-import blue.mariner.mariner.offline.OfflineSyncOutcome
+import blue.mariner.mariner.offline.isUnauthorized
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.realtime.ViewerTrailingRefresh
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,8 +39,10 @@ class DownloadsViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(DownloadsUiState())
     val uiState: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
 
+    private val requests = DownloadsRequests(downloadsGateway)
     private var initialized = false
-    private var observedAccount: AccountIdentity? = null
+    private var observedFence: SessionSignOutFence? = null
+
     private var currentSession: Session? = null
     private var accountGeneration: Long = 0L
     private var observeJob: Job? = null
@@ -56,30 +52,39 @@ class DownloadsViewModel @Inject constructor(
     private var initialSyncDone = false
     private var foreground = true
     private var pendingPurge = false
+    private val revision = invalidations.revision(ViewerInvalidationTarget.Downloads)
+    private var requestedRevision = revision.value
     private val viewerRefresh = ViewerTrailingRefresh(
         scope = viewModelScope,
         isBusy = { loadJob?.isActive == true }
     )
 
+    private fun isCurrentOwner(operation: Long = accountGeneration): Boolean =
+        operation == accountGeneration &&
+            observedFence != null &&
+            observedFence == sessionGateway.currentSignOutFence()
+
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect(::onSessionChanged)
+            sessionGateway.signOutFence.collect(::onSessionChanged)
         }
         invalidations.observe(
             target = ViewerInvalidationTarget.Downloads,
             scope = viewModelScope,
             refresher = viewerRefresh,
-            enabled = { foreground && currentSession != null }
+            enabled = {
+                foreground && currentSession != null && revision.value != requestedRevision
+            }
         ) {
-            startViewerRefresh()
+            refresh()
         }
     }
 
     fun onForeground() {
+        if (foreground) return
         foreground = true
-        viewerRefresh.onIdle()
-        val session = currentSession ?: return
-        loadRemote(session, accountGeneration, isRefresh = true)
+        if (currentSession == null) return
+        viewerRefresh.request { refresh() }
         updatePolling(accountGeneration)
     }
 
@@ -87,11 +92,6 @@ class DownloadsViewModel @Inject constructor(
         foreground = false
         viewerRefresh.clearPending()
         stopPolling()
-    }
-
-    private fun startViewerRefresh() {
-        val session = currentSession ?: return
-        loadRemote(session, accountGeneration, isRefresh = true)
     }
 
     fun refresh() {
@@ -108,36 +108,18 @@ class DownloadsViewModel @Inject constructor(
         val item = findItem(itemId) ?: return
         if (pendingPurge || item.downloadId.isBlank()) return
         val action = item.cancelAction ?: return
-        performAction(itemId) { session ->
-            when (action) {
-                DownloadCancelAction.ServerPreparation -> mapAction(
-                    downloadsGateway.cancelDownload(session, itemId, item.downloadId)
-                )
-                DownloadCancelAction.LocalTransfer -> mapAction(
-                    downloadsGateway.cancelLocalDownload(session, itemId, item.downloadId)
-                )
-            }
-        }
+        performAction(itemId) { requests.cancel(it, item, action) }
     }
 
     fun retryItem(itemId: String) {
         val item = findItem(itemId) ?: return
         if (pendingPurge || item.downloadId.isBlank()) return
         val action = item.retryAction ?: return
-        performAction(itemId) { session ->
-            when (action) {
-                DownloadRetryAction.ServerPreparation -> mapAction(
-                    downloadsGateway.retryDownload(session, itemId, item.downloadId)
-                )
-                DownloadRetryAction.LocalTransfer -> mapAction(
-                    downloadsGateway.retryLocalDownload(session, itemId, item.downloadId)
-                )
-            }
-        }
+        performAction(itemId) { requests.retry(it, item, action) }
     }
 
     fun requestDelete(itemId: String) {
-        if (pendingPurge || itemId in mutableState.value.busyItemIds) return
+        if (!isCurrentOwner() || pendingPurge || itemId in mutableState.value.busyItemIds) return
         val item = findItem(itemId) ?: return
         mutableState.update {
             it.copy(
@@ -157,18 +139,7 @@ class DownloadsViewModel @Inject constructor(
         if (pendingPurge) return
         val item = findItem(pending.itemId)
         val downloadId = item?.downloadId?.takeIf { it.isNotBlank() }
-        performAction(pending.itemId) { session ->
-            when (
-                val outcome = downloadsGateway.deleteDownload(
-                    session,
-                    pending.itemId,
-                    downloadId
-                )
-            ) {
-                is OfflineDeleteDownloadOutcome.Success -> ActionOutcome.Success
-                is OfflineDeleteDownloadOutcome.Failure -> ActionOutcome.Failure(outcome.failure)
-            }
-        }
+        performAction(pending.itemId) { requests.delete(it, pending.itemId, downloadId) }
     }
 
     fun playLocal(itemId: String) {
@@ -181,42 +152,10 @@ class DownloadsViewModel @Inject constructor(
             it.copy(busyItemIds = it.busyItemIds + itemId, actionError = null)
         }
         viewModelScope.launch {
-            var rejectedLocal = false
-            val invalidMessage = try {
-                val copy = downloadsGateway.localCopy(session, itemId)
-                val now = System.currentTimeMillis()
-                when {
-                    copy == null ||
-                        !copy.file.isFile ||
-                        (copy.sizeBytes > 0L && copy.file.length() != copy.sizeBytes) -> {
-                        rejectedLocal = true
-                        context.getString(R.string.downloads_errorLocalMissing)
-                    }
-                    copy.expiresAt?.let { it <= now } == true -> {
-                        rejectedLocal = true
-                        context.getString(R.string.downloads_errorExpired)
-                    }
-                    else -> null
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError) {
-                rejectedLocal = true
-                context.getString(R.string.downloads_errorLocalMissing)
-            } catch (_: Exception) {
-                rejectedLocal = true
-                context.getString(R.string.downloads_errorLocalMissing)
-            }
-            if (rejectedLocal) {
-                try {
-                    downloadsGateway.restoreLocalCatalogue(session)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    // The explicit local-unavailable message below takes precedence.
-                }
-            }
-            if (operation != accountGeneration || !accountMatches(session)) return@launch
+            if (!isCurrentOwner(operation)) return@launch
+            val invalidMessage =
+                requests.localPlaybackError(session, itemId)?.let(context::getString)
+            if (!isCurrentOwner(operation)) return@launch
             mutableState.update { state ->
                 state.copy(
                     busyItemIds = state.busyItemIds - itemId,
@@ -239,11 +178,12 @@ class DownloadsViewModel @Inject constructor(
         mutableState.update { it.copy(actionError = null) }
     }
 
-    private fun onSessionChanged(session: Session?) {
-        val identity = session?.let(AccountIdentity::from)
-        if (initialized && identity == observedAccount) return
+    private fun onSessionChanged(fence: SessionSignOutFence?) {
+        if (initialized && fence == observedFence) return
+        if (fence != sessionGateway.currentSignOutFence()) return
         initialized = true
-        observedAccount = identity
+        observedFence = fence
+        val session = sessionGateway.session.value
         currentSession = session
         accountGeneration += 1
         observeJob?.cancel()
@@ -264,14 +204,19 @@ class DownloadsViewModel @Inject constructor(
             content = DownloadsContentState.Loading,
             isRefreshing = true
         )
+        loadRemote(session, operation, isRefresh = false)
+    }
+
+    // A repeat login can still see the previous catalogue until local cleanup finishes.
+    private fun observeCatalogue(session: Session, operation: Long) {
+        if (observeJob != null) return
         observeJob = viewModelScope.launch {
             downloadsGateway.observeDownloads(session).collect { observed ->
-                if (operation != accountGeneration || !accountMatches(session)) return@collect
+                if (!isCurrentOwner(operation)) return@collect
                 rows = observed
                 publishRows(operation)
             }
         }
-        loadRemote(session, operation, isRefresh = false)
     }
 
     private fun loadRemote(
@@ -280,52 +225,34 @@ class DownloadsViewModel @Inject constructor(
         isRefresh: Boolean,
         silent: Boolean = false
     ) {
-        if (loadJob?.isActive == true) return
+        val fence = observedFence ?: return
+        if (loadJob?.isActive == true || !isCurrentOwner()) return
+        requestedRevision = revision.value
         if (!silent) {
             mutableState.update { state ->
                 state.copy(isRefreshing = true, refreshError = null, actionError = null)
             }
         }
         val job = viewModelScope.launch {
-            var failure: OfflineDownloadFailure? = null
-            var pending = pendingPurge
-            var pendingKnown = false
-            try {
-                val wasPending = pendingPurge
-                if (wasPending) downloadsGateway.retryPendingDeletions(session)
-                val restored = downloadsGateway.restoreLocalCatalogue(session)
-                pending = restored.pendingPurge || downloadsGateway.pendingPurge(session)
-                pendingKnown = true
-                if (pending && wasPending) {
-                    downloadsGateway.retryPendingDeletions(session)
-                    val retried = downloadsGateway.restoreLocalCatalogue(session)
-                    pending = retried.pendingPurge || downloadsGateway.pendingPurge(session)
-                }
-                if (!pending) {
-                    when (val outcome = downloadsGateway.syncServerDownloads(session)) {
-                        is OfflineSyncOutcome.Success -> Unit
-                        is OfflineSyncOutcome.Failure -> failure = outcome.failure
-                    }
-                    pending = downloadsGateway.pendingPurge(session)
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                failure = OfflineDownloadFailure.Api(error)
-            } catch (_: Exception) {
-                failure = OfflineDownloadFailure.Local(
-                    OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE
-                )
-            }
-            if (operation != accountGeneration || !accountMatches(session)) return@launch
+            val (pending, failure) = requests.refresh(
+                session,
+                pendingPurge,
+                onCatalogueReady = { observeCatalogue(session, operation) },
+                isCurrent = { isCurrentOwner(operation) }
+            )
+            if (!isCurrentOwner(operation)) return@launch
             initialSyncDone = true
-            if (pendingKnown) pendingPurge = pending
-            val apiFailure = failure as? OfflineDownloadFailure.Api
-            if (apiFailure?.error is MarinerError.Unauthorized) {
-                handleUnauthorized()
+            pendingPurge = pending
+            if (failure.isUnauthorized) {
+                sessionGateway.expireIfCurrent(fence)
                 return@launch
             }
             val message = failure?.let(errorMessages::downloadFailureMessage)
+            if (pending) {
+                observeJob?.cancel()
+                observeJob = null
+                rows = emptyList()
+            }
             val items = rows.map(contentMapper::map)
             mutableState.update { state ->
                 if (pendingPurge) {
@@ -360,16 +287,18 @@ class DownloadsViewModel @Inject constructor(
     }
 
     private fun publishRows(operation: Long) {
-        if (operation != accountGeneration) return
+        if (!isCurrentOwner(operation)) return
         if (pendingPurge) {
             stopPolling()
             return
         }
         val items = rows.map(contentMapper::map)
         mutableState.update { state ->
+            if (state.content == DownloadsContentState.PendingDeletion) return@update state
             val content = when {
                 items.isNotEmpty() -> DownloadsContentState.Loaded(items)
                 !initialSyncDone -> DownloadsContentState.Loading
+                state.content is DownloadsContentState.Error -> state.content
                 else -> DownloadsContentState.Empty
             }
             state.copy(content = content)
@@ -380,29 +309,22 @@ class DownloadsViewModel @Inject constructor(
     private fun updatePolling(operation: Long) {
         val session = currentSession
         val active = rows.any(::isActivePreparation)
-        if (!foreground || pendingPurge || session == null || !active) {
+        val pendingDeletion = mutableState.value.content == DownloadsContentState.PendingDeletion
+        if (!foreground || pendingPurge || session == null || !active || pendingDeletion) {
             stopPolling()
             return
         }
         if (pollJob?.isActive == true) return
         pollJob = viewModelScope.launch {
-            try {
-                refreshTicker.ticks().collect {
-                    if (operation != accountGeneration ||
-                        !foreground ||
-                        pendingPurge ||
-                        !accountMatches(session)
-                    ) {
-                        return@collect
-                    }
-                    if (!rows.any(::isActivePreparation)) {
-                        stopPolling()
-                        return@collect
-                    }
-                    loadRemote(session, operation, isRefresh = false, silent = true)
+            refreshTicker.ticks().collect {
+                if (!isCurrentOwner(operation) || !foreground || pendingPurge) {
+                    return@collect
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
+                if (!rows.any(::isActivePreparation)) {
+                    stopPolling()
+                    return@collect
+                }
+                loadRemote(session, operation, isRefresh = false, silent = true)
             }
         }
     }
@@ -417,42 +339,27 @@ class DownloadsViewModel @Inject constructor(
         pollJob = null
     }
 
-    private fun performAction(itemId: String, block: suspend (Session) -> ActionOutcome) {
+    private fun performAction(itemId: String, block: suspend (Session) -> OfflineDownloadFailure?) {
         val session = currentSession ?: return
-        if (pendingPurge || itemId in mutableState.value.busyItemIds) return
+        val fence = observedFence ?: return
+        if (!isCurrentOwner() || pendingPurge || itemId in mutableState.value.busyItemIds) return
         val operation = accountGeneration
         mutableState.update {
             it.copy(busyItemIds = it.busyItemIds + itemId, actionError = null)
         }
         viewModelScope.launch {
-            val outcome = try {
-                block(session)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                ActionOutcome.Failure(OfflineDownloadFailure.Api(error))
-            } catch (_: Exception) {
-                ActionOutcome.Failure(
-                    OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
-                )
-            }
-            if (operation != accountGeneration || !accountMatches(session)) return@launch
+            if (!isCurrentOwner(operation)) return@launch
+            val failure = block(session)
+            if (!isCurrentOwner(operation)) return@launch
             mutableState.update { state ->
                 state.copy(busyItemIds = state.busyItemIds - itemId)
             }
-            when (outcome) {
-                ActionOutcome.Success -> Unit
-                is ActionOutcome.Failure -> {
-                    val failure = outcome.failure
-                    val unauthorized = failure is OfflineDownloadFailure.Api &&
-                        failure.error is MarinerError.Unauthorized
-                    if (unauthorized) {
-                        handleUnauthorized()
-                    } else {
-                        mutableState.update {
-                            it.copy(actionError = errorMessages.downloadFailureMessage(failure))
-                        }
-                    }
+            if (failure == null) return@launch
+            if (failure.isUnauthorized) {
+                sessionGateway.expireIfCurrent(fence)
+            } else {
+                mutableState.update {
+                    it.copy(actionError = errorMessages.downloadFailureMessage(failure))
                 }
             }
         }
@@ -463,33 +370,7 @@ class DownloadsViewModel @Inject constructor(
             ?.items
             ?.firstOrNull { it.itemId == itemId }
 
-    private fun mapAction(outcome: OfflineDownloadActionOutcome): ActionOutcome = when (outcome) {
-        is OfflineDownloadActionOutcome.Success -> ActionOutcome.Success
-        is OfflineDownloadActionOutcome.Failure -> ActionOutcome.Failure(outcome.failure)
-    }
-
-    private fun accountMatches(session: Session): Boolean {
-        val active = sessionGateway.session.value ?: return false
-        return AccountIdentity.from(active) == AccountIdentity.from(session)
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
-    }
-
     override fun onCleared() {
         stopPolling()
-    }
-
-    private sealed interface ActionOutcome {
-        data object Success : ActionOutcome
-
-        data class Failure(val failure: OfflineDownloadFailure) : ActionOutcome
     }
 }

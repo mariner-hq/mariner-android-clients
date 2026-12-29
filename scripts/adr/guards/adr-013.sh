@@ -7,6 +7,8 @@ require_file scripts/verify/release-build.sh
 grep -q 'release-build' scripts/verify.sh || fail "verify.sh must wire release-build"
 grep -q 'release-build' scripts/adr/guards/adr-008.sh || fail "ADR-008 guard must register release-build"
 require_file .github/workflows/verify.yml
+require_file .github/workflows/release.yml
+python3 -B scripts/release/test_android.py || fail "Android release policy checks failed"
 require_file .github/workflows/upstream-contract.yml
 grep -q 'contents: read' .github/workflows/verify.yml || fail "CI must request read-only contents"
 grep -q 'scripts/verify.sh --all' .github/workflows/verify.yml || fail "CI must run verify.sh --all"
@@ -20,7 +22,8 @@ while IFS= read -r line; do
   if ! printf '%s\n' "$line" | grep -qE 'uses: .+@[0-9a-f]{40}'; then
     fail "GitHub Actions must be pinned to full commit SHAs: $line"
   fi
-done < <(grep -RIn --include='*.yml' --include='*.yaml' 'uses:' .github/workflows || true)
+done < <(grep -RIn --include='*.yml' --include='*.yaml' 'uses:' .github/workflows |
+  grep -vE 'uses: \./\.github/workflows/verify\.yml$' || true)
 
 for app in app-mobile app-tv; do
   grep -q 'android:allowBackup="false"' "$app/src/main/AndroidManifest.xml" \

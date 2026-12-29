@@ -11,15 +11,12 @@ import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyPresence
 import blue.mariner.mariner.core.playback.party.PartyRoomState
 import blue.mariner.mariner.core.playback.party.PartySessionRules
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,8 +39,8 @@ class PartyLobbyViewModel @Inject constructor(
     internal val mutableState = MutableStateFlow(PartyLobbyUiState())
     val uiState: StateFlow<PartyLobbyUiState> = mutableState.asStateFlow()
 
-    internal var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    internal var owner = sessionGateway.partyOwner()
+        private set
     internal var partyId: String = ""
     internal var generation: Long = 0L
     internal var closed = false
@@ -56,13 +53,10 @@ class PartyLobbyViewModel @Inject constructor(
     internal var roomStream: PartyRoomStream? = null
 
     init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
+        sessionGateway.observePartyOwner(viewModelScope) { current ->
+            if (owner != current) {
+                owner = current
+                resetForSessionChange()
             }
         }
         invalidations.observe(
@@ -75,7 +69,7 @@ class PartyLobbyViewModel @Inject constructor(
     }
 
     fun load(newPartyId: String) {
-        if (newPartyId.isBlank() || closed) return
+        if (newPartyId.isBlank() || !isCurrent(generation)) return
         stopStreamAndPoll()
         partyId = newPartyId
         val operation = ++generation
@@ -128,15 +122,13 @@ class PartyLobbyViewModel @Inject constructor(
         if (PartySessionRules.joinRequiresLiveConfirmation(detail)) {
             mutableState.update { it.copy(showJoinLiveConfirm = true, actionError = null) }
         } else {
-            val baselineRevision = roomState.revision
-            viewModelScope.launch { joinRoom(showDialogFailure = false, baselineRevision) }
+            joinRoom(showDialogFailure = false)
         }
     }
 
     fun confirmJoinLive() {
         if (mutableState.value.isBusy) return
-        val baselineRevision = roomState.revision
-        viewModelScope.launch { joinRoom(showDialogFailure = true, baselineRevision) }
+        joinRoom(showDialogFailure = true)
     }
 
     fun dismissJoinLiveConfirm() {
@@ -164,38 +156,17 @@ class PartyLobbyViewModel @Inject constructor(
     fun leave() {
         val state = mutableState.value
         if (state.isBusy || partyId.isBlank()) return
-        val operation = generation
-        mutableState.update { it.copy(isBusy = true, actionError = null) }
-        actionJob?.cancel()
-        actionJob = viewModelScope.launch {
-            try {
-                partyGateway.leaveParty(partyId)
-                if (!isCurrent(operation)) return@launch
-                stopStreamAndPoll()
-                mutableState.update {
-                    it.copy(
-                        isBusy = false,
-                        detail = null,
-                        isLoading = false,
-                        exitRequested = true,
-                        actionError = null,
-                        showJoinLiveConfirm = false
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (!isCurrent(operation)) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    routeUnauthorized(operation)
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            isBusy = false,
-                            actionError = errorMessages.partyMessage(error)
-                        )
-                    }
-                }
+        runAction({ partyGateway.leaveParty(partyId) }) {
+            stopStreamAndPoll()
+            mutableState.update {
+                it.copy(
+                    isBusy = false,
+                    detail = null,
+                    isLoading = false,
+                    exitRequested = true,
+                    actionError = null,
+                    showJoinLiveConfirm = false
+                )
             }
         }
     }
@@ -214,47 +185,26 @@ class PartyLobbyViewModel @Inject constructor(
 
     private fun mutate(openLiveOnSuccess: Boolean = false, block: suspend () -> PartyDetail) {
         if (mutableState.value.isBusy) return
-        val operation = generation
         val baselineRevision = roomState.revision
-        mutableState.update { it.copy(isBusy = true, actionError = null) }
-        actionJob?.cancel()
-        actionJob = viewModelScope.launch {
-            try {
-                val fresh = block()
-                if (!isCurrent(operation)) return@launch
-                applyFreshDetail(fresh, expectedRevision = baselineRevision)
-                if (openLiveOnSuccess && fresh.isLive) {
-                    stopStreamAndPoll()
-                    mutableState.update {
-                        it.copy(
-                            isBusy = false,
-                            openLiveRequested = true,
-                            membershipLost = false
-                        )
-                    }
-                } else {
-                    mutableState.update { it.copy(isBusy = false) }
-                    syncPollingAndStream()
+        runAction(block) { fresh ->
+            applyFreshDetail(fresh, expectedRevision = baselineRevision)
+            if (openLiveOnSuccess && fresh.isLive) {
+                stopStreamAndPoll()
+                mutableState.update {
+                    it.copy(
+                        isBusy = false,
+                        openLiveRequested = true,
+                        membershipLost = false
+                    )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (!isCurrent(operation)) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    routeUnauthorized(operation)
-                } else {
-                    mutableState.update {
-                        it.copy(
-                            isBusy = false,
-                            actionError = errorMessages.partyMessage(error)
-                        )
-                    }
-                }
+            } else {
+                mutableState.update { it.copy(isBusy = false) }
+                syncPollingAndStream()
             }
         }
     }
 
-    private suspend fun joinRoom(showDialogFailure: Boolean, baselineRevision: Long) {
+    private fun joinRoom(showDialogFailure: Boolean) {
         val state = mutableState.value
         if (state.isBusy) return
         if (state.ended) {
@@ -298,43 +248,46 @@ class PartyLobbyViewModel @Inject constructor(
             }
             return
         }
+        val baselineRevision = roomState.revision
+        runAction({ partyGateway.joinParty(partyId) }) { joined ->
+            applyFreshDetail(joined, expectedRevision = baselineRevision)
+            membershipReset(joined)
+            if (joined.isLive) {
+                stopStreamAndPoll()
+                mutableState.update {
+                    it.copy(
+                        isBusy = false,
+                        showJoinLiveConfirm = false,
+                        openLiveRequested = true,
+                        membershipLost = false
+                    )
+                }
+            } else {
+                mutableState.update {
+                    it.copy(isBusy = false, showJoinLiveConfirm = false, membershipLost = false)
+                }
+                syncPollingAndStream()
+            }
+        }
+    }
+
+    private fun <T> runAction(request: suspend () -> T, onSuccess: (T) -> Unit) {
         val operation = generation
+        if (!isCurrent(operation)) return
         mutableState.update { it.copy(isBusy = true, actionError = null) }
         actionJob?.cancel()
         actionJob = viewModelScope.launch {
+            if (!isCurrent(operation)) return@launch
             try {
-                val joined = partyGateway.joinParty(partyId)
-                if (!isCurrent(operation)) return@launch
-                applyFreshDetail(joined, expectedRevision = baselineRevision)
-                membershipReset(joined)
-                if (joined.isLive) {
-                    stopStreamAndPoll()
-                    mutableState.update {
-                        it.copy(
-                            isBusy = false,
-                            showJoinLiveConfirm = false,
-                            openLiveRequested = true,
-                            membershipLost = false
-                        )
-                    }
-                } else {
-                    mutableState.update {
-                        it.copy(isBusy = false, showJoinLiveConfirm = false, membershipLost = false)
-                    }
-                    syncPollingAndStream()
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
+                val result = request()
+                if (isCurrent(operation)) onSuccess(result)
             } catch (error: MarinerError) {
                 if (!isCurrent(operation)) return@launch
                 if (error is MarinerError.Unauthorized) {
                     routeUnauthorized(operation)
                 } else {
                     mutableState.update {
-                        it.copy(
-                            isBusy = false,
-                            actionError = errorMessages.partyMessage(error)
-                        )
+                        it.copy(isBusy = false, actionError = errorMessages.partyMessage(error))
                     }
                 }
             }
@@ -371,7 +324,8 @@ class PartyLobbyViewModel @Inject constructor(
     }
 
     internal suspend fun routeUnauthorized(operation: Long) {
-        if (unauthorizedRouted || operation != generation) return
+        if (unauthorizedRouted || !isCurrent(operation)) return
+        val origin = owner ?: return
         unauthorizedRouted = true
         stopStreamAndPoll()
         mutableState.update {
@@ -382,22 +336,14 @@ class PartyLobbyViewModel @Inject constructor(
                 showJoinLiveConfirm = false
             )
         }
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
+        sessionGateway.expirePartyOwner(origin)
     }
 
     internal fun currentViewerId(): String = sessionGateway.session.value?.userId.orEmpty()
 
     internal fun isCurrent(operation: Long): Boolean {
         if (operation != generation || closed) return false
-        val account = observedAccount ?: return false
-        val active = sessionGateway.session.value?.let(AccountIdentity::from) ?: return false
-        return active == account
+        return owner != null && owner == sessionGateway.partyOwner()
     }
 
     override fun onCleared() {

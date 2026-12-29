@@ -1,6 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -44,38 +45,45 @@ class DetailArtworkSectionsTest {
             ArtworkFetchResult.Success(pngBytes(), "image/png")
         }
         val opened = mutableListOf<String>()
+        val rows = seasonRows(
+            seasons = listOf(
+                SeasonUi(
+                    id = "season-1",
+                    title = "Season One",
+                    subtitle = "1, 2020",
+                    overview = "A stormy beginning.",
+                    posterPath = "/season-poster.webp",
+                    backdropPath = "/season-backdrop.webp"
+                )
+            ),
+            columns = 1
+        )
         composeRule.setContent {
             MarinerTheme {
-                DetailSeasonsSection(
-                    title = "Seasons",
-                    seasons = listOf(
-                        SeasonUi(
-                            id = "season-1",
-                            title = "Season One",
-                            subtitle = "1, 2020",
-                            posterPath = "/season-poster.webp",
-                            backdropPath = "/season-backdrop.webp"
-                        )
-                    ),
-                    onOpenSeason = { opened += it }
-                )
-                DetailCreditsSection(
-                    title = "Cast",
-                    credits = listOf(
-                        CreditUi(
-                            id = "c1",
-                            name = "Amy Adams",
-                            role = "Louise",
-                            headshotPath = "/people/p1/images/headshot"
-                        ),
-                        CreditUi(
-                            id = "c2",
-                            name = "No Photo",
-                            role = "Crew",
-                            headshotPath = null
+                Column {
+                    SeasonRowContent(
+                        row = rows.single(),
+                        columns = 1,
+                        onOpenSeason = { opened += it }
+                    )
+                    DetailCreditsSection(
+                        title = "Cast",
+                        credits = listOf(
+                            CreditUi(
+                                id = "c1",
+                                name = "Amy Adams",
+                                role = "Louise",
+                                headshotPath = "/people/p1/images/headshot"
+                            ),
+                            CreditUi(
+                                id = "c2",
+                                name = "No Photo",
+                                role = "Crew",
+                                headshotPath = null
+                            )
                         )
                     )
-                )
+                }
             }
         }
         composeRule.waitUntil(5_000) {
@@ -87,7 +95,9 @@ class DetailArtworkSectionsTest {
         }
         assertTrue(requests.contains("/season-poster.webp"))
         assertTrue(requests.contains("/people/p1/images/headshot"))
-        composeRule.onNodeWithText("Season One").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Season One").assertIsDisplayed()
+        composeRule.onNodeWithText("A stormy beginning.").assertIsDisplayed()
+        composeRule.onNodeWithText("Season One").performClick()
         assertEquals(listOf("season-1"), opened)
         composeRule.onNodeWithText("Amy Adams").assertIsDisplayed()
         composeRule.onNodeWithText("No Photo").assertIsDisplayed()

@@ -21,59 +21,30 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PlaybackStatusCard
 
 @Composable
 internal fun PlaybackLoadingOverlay(modifier: Modifier = Modifier) {
-    Column(
+    PlaybackStatusCard(
+        message = stringResource(R.string.playback_loading),
+        loadingDescription = stringResource(R.string.playback_loadingAccessibility),
         modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(contentDescription = stringResource(R.string.playback_loadingAccessibility))
-        Text(
-            text = stringResource(R.string.playback_loading),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
+    )
 }
 
 @Composable
 internal fun PlaybackBufferingOverlay(modifier: Modifier = Modifier) {
-    Column(
+    PlaybackStatusCard(
+        message = stringResource(R.string.playback_buffering),
+        compact = true,
+        loadingDescription = stringResource(R.string.playback_bufferingAccessibility),
         modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(MarinerSpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            space = MarinerSpacing.md,
-            alignment = Alignment.CenterVertically
-        )
-    ) {
-        MarinerLoading(
-            contentDescription = stringResource(R.string.playback_bufferingAccessibility)
-        )
-        Text(
-            text = stringResource(R.string.playback_buffering),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.OnSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
+    )
 }
 
 @Composable

@@ -19,7 +19,7 @@ internal class PlaybackExtrasCoordinator(
     onAutoPlayNext: (PlaybackNextUpUi) -> Unit,
     audioLanguage: () -> String? = { null }
 ) {
-    private val subtitles = PlaybackSubtitleSession(
+    val subtitles = PlaybackSubtitleSession(
         gateway = gateway,
         errorMessages = errorMessages,
         onUnauthorized = onUnauthorized,
@@ -80,10 +80,6 @@ internal class PlaybackExtrasCoordinator(
         nextUp.reset()
     }
 
-    suspend fun loadSubtitles(itemId: String, isCurrent: () -> Boolean, force: Boolean = false) {
-        subtitles.load(itemId, isCurrent, force)
-    }
-
     fun startBackgroundExtras(itemId: String, isCurrent: () -> Boolean) {
         if (this.itemId != itemId) resetForItem(itemId)
         local = false
@@ -121,45 +117,6 @@ internal class PlaybackExtrasCoordinator(
     fun isNextUpSettled(): Boolean = local || nextUp.isSettled()
 
     fun nextUpRemainingSeconds(): Int? = nextUp.remainingSeconds()
-
-    fun isSubtitleAutoChoice(itemId: String): Boolean = subtitles.isAutoChoice(itemId)
-
-    fun selectSubtitle(itemId: String, mode: PlaybackMode?, trackId: String?): Boolean =
-        subtitles.select(itemId, mode, trackId)
-
-    fun subtitleRenderPlan(
-        itemId: String,
-        mode: PlaybackMode?,
-        isCurrent: () -> Boolean = { true }
-    ): PlaybackSubtitleRenderPlan = subtitles.renderPlan(itemId, mode, isCurrent)
-
-    fun subtitleSnapshot(itemId: String, mode: PlaybackMode?): SubtitleSnapshot =
-        subtitles.snapshot(itemId, mode)
-
-    fun subtitleOverlayText(
-        itemId: String,
-        playerPositionSeconds: Double,
-        contentOffsetSeconds: Double
-    ): String? = subtitles.overlayText(itemId, playerPositionSeconds, contentOffsetSeconds)
-
-    fun setSubtitleOverlayCues(
-        itemId: String,
-        trackId: String,
-        cues: List<blue.mariner.mariner.core.playback.PlaybackSubtitleCue>
-    ) {
-        subtitles.setOverlayCues(itemId, trackId, cues)
-    }
-
-    fun setSubtitleOverlayError(itemId: String, message: String) {
-        subtitles.setOverlayError(itemId, message)
-    }
-
-    fun clearSubtitleOverlay(itemId: String? = null) {
-        subtitles.clearOverlay(itemId)
-    }
-
-    fun hasSubtitleOverlayTrack(itemId: String, trackId: String): Boolean =
-        subtitles.hasOverlayTrack(itemId, trackId)
 
     fun previewAt(itemId: String, positionMs: Long, isCurrent: () -> Boolean) {
         if (local) return

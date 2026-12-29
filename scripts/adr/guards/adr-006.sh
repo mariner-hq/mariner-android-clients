@@ -5,9 +5,11 @@ set -euo pipefail
 ALLOWLIST="scripts/adr/module-size-allowlist.txt"
 require_file "$ALLOWLIST"
 
-while IFS= read -r file; do
-  [ -n "$file" ] || continue
-  base="$(basename "$file")"
+counts="$(LC_ALL=C find app-mobile app-tv core build-logic -name '*.kt' \
+  -not -path '*/build/*' -not -path '*/test/*' -exec wc -l {} +)"
+while read -r lines file; do
+  [ "$file" != total ] || continue
+  base="${file##*/}"
   case "$base" in
     [A-Z][A-Za-z0-9]*.kt) ;;
     *) fail "Kotlin source filenames must be PascalCase: $file" ;;
@@ -17,12 +19,11 @@ while IFS= read -r file; do
       fail "forbidden helper filename (name it for its responsibility): $file"
       ;;
   esac
-  lines="$(wc -l < "$file" | tr -d ' ')"
   if [ "$lines" -gt 500 ]; then
     grep -qx "$file" "$ALLOWLIST" \
       || fail "$file has $lines lines (> 500); split it or add to $ALLOWLIST"
   fi
-done < <(find app-mobile app-tv core build-logic -name '*.kt' -not -path '*/build/*' -not -path '*/test/*' | sort)
+done <<< "$counts"
 
 hits="$(find app-mobile app-tv core build-logic -name '*.kt' -not -path '*/build/*' -not -path '*/test/*' \
   -exec grep -HnE '(!!)|(TODO\()|(^|[^A-Za-z])println\(|(^|[^A-Za-z])lateinit[[:space:]]' {} + 2>/dev/null || true)"

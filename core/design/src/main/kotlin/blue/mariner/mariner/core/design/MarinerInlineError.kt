@@ -26,9 +26,7 @@ fun MarinerInlineError(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow,
         border = BorderStroke(
@@ -43,13 +41,14 @@ fun MarinerInlineError(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.Error
+                color = MarinerPalette.Error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(
                 onClick = onRetry,
                 modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
                 colors = ButtonDefaults.textButtonColors(
-                    contentColor = MarinerPalette.PortLight,
+                    contentColor = MarinerPalette.PortLightForeground,
                     disabledContentColor = MarinerPalette.TextMuted
                 )
             ) {
