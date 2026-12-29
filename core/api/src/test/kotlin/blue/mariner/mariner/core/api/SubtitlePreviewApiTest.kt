@@ -8,7 +8,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -231,20 +230,10 @@ class SubtitlePreviewApiTest {
         readGate: BodyReadGate? = null,
         bytesRead: AtomicLong? = null
     ): MarinerApiClient {
-        val trackingClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                val body = response.body
-                response.newBuilder()
-                    .body(TrackingResponseBody(body, closed, readGate, bytesRead))
-                    .build()
-            }
-            .build()
+        val trackingClient = trackingHttpClient(closed, readGate, bytesRead)
         return MarinerApiClient(
             server.url("/").toString(),
-            credentials = AuthCredentialsProvider {
-                AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-            },
+            credentials = sessionCredentials,
             okHttpClient = trackingClient,
             languageProvider = { "fr-CA" },
             maxSubtitlePreviewBytes = maxPreviewBytes

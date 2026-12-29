@@ -9,9 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AuthInterceptorTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
+    private val credentials = sessionCredentials
 
     @Test
     fun `attaches credentials to the configured origin`() {
@@ -25,8 +23,7 @@ class AuthInterceptorTest {
                 .use { response -> assertEquals(200, response.code) }
 
             val recorded = server.takeRequest()
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
+            recorded.assertAuthenticated()
         }
     }
 

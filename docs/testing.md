@@ -23,7 +23,10 @@ that crosses the cap.
 - Network boundary tests use MockWebServer, including credential scope,
   cross-origin redirect stripping, mount-boundary isolation, M1 auth/Home and
   M2 discovery browse/detail/season/search requests, pagination and error
-  mappings.
+  mappings. `ApiClientFixtures` shares request and header checks. Cancellation
+  tests wait for the request to reach the server and verify the exception
+  inside the suspended call. Contract fixtures pair each DTO serializer with
+  typed value assertions independently of endpoint path checks.
 - Localization and contract generators have stdlib Python unit tests that run
   in the guards gate, including drift and mutation probes; the pinned contract
   check parses Kotlin DTO sources and verifies their wire fields, optionality

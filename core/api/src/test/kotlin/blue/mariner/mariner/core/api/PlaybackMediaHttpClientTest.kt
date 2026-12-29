@@ -11,16 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackMediaHttpClientTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
-
     @Test
     fun `media http client attaches scoped headers and disables cache cookies and retries`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse.Builder().code(206).body("bytes").build())
             server.start()
-            val resolver = resolver(server.url("/mariner/").toString())
+            val resolver = mediaResolver(server.url("/mariner/").toString())
             val client = resolver.mediaHttpClient()
 
             assertNull(client.cache)
@@ -40,9 +36,7 @@ class PlaybackMediaHttpClientTest {
 
             val recorded = server.takeRequest()
             assertEquals("/mariner/api/v1/items/item-1/stream", recorded.target)
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            recorded.assertScopedHeaders()
         }
     }
 
@@ -54,7 +48,7 @@ class PlaybackMediaHttpClientTest {
                 other.start()
                 allowed.enqueue(MockResponse.Builder().code(200).body("segment").build())
                 other.enqueue(MockResponse.Builder().code(200).body("segment").build())
-                val client = resolver(allowed.url("/mariner/").toString()).mediaHttpClient()
+                val client = mediaResolver(allowed.url("/mariner/").toString()).mediaHttpClient()
 
                 client.newCall(
                     Request.Builder()
@@ -65,9 +59,7 @@ class PlaybackMediaHttpClientTest {
                         .build()
                 ).execute().use { response -> assertEquals(200, response.code) }
                 val outOfMount = allowed.takeRequest()
-                assertNull(outOfMount.headers["Authorization"])
-                assertNull(outOfMount.headers["X-Mariner-Device"])
-                assertNull(outOfMount.headers["Accept-Language"])
+                outOfMount.assertNoScopedHeaders()
 
                 client.newCall(
                     Request.Builder()
@@ -78,9 +70,7 @@ class PlaybackMediaHttpClientTest {
                         .build()
                 ).execute().use { response -> assertEquals(200, response.code) }
                 val crossOrigin = other.takeRequest()
-                assertNull(crossOrigin.headers["Authorization"])
-                assertNull(crossOrigin.headers["X-Mariner-Device"])
-                assertNull(crossOrigin.headers["Accept-Language"])
+                crossOrigin.assertNoScopedHeaders()
             }
         }
     }
@@ -98,7 +88,7 @@ class PlaybackMediaHttpClientTest {
                         .build()
                 )
                 other.enqueue(MockResponse.Builder().code(200).body("#EXTM3U").build())
-                val client = resolver(allowed.url("/mariner/").toString()).mediaHttpClient()
+                val client = mediaResolver(allowed.url("/mariner/").toString()).mediaHttpClient()
 
                 client.newCall(
                     Request.Builder()
@@ -108,14 +98,10 @@ class PlaybackMediaHttpClientTest {
 
                 val first = allowed.takeRequest()
                 assertEquals("/mariner/api/v1/hls/session-1/master.m3u8", first.target)
-                assertEquals("Bearer session-token", first.headers["Authorization"])
-                assertEquals("device-token", first.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", first.headers["Accept-Language"])
+                first.assertScopedHeaders()
                 val second = other.takeRequest()
                 assertEquals("/master.m3u8", second.target)
-                assertNull(second.headers["Authorization"])
-                assertNull(second.headers["X-Mariner-Device"])
-                assertNull(second.headers["Accept-Language"])
+                second.assertNoScopedHeaders()
             }
         }
     }
@@ -131,7 +117,7 @@ class PlaybackMediaHttpClientTest {
                     .build()
             )
             server.enqueue(MockResponse.Builder().code(200).body("#EXTM3U").build())
-            val client = resolver(server.url("/mariner/").toString()).mediaHttpClient()
+            val client = mediaResolver(server.url("/mariner/").toString()).mediaHttpClient()
 
             client.newCall(
                 Request.Builder()
@@ -140,14 +126,10 @@ class PlaybackMediaHttpClientTest {
             ).execute().use { response -> assertEquals(200, response.code) }
 
             val first = server.takeRequest()
-            assertEquals("Bearer session-token", first.headers["Authorization"])
-            assertEquals("device-token", first.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", first.headers["Accept-Language"])
+            first.assertScopedHeaders()
             val second = server.takeRequest()
             assertEquals("/other/master.m3u8", second.target)
-            assertNull(second.headers["Authorization"])
-            assertNull(second.headers["X-Mariner-Device"])
-            assertNull(second.headers["Accept-Language"])
+            second.assertNoScopedHeaders()
         }
     }
 
@@ -165,7 +147,7 @@ class PlaybackMediaHttpClientTest {
                     .build()
             )
             server.enqueue(MockResponse.Builder().code(200).body("#EXTM3U").build())
-            val client = resolver(server.url("/mariner/").toString()).mediaHttpClient()
+            val client = mediaResolver(server.url("/mariner/").toString()).mediaHttpClient()
 
             client.newCall(
                 Request.Builder()
@@ -176,15 +158,7 @@ class PlaybackMediaHttpClientTest {
             server.takeRequest()
             val second = server.takeRequest()
             assertEquals("/mariner/api/v1/hls/session-1/variant.m3u8", second.target)
-            assertEquals("Bearer session-token", second.headers["Authorization"])
-            assertEquals("device-token", second.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", second.headers["Accept-Language"])
+            second.assertScopedHeaders()
         }
     }
-
-    private fun resolver(baseUrl: String): MediaRequestResolver = MediaRequestResolver(
-        baseUrl = baseUrl,
-        credentials = credentials,
-        languageProvider = { "fr-CA" }
-    )
 }

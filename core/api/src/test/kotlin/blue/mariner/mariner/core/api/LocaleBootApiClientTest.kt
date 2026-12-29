@@ -5,7 +5,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,9 +47,7 @@ class LocaleBootApiClientTest {
             val first = server.takeRequest()
             assertEquals("GET", first.method)
             assertEquals("/api/v1/locale/boot.js", first.target)
-            assertEquals("Bearer session-token", first.headers["Authorization"])
-            assertEquals("device-token", first.headers["X-Mariner-Device"])
-            assertEquals("fr-CA", first.headers["Accept-Language"])
+            first.assertScopedHeaders()
             assertEquals("application/javascript", first.headers["Accept"])
 
             val public = anonymous.localeBoot()
@@ -142,14 +139,7 @@ class LocaleBootApiClientTest {
             )
             server.start()
             val closed = AtomicBoolean(false)
-            val trackingClient = OkHttpClient.Builder()
-                .addInterceptor { chain ->
-                    val response = chain.proceed(chain.request())
-                    response.newBuilder()
-                        .body(TrackingResponseBody(response.body, closed))
-                        .build()
-                }
-                .build()
+            val trackingClient = trackingHttpClient(closed)
             val client = MarinerApiClient(
                 server.url("/").toString(),
                 okHttpClient = trackingClient
@@ -192,11 +182,4 @@ class LocaleBootApiClientTest {
             assertEquals(MarinerError.Unauthorized(), unauthorized)
         }
     }
-
-    private fun bootResponse(body: String): MockResponse = MockResponse.Builder()
-        .code(200)
-        .addHeader("Content-Type", "application/javascript; charset=utf-8")
-        .addHeader("Cache-Control", "no-store")
-        .body(body)
-        .build()
 }

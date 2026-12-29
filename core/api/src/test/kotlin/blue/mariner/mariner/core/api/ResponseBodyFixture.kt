@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
+import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import okio.Buffer
 import okio.BufferedSource
@@ -71,3 +72,16 @@ internal class TrackingResponseBody(
         closed.set(true)
     }
 }
+
+internal fun trackingHttpClient(
+    closed: AtomicBoolean,
+    readGate: BodyReadGate? = null,
+    bytesRead: AtomicLong? = null
+): OkHttpClient = OkHttpClient.Builder()
+    .addInterceptor { chain ->
+        val response = chain.proceed(chain.request())
+        response.newBuilder()
+            .body(TrackingResponseBody(response.body, closed, readGate, bytesRead))
+            .build()
+    }
+    .build()

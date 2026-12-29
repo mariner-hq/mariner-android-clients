@@ -12,9 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanguageHeaderTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
+    private val credentials = sessionCredentials
 
     @Test
     fun `attaches accept language inside the configured scope`() {
@@ -29,8 +27,7 @@ class LanguageHeaderTest {
 
             val recorded = server.takeRequest()
             assertEquals("ar-SA", recorded.headers["Accept-Language"])
-            assertEquals("Bearer session-token", recorded.headers["Authorization"])
-            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
+            recorded.assertAuthenticated()
         }
     }
 

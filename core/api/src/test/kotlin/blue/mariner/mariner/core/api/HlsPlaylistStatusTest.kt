@@ -1,23 +1,14 @@
 package blue.mariner.mariner.core.api
 
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HlsPlaylistStatusTest {
-    private val credentials = AuthCredentialsProvider {
-        AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
-    }
-
     @Test
     fun `hls playlist status returns server statuses with scoped headers`() = runTest {
         MockWebServer().use { server ->
@@ -30,7 +21,7 @@ class HlsPlaylistStatusTest {
                 )
             }
             server.start()
-            val client = client(server.url("/mariner/").toString())
+            val client = authenticatedClient(server.url("/mariner/").toString())
 
             val statuses = listOf(
                 client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8"),
@@ -56,9 +47,7 @@ class HlsPlaylistStatusTest {
             )
             targets.forEach { request ->
                 assertEquals("GET", request.method)
-                assertEquals("Bearer session-token", request.headers["Authorization"])
-                assertEquals("device-token", request.headers["X-Mariner-Device"])
-                assertEquals("fr-CA", request.headers["Accept-Language"])
+                request.assertScopedHeaders()
             }
         }
     }
@@ -70,7 +59,7 @@ class HlsPlaylistStatusTest {
             server.start()
             val resolver = MediaRequestResolver(
                 baseUrl = server.url("/mariner/").toString(),
-                credentials = credentials,
+                credentials = sessionCredentials,
                 languageProvider = { "ar-SA" }
             )
 
@@ -81,8 +70,7 @@ class HlsPlaylistStatusTest {
 
             val request = server.takeRequest()
             assertEquals("/mariner/api/v1/hls/session-1/master.m3u8", request.target)
-            assertEquals("Bearer session-token", request.headers["Authorization"])
-            assertEquals("device-token", request.headers["X-Mariner-Device"])
+            request.assertAuthenticated()
             assertEquals("ar-SA", request.headers["Accept-Language"])
         }
     }
@@ -93,10 +81,10 @@ class HlsPlaylistStatusTest {
             MockWebServer().use { other ->
                 allowed.start()
                 other.start()
-                val client = client(allowed.url("/mariner/").toString())
+                val client = authenticatedClient(allowed.url("/mariner/").toString())
                 val resolver = MediaRequestResolver(
                     baseUrl = allowed.url("/mariner/").toString(),
-                    credentials = credentials,
+                    credentials = sessionCredentials,
                     languageProvider = { "fr-CA" }
                 )
                 val invalid = listOf(
@@ -110,20 +98,8 @@ class HlsPlaylistStatusTest {
                 )
 
                 invalid.forEach { url ->
-                    val clientFailure = runCatching {
-                        client.hlsPlaylistStatus(url)
-                    }.exceptionOrNull()
-                    assertTrue(
-                        "expected IllegalArgumentException but was $clientFailure",
-                        clientFailure is IllegalArgumentException
-                    )
-                    val resolverFailure = runCatching {
-                        resolver.hlsPlaylistStatus(url)
-                    }.exceptionOrNull()
-                    assertTrue(
-                        "expected IllegalArgumentException but was $resolverFailure",
-                        resolverFailure is IllegalArgumentException
-                    )
+                    assertRejected { client.hlsPlaylistStatus(url) }
+                    assertRejected { resolver.hlsPlaylistStatus(url) }
                 }
                 assertEquals(0, allowed.requestCount)
                 assertEquals(0, other.requestCount)
@@ -132,46 +108,24 @@ class HlsPlaylistStatusTest {
     }
 
     @Test
-    fun `hls playlist status does not retry transient statuses`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse.Builder().code(503).body("busy").build())
-            server.start()
-            val client = client(server.url("/").toString())
+    fun `hls playlist status does not retry transient statuses`() = apiTest {
+        server.enqueue(MockResponse.Builder().code(503).body("busy").build())
 
-            assertEquals(503, client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8"))
-            assertEquals(1, server.requestCount)
-        }
+        assertEquals(503, client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8"))
+        assertEquals(1, server.requestCount)
     }
 
     @Test
-    fun `hls playlist status preserves cancellation`() = runTest {
-        MockWebServer().use { server ->
-            server.enqueue(
-                MockResponse.Builder()
-                    .code(200)
-                    .body("#EXTM3U")
-                    .headersDelay(5, TimeUnit.SECONDS)
-                    .build()
-            )
-            server.start()
-            val client = client(server.url("/").toString())
-            val deferred = async(Dispatchers.IO) {
-                client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8")
-            }
-            val request = withContext(Dispatchers.IO) {
-                server.takeRequest(2, TimeUnit.SECONDS)
-            }
-            assertNotNull(request)
-            deferred.cancel()
-
-            val error = try {
-                deferred.await()
-                null
-            } catch (cancellation: CancellationException) {
-                cancellation
-            }
-
-            assertTrue(error is CancellationException)
+    fun `hls playlist status preserves cancellation`() = apiTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(200)
+                .body("#EXTM3U")
+                .headersDelay(5, TimeUnit.SECONDS)
+                .build()
+        )
+        assertCancelledInFlight {
+            client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8")
         }
     }
 
@@ -181,7 +135,7 @@ class HlsPlaylistStatusTest {
         server.start()
         val baseUrl = server.url("/").toString()
         server.close()
-        val client = client(baseUrl)
+        val client = authenticatedClient(baseUrl)
 
         val error = runCatching {
             client.hlsPlaylistStatus("/api/v1/hls/session-1/master.m3u8")
@@ -189,10 +143,4 @@ class HlsPlaylistStatusTest {
 
         assertTrue(error is MarinerError.Network)
     }
-
-    private fun client(baseUrl: String): MarinerApiClient = MarinerApiClient(
-        baseUrl,
-        credentials = credentials,
-        languageProvider = { "fr-CA" }
-    )
 }
