@@ -43,19 +43,28 @@ class WelcomeTourTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    @Test
-    fun `tour advances backs skips and finishes with accessible progress`() {
-        var finishes = 0
+    private fun showTour(
+        saving: () -> Boolean = { false },
+        failed: () -> Boolean = { false },
+        onFinish: () -> Unit = {},
+        onRetry: () -> Unit = {}
+    ) {
         composeRule.setContent {
             MarinerTheme {
                 WelcomeTour(
-                    isSaving = false,
-                    saveFailed = false,
-                    onFinish = { finishes += 1 },
-                    onRetrySave = {}
+                    isSaving = saving(),
+                    saveFailed = failed(),
+                    onFinish = onFinish,
+                    onRetrySave = onRetry
                 )
             }
         }
+    }
+
+    @Test
+    fun `tour advances backs skips and finishes with accessible progress`() {
+        var finishes = 0
+        showTour(onFinish = { finishes += 1 })
         composeRule.onNodeWithText(context.getString(R.string.onboarding_title))
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.app_name))
@@ -102,16 +111,12 @@ class WelcomeTourTest {
         var retries = 0
         var saving by mutableStateOf(false)
         var saveFailed by mutableStateOf(false)
-        composeRule.setContent {
-            MarinerTheme {
-                WelcomeTour(
-                    isSaving = saving,
-                    saveFailed = saveFailed,
-                    onFinish = { finishes += 1 },
-                    onRetrySave = { retries += 1 }
-                )
-            }
-        }
+        showTour(
+            saving = { saving },
+            failed = { saveFailed },
+            onFinish = { finishes += 1 },
+            onRetry = { retries += 1 }
+        )
         composeRule.onNodeWithText(context.getString(R.string.onboarding_next)).performClick()
         composeRule.runOnIdle { saving = true }
         composeRule.onNodeWithText(context.getString(R.string.onboarding_back))
@@ -143,16 +148,7 @@ class WelcomeTourTest {
     @Test
     fun `reduced motion step changes need no animation`() {
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            MarinerTheme {
-                WelcomeTour(
-                    isSaving = false,
-                    saveFailed = false,
-                    onFinish = {},
-                    onRetrySave = {}
-                )
-            }
-        }
+        showTour()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_next)).performClick()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
@@ -163,16 +159,7 @@ class WelcomeTourTest {
     fun `system back steps back finishes on first step and ignores saving`() {
         var finishes = 0
         var saving by mutableStateOf(false)
-        composeRule.setContent {
-            MarinerTheme {
-                WelcomeTour(
-                    isSaving = saving,
-                    saveFailed = false,
-                    onFinish = { finishes += 1 },
-                    onRetrySave = {}
-                )
-            }
-        }
+        showTour(saving = { saving }, onFinish = { finishes += 1 })
         composeRule.waitForIdle()
         val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
         fun pressBack() {
@@ -241,16 +228,7 @@ class WelcomeTourTest {
 
     @Test
     fun `welcome tour dialog exposes modal semantics and owns focus`() {
-        composeRule.setContent {
-            MarinerTheme {
-                WelcomeTour(
-                    isSaving = false,
-                    saveFailed = false,
-                    onFinish = {},
-                    onRetrySave = {}
-                )
-            }
-        }
+        showTour()
         composeRule.waitForIdle()
         val focused = SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)
         composeRule.onNode(focused).assertExists()
@@ -261,16 +239,7 @@ class WelcomeTourTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic large font renders localized tour and touch targets`() {
-        composeRule.setContent {
-            MarinerTheme {
-                WelcomeTour(
-                    isSaving = false,
-                    saveFailed = false,
-                    onFinish = {},
-                    onRetrySave = {}
-                )
-            }
-        }
+        showTour()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_title))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.onboarding_step1Title))

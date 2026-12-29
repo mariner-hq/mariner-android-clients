@@ -791,8 +791,11 @@ app-wide, account/session-fenced `PreferencesRepository` loads
 GET /api/v1/me/preferences, exposes typed `PlaybackPreferences`, applies
 optimistic writes with one trailing coalesced update per key, rolls back on
 failure with per-row errors, validates applied responses, serializes
-reset/submit with token-fenced cleanup, and keeps safe defaults on load
-failure without blocking app or playback. The screen renders visible sections
+reset and submit per key, and keeps safe defaults on load failure without
+blocking app or playback. `PreferenceSession` checks the account and sign-in
+generation before preferences and onboarding dispatch requests or publish
+results. A reload after reset preserves changes confirmed on other rows
+since the read started. The screen renders visible sections
 in server order (never hidden/onboarding rows): bool switches, percent/int
 sliders from server bounds, language pickers, oneof pickers, localized
 labels/hints/options, source labels, reset actions (Match my device resets

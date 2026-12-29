@@ -655,6 +655,8 @@ that crosses the cap.
   locale boot script parsing/bounds/content-type/errors, preference
   repository defaults/clamp/malformed/account fence/load failure/coalesced
   optimistic writes/rollback/reset/submit races/applied mismatch/401,
+  same-user sign-in during initialization, stale reset snapshots, queued
+  writes and tour completion across an account switch,
   Preferences screen controls/options/bounds/disabled wait/reset/unknown rows/
   selected-radio/slider focus/RTL/large-font, locale resolution profile ->
   device -> server default -> English/cold launch persistence/sign-out reset/
