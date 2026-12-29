@@ -60,6 +60,24 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `one notice subscription handles dismissal and recurrence for a restored account`() =
+        runTest {
+            val gateway = FakeSessionGateway()
+            gateway.restoreHandler = { gateway.setSession(session()) }
+            val model = AppViewModel(gateway, context, coordinator(gateway))
+            val warning = context.getString(R.string.account_storageNotSaved)
+            gateway.noticeState.value = SessionNotice.SessionNotSaved
+            assertEquals(warning, (model.uiState.value as AppUiState.SignedIn).noticeMessage)
+            model.clearNotice()
+            assertEquals(AppUiState.SignedIn("Alex"), model.uiState.value)
+            gateway.noticeState.value = SessionNotice.SessionNotSaved
+            assertEquals(warning, (model.uiState.value as AppUiState.SignedIn).noticeMessage)
+            assertEquals(1, gateway.restoreCalls)
+            assertEquals(1, gateway.clearNoticeCalls)
+            assertEquals(1, gateway.noticeState.subscriptionCount.value)
+        }
+
+    @Test
     fun `maps all session notices to localized signed out messages`() = runTest {
         val cases = listOf(
             SessionNotice.SessionExpired to R.string.login_sessionExpired,

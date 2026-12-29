@@ -1260,8 +1260,10 @@ even if sign-out and sign-in restore the same namespace before the next frame.
 `ArtworkSessionBinding` observes distinct sign-in generations in both
 shells. A replacement login atomically installs its fetcher and evicts
 cached and pending work even when the namespace is unchanged. Editing a
-profile keeps the existing generation and cache. TV pairs foreground and
-background theme callbacks with each started lifecycle interval.
+profile keeps the existing generation and cache. Both shells collect session
+notices once and pair foreground and background theme callbacks with each
+started lifecycle interval. Mobile uses the same interval for onboarding
+and preferences while offline maintenance observes session changes separately.
 Remote artwork uses the shared bounded loader (64 MiB LRU, 64 MP source
 pixel cap, 10 MiB source cap, Card 800/Backdrop 1920/Avatar 256 maximum sides,
 power-of-two sampling and aspect-preserving downscaling via AndroidX Core

@@ -603,7 +603,9 @@ that crosses the cap.
   publication and session expiry during remote deletion.
 - Artwork tests replace a login without changing account fields and check
   that profile edits preserve decoded images. TV tests additionally check
-  pending fetch cancellation, notice subscriptions and theme callback counts.
+  pending fetch cancellation. Both shells check notice subscriptions and
+  theme callback counts. Mobile checks that onboarding and preferences
+  start once per foreground interval.
   Mobile offline tests share server setup and cleanup across gateway and
   file transfer cases, retaining blocked reads and bounded cancellation.
 - `PlaybackViewModelFixture` shares mobile player setup, HDR metadata and
