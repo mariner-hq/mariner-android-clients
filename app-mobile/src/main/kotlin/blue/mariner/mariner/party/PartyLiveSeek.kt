@@ -6,6 +6,12 @@ import blue.mariner.mariner.core.playback.party.PartySeekHold
 import blue.mariner.mariner.core.playback.party.PartyTransport
 import kotlinx.coroutines.launch
 
+internal data class PartyTransportObservation(
+    val position: Double,
+    val playing: Boolean,
+    val observedAtMillis: Long
+)
+
 internal fun PartyLiveViewModel.clearSeekHold(hold: PartySeekHold? = null) {
     if (hold != null && seekHold != hold) return
     seekHold = null
@@ -41,20 +47,19 @@ internal fun PartyLiveViewModel.computePositionSeconds(): Double {
         if (held != null) return held.coerceAtLeast(0.0)
     }
     playerContentSeconds()?.let { return it }
-    if (!authoritativeSet) return 0.0
-    val elapsed = ((clock.nowMillis() - authoritativeObservedAt).toDouble() / 1000.0)
+    val sample = observation ?: return 0.0
+    val elapsed = ((clock.nowMillis() - sample.observedAtMillis).toDouble() / 1000.0)
         .takeIf { it.isFinite() && it > 0.0 } ?: 0.0
     return PartyPlaybackSyncRules.projectedPosition(
-        positionSeconds = authoritativePosition,
-        playing = authoritativePlaying,
+        positionSeconds = sample.position,
+        playing = sample.playing,
         elapsedSeconds = elapsed,
         durationSeconds = resolveDuration()
     )
 }
 
 internal fun PartyLiveViewModel.playerContentSeconds(): Double? {
-    if (attachedSessionId == null || !hasPreparedItem) return null
-    val timebase = attachedTimebase ?: return null
+    val timebase = prepared?.timebase ?: return null
     val playerSeconds = engine.currentPositionMs().toDouble() / 1000.0
     return timebase.contentTime(playerSeconds)
 }

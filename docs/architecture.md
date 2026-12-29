@@ -674,7 +674,11 @@ seek holds, discovers verified shared burn-in subtitles with a pending/expiry
 tracker, and runs paced chat/reaction outboxes with bounded history, toasts,
 reduced-motion flyovers and terminal-state guards. Backgrounding pauses local
 playback, stops room SSE/chat/subtitle work and keeps membership; foreground
-re-fetches/resyncs. Closing/leaving executes POST /leave through an
+re-fetches/resyncs. Recovery and foreground refresh share one resync that
+discards snapshots superseded by a newer room revision. Each playlist
+attachment has its own identity. Engine callbacks apply only to a prepared
+attachment, so an old end event cannot stop a pending replacement.
+Closing/leaving executes POST /leave through an
 application-scoped dispatcher so navigation/store clearing cannot cancel it.
 Mapper/decoding failures stay in typed MarinerError.Decoding, 409 conflicts use
 a generic localized party conflict message, and all strings are in six locales.
@@ -895,6 +899,10 @@ completion progress writes only from Ready with a valid active player, and
 Android Application lifecycle policy that parks active Loading/Ready playback,
 ends HLS best-effort, resumes active playback at the preserved anchor, restores
 paused playback without autoplay, and preserves Failed/Ended screens unchanged.
+Each TV playback attempt owns one job for preparation and collectors.
+`TvPlaybackHlsReader` retains its client ID for 503 retries and allocates a
+fresh one on replacement. Cleanup checks the account and targets the original
+client ID even if the server reuses the same session ID.
 Config/Activity recreation does not close playback (`isChangingConfigurations`
 guarded, close only on explicit Back/Close, dispose on ViewModel clear).
 Malformed or unsafe server IDs/body responses map to typed localized errors

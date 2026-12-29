@@ -72,6 +72,27 @@ class TvPlaybackControlsTest {
         }
     }
 
+    @Composable
+    private fun PlaybackControls(
+        controls: TvPlaybackControlsHolder,
+        state: TvPlaybackUiState = readyState(),
+        touchExplorationEnabled: Boolean = false,
+        onClose: () -> Unit = {},
+        onTogglePlayPause: () -> Unit = {},
+        onSeek: (Long) -> Unit = {}
+    ) {
+        TvPlaybackScreenContent(
+            state = state,
+            onClose = onClose,
+            onRetry = {},
+            onReplay = {},
+            onTogglePlayPause = onTogglePlayPause,
+            onSeek = onSeek,
+            controls = controls,
+            touchExplorationEnabled = touchExplorationEnabled
+        )
+    }
+
     private fun readyState(
         isPlaying: Boolean = true,
         positionMs: Long = 30_000L,
@@ -130,16 +151,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var uiState by mutableStateOf(readyState())
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = uiState,
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, state = uiState)
         }
         composeRule.waitForIdle()
         assertVisible()
@@ -170,15 +182,10 @@ class TvPlaybackControlsTest {
         var toggles = 0
         var seeks = 0
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = { toggles += 1 },
-                onSeek = { seeks += 1 },
+            PlaybackControls(
                 controls = controls,
-                touchExplorationEnabled = false
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = { seeks += 1 }
             )
         }
         composeRule.waitForIdle()
@@ -203,16 +210,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var toggles = 0
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = { toggles += 1 },
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, onTogglePlayPause = { toggles += 1 })
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -244,16 +242,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var toggles = 0
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = { toggles += 1 },
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, onTogglePlayPause = { toggles += 1 })
         }
         composeRule.waitForIdle()
         repeat(3) {
@@ -287,16 +276,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var uiState by mutableStateOf(readyState())
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = uiState,
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, state = uiState)
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -362,16 +342,7 @@ class TvPlaybackControlsTest {
         val uiState = readyState(reason = PlaybackReason.PlaybackError)
         val notice = context.getString(R.string.tvPlayback_fallbackNotice)
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = uiState,
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, state = uiState)
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(notice).assertIsDisplayed()
@@ -409,16 +380,7 @@ class TvPlaybackControlsTest {
         var uiState by mutableStateOf(readyState())
         val notice = context.getString(R.string.tvPlayback_fallbackNotice)
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = uiState,
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, state = uiState)
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -447,16 +409,7 @@ class TvPlaybackControlsTest {
                 LocalNavigationEventDispatcherOwner provides owner
             ) {
                 BackHandler { closes += 1 }
-                TvPlaybackScreenContent(
-                    state = readyState(),
-                    onClose = { closes += 1 },
-                    onRetry = {},
-                    onReplay = {},
-                    onTogglePlayPause = {},
-                    onSeek = {},
-                    controls = controls,
-                    touchExplorationEnabled = false
-                )
+                PlaybackControls(controls = controls, onClose = { closes += 1 })
             }
         }
         composeRule.waitForIdle()
@@ -489,15 +442,10 @@ class TvPlaybackControlsTest {
         var toggles = 0
         val seeks = mutableListOf<Long>()
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = { toggles += 1 },
-                onSeek = { seeks += it },
+            PlaybackControls(
                 controls = controls,
-                touchExplorationEnabled = false
+                onTogglePlayPause = { toggles += 1 },
+                onSeek = { seeks += it }
             )
         }
         composeRule.waitForIdle()
@@ -539,16 +487,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var toggles = 0
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = { toggles += 1 },
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls, onTogglePlayPause = { toggles += 1 })
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -569,16 +508,7 @@ class TvPlaybackControlsTest {
         val controls = controls()
         var touchExplorationEnabled by mutableStateOf(false)
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = touchExplorationEnabled
-            )
+            PlaybackControls(controls = controls, touchExplorationEnabled = touchExplorationEnabled)
         }
         composeRule.waitForIdle()
         advance(controls, 3_000L)
@@ -609,16 +539,7 @@ class TvPlaybackControlsTest {
             recommendedTimeout = { original -> original + 4_000L }
         }
         setPlaybackContent(accessibility = recommended) {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = false
-            )
+            PlaybackControls(controls = controls)
         }
         composeRule.waitForIdle()
         assertTrue(recommended.requestedTimeouts.isNotEmpty())
@@ -641,16 +562,7 @@ class TvPlaybackControlsTest {
             }
         }
         setPlaybackContent(accessibility = recommended) {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = {},
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = {},
-                controls = controls,
-                touchExplorationEnabled = touchExplorationEnabled
-            )
+            PlaybackControls(controls = controls, touchExplorationEnabled = touchExplorationEnabled)
         }
         composeRule.waitForIdle()
         assertVisible()
@@ -715,15 +627,10 @@ class TvPlaybackControlsTest {
         val seeks = mutableListOf<Long>()
         var closes = 0
         setPlaybackContent {
-            TvPlaybackScreenContent(
-                state = readyState(),
-                onClose = { closes += 1 },
-                onRetry = {},
-                onReplay = {},
-                onTogglePlayPause = {},
-                onSeek = { seeks += it },
+            PlaybackControls(
                 controls = controls,
-                touchExplorationEnabled = false
+                onClose = { closes += 1 },
+                onSeek = { seeks += it }
             )
         }
         composeRule.waitForIdle()

@@ -4,23 +4,67 @@ import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.gateway.TvServerIds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Starts TV HLS sessions with bounded 503 start retries and polls the scoped
- * master playlist until ready within the configured timeout. Every await is
- * fenced by the caller's generation check.
+ * One reader per attempt. A busy retry keeps its client ID, but a replacement
+ * gets another even when the server returns the same session ID.
  */
-internal class TvPlaybackHlsLauncher(
+internal class TvPlaybackHlsReader(
     private val gateway: TvGateway,
-    private val timing: TvPlaybackTiming
+    private val timing: TvPlaybackTiming,
+    private val clientSessionId: String,
+    private val cleanupScope: CoroutineScope,
+    private val accountMatches: () -> Boolean
 ) {
-    suspend fun startSession(
+    private var sessionId: String? = null
+
+    suspend fun open(
+        itemId: String,
+        resolved: TvResolvedPlayback,
+        serverUrl: String?,
+        isCurrent: () -> Boolean
+    ): HlsSessionResponse {
+        val session = startSession(itemId, resolved.resumeMs / 1000.0, resolved.plan, isCurrent)
+        sessionId = session.sessionId
+        // A non-cooperative start can return after the owner has already closed us.
+        if (!isCurrent()) {
+            close()
+            throw TvPlaybackAttemptException.Superseded()
+        }
+        validateHlsSession(session, serverUrl)?.let { throw it }
+        awaitPlaylistReady(session.masterPlaylistUrl, isCurrent)
+        return session
+    }
+
+    fun close() {
+        val id = sessionId ?: return
+        sessionId = null
+        if (!TvServerIds.isValid(id)) return
+        cleanupScope.launch {
+            withTimeoutOrNull(timing.hlsDeleteTimeoutMs.coerceAtLeast(1L)) {
+                if (!accountMatches()) return@withTimeoutOrNull
+                try {
+                    gateway.endHlsSession(id, clientSessionId)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: MarinerError) {
+                    // Best effort: the server idle timeout backstops cleanup.
+                } catch (_: RuntimeException) {
+                    // A cleanup failure must not interrupt replacement playback.
+                }
+            }
+        }
+    }
+
+    private suspend fun startSession(
         itemId: String,
         startSeconds: Double,
-        clientSessionId: String,
         hlsPlan: PlaybackPlan,
         isCurrent: () -> Boolean
     ): HlsSessionResponse {
@@ -43,12 +87,11 @@ internal class TvPlaybackHlsLauncher(
                 if (!busy || delayMs == null) throw error
                 retryIndex += 1
                 if (delayMs > 0L) delay(delayMs)
-                if (!isCurrent()) throw TvPlaybackAttemptException.Superseded()
             }
         }
     }
 
-    suspend fun awaitPlaylistReady(masterPlaylistUrl: String, isCurrent: () -> Boolean) {
+    private suspend fun awaitPlaylistReady(masterPlaylistUrl: String, isCurrent: () -> Boolean) {
         val timeoutMs = timing.hlsPlaylistTimeoutMs.coerceAtLeast(1L)
         val ready = withTimeoutOrNull(timeoutMs) {
             var isReady = false

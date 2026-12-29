@@ -566,6 +566,9 @@ that crosses the cap.
   search/preview/download/delete states, scoped VTT/sprite fetch bounds and
   error mappings, offline/local extras skip and accessibility/RTL/large-font
   screen tests.
+- `PartyLiveViewModelFixture` drives late resync, cancelled playlist and
+  old engine callbacks across replacement attempts. `PartyLiveScreenFixture`
+  shares the live screen host across interaction suites.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
   pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M12 total is
   90/91), single authoritative SSE parser
@@ -901,6 +904,8 @@ that crosses the cap.
 - `TvPlaybackGeometryTest` checks focused transport and Close bounds against
   the overscan frame at normal and double-size RTL text, and writes captures
   under `app-tv/build/outputs/tv-playback-previews`.
+- `TvPlaybackFixture` supports TV playback tests for late playlist cleanup,
+  account changes and engine release after failed preparation.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,
   interaction extending it, ineligible reveal and persistent visibility, 6

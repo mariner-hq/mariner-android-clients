@@ -152,23 +152,6 @@ class TvPlaybackBackgroundStateTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun pendingHlsGateway(): FakeTvGateway {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = { sampleTvPlaybackState(positionSeconds = 30.0) }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl =
-                "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 120.0,
-                startSeconds = request.startSeconds ?: 0.0
-            )
-        }
-        return gateway
-    }
-
     private suspend fun prepareReadyHls(
         viewModel: TvPlaybackViewModel,
         engine: FakeTvPlaybackEngine
@@ -306,7 +289,7 @@ class TvPlaybackBackgroundStateTest {
             )
             assertEquals(35_000L, viewModel.uiState.value.positionMs)
             viewModel.onForeground()
-            composeRuleAssertNoRetry(viewModel, message)
+            assertNoRetry(viewModel, message)
             assertEquals(prepares, engine.prepares.size)
             assertEquals(hlsStarts, gateway.startHlsRequests.size)
 
@@ -328,6 +311,8 @@ class TvPlaybackBackgroundStateTest {
             awaitTvCondition { gateway.endHlsRequests.size == 1 }
             val prepares = engine.prepares.size
             val hlsStarts = gateway.startHlsRequests.size
+            engine.emit(TvPlaybackEngineEvent.Failed(statusCode = 500))
+            assertEquals(TvPlaybackUiPhase.Ended, viewModel.uiState.value.phase)
 
             viewModel.onBackground()
             assertEquals(TvPlaybackUiPhase.Ended, viewModel.uiState.value.phase)
@@ -353,18 +338,22 @@ class TvPlaybackBackgroundStateTest {
             engine.positionMs = 5_000L
 
             viewModel.onBackground()
+            assertEquals(1, engine.pauseCalls.size)
+            assertEquals(1, engine.releaseCount)
+            assertEquals(TvPlaybackUiPhase.Loading, viewModel.uiState.value.phase)
             awaitTvCondition { gateway.updateRequests.isNotEmpty() }
             assertEquals(35.0, gateway.updateRequests.last().second.positionSeconds, 0.001)
             awaitTvCondition { gateway.endHlsRequests.size == 1 }
 
             viewModel.onForeground()
             awaitTvCondition { engine.prepares.size == 2 }
+            assertEquals(2, gateway.startHlsRequests.size)
             assertEquals(35.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
             assertTrue(engine.prepares.last().playWhenReady)
             viewModel.close()
         }
 
-    private fun composeRuleAssertNoRetry(viewModel: TvPlaybackViewModel, message: String) {
+    private fun assertNoRetry(viewModel: TvPlaybackViewModel, message: String) {
         val phase = viewModel.uiState.value.phase
         assertTrue(phase is TvPlaybackUiPhase.Failed)
         assertEquals(message, (phase as TvPlaybackUiPhase.Failed).message)
@@ -401,21 +390,7 @@ class TvPlaybackHlsHardeningTest {
 
     @Test
     fun `forward seek reanchors using seekable end and keeps play intent`() = runTest {
-        val gateway = FakeTvGateway()
-        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
-        gateway.playbackStateHandler = {
-            sampleTvPlaybackState(positionSeconds = 100.0, durationSeconds = 300.0)
-        }
-        gateway.startHlsHandler = { request ->
-            HlsSessionResponse(
-                sessionId = "session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl =
-                "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 300.0,
-                startSeconds = request.startSeconds ?: 0.0
-            )
-        }
+        val gateway = pendingHlsGateway(positionSeconds = 100.0, durationSeconds = 300.0)
         val engine = FakeTvPlaybackEngine()
         val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
         viewModel.load("item-1", "Adaptive")
@@ -607,13 +582,9 @@ class TvPlaybackHlsHardeningTest {
             }
             gateway.startHlsHandler = { request ->
                 val newSession = gateway.startHlsRequests.size > 1
-                HlsSessionResponse(
-                    sessionId = "session-${gateway.startHlsRequests.size}",
-                    masterPlaylistUrl =
-                    "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                    activeTiers = listOf("720p"),
-                    durationSeconds = if (newSession) 0.0 else 300.0,
-                    startSeconds = request.startSeconds ?: 0.0
+                request.session(
+                    "session-${gateway.startHlsRequests.size}",
+                    if (newSession) 0.0 else 300.0
                 )
             }
             val engine = FakeTvPlaybackEngine()
@@ -664,13 +635,9 @@ class TvPlaybackHlsHardeningTest {
         }
         gateway.startHlsHandler = { request ->
             val newSession = gateway.startHlsRequests.size > 1
-            HlsSessionResponse(
-                sessionId = "session-${gateway.startHlsRequests.size}",
-                masterPlaylistUrl =
-                "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = if (newSession) Double.NaN else 300.0,
-                startSeconds = request.startSeconds ?: 0.0
+            request.session(
+                "session-${gateway.startHlsRequests.size}",
+                if (newSession) Double.NaN else 300.0
             )
         }
         val engine = FakeTvPlaybackEngine()

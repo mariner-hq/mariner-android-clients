@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.playback.party.PartyControlAction
 import blue.mariner.mariner.core.playback.party.PartyControlRules
 import blue.mariner.mariner.core.playback.party.PartySeekHold
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal fun PartyLiveViewModel.togglePlayback() {
@@ -39,17 +40,15 @@ internal suspend fun PartyLiveViewModel.sendControlAction(action: PartyControlAc
     val operation = generation
     if (closed || backgrounded || !isCurrent(operation)) return false
     if (isTerminalPhase()) return false
-    if (pendingControlCount > 0) return false
+    if (mutableState.value.controlPending) return false
     if (PartyControlRules.validate(action) != null) return false
     val duration = resolveDuration()
     val normalized = PartyControlRules.normalized(action, duration) ?: return false
-    pendingControlCount += 1
-    publish()
+    mutableState.update { it.copy(controlPending = true) }
     return try {
         partyGateway.controlParty(partyId, normalized)
         if (!isCurrent(operation)) return false
-        actionError = null
-        publish()
+        mutableState.update { it.copy(actionError = null) }
         true
     } catch (cancellation: CancellationException) {
         throw cancellation
@@ -58,14 +57,12 @@ internal suspend fun PartyLiveViewModel.sendControlAction(action: PartyControlAc
         if (error is MarinerError.Unauthorized) {
             routeUnauthorized(operation)
         } else {
-            actionError = errorMessages.partyMessage(error)
-            publish()
+            mutableState.update { it.copy(actionError = errorMessages.partyMessage(error)) }
         }
         false
     } finally {
-        if (operation == generation) {
-            pendingControlCount = (pendingControlCount - 1).coerceAtLeast(0)
-            publish()
+        if (isCurrent(operation)) {
+            mutableState.update { it.copy(controlPending = false) }
         }
     }
 }

@@ -2,7 +2,8 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.HlsSessionResponse
+import blue.mariner.mariner.core.api.AuthCredentialsProvider
+import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -11,10 +12,13 @@ import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
-import blue.mariner.mariner.tv.playback.TvPlaybackTiming
+import blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,40 +35,12 @@ class TvPlaybackViewModelTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val testTiming = TvPlaybackTiming(
-        hlsPlaylistPollIntervalMs = 2L,
-        hlsPlaylistTimeoutMs = 300L,
-        hlsStartRetryDelaysMs = listOf(1L, 1L),
-        hlsDeleteTimeoutMs = 200L,
-        tickerIntervalMs = 1_000L
-    )
-
-    private fun createViewModel(
-        gateway: FakeTvGateway = FakeTvGateway(),
-        sessionGateway: FakeTvSessionGateway = FakeTvSessionGateway(),
-        engine: FakeTvPlaybackEngine = FakeTvPlaybackEngine(),
-        ticker: FakeTvPlaybackTicker = FakeTvPlaybackTicker(),
-        capabilities: PlaybackCapabilities = PlaybackCapabilities(),
-        timing: TvPlaybackTiming = testTiming,
-        clientSessionId: String = "client-session-1"
-    ): TvPlaybackViewModel = TvPlaybackViewModel(
-        gateway = gateway,
-        sessionGateway = sessionGateway,
-        engine = engine,
-        capabilities = capabilities,
-        errorMessages = TvErrorMessages(context),
-        ticker = ticker,
-        clientSessionIdProvider = TvPlaybackClientSessionIdProvider { clientSessionId },
-        timing = timing,
-        context = context
-    )
-
     @Test
     fun `direct plan resumes saved position and drives ready and play pause`() = runTest {
         val gateway = FakeTvGateway()
         gateway.playbackStateHandler = { sampleTvPlaybackState(positionSeconds = 30.0) }
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(gateway = gateway, engine = engine)
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
         viewModel.load("item-1", "Arrival")
         awaitTvCondition { engine.prepares.size == 1 }
@@ -84,7 +60,7 @@ class TvPlaybackViewModelTest {
 
         engine.duration = 120_000L
         engine.positionMs = 30_000L
-        engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
+        engine.emit(TvPlaybackEngineEvent.Ready)
         val ready = viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
         assertEquals(30_000L, ready.positionMs)
         assertEquals(120_000L, ready.durationMs)
@@ -110,7 +86,7 @@ class TvPlaybackViewModelTest {
             }
             gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
             val engine = FakeTvPlaybackEngine()
-            val viewModel = createViewModel(gateway = gateway, engine = engine)
+            val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
             viewModel.load("item-1", "Movie")
             awaitTvCondition { engine.prepares.size == 1 }
@@ -137,13 +113,7 @@ class TvPlaybackViewModelTest {
         gateway.startHlsHandler = { request ->
             starts += 1
             if (starts == 1) throw MarinerError.Server(503)
-            HlsSessionResponse(
-                sessionId = "session-ready",
-                masterPlaylistUrl = "/api/v1/hls/session-ready/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = request.startSeconds ?: 0.0
-            )
+            request.session("session-ready")
         }
         var statusCalls = 0
         gateway.hlsPlaylistStatusHandler = {
@@ -151,7 +121,7 @@ class TvPlaybackViewModelTest {
             if (statusCalls < 3) 503 else 200
         }
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(gateway = gateway, engine = engine)
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
         viewModel.load("item-1", "HLS")
         awaitTvCondition { engine.prepares.size == 1 }
@@ -159,8 +129,8 @@ class TvPlaybackViewModelTest {
         assertEquals(2, gateway.startHlsRequests.size)
         assertEquals(3, gateway.hlsStatusRequests.size)
         assertEquals(
-            "client-session-1",
-            gateway.startHlsRequests.last().clientSessionId
+            listOf("client-session-1", "client-session-1"),
+            gateway.startHlsRequests.map { it.clientSessionId }
         )
         assertEquals(PlaybackMode.Hls, engine.prepares.single().request.source.mode)
     }
@@ -171,11 +141,12 @@ class TvPlaybackViewModelTest {
         gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
         gateway.hlsPlaylistStatusHandler = { 404 }
         val engine = FakeTvPlaybackEngine()
-        val timing = testTiming.copy(
+        val timing = testTvPlaybackTiming().copy(
             hlsPlaylistPollIntervalMs = 2L,
             hlsPlaylistTimeoutMs = 40L
         )
-        val viewModel = createViewModel(gateway = gateway, engine = engine, timing = timing)
+        val viewModel =
+            createTvPlaybackViewModel(context, gateway = gateway, engine = engine, timing = timing)
 
         viewModel.load("item-1", "HLS")
         val failed = viewModel.uiState.awaitTvState {
@@ -196,17 +167,17 @@ class TvPlaybackViewModelTest {
         val gateway = FakeTvGateway()
         gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "ok") }
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(gateway = gateway, engine = engine)
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
         viewModel.load("item-1", "Movie")
         awaitTvCondition { engine.prepares.size == 1 }
         engine.duration = 120_000L
         engine.positionMs = 20_000L
-        engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
+        engine.emit(TvPlaybackEngineEvent.Ready)
         viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
 
         engine.emit(
-            blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Failed(statusCode = 500)
+            TvPlaybackEngineEvent.Failed(statusCode = 500)
         )
         awaitTvCondition { engine.prepares.size == 2 }
         val start = gateway.startHlsRequests.single()
@@ -216,7 +187,7 @@ class TvPlaybackViewModelTest {
         assertTrue(viewModel.uiState.value.isFallback)
 
         engine.emit(
-            blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Failed(statusCode = 500)
+            TvPlaybackEngineEvent.Failed(statusCode = 500)
         )
         val failed = viewModel.uiState.awaitTvState {
             it.phase is TvPlaybackUiPhase.Failed
@@ -236,16 +207,10 @@ class TvPlaybackViewModelTest {
         var fail = true
         gateway.startHlsHandler = { request ->
             if (fail) throw MarinerError.Server(422)
-            HlsSessionResponse(
-                sessionId = "session-ok",
-                masterPlaylistUrl = "/api/v1/hls/session-ok/master.m3u8",
-                activeTiers = listOf("720p"),
-                durationSeconds = 100.0,
-                startSeconds = request.startSeconds ?: 0.0
-            )
+            request.session("session-ok")
         }
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(gateway = gateway, engine = engine)
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
         viewModel.load("item-1", "Movie")
         val failed = viewModel.uiState.awaitTvState { it.phase is TvPlaybackUiPhase.Failed }
@@ -268,7 +233,8 @@ class TvPlaybackViewModelTest {
         gateway.startHlsHandler = { throw MarinerError.Unauthorized() }
         val sessionGateway = FakeTvSessionGateway()
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(
+        val viewModel = createTvPlaybackViewModel(
+            context = context,
             gateway = gateway,
             sessionGateway = sessionGateway,
             engine = engine
@@ -281,7 +247,8 @@ class TvPlaybackViewModelTest {
         val secondGateway = FakeTvGateway()
         val secondSession = FakeTvSessionGateway()
         val secondEngine = FakeTvPlaybackEngine()
-        val second = createViewModel(
+        val second = createTvPlaybackViewModel(
+            context = context,
             gateway = secondGateway,
             sessionGateway = secondSession,
             engine = secondEngine
@@ -289,7 +256,7 @@ class TvPlaybackViewModelTest {
         second.load("item-2", "Movie")
         awaitTvCondition { secondEngine.prepares.size == 1 }
         secondEngine.emit(
-            blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Failed(unauthorized = true)
+            TvPlaybackEngineEvent.Failed(unauthorized = true)
         )
         awaitTvCondition { secondSession.unauthorizedCalls == 1 }
         assertEquals(SessionNotice.SessionExpired, secondSession.noticeState.value)
@@ -302,12 +269,18 @@ class TvPlaybackViewModelTest {
             gateway.playbackStateHandler = { sampleTvPlaybackState(positionSeconds = 10.0) }
             val engine = FakeTvPlaybackEngine()
             val ticker = FakeTvPlaybackTicker()
-            val viewModel = createViewModel(gateway = gateway, engine = engine, ticker = ticker)
+            val viewModel =
+                createTvPlaybackViewModel(
+                    context,
+                    gateway = gateway,
+                    engine = engine,
+                    ticker = ticker
+                )
             viewModel.load("item-1", "Movie")
             awaitTvCondition { engine.prepares.size == 1 }
             engine.duration = 100_000L
             engine.positionMs = 10_000L
-            engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
+            engine.emit(TvPlaybackEngineEvent.Ready)
             viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
 
             ticker.tick()
@@ -337,25 +310,19 @@ class TvPlaybackViewModelTest {
     @Test
     fun `hls seek uses relative engine position and reanchors backward seek ending old session`() =
         runTest {
-            val gateway = FakeTvGateway()
-            gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
-            gateway.playbackStateHandler = { sampleTvPlaybackState(positionSeconds = 30.0) }
-            gateway.startHlsHandler = { request ->
-                HlsSessionResponse(
-                    sessionId = "session-${gateway.startHlsRequests.size}",
-                    masterPlaylistUrl =
-                    "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                    activeTiers = listOf("720p"),
-                    durationSeconds = 120.0,
-                    startSeconds = request.startSeconds ?: 0.0
-                )
-            }
+            val gateway = pendingHlsGateway()
             val engine = FakeTvPlaybackEngine()
             val ticker = FakeTvPlaybackTicker()
-            val viewModel = createViewModel(gateway = gateway, engine = engine, ticker = ticker)
+            val viewModel =
+                createTvPlaybackViewModel(
+                    context,
+                    gateway = gateway,
+                    engine = engine,
+                    ticker = ticker
+                )
             viewModel.load("item-1", "HLS")
             awaitTvCondition { engine.prepares.size == 1 }
-            engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
+            engine.emit(TvPlaybackEngineEvent.Ready)
             viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
 
             viewModel.seekTo(40_000L)
@@ -375,55 +342,39 @@ class TvPlaybackViewModelTest {
         }
 
     @Test
-    fun `background pauses saves final ends hls and foreground resumes at saved position`() =
-        runTest {
-            val gateway = FakeTvGateway()
-            gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
-            gateway.playbackStateHandler = { sampleTvPlaybackState(positionSeconds = 30.0) }
-            gateway.startHlsHandler = { request ->
-                HlsSessionResponse(
-                    sessionId = "session-${gateway.startHlsRequests.size}",
-                    masterPlaylistUrl =
-                    "/api/v1/hls/session-${gateway.startHlsRequests.size}/master.m3u8",
-                    activeTiers = listOf("720p"),
-                    durationSeconds = 120.0,
-                    startSeconds = request.startSeconds ?: 0.0
-                )
-            }
-            val engine = FakeTvPlaybackEngine()
-            val viewModel = createViewModel(gateway = gateway, engine = engine)
-            viewModel.load("item-1", "HLS")
-            awaitTvCondition { engine.prepares.size == 1 }
-            engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
-            viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
-            engine.positionMs = 5_000L
-
-            viewModel.onBackground()
-            awaitTvCondition { engine.pauseCalls.size == 1 }
-            awaitTvCondition { gateway.endHlsRequests.size == 1 }
-            awaitTvCondition { gateway.updateRequests.isNotEmpty() }
-            assertEquals(35.0, gateway.updateRequests.last().second.positionSeconds, 0.001)
-            assertTrue(engine.releaseCount >= 1)
-            assertEquals(TvPlaybackUiPhase.Loading, viewModel.uiState.value.phase)
-
-            viewModel.onForeground()
-            awaitTvCondition { engine.prepares.size == 2 }
-            assertEquals(2, gateway.startHlsRequests.size)
-            assertEquals(35.0, gateway.startHlsRequests.last().startSeconds ?: -1.0, 0.0)
+    fun `late direct resume cannot replace the next item or its collectors`() = runTest {
+        val gateway = FakeTvGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.playbackStateHandler = { id ->
+            if (id == "item-1") withContext(NonCancellable) { release.await() }
+            sampleTvPlaybackState(itemId = id)
         }
+        val engine = FakeTvPlaybackEngine()
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        viewModel.load("item-1", "First")
+        assertEquals(listOf("item-1"), gateway.playbackStateRequests)
+        viewModel.load("item-2", "Second")
+        release.complete(Unit)
+        engine.emit(TvPlaybackEngineEvent.Ready)
+        val state = viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        assertEquals("item-2", state.itemId)
+        assertEquals("item-2", gateway.directRequests.single().itemId)
+        assertEquals(1, engine.prepares.size)
+        viewModel.close()
+    }
 
     @Test
     fun `close ends hls and saves final progress once and duplicate load is ignored`() = runTest {
         val gateway = FakeTvGateway()
         gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(gateway = gateway, engine = engine)
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
 
         viewModel.load("item-1", "HLS")
         viewModel.load("item-1", "HLS")
         awaitTvCondition { engine.prepares.size == 1 }
         assertEquals(1, gateway.technicalInfoRequests.size)
-        engine.emit(blue.mariner.mariner.tv.playback.TvPlaybackEngineEvent.Ready)
+        engine.emit(TvPlaybackEngineEvent.Ready)
         viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
         engine.positionMs = 25_000L
 
@@ -437,12 +388,108 @@ class TvPlaybackViewModelTest {
     }
 
     @Test
+    fun `late HLS start cleans only its own client when session id is reused`() = runTest {
+        val gateway = pendingHlsGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.startHlsHandler = { request ->
+            when (gateway.startHlsRequests.size) {
+                1 -> throw MarinerError.Server(503)
+                2 -> withContext(NonCancellable) { release.await() }
+            }
+            request.session("shared")
+        }
+        val engine = FakeTvPlaybackEngine()
+        var nextId = 0
+        val viewModel = TvPlaybackViewModel(
+            gateway = gateway,
+            sessionGateway = FakeTvSessionGateway(),
+            engine = engine,
+            capabilities = PlaybackCapabilities(),
+            errorMessages = TvErrorMessages(context),
+            ticker = FakeTvPlaybackTicker(),
+            clientSessionIdProvider = TvPlaybackClientSessionIdProvider { "client-${++nextId}" },
+            timing = testTvPlaybackTiming().copy(hlsStartRetryDelaysMs = listOf(0L)),
+            context = context
+        )
+        viewModel.load("item-1", "Movie")
+        assertEquals(2, gateway.startHlsRequests.size)
+        viewModel.retry()
+        awaitTvCondition { engine.prepares.size == 1 }
+        release.complete(Unit)
+        assertEquals(
+            listOf("client-1", "client-1", "client-2"),
+            gateway.startHlsRequests.map { it.clientSessionId }
+        )
+        assertEquals(listOf("shared" to "client-1"), gateway.endHlsRequests)
+        assertEquals(1, engine.prepares.size)
+        viewModel.close()
+        assertEquals("shared" to "client-2", gateway.endHlsRequests.last())
+    }
+
+    @Test
+    fun `late playlist completion cannot delete the replacement reader`() = runTest {
+        val gateway = pendingHlsGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.hlsPlaylistStatusHandler = {
+            if (gateway.hlsStatusRequests.size == 1) withContext(NonCancellable) { release.await() }
+            200
+        }
+        val engine = FakeTvPlaybackEngine()
+        val viewModel = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        viewModel.load("item-1", "Movie")
+        assertEquals(1, gateway.hlsStatusRequests.size)
+        viewModel.retry()
+        awaitTvCondition { engine.prepares.size == 1 }
+        release.complete(Unit)
+        assertEquals(listOf("session-1"), gateway.endHlsRequests.map { it.first })
+        viewModel.close()
+        assertEquals(listOf("session-1", "session-2"), gateway.endHlsRequests.map { it.first })
+    }
+
+    @Test
+    fun `failed prepare releases engine once and retry can play`() = runTest {
+        val engine = FakeTvPlaybackEngine()
+        engine.prepareFailure = IllegalStateException()
+        val viewModel = createTvPlaybackViewModel(context, engine = engine)
+        viewModel.load("item-1", "Movie")
+        viewModel.uiState.awaitTvState { it.phase is TvPlaybackUiPhase.Failed }
+        assertEquals(1, engine.releaseCount)
+        engine.prepareFailure = null
+        viewModel.retry()
+        engine.emit(TvPlaybackEngineEvent.Ready)
+        viewModel.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ready }
+        viewModel.close()
+        assertEquals(2, engine.releaseCount)
+    }
+
+    @Test
+    fun `cleanup cannot use a replacement client for the same account`() = runTest {
+        fun client() = MarinerApiClient(
+            "https://media.example.com",
+            AuthCredentialsProvider {
+                null
+            }
+        )
+        val sessions = FakeTvSessionGateway().apply { client = client() }
+        val gateway = pendingHlsGateway()
+        val engine = FakeTvPlaybackEngine()
+        val viewModel = createTvPlaybackViewModel(context, gateway, sessions, engine)
+        viewModel.load("item-1", "Movie")
+        awaitTvCondition { engine.prepares.size == 1 }
+        sessions.client = client()
+        viewModel.close()
+        assertEquals(1, engine.releaseCount)
+        assertTrue(gateway.endHlsRequests.isEmpty())
+    }
+
+    @Test
     fun `session switch fences and resets active playback`() = runTest {
         val gateway = FakeTvGateway()
         gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
         val sessionGateway = FakeTvSessionGateway()
         val engine = FakeTvPlaybackEngine()
-        val viewModel = createViewModel(
+        val viewModel = createTvPlaybackViewModel(
+            context = context,
             gateway = gateway,
             sessionGateway = sessionGateway,
             engine = engine
@@ -455,5 +502,6 @@ class TvPlaybackViewModelTest {
         assertEquals("", state.title)
         assertEquals(TvPlaybackUiPhase.Idle, state.phase)
         assertTrue(engine.releaseCount >= 1)
+        assertTrue(gateway.endHlsRequests.isEmpty())
     }
 }

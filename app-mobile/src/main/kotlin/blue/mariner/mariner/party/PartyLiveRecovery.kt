@@ -6,6 +6,7 @@ import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyRoomUpdate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -22,47 +23,48 @@ internal fun PartyLiveViewModel.recoverFromSessionNotFound() {
         endRoom(PartyLivePhase.Ended(PartyEndReason.ItemCompleted))
         return
     }
-    attachJob?.cancel()
-    attachJob = null
-    attachedSessionId = null
-    attachingSessionId = null
-    attachedTimebase = null
-    hasPreparedItem = false
-    engineReady = false
-    engineBuffering = false
-    engineEnded = false
-    endedSessionId = null
-    engine.release()
+    releasePlayer()
     setPhase(PartyLivePhase.Loading)
     publish()
-    if (backgrounded) return
-    sessionRecoveryJob?.cancel()
+    if (!backgrounded) resyncLiveRoom(returningToForeground = false)
+}
+
+internal fun PartyLiveViewModel.cancelResync() {
+    resyncJob?.cancel()
+    resyncJob = null
+}
+
+/** Foreground and player recovery compete for the same room snapshot. Newer SSE wins. */
+internal fun PartyLiveViewModel.resyncLiveRoom(returningToForeground: Boolean) {
+    cancelResync()
     val operation = generation
-    val baselineRevision = roomState.revision
-    sessionRecoveryJob = viewModelScope.launch {
+    val revision = roomState.revision
+    resyncJob = viewModelScope.launch {
+        fun current() = isActive && isCurrent(operation) && !backgrounded
         try {
             val fresh = partyGateway.party(partyId)
-            if (!isCurrent(operation) || closed || backgrounded) return@launch
-            deliverRecoveryDetail(fresh, operation, baselineRevision)
+            if (!current() || roomState.revision != revision) return@launch
+            applyLiveSnapshot(fresh, operation, returningToForeground)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
-            if (!isCurrent(operation) || closed || backgrounded) return@launch
+            if (!current()) return@launch
             when {
                 error is MarinerError.Unauthorized -> routeUnauthorized(operation)
+                roomState.revision != revision -> return@launch
                 error is MarinerError.Server &&
                     (error.statusCode == 404 || error.statusCode == 410) ->
                     endRoom(PartyLivePhase.Ended(PartyEndReason.ItemCompleted))
-                else -> failWith(errorMessages.partyMessage(error), retryable = true)
+                else -> failWith(errorMessages.partyMessage(error))
             }
         }
     }
 }
 
-private fun PartyLiveViewModel.deliverRecoveryDetail(
+private fun PartyLiveViewModel.applyLiveSnapshot(
     fresh: PartyDetail,
     operation: Long,
-    baselineRevision: Long
+    returningToForeground: Boolean
 ) {
     viewerId = sessionGateway.session.value?.userId ?: viewerId
     if (viewerId.isNotBlank() && fresh.seatFor(viewerId) == null) {
@@ -75,34 +77,22 @@ private fun PartyLiveViewModel.deliverRecoveryDetail(
         endRoom(PartyLivePhase.Ended(null))
         return
     }
-    val update = roomState.applyResync(
-        fresh = fresh,
-        generation = roomState.streamGeneration,
-        viewerId = viewerId,
-        expectedRevision = baselineRevision
-    )
-    when (update) {
-        is PartyRoomUpdate.IgnoredStale -> return
-        is PartyRoomUpdate.IgnoredEnded -> {
-            endRoom(PartyLivePhase.Ended(roomState.ended?.reason))
-            return
-        }
-        is PartyRoomUpdate.AccessLost -> {
-            onAccessLost(update.detail)
-            return
-        }
-        is PartyRoomUpdate.Applied -> {
-            updateDetail(update.detail)
-            chatManager?.absorbBackfill(fresh.recentChat)
-            subtitleController?.observeSharedTrack(update.detail.sharedSubtitleTrackId)
-        }
-        else -> {
-            updateDetail(fresh)
-            chatManager?.absorbBackfill(fresh.recentChat)
-            subtitleController?.observeSharedTrack(fresh.sharedSubtitleTrackId)
-        }
+    val update = roomState.applyResync(fresh, roomState.streamGeneration, viewerId)
+    if (update !is PartyRoomUpdate.Applied) return
+    if (returningToForeground && mutableState.value.phase is PartyLivePhase.Failed) {
+        setPhase(PartyLivePhase.Loading)
     }
+    updateDetail(update.detail)
+    chatManager?.absorbBackfill(fresh.recentChat)
+    if (returningToForeground) subtitleController?.onForeground(update.detail.itemId)
     publish()
-    if (roomStream == null) startRoomStream(operation)
+    if (returningToForeground || roomStream == null) startRoomStream(operation)
     applyTransport(transport, fresh.durationSeconds, operation)
+    if (returningToForeground &&
+        prepared != null &&
+        engineReady &&
+        mutableState.value.phase is PartyLivePhase.Loading
+    ) {
+        setPhase(PartyLivePhase.Ready)
+    }
 }
