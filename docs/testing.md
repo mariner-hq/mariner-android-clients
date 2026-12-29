@@ -60,6 +60,10 @@ that crosses the cap.
   `DetailVisualFixture` for navigation, geometry and artwork captures.
   `DetailRequestTest` covers overlapping favorite and party actions, paging
   retries and late results after navigation or a same-user sign-in.
+- `HomeViewModelFixture` covers the shared Home and Library load, refresh
+  bursts, signed-out refreshes and stale party responses after a new sign-in.
+  Design tests share rendering and contrast checks in `MarinerComponentFixture`
+  and `MarinerContrastFixture`.
 - Mobile Account tests use `AccountViewModelFixture` to exercise queued
   writes, superseded reads and late expiry after a new sign-in.
 - Session fixtures share HTTP gates, immediate collectors and real DataStore

@@ -301,8 +301,10 @@ survive configuration and saved-state recreation, while sign-out and account
 switches clear every tab stack and destination scope. Legacy single-stack saved
 navigation state migrates into the owning tabs and persists the migrated stacks
 immediately. Home and Library share one
-session-scoped `HomeViewModel` load so cold start requests `/home` once, and
-only the active destination composition owns foreground work, so inactive tabs
+session-scoped `HomeViewModel` load so cold start requests `/home` once.
+A profile edit updates the displayed name without reloading. A new sign-in
+resets the feed, outstanding party requests and queued refreshes, even for
+the same account. Only the active destination owns foreground work, so inactive tabs
 release Home visibility, Downloads polling and playback ownership while
 retaining their state. The Library hub renders server libraries plus entries to
 Favorites, Collections, Smart Playlists, Genres, People and Parties; Home

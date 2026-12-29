@@ -2,7 +2,6 @@ package blue.mariner.mariner.core.design
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import blue.mariner.mariner.core.api.ResolvedTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -57,25 +56,16 @@ class MarinerContrastTest {
 
     @Test
     fun `low contrast custom dark primary falls back without mutating theme tokens`() {
-        val snapshot = customTheme(
-            id = "fixture-dark",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
+        val snapshot = customTheme("fixture-dark", darkActionTokens)
         val content = MarinerPalette.primaryActionContent(snapshot)
         assertEquals(Color(0xFFFFFFFF), snapshot.color("on-primary"))
         assertTrue(content != Color(0xFFFFFFFF))
-        for (backdrop in surfaceBackdrops(snapshot)) {
-            val ratio = MarinerContrast.compositedContrastRatio(
-                foreground = content,
-                background = Color(0xFFC0C6DA),
-                backdrop = backdrop
-            )
-            assertTrue("dark fallback contrast $ratio on $backdrop", ratio >= 4.5f)
-        }
+        assertCompositeContrast(
+            "dark fallback",
+            content,
+            Color(0xFFC0C6DA),
+            surfaceBackdrops(snapshot)
+        )
         MarinerThemeRuntime.apply(snapshot, cache = false)
         assertEquals(Color(0xFFFFFFFF), MarinerPalette.OnPrimary)
         assertEquals(content, MarinerPalette.PrimaryActionContent)
@@ -83,15 +73,7 @@ class MarinerContrastTest {
 
     @Test
     fun `low contrast custom light primary picks an accessible dark foreground`() {
-        val snapshot = customTheme(
-            id = "fixture-light",
-            tokens = mapOf(
-                "color-scheme" to "light",
-                "background" to "#f8fafc",
-                "primary" to "#f8fafc",
-                "on-primary" to "#ffffff"
-            )
-        )
+        val snapshot = customTheme("fixture-light", palePrimaryTokens)
         val content = MarinerPalette.primaryActionContent(snapshot)
         assertTrue(MarinerContrast.contrastRatio(content, Color(0xFFF8FAFC)) >= 4.5f)
     }
@@ -121,33 +103,16 @@ class MarinerContrastTest {
         )
         val content = MarinerPalette.primaryActionContent(snapshot)
         val container = Color(0xC0C0C6DA)
-        for (backdrop in surfaceBackdrops(snapshot)) {
-            val ratio = MarinerContrast.compositedContrastRatio(
-                foreground = content,
-                background = container,
-                backdrop = backdrop
-            )
-            assertTrue("translucent contrast $ratio on $backdrop", ratio >= 4.5f)
-        }
+        assertCompositeContrast("translucent", content, container, surfaceBackdrops(snapshot))
     }
 
     @Test
     fun `every low contrast alternative falls back to a trusted black or white extreme`() {
-        val dark = customTheme(
-            id = "all-low-dark",
-            tokens = lowContrastAlternatives(
-                scheme = "dark",
-                primary = "#c0c6da",
-                alternative = "#b6bccb"
-            )
-        )
+        val dark = customTheme("all-low-dark", lowContrastDarkTokens)
         val darkPair = MarinerPalette.primaryActionColors(dark)
         assertEquals(Color(0xFFC0C6DA), darkPair.container)
         assertEquals(Color.Black, darkPair.content)
-        assertTrue(
-            MarinerContrast.contrastRatio(darkPair.content, darkPair.container) >=
-                MarinerContrast.MIN_TEXT_CONTRAST
-        )
+        assertActionContrast(darkPair)
 
         val light = customTheme(
             id = "all-low-light",
@@ -160,22 +125,12 @@ class MarinerContrastTest {
         val lightPair = MarinerPalette.primaryActionColors(light)
         assertEquals(Color(0xFF0F766E), lightPair.container)
         assertEquals(Color.White, lightPair.content)
-        assertTrue(
-            MarinerContrast.contrastRatio(lightPair.content, lightPair.container) >=
-                MarinerContrast.MIN_TEXT_CONTRAST
-        )
+        assertActionContrast(lightPair)
     }
 
     @Test
     fun `mid grey primary chooses the legible extreme`() {
-        val snapshot = customTheme(
-            id = "mid-grey",
-            tokens = lowContrastAlternatives(
-                scheme = "dark",
-                primary = "#777777",
-                alternative = "#7a7a7a"
-            )
-        )
+        val snapshot = customTheme("mid-grey", midGreyTokens)
         val pair = MarinerPalette.primaryActionColors(snapshot)
         assertEquals(Color(0xFF777777), pair.container)
         assertEquals(Color.Black, pair.content)
@@ -185,14 +140,7 @@ class MarinerContrastTest {
 
     @Test
     fun `translucent primary over bright and dark video uses the opaque action pair fallback`() {
-        val snapshot = customTheme(
-            id = "translucent-video",
-            tokens = lowContrastAlternatives(
-                scheme = "dark",
-                primary = "rgba(128, 128, 128, 0.5)",
-                alternative = "rgba(128, 128, 128, 0.5)"
-            )
-        )
+        val snapshot = customTheme("translucent-video", translucentPrimaryTokens)
         val rawContainer = snapshot.color("primary")
         val rawContent = snapshot.color("on-primary")
         val pair = MarinerPalette.primaryActionColors(snapshot)
@@ -202,14 +150,12 @@ class MarinerContrastTest {
         assertEquals(1f, pair.content.alpha, 0f)
         assertEquals(Color.White, pair.container)
         assertEquals(Color.Black, pair.content)
-        for (frame in listOf(Color.White, Color.Black)) {
-            val ratio = MarinerContrast.compositedContrastRatio(
-                foreground = pair.content,
-                background = pair.container,
-                backdrop = frame
-            )
-            assertTrue("opaque fallback contrast $ratio over $frame", ratio >= 4.5f)
-        }
+        assertCompositeContrast(
+            "opaque fallback",
+            pair.content,
+            pair.container,
+            listOf(Color.White, Color.Black)
+        )
     }
 
     @Test
@@ -226,31 +172,17 @@ class MarinerContrastTest {
         val pair = MarinerPalette.primaryActionColors(snapshot)
         assertEquals(snapshot.color("primary"), pair.container)
         assertEquals(Color(0xFFFFFFFF), pair.content)
-        for (frame in listOf(Color.White, Color.Black)) {
-            val ratio = MarinerContrast.compositedContrastRatio(
-                foreground = pair.content,
-                background = pair.container,
-                backdrop = frame
-            )
-            assertTrue("translucent valid contrast $ratio over $frame", ratio >= 4.5f)
-        }
+        assertCompositeContrast(
+            "translucent valid",
+            pair.content,
+            pair.container,
+            listOf(Color.White, Color.Black)
+        )
     }
 
     @Test
     fun `primary action pair is resolved once per immutable snapshot`() {
-        val tokens = mapOf(
-            "color-scheme" to "dark",
-            "background" to "#0b1622",
-            "on-primary" to "#ffffff"
-        )
-        val snapshot = customTheme(id = "cached", tokens = tokens)
-        val first = MarinerPalette.primaryActionColors(snapshot)
-        val second = MarinerPalette.primaryActionColors(snapshot)
-        assertSame(first, second)
-        val equalSnapshot = customTheme(id = "cached-copy", tokens = tokens)
-        val third = MarinerPalette.primaryActionColors(equalSnapshot)
-        assertEquals(first, third)
-        assertNotSame(first, third)
+        assertCachedPair("cached", MarinerPalette::primaryActionColors)
     }
 
     @Test
@@ -258,22 +190,8 @@ class MarinerContrastTest {
         val cases = listOf(
             "embedded-dark" to MarinerThemeSnapshot.MarinerDark,
             "embedded-light" to MarinerThemeSnapshot.MarinerLight,
-            "production-dark" to customTheme(
-                id = "production-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            ),
-            "production-light" to customTheme(
-                id = "production-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            ),
+            "production-dark" to customTheme("production-dark", darkActionTokens),
+            "production-light" to customTheme("production-light", lightActionTokens),
             "custom-light-bright-brand" to customTheme(
                 id = "custom-light-bright-brand",
                 tokens = mapOf(
@@ -309,54 +227,24 @@ class MarinerContrastTest {
         assertEquals(
             Color(0xFF0B1622),
             MarinerPalette.portLightActionColors(
-                customTheme(
-                    id = "production-dark-probe",
-                    tokens = mapOf(
-                        "color-scheme" to "dark",
-                        "background" to "#0b1622",
-                        "on-primary" to "#ffffff"
-                    )
-                )
+                customTheme("production-dark-probe", darkActionTokens)
             ).content
         )
     }
 
     @Test
     fun `port light brand action falls back through semantic tokens and trusted extremes`() {
-        val dark = customTheme(
-            id = "brand-dark-low",
-            tokens = lowContrastAlternatives(
-                scheme = "dark",
-                primary = "#777777",
-                alternative = "#7a7a7a"
-            ) + ("port-light" to "#777777")
-        )
+        val dark = customTheme("brand-dark-low", lowBrandTokens)
         val darkPair = MarinerPalette.portLightActionColors(dark)
         assertEquals(Color(0xFF777777), darkPair.container)
-        assertTrue(
-            MarinerContrast.contrastRatio(darkPair.content, darkPair.container) >=
-                MarinerContrast.MIN_TEXT_CONTRAST
-        )
+        assertActionContrast(darkPair)
         assertEquals(Color.Black, darkPair.content)
 
-        val light = customTheme(
-            id = "brand-light-low",
-            tokens = lowContrastAlternatives(
-                scheme = "light",
-                primary = "#f8fafc",
-                alternative = "#f8fafc"
-            ) + mapOf(
-                "port-light" to "#37d2bc",
-                "background" to "#f8fafc"
-            )
-        )
+        val light = customTheme("brand-light-low", brightBrandTokens)
         val lightPair = MarinerPalette.portLightActionColors(light)
         assertEquals(Color(0xFF37D2BC), lightPair.container)
         assertEquals(Color.Black, lightPair.content)
-        assertTrue(
-            MarinerContrast.contrastRatio(lightPair.content, lightPair.container) >=
-                MarinerContrast.MIN_TEXT_CONTRAST
-        )
+        assertActionContrast(lightPair)
     }
 
     @Test
@@ -384,59 +272,14 @@ class MarinerContrastTest {
 
     @Test
     fun `port light brand action pair is resolved once per immutable snapshot`() {
-        val snapshot = customTheme(
-            id = "brand-cached",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
-        val first = MarinerPalette.portLightActionColors(snapshot)
-        val second = MarinerPalette.portLightActionColors(snapshot)
-        assertSame(first, second)
-        val equalSnapshot = customTheme(
-            id = "brand-cached-copy",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
-        val third = MarinerPalette.portLightActionColors(equalSnapshot)
-        assertEquals(first, third)
-        assertNotSame(first, third)
+        assertCachedPair("brand-cached", MarinerPalette::portLightActionColors)
     }
 
     @Test
     fun `port light foreground keeps brand on readable themes and resolves bright light brands`() {
-        val productionDark = customTheme(
-            id = "foreground-production-dark",
-            tokens = mapOf(
-                "color-scheme" to "dark",
-                "background" to "#0b1622",
-                "on-primary" to "#ffffff"
-            )
-        )
-        val productionLight = customTheme(
-            id = "foreground-production-light",
-            tokens = mapOf(
-                "color-scheme" to "light",
-                "background" to "#f8fafc",
-                "on-primary" to "#ffffff"
-            )
-        )
-        val brightLight = customTheme(
-            id = "foreground-bright-light",
-            tokens = lowContrastAlternatives(
-                scheme = "light",
-                primary = "#f8fafc",
-                alternative = "#f8fafc"
-            ) + mapOf(
-                "background" to "#f8fafc",
-                "port-light" to "#37d2bc"
-            )
-        )
+        val productionDark = customTheme("foreground-production-dark", darkActionTokens)
+        val productionLight = customTheme("foreground-production-light", lightActionTokens)
+        val brightLight = customTheme("foreground-bright-light", brightBrandTokens)
         assertEquals(
             Color(0xFF37D2BC),
             MarinerPalette.portLightForeground(productionDark)
@@ -453,14 +296,7 @@ class MarinerContrastTest {
             }
         )
         assertEquals(bright, MarinerPalette.portLightForeground(brightLight))
-        val lowDark = customTheme(
-            id = "foreground-dark-low",
-            tokens = lowContrastAlternatives(
-                scheme = "dark",
-                primary = "#777777",
-                alternative = "#7a7a7a"
-            ) + ("port-light" to "#777777")
-        )
+        val lowDark = customTheme("foreground-dark-low", lowBrandTokens)
         val low = MarinerPalette.portLightForeground(lowDark)
         assertTrue(
             "low contrast dark brand foreground must meet text contrast on every surface",
@@ -475,41 +311,10 @@ class MarinerContrastTest {
         val cases = listOf(
             "embedded-dark" to MarinerThemeSnapshot.MarinerDark,
             "embedded-light" to MarinerThemeSnapshot.MarinerLight,
-            "production-dark" to customTheme(
-                id = "focus-production-dark",
-                tokens = mapOf(
-                    "color-scheme" to "dark",
-                    "background" to "#0b1622",
-                    "on-primary" to "#ffffff"
-                )
-            ),
-            "production-light" to customTheme(
-                id = "focus-production-light",
-                tokens = mapOf(
-                    "color-scheme" to "light",
-                    "background" to "#f8fafc",
-                    "on-primary" to "#ffffff"
-                )
-            ),
-            "custom-dark-low" to customTheme(
-                id = "focus-dark-low",
-                tokens = lowContrastAlternatives(
-                    scheme = "dark",
-                    primary = "#777777",
-                    alternative = "#7a7a7a"
-                ) + ("port-light" to "#777777")
-            ),
-            "custom-light-bright" to customTheme(
-                id = "focus-light-bright",
-                tokens = lowContrastAlternatives(
-                    scheme = "light",
-                    primary = "#f8fafc",
-                    alternative = "#f8fafc"
-                ) + mapOf(
-                    "background" to "#f8fafc",
-                    "port-light" to "#37d2bc"
-                )
-            )
+            "production-dark" to customTheme("focus-production-dark", darkActionTokens),
+            "production-light" to customTheme("focus-production-light", lightActionTokens),
+            "custom-dark-low" to customTheme("focus-dark-low", lowBrandTokens),
+            "custom-light-bright" to customTheme("focus-light-bright", brightBrandTokens)
         )
         for ((name, snapshot) in cases) {
             val colors = MarinerPalette.focusRingColors(snapshot)
@@ -582,18 +387,34 @@ class MarinerContrastTest {
         )
     }
 
-    private fun lowContrastAlternatives(
-        scheme: String,
-        primary: String,
-        alternative: String
-    ): Map<String, String> = buildMap {
-        put("color-scheme", scheme)
-        put("primary", primary)
-        for (token in ALTERNATIVE_TOKENS) put(token, alternative)
+    private fun assertActionContrast(pair: PrimaryActionColors) {
+        val ratio = MarinerContrast.contrastRatio(pair.content, pair.container)
+        assertTrue("$pair contrast $ratio", ratio >= MarinerContrast.MIN_TEXT_CONTRAST)
     }
 
-    private fun customTheme(id: String, tokens: Map<String, String>): MarinerThemeSnapshot =
-        MarinerThemeSnapshot.from(ResolvedTheme(id = id, name = id, tokens = tokens))
+    private fun assertCachedPair(
+        id: String,
+        resolve: (MarinerThemeSnapshot) -> PrimaryActionColors
+    ) {
+        val snapshot = customTheme(id, darkActionTokens)
+        val first = resolve(snapshot)
+        assertSame(first, resolve(snapshot))
+        val copy = resolve(customTheme("$id-copy", darkActionTokens))
+        assertEquals(first, copy)
+        assertNotSame(first, copy)
+    }
+
+    private fun assertCompositeContrast(
+        label: String,
+        content: Color,
+        container: Color,
+        backdrops: List<Color>
+    ) {
+        for (backdrop in backdrops) {
+            val ratio = MarinerContrast.compositedContrastRatio(content, container, backdrop)
+            assertTrue("$label contrast $ratio on $backdrop", ratio >= 4.5f)
+        }
+    }
 
     private fun surfaceBackdrops(snapshot: MarinerThemeSnapshot): List<Color> = listOf(
         "background",
@@ -606,21 +427,7 @@ class MarinerContrastTest {
         "surface-container-highest"
     ).mapNotNull { snapshot.color(it) }
 
-    private companion object {
-        val ALTERNATIVE_TOKENS = listOf(
-            "on-primary",
-            "primary-foreground",
-            "on-primary-fixed",
-            "on-primary-fixed-variant",
-            "on-primary-container",
-            "on-surface",
-            "on-background",
-            "text-foam",
-            "on-surface-variant",
-            "muted-foreground",
-            "on-secondary",
-            "on-tertiary",
-            "inverse-on-surface"
-        )
-    }
+    private val lowBrandTokens = midGreyTokens + ("port-light" to "#777777")
+    private val brightBrandTokens = lowContrastAlternatives("light", "#f8fafc", "#f8fafc") +
+        mapOf("background" to "#f8fafc", "port-light" to "#37d2bc")
 }

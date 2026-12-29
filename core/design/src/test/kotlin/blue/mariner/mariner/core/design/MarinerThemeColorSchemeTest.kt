@@ -6,9 +6,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import blue.mariner.mariner.core.api.ResolvedTheme
+import kotlin.math.pow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,6 +23,22 @@ class MarinerThemeColorSchemeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var captured: ColorScheme? = null
+
+    @Before
+    fun renderScheme() {
+        composeRule.setMarinerContent {
+            captured = MaterialTheme.colorScheme
+            Text("scheme probe")
+        }
+    }
+
+    private fun applyTheme(snapshot: MarinerThemeSnapshot): ColorScheme {
+        composeRule.runOnIdle { MarinerThemeRuntime.apply(snapshot) }
+        composeRule.waitForIdle()
+        return checkNotNull(captured)
+    }
+
     @After
     fun resetRuntime() {
         MarinerThemeRuntime.reset()
@@ -28,16 +46,7 @@ class MarinerThemeColorSchemeTest {
 
     @Test
     fun `mariner light maps every material role from server tokens`() {
-        var captured: ColorScheme? = null
-        composeRule.setContent {
-            MarinerTheme {
-                captured = MaterialTheme.colorScheme
-                Text("scheme probe")
-            }
-        }
-        composeRule.runOnIdle { MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight) }
-        composeRule.waitForIdle()
-        val scheme = checkNotNull(captured)
+        val scheme = applyTheme(MarinerThemeSnapshot.MarinerLight)
 
         assertEquals(Color(0xFFF8FAFC), scheme.surface)
         assertEquals(Color(0xFF0F172A), scheme.onBackground)
@@ -77,14 +86,14 @@ class MarinerThemeColorSchemeTest {
         assertEquals(Color(0xFFFEE2E2), scheme.errorContainer)
         assertEquals(Color(0xFF7F1D1D), scheme.onErrorContainer)
 
-        assertTrue(contrast(scheme.onBackground, scheme.background) >= 4.5)
-        assertTrue(contrast(scheme.onSurface, scheme.surface) >= 4.5)
-        assertTrue(contrast(scheme.onPrimary, scheme.primary) >= 4.5)
-        assertTrue(contrast(scheme.onPrimaryFixed, scheme.primaryFixed) >= 4.5)
-        assertTrue(contrast(scheme.onSecondaryFixed, scheme.secondaryFixed) >= 4.5)
-        assertTrue(contrast(scheme.onTertiaryFixed, scheme.tertiaryFixed) >= 4.5)
-        assertTrue(contrast(scheme.inverseOnSurface, scheme.inverseSurface) >= 4.5)
-        assertTrue(contrast(scheme.onErrorContainer, scheme.errorContainer) >= 4.5)
+        assertTextContrast(scheme.onBackground, scheme.background)
+        assertTextContrast(scheme.onSurface, scheme.surface)
+        assertTextContrast(scheme.onPrimary, scheme.primary)
+        assertTextContrast(scheme.onPrimaryFixed, scheme.primaryFixed)
+        assertTextContrast(scheme.onSecondaryFixed, scheme.secondaryFixed)
+        assertTextContrast(scheme.onTertiaryFixed, scheme.tertiaryFixed)
+        assertTextContrast(scheme.inverseOnSurface, scheme.inverseSurface)
+        assertTextContrast(scheme.onErrorContainer, scheme.errorContainer)
     }
 
     @Test
@@ -118,16 +127,7 @@ class MarinerThemeColorSchemeTest {
                 "on-error-container" to "#7f1d1d"
             )
         )
-        var captured: ColorScheme? = null
-        composeRule.setContent {
-            MarinerTheme {
-                captured = MaterialTheme.colorScheme
-                Text("scheme probe")
-            }
-        }
-        composeRule.runOnIdle { MarinerThemeRuntime.apply(MarinerThemeSnapshot.from(light)) }
-        composeRule.waitForIdle()
-        val lightScheme = checkNotNull(captured)
+        val lightScheme = applyTheme(MarinerThemeSnapshot.from(light))
         assertEquals(Color(0xFFFAFAFA), lightScheme.background)
         assertEquals(Color(0xFFF0F0F0), lightScheme.surface)
         assertEquals(Color(0xFF111111), lightScheme.onBackground)
@@ -141,9 +141,9 @@ class MarinerThemeColorSchemeTest {
         assertEquals(Color(0xFF0B1F5C), lightScheme.onSecondaryFixed)
         assertEquals(Color(0xFFFFEDD5), lightScheme.tertiaryFixed)
         assertEquals(Color(0xFF431407), lightScheme.onTertiaryFixed)
-        assertTrue(contrast(lightScheme.onBackground, lightScheme.surface) >= 4.5)
-        assertTrue(contrast(lightScheme.onPrimaryFixed, lightScheme.primaryFixed) >= 4.5)
-        assertTrue(contrast(lightScheme.inverseOnSurface, lightScheme.inverseSurface) >= 4.5)
+        assertTextContrast(lightScheme.onBackground, lightScheme.surface)
+        assertTextContrast(lightScheme.onPrimaryFixed, lightScheme.primaryFixed)
+        assertTextContrast(lightScheme.inverseOnSurface, lightScheme.inverseSurface)
 
         val dark = ResolvedTheme(
             id = "custom-dark",
@@ -174,9 +174,7 @@ class MarinerThemeColorSchemeTest {
                 "on-error-container" to "#ffdad6"
             )
         )
-        composeRule.runOnIdle { MarinerThemeRuntime.apply(MarinerThemeSnapshot.from(dark)) }
-        composeRule.waitForIdle()
-        val darkScheme = checkNotNull(captured)
+        val darkScheme = applyTheme(MarinerThemeSnapshot.from(dark))
         assertEquals(Color(0xFF0B0B0C), darkScheme.background)
         assertEquals(Color(0xFF141416), darkScheme.surface)
         assertEquals(Color(0xFFF2F2F3), darkScheme.onBackground)
@@ -190,12 +188,13 @@ class MarinerThemeColorSchemeTest {
         assertEquals(Color(0xFF001A41), darkScheme.onSecondaryFixed)
         assertEquals(Color(0xFFFFDBCE), darkScheme.tertiaryFixed)
         assertEquals(Color(0xFF3A0B00), darkScheme.onTertiaryFixed)
-        assertTrue(contrast(darkScheme.onBackground, darkScheme.surface) >= 4.5)
-        assertTrue(contrast(darkScheme.onPrimaryFixed, darkScheme.primaryFixed) >= 4.5)
-        assertTrue(contrast(darkScheme.inverseOnSurface, darkScheme.inverseSurface) >= 4.5)
+        assertTextContrast(darkScheme.onBackground, darkScheme.surface)
+        assertTextContrast(darkScheme.onPrimaryFixed, darkScheme.primaryFixed)
+        assertTextContrast(darkScheme.inverseOnSurface, darkScheme.inverseSurface)
     }
 
-    private fun contrast(first: Color, second: Color): Double {
+    // Independent of the production contrast calculation.
+    private fun assertTextContrast(first: Color, second: Color) {
         fun luminance(color: Color): Double {
             fun channel(component: Float): Double {
                 val value = component.toDouble().coerceIn(0.0, 1.0)
@@ -205,10 +204,9 @@ class MarinerThemeColorSchemeTest {
                 channel(color.green) * 0.7152 +
                 channel(color.blue) * 0.0722
         }
-        val lighter = maxOf(luminance(first), luminance(second))
-        val darker = minOf(luminance(first), luminance(second))
-        return (lighter + 0.05) / (darker + 0.05)
+        val a = luminance(first)
+        val b = luminance(second)
+        val ratio = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+        assertTrue("$first over $second contrast $ratio", ratio >= 4.5)
     }
-
-    private fun Double.pow(exponent: Double): Double = Math.pow(this, exponent)
 }

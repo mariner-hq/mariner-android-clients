@@ -1,7 +1,5 @@
 package blue.mariner.mariner.core.design
 
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,19 +21,15 @@ class MarinerIconButtonTest {
     @Test
     fun `icon button exposes localized label target and click`() {
         var clicks = 0
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerIconButton(
-                    icon = MarinerIcon.Search,
-                    contentDescription = "Search",
-                    onClick = { clicks += 1 }
-                )
-            }
+        composeRule.setMarinerContent {
+            MarinerIconButton(
+                icon = MarinerIcon.Search,
+                contentDescription = "Search",
+                onClick = { clicks += 1 }
+            )
         }
-        composeRule.onNodeWithContentDescription("Search")
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Search").assertTargetHeight()
             .assertIsEnabled()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, clicks)
     }
@@ -43,20 +37,16 @@ class MarinerIconButtonTest {
     @Test
     fun `disabled icon button stays labeled and prevents click`() {
         var clicks = 0
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerIconButton(
-                    icon = MarinerIcon.More,
-                    contentDescription = "More",
-                    onClick = { clicks += 1 },
-                    enabled = false
-                )
-            }
+        composeRule.setMarinerContent {
+            MarinerIconButton(
+                icon = MarinerIcon.More,
+                contentDescription = "More",
+                onClick = { clicks += 1 },
+                enabled = false
+            )
         }
-        composeRule.onNodeWithContentDescription("More")
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More").assertTargetHeight()
             .assertIsNotEnabled()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         assertEquals(0, clicks)
     }
 }

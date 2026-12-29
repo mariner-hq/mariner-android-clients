@@ -3,6 +3,7 @@ package blue.mariner.mariner.core.design
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -35,16 +36,13 @@ class PortLightHorizonTest {
     fun `beacon aligns with the real Port Light lantern window`() {
         val markSize = 88f
         val size = Size(400f, markSize * 2.65f)
-        val beacon = PortLightHorizonGeometry.beaconOffset(size, markSize)
+        val beacon = assertBeaconOffset(size, markSize)
 
-        assertEquals(400f / 2f - markSize * 0.19f, beacon.x, 0.001f)
-        assertEquals(size.height / 2f, beacon.y, 0.001f)
-
-        val markCenter = androidx.compose.ui.geometry.Offset(
+        val markCenter = Offset(
             size.width / 2f,
             size.height / 2f + markSize * PortLightHorizonGeometry.MARK_OFFSET_Y_FRACTION
         )
-        val window = androidx.compose.ui.geometry.Offset(
+        val window = Offset(
             markCenter.x - markSize / 2f + markSize * 0.31f,
             markCenter.y - markSize / 2f + markSize * 0.42f
         )
@@ -56,28 +54,23 @@ class PortLightHorizonTest {
     fun `beacon tracks the mark at other mark sizes and widths`() {
         val markSize = 126f
         val size = Size(600f, markSize * 2.65f)
-        val beacon = PortLightHorizonGeometry.beaconOffset(size, markSize)
-
-        assertEquals(300f - 126f * 0.19f, beacon.x, 0.001f)
-        assertEquals(size.height / 2f, beacon.y, 0.001f)
+        assertBeaconOffset(size, markSize)
         assertEquals(2.65f, PortLightHorizonGeometry.FRAME_HEIGHT_FACTOR)
     }
 
     @Test
     fun `horizon renders decoratively by default and exposes a description when supplied`() {
-        composeRule.setContent {
-            MarinerTheme {
-                Box(modifier = Modifier.size(width = 320.dp, height = 240.dp)) {
-                    PortLightHorizon(
-                        modifier = Modifier.testTag("horizon"),
-                        markSize = 88.dp
-                    )
-                }
+        composeRule.setMarinerContent {
+            Box(modifier = Modifier.size(width = 320.dp, height = 240.dp)) {
                 PortLightHorizon(
-                    markSize = 64.dp,
-                    contentDescription = "Night sea"
+                    modifier = Modifier.testTag("horizon"),
+                    markSize = 88.dp
                 )
             }
+            PortLightHorizon(
+                markSize = 64.dp,
+                contentDescription = "Night sea"
+            )
         }
 
         composeRule.onNodeWithTag("horizon").assertIsDisplayed()
@@ -88,18 +81,23 @@ class PortLightHorizonTest {
     @Test
     fun `horizon renders in light custom and reduced transparency modes`() {
         MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight)
-        composeRule.setContent {
-            MarinerTheme {
-                Box(modifier = Modifier.size(width = 480.dp, height = 320.dp)) {
-                    PortLightHorizon(
-                        modifier = Modifier.testTag("light-horizon"),
-                        markSize = 96.dp,
-                        reduceTransparency = true
-                    )
-                }
+        composeRule.setMarinerContent {
+            Box(modifier = Modifier.size(width = 480.dp, height = 320.dp)) {
+                PortLightHorizon(
+                    modifier = Modifier.testTag("light-horizon"),
+                    markSize = 96.dp,
+                    reduceTransparency = true
+                )
             }
         }
 
         composeRule.onNodeWithTag("light-horizon").assertIsDisplayed()
+    }
+
+    private fun assertBeaconOffset(size: Size, markSize: Float): Offset {
+        val beacon = PortLightHorizonGeometry.beaconOffset(size, markSize)
+        assertEquals(size.width / 2f - markSize * 0.19f, beacon.x, 0.001f)
+        assertEquals(size.height / 2f, beacon.y, 0.001f)
+        return beacon
     }
 }

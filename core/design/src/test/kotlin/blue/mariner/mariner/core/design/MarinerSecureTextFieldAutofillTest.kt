@@ -9,17 +9,16 @@ import android.view.ViewStructure
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.view.inputmethod.EditorInfo
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,30 +40,14 @@ class MarinerSecureTextFieldAutofillTest {
     @Test
     fun `virtual autofill structure exposes real value while accessibility node stays masked`() {
         val initialSecret = "synthetic-initial-secret"
-        var value by mutableStateOf(initialSecret)
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    label = "Password",
-                    isPassword = true,
-                    imeAction = ImeAction.Done,
-                    contentType = ContentType.Password
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        val field = composeRule.onNode(hasSetTextAction())
+        val password = mutableStateOf(initialSecret)
+        val field = renderPassword(password)
         field.assertIsDisplayed()
         composeRule.onNodeWithText("Password").assertIsDisplayed()
-        assertMaskedAccessibilityNode(field, initialSecret.length)
+        assertMaskedAccessibilityNode(field, initialSecret)
         val view = field.fetchSemanticsNode().root as View
 
-        val structure = RecordingViewStructure()
-        view.dispatchProvideAutofillStructure(structure, 0)
-        val autofillNode = requireNotNull(structure.autofillField())
+        val autofillNode = view.passwordAutofillNode()
         assertEquals(initialSecret, autofillNode.autofillValue?.textValue?.toString())
         assertEquals(View.AUTOFILL_TYPE_TEXT, autofillNode.autofillType)
         assertTrue(autofillNode.dataIsSensitive == true)
@@ -82,38 +65,22 @@ class MarinerSecureTextFieldAutofillTest {
         val replacementSecret = "synthetic-replaced-secret"
         field.performTextReplacement(replacementSecret)
         composeRule.waitForIdle()
-        assertEquals(replacementSecret, value)
-        assertMaskedAccessibilityNode(field, replacementSecret.length)
+        assertEquals(replacementSecret, password.value)
+        assertMaskedAccessibilityNode(field, replacementSecret)
 
-        val updatedStructure = RecordingViewStructure()
-        view.dispatchProvideAutofillStructure(updatedStructure, 0)
-        val updatedNode = requireNotNull(updatedStructure.autofillField())
-        assertEquals(replacementSecret, updatedNode.autofillValue?.textValue?.toString())
+        assertEquals(
+            replacementSecret,
+            view.passwordAutofillNode().autofillValue?.textValue?.toString()
+        )
     }
 
     @Test
     fun `platform autofill fill updates state and keeps accessibility masked after edits`() {
         val initialSecret = "synthetic-seed-secret"
-        var value by mutableStateOf(initialSecret)
-        composeRule.setContent {
-            MarinerTheme {
-                MarinerTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    label = "Password",
-                    isPassword = true,
-                    imeAction = ImeAction.Done,
-                    contentType = ContentType.Password
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        val field = composeRule.onNode(hasSetTextAction())
+        val password = mutableStateOf(initialSecret)
+        val field = renderPassword(password)
         val view = field.fetchSemanticsNode().root as View
-        val structure = RecordingViewStructure()
-        view.dispatchProvideAutofillStructure(structure, 0)
-        val autofillNode = requireNotNull(structure.autofillField())
+        val autofillNode = view.passwordAutofillNode()
         val virtualViewId = requireNotNull(autofillNode.virtualViewId)
 
         val filledSecret = "synthetic-filled-secret"
@@ -122,40 +89,53 @@ class MarinerSecureTextFieldAutofillTest {
         view.autofill(values)
         composeRule.waitForIdle()
 
-        assertEquals(filledSecret, value)
-        assertMaskedAccessibilityNode(field, filledSecret.length)
+        assertEquals(filledSecret, password.value)
+        assertMaskedAccessibilityNode(field, filledSecret)
         val filledConfig = field.fetchSemanticsNode().config
         assertEquals(ContentType.Password, filledConfig[SemanticsProperties.ContentType])
         assertTrue(filledConfig.contains(SemanticsProperties.Password))
-        val filledStructure = RecordingViewStructure()
-        view.dispatchProvideAutofillStructure(filledStructure, 0)
         assertEquals(
             filledSecret,
-            filledStructure.autofillField()?.autofillValue?.textValue?.toString()
+            view.passwordAutofillNode().autofillValue?.textValue?.toString()
         )
 
         val editedSecret = "synthetic-edited-secret"
         field.performTextReplacement(editedSecret)
         composeRule.waitForIdle()
-        assertEquals(editedSecret, value)
-        assertMaskedAccessibilityNode(field, editedSecret.length)
-        val editedStructure = RecordingViewStructure()
-        view.dispatchProvideAutofillStructure(editedStructure, 0)
+        assertEquals(editedSecret, password.value)
+        assertMaskedAccessibilityNode(field, editedSecret)
         assertEquals(
             editedSecret,
-            editedStructure.autofillField()?.autofillValue?.textValue?.toString()
+            view.passwordAutofillNode().autofillValue?.textValue?.toString()
         )
     }
 
-    private fun assertMaskedAccessibilityNode(
-        field: androidx.compose.ui.test.SemanticsNodeInteraction,
-        expectedLength: Int
-    ) {
-        val masked = MASK_CHARACTER.repeat(expectedLength)
+    private fun renderPassword(password: MutableState<String>): SemanticsNodeInteraction {
+        composeRule.setMarinerContent {
+            MarinerTextField(
+                value = password.value,
+                onValueChange = { password.value = it },
+                label = "Password",
+                isPassword = true,
+                imeAction = ImeAction.Done,
+                contentType = ContentType.Password
+            )
+        }
+        composeRule.waitForIdle()
+        return composeRule.onNode(hasSetTextAction())
+    }
+
+    private fun View.passwordAutofillNode(): RecordingViewStructure {
+        val structure = RecordingViewStructure()
+        dispatchProvideAutofillStructure(structure, 0)
+        return requireNotNull(structure.autofillField())
+    }
+
+    private fun assertMaskedAccessibilityNode(field: SemanticsNodeInteraction, secret: String) {
+        val masked = MASK_CHARACTER.repeat(secret.length)
         val node = field.fetchSemanticsNode()
         val config = node.config
-        assertEquals(AnnotatedString(masked), config[SemanticsProperties.EditableText])
-        assertEquals(AnnotatedString(masked), config[SemanticsProperties.InputText])
+        config.assertMaskedText(secret)
         assertTrue(config.contains(SemanticsProperties.Password))
         assertEquals(true, config[SemanticsProperties.IsPasswordObfuscated])
         assertTrue(config.contains(SemanticsProperties.IsEditable))
