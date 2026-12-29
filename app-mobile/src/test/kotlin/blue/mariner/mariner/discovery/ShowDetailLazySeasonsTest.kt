@@ -1,22 +1,13 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.ArtworkFetchResult
-import blue.mariner.mariner.core.design.MarinerImageLoader
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.home.SyntheticMediaArt
-import java.util.concurrent.CopyOnWriteArrayList
-import org.junit.After
+import blue.mariner.mariner.visual.recordArtwork
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,27 +17,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp")
-class ShowDetailLazySeasonsTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-    private val sharedLoader = MarinerImageLoader.Shared
-
-    @After
-    fun resetArtworkLoader() {
-        sharedLoader.configure(namespace = null, fetcher = null)
-        sharedLoader.clear()
-    }
-
+internal class ShowDetailLazySeasonsTest : DetailArtworkScreenFixture() {
     @Test
     fun `sixty seasons compose rows and load posters lazily and reach the last season`() {
-        val requested = CopyOnWriteArrayList<String>()
-        sharedLoader.configure("show-detail-lazy-seasons") { path, _ ->
-            requested += path
-            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
-        }
+        val requested = sharedLoader.recordArtwork("show-detail-lazy-seasons")
         val seasons = (1..60).map { number ->
             SeasonUi(
                 id = "season-$number",
@@ -57,16 +31,7 @@ class ShowDetailLazySeasonsTest {
             )
         }
         val detail = mapper.showDetail(sampleShowDetail()).copy(seasons = seasons)
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
-            }
-        }
+        render { ShowContent(ShowDetailUiState(ShowDetailState.Loaded(detail))) }
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) {
             requested.contains("/preview/season-1.png") &&

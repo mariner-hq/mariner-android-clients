@@ -1,45 +1,11 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.navigation.DiscoveryDestination
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
-import blue.mariner.mariner.visual.captureArtwork
-import blue.mariner.mariner.visual.recordArtwork
 import blue.mariner.mariner.visual.waitForArtwork
-import java.io.File
-import org.junit.After
-import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,35 +14,17 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ShowDetailPreviewTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-    private val sharedLoader = MarinerImageLoader.Shared
-    private val density: Float = context.resources.displayMetrics.density
-
-    @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
-
+internal class ShowDetailPreviewTest :
+    DetailPreviewFixture(
+        "show-detail-preview",
+        detailStack(DiscoveryDestination.ShowDetail("show-1"))
+    ) {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders portrait show detail with backdrop poster action and overview`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop,
-                "/preview/poster-harbor.png" to MarinerImageRendition.Card
-            )
-        )
+        waitForHero(requested, poster = "/preview/poster-harbor.png")
         capturePreview("show_detail_phone_portrait_normal.png")
     }
 
@@ -85,12 +33,7 @@ class ShowDetailPreviewTest {
     fun `renders scrolled show seasons with artwork and overviews`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
+        waitForHero(requested)
         composeRule.onNodeWithTag("show-detail-scroll")
             .performScrollToNode(hasTestTag("show-detail-season"))
         composeRule.waitForArtwork(
@@ -108,13 +51,7 @@ class ShowDetailPreviewTest {
     fun `renders tablet portrait show detail preview`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop,
-                "/preview/poster-harbor.png" to MarinerImageRendition.Card
-            )
-        )
+        waitForHero(requested, poster = "/preview/poster-harbor.png")
         capturePreview("show_detail_tablet_portrait_normal.png")
     }
 
@@ -123,13 +60,7 @@ class ShowDetailPreviewTest {
     fun `renders wide tablet landscape show detail preview`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop,
-                "/preview/poster-harbor.png" to MarinerImageRendition.Card
-            )
-        )
+        waitForHero(requested, poster = "/preview/poster-harbor.png")
         capturePreview("show_detail_tablet_landscape_normal.png")
     }
 
@@ -138,12 +69,7 @@ class ShowDetailPreviewTest {
     fun `renders compact landscape show detail preview`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
+        waitForHero(requested)
         capturePreview("show_detail_phone_landscape_normal.png")
     }
 
@@ -152,39 +78,8 @@ class ShowDetailPreviewTest {
     fun `renders compact landscape full shell with insets show detail preview`() {
         val requested = configureArtwork()
         setShow(populatedShow(), fontScale = 1f)
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val statusBottom = root.top + 24f * density
-        val navigationTop = root.bottom - 24f * density
-        val season = composeRule.onAllNodesWithTag("show-detail-season")[0]
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            "compact preview season must fit the safe initial viewport: $season",
-            season.top >= statusBottom - 1f &&
-                season.bottom <= navigationTop + 1f &&
-                season.height >= MarinerSpacing.minTouchTarget.value * density - 1f
-        )
-        composeRule.onNodeWithText("First Season")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .let { title ->
-                assertTrue(
-                    "compact preview season title must be readable: $title",
-                    title.top >= statusBottom - 1f && title.bottom <= navigationTop + 1f
-                )
-            }
-        composeRule.onAllNodesWithTag(
-            "show-detail-season-poster",
-            useUnmergedTree = true
-        )[0].assertIsDisplayed()
+        waitForHero(requested)
+        assertCompactRow("show-detail-season", "First Season", "show-detail-season-poster")
         capturePreview("show_detail_phone_landscape_insets_normal.png")
     }
 
@@ -209,12 +104,7 @@ class ShowDetailPreviewTest {
             fontScale = 2f,
             rtl = true
         )
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
+        waitForHero(requested)
         capturePreview("show_detail_phone_rtl_text_200.png")
     }
 
@@ -231,12 +121,7 @@ class ShowDetailPreviewTest {
             fontScale = 2f,
             rtl = true
         )
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
+        waitForHero(requested)
         capturePreview("show_detail_tablet_rtl_landscape_text_200.png")
     }
 
@@ -251,87 +136,18 @@ class ShowDetailPreviewTest {
             ),
             fontScale = 1f
         )
-        composeRule.waitForArtwork(
-            requested = requested,
-            required = listOf(
-                "/preview/backdrop-aurora.png" to MarinerImageRendition.Backdrop
-            )
-        )
+        waitForHero(requested)
         capturePreview("show_detail_phone_long_title.png")
     }
 
-    private fun configureArtwork() = sharedLoader.recordArtwork("show-detail-preview")
-
-    private fun capturePreview(name: String, minDistinctColors: Int = 10) =
-        composeRule.captureArtwork(
-            File("build/outputs/show-detail-previews", name),
-            minDistinctColors
-        )
-
     private fun setShow(detail: ShowDetailUi, fontScale: Float, rtl: Boolean = false) {
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = showShellState(),
-                                onSelectTab = {}
-                            ) {
-                                ShowDetailScreen(
-                                    state = ShowDetailUiState(
-                                        ShowDetailState.Loaded(detail)
-                                    ),
-                                    onBack = {},
-                                    onRetry = {},
-                                    onOpenSeason = {},
-                                    onAddToCollection = { _, _ -> }
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.applyInsets()
-    }
-
-    private fun showShellState(): DiscoveryNavigationState = DiscoveryNavigationState(
-        selected = PrimaryDestination.Home,
-        tabStacks = mapOf(
-            PrimaryDestination.Home to listOf(
-                DiscoveryDestination.Home,
-                DiscoveryDestination.ShowDetail("show-1")
+        preview(fontScale, rtl) {
+            ShowContent(
+                ShowDetailUiState(ShowDetailState.Loaded(detail)),
+                onAddToCollection = { _, _ -> }
             )
-        )
-    )
+        }
+    }
 
     private fun populatedShow(
         title: String = "Harbor Lights",

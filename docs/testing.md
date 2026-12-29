@@ -54,6 +54,10 @@ that crosses the cap.
 - Search and Library use `SearchLibraryShellFixture` for the navigation host
   and visible artwork checks. Search owns its IME and request gates, while
   Library drives refresh through `LibraryRefreshFixture`.
+- Mobile login tests share `LoginFormFixture` for field and keyboard
+  interactions and `LoginSessionFixture` for sign-in and restore behavior.
+  Item, show and season tests share `DetailScreenFixture` and
+  `DetailVisualFixture` for navigation, geometry and artwork captures.
 - Mobile Account tests use `AccountViewModelFixture` to exercise queued
   writes, superseded reads and late expiry after a new sign-in.
 - Session fixtures share HTTP gates, immediate collectors and real DataStore

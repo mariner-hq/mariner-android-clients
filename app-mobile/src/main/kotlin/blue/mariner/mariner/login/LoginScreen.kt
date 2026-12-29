@@ -37,7 +37,6 @@ import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun LoginRoute(
@@ -90,8 +89,7 @@ fun LoginScreen(
 ) {
     val notice = state.noticeMessage ?: sessionNotice
     val focusManager = LocalFocusManager.current
-    val focusRequesters = remember { LoginFocusRequesters() }
-    val fieldRequesters = remember { LoginFieldBringIntoViewRequesters() }
+    val fields = remember { LoginField.entries.associateWith { LoginFieldRequests() } }
     var focusedField by remember { mutableStateOf<LoginField?>(null) }
     var serverEntryRequested by rememberSaveable { mutableStateOf(false) }
     var pendingFocus by remember { mutableStateOf<LoginField?>(null) }
@@ -142,22 +140,11 @@ fun LoginScreen(
 
     LaunchedEffect(step, pendingFocus) {
         val target = pendingFocus ?: return@LaunchedEffect
-        val requester = when (target) {
-            LoginField.Server -> {
-                if (step == LoginStep.Server) focusRequesters.server else null
-            }
-            LoginField.Username -> {
-                if (step == LoginStep.Credentials) focusRequesters.username else null
-            }
-            LoginField.Password -> {
-                if (step == LoginStep.Credentials) focusRequesters.password else null
-            }
-        }
-        if (requester != null) {
-            withFrameNanos { }
-            requester.requestFocus()
-            pendingFocus = null
-        }
+        val serverField = target == LoginField.Server
+        if (serverField != (step == LoginStep.Server)) return@LaunchedEffect
+        withFrameNanos { }
+        fields.getValue(target).focus.requestFocus()
+        pendingFocus = null
     }
 
     BackHandler(enabled = step == LoginStep.Credentials && !state.isSubmitting) {
@@ -247,11 +234,10 @@ fun LoginScreen(
             LaunchedEffect(focusedField, step) {
                 if (focusedField == null) return@LaunchedEffect
                 snapshotFlow { viewportRequest.value }
-                    .distinctUntilChanged()
                     .collect {
                         withFrameNanos { }
                         val target = viewportRequest.value.focusedField ?: return@collect
-                        fieldRequesters.requesterFor(target).bringIntoView()
+                        fields.getValue(target).viewport.bringIntoView()
                     }
             }
             LaunchedEffect(scrollState) {
@@ -275,8 +261,7 @@ fun LoginScreen(
                     step = step,
                     notice = notice,
                     maintenanceNotice = maintenanceNotice,
-                    focusRequesters = focusRequesters,
-                    fieldRequesters = fieldRequesters,
+                    fields = fields,
                     onFieldFocusChanged = handleFieldFocusChanged,
                     onServerAddressChange = handleServerChange,
                     onUsernameChange = onUsernameChange,
@@ -284,7 +269,6 @@ fun LoginScreen(
                     onAdvanceFromServer = advanceFromServer,
                     onChangeServer = changeServer,
                     onSubmit = submit,
-                    onSubmitFromPassword = submit,
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice,
                     onRetryMaintenanceNotice = onRetryMaintenanceNotice,
                     showHeading = !imeVisible,

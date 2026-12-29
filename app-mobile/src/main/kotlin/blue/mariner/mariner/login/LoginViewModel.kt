@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.session.restoreForSignIn
@@ -14,7 +13,6 @@ import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,12 +32,7 @@ class LoginViewModel @Inject constructor(
     private val addressRestore = serverAddressPreferences.restoreForSignIn(
         scope = viewModelScope,
         onAddress = { address ->
-            state.update {
-                it.copy(
-                    serverAddress = address,
-                    isCleartextRemote = ServerAddress.isCleartextRemote(address)
-                )
-            }
+            state.update { it.withServerAddress(address) }
         },
         onFailure = {
             state.update {
@@ -53,42 +46,15 @@ class LoginViewModel @Inject constructor(
 
     fun onServerAddressChange(value: String) {
         addressRestore.cancel()
-        state.update { current ->
-            val serverChanged = LoginFlow.shouldClearPasswordOnServerChange(
-                previous = current.serverAddress,
-                next = value
-            )
-            current.copy(
-                serverAddress = value,
-                password = if (serverChanged) "" else current.password,
-                errorMessage = null,
-                noticeMessage = null,
-                failureTarget = null,
-                isCleartextRemote = ServerAddress.isCleartextRemote(value)
-            )
-        }
+        state.update { it.withServerAddress(value).clearFeedback() }
     }
 
     fun onUsernameChange(value: String) {
-        state.update {
-            it.copy(
-                username = value,
-                errorMessage = null,
-                noticeMessage = null,
-                failureTarget = null
-            )
-        }
+        state.update { it.copy(username = value).clearFeedback() }
     }
 
     fun onPasswordChange(value: String) {
-        state.update {
-            it.copy(
-                password = value,
-                errorMessage = null,
-                noticeMessage = null,
-                failureTarget = null
-            )
-        }
+        state.update { it.copy(password = value).clearFeedback() }
     }
 
     fun onReturnToServer() {
@@ -106,82 +72,47 @@ class LoginViewModel @Inject constructor(
 
     /** Validates the server address with production rules before advancing. */
     fun onContinueFromServer(): Boolean {
-        val current = state.value
+        if (!validateServer(state.value)) return false
+        state.update { it.clearFeedback() }
+        return true
+    }
+
+    private fun validateServer(current: LoginUiState): Boolean {
         if (current.isSubmitting) return false
-        if (ServerAddress.normalize(current.serverAddress) == null) {
-            state.update {
-                it.copy(
-                    errorMessage = context.getString(R.string.login_invalidServer),
-                    noticeMessage = null,
-                    failureTarget = LoginField.Server
-                )
-            }
-            return false
-        }
+        if (LoginFlow.canContinueFromServer(current)) return true
+        showError(R.string.login_invalidServer, LoginField.Server)
+        return false
+    }
+
+    private fun showError(message: Int, target: LoginField) {
         state.update {
             it.copy(
-                errorMessage = null,
+                isSubmitting = false,
+                errorMessage = context.getString(message),
                 noticeMessage = null,
-                failureTarget = null
+                failureTarget = target
             )
         }
-        return true
     }
 
     fun submit() {
         val current = state.value
-        if (current.isSubmitting) return
+        if (!validateServer(current)) return
         val serverAddress = current.serverAddress.trim()
         val username = current.username.trim()
         val password = current.password
-        if (ServerAddress.normalize(serverAddress) == null) {
-            state.update {
-                it.copy(
-                    errorMessage = context.getString(R.string.login_invalidServer),
-                    noticeMessage = null,
-                    failureTarget = LoginField.Server
-                )
-            }
-            return
-        }
         if (username.isEmpty() || password.isEmpty()) {
-            val target = if (username.isEmpty()) {
-                LoginField.Username
-            } else {
-                LoginField.Password
-            }
-            state.update {
-                it.copy(
-                    errorMessage = context.getString(R.string.login_missingFields),
-                    noticeMessage = null,
-                    failureTarget = target
-                )
-            }
+            val target = if (username.isEmpty()) LoginField.Username else LoginField.Password
+            showError(R.string.login_missingFields, target)
             return
         }
-        state.update {
-            it.copy(
-                isSubmitting = true,
-                errorMessage = null,
-                noticeMessage = null,
-                failureTarget = null
-            )
-        }
+        state.update { it.clearFeedback().copy(isSubmitting = true) }
         viewModelScope.launch {
             try {
                 sessionGateway.signIn(serverAddress, username, password)
                 state.update {
-                    it.copy(
-                        isSubmitting = false,
-                        username = "",
-                        password = "",
-                        errorMessage = null,
-                        noticeMessage = null,
-                        failureTarget = null
-                    )
+                    it.clearFeedback().copy(isSubmitting = false, username = "", password = "")
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
                 if (error is MarinerError.Unauthorized) {
                     state.update {
@@ -213,19 +144,7 @@ class LoginViewModel @Inject constructor(
                     )
                 }
             } catch (_: IllegalArgumentException) {
-                val target = if (username.isEmpty()) {
-                    LoginField.Username
-                } else {
-                    LoginField.Password
-                }
-                state.update {
-                    it.copy(
-                        isSubmitting = false,
-                        errorMessage = context.getString(R.string.login_missingFields),
-                        noticeMessage = null,
-                        failureTarget = target
-                    )
-                }
+                showError(R.string.login_missingFields, LoginField.Password)
             }
         }
     }

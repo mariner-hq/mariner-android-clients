@@ -1,17 +1,13 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -36,15 +32,9 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
-class ItemDetailPartyTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+internal class ItemDetailPartyTest : DetailScreenFixture() {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
 
     @Test
     fun `eligibility is derived from missing_since and album_id`() {
@@ -224,16 +214,14 @@ class ItemDetailPartyTest {
             state = ItemDetailState.Loaded(detail),
             party = ItemDetailPartyUi(isBusy = true, errorMessage = "Try later")
         )
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = loaded,
-                    onBack = {},
-                    onRetry = {},
-                    onStartParty = { _, _ -> },
-                    onJoinParty = { _, _ -> }
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = loaded,
+                onBack = {},
+                onRetry = {},
+                onStartParty = { _, _ -> },
+                onJoinParty = { _, _ -> }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.party_startParty))
             .assertIsDisplayed()
@@ -254,16 +242,14 @@ class ItemDetailPartyTest {
             state = ItemDetailState.Loaded(detail),
             party = ItemDetailPartyUi(existingPartyId = "party-1")
         )
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = joinState,
-                    onBack = {},
-                    onRetry = {},
-                    onStartParty = { _, _ -> },
-                    onJoinParty = { _, _ -> joins += 1 }
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = joinState,
+                onBack = {},
+                onRetry = {},
+                onStartParty = { _, _ -> },
+                onJoinParty = { _, _ -> joins += 1 }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.party_joinParty))
             .assertIsDisplayed()
@@ -280,16 +266,14 @@ class ItemDetailPartyTest {
     @Test
     fun `screen never offers start for missing or music items`() {
         val missing = mapper.itemDetail(sampleItemDetail().copy(missingSince = 1L))
-        composeRule.setContent {
-            MarinerTheme {
-                ItemDetailScreen(
-                    state = ItemDetailUiState(state = ItemDetailState.Loaded(missing)),
-                    onBack = {},
-                    onRetry = {},
-                    onStartParty = { _, _ -> },
-                    onJoinParty = { _, _ -> }
-                )
-            }
+        render {
+            ItemDetailScreen(
+                state = ItemDetailUiState(state = ItemDetailState.Loaded(missing)),
+                onBack = {},
+                onRetry = {},
+                onStartParty = { _, _ -> },
+                onJoinParty = { _, _ -> }
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.party_startParty))
             .assertDoesNotExist()

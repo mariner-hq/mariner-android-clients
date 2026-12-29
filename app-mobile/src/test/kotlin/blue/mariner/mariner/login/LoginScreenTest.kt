@@ -2,11 +2,9 @@ package blue.mariner.mariner.login
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -26,11 +24,9 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.ServerAddress
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
@@ -55,11 +51,7 @@ class LoginScreenTest {
 
     @Test
     fun `fresh install opens server entry with branding and disabled continue`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture()
-            }
-        }
+        composeRule.showLogin()
 
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
@@ -83,13 +75,7 @@ class LoginScreenTest {
 
     @Test
     fun `server entry advances to credentials with warning and change server`() {
-        var state by mutableStateOf(LoginUiState())
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
+        val form = composeRule.showLogin()
 
         val serverField = composeRule.onAllNodes(hasSetTextAction())[0]
         serverField.performTextInput("http://media.example.com")
@@ -118,16 +104,12 @@ class LoginScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.login_connect))
             .assertIsEnabled()
             .performClick()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `first step heading does not repeat the Mariner title`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture()
-            }
-        }
+        composeRule.showLogin()
 
         val brand = context.getString(R.string.app_name)
         val title = context.getString(R.string.login_title)
@@ -139,12 +121,7 @@ class LoginScreenTest {
 
     @Test
     fun `effective remote HTTP warning shows normalized address on both steps without secrets`() {
-        var state by mutableStateOf(LoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state) { state = it }
-            }
-        }
+        composeRule.showLogin()
 
         val raw = "media.example.com:7797/mount/?token=super-secret#frag"
         val normalized = "http://media.example.com:7797/mount"
@@ -171,12 +148,7 @@ class LoginScreenTest {
 
     @Test
     fun `local plain HTTP keeps the remote warning absent on both steps`() {
-        var state by mutableStateOf(LoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state) { state = it }
-            }
-        }
+        composeRule.showLogin()
 
         val warning = context.getString(R.string.login_cleartextWarning)
         composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("http://127.0.0.1:8096")
@@ -195,13 +167,7 @@ class LoginScreenTest {
 
     @Test
     fun `ime next advances from server through credentials and done submits valid form`() {
-        var state by mutableStateOf(LoginUiState())
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
+        val form = composeRule.showLogin()
 
         val server = composeRule.onAllNodes(hasSetTextAction())[0]
         server.performClick()
@@ -218,63 +184,24 @@ class LoginScreenTest {
         composeRule.waitForIdle()
         credentials[1].performImeAction()
         composeRule.waitForIdle()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `password done does not submit when the form is incomplete`() {
-        var state by mutableStateOf(
-            LoginUiState(serverAddress = "https://media.example.com", username = "alex")
-        )
-        var connects = 0
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state, onConnect = { connects += 1 }) { state = it }
-            }
-        }
+        val form = composeRule.showLogin(credentials().copy(password = ""))
 
         val password = composeRule.onAllNodes(hasSetTextAction())[1]
         password.performClick()
         password.performImeAction()
         composeRule.waitForIdle()
 
-        assertEquals(0, connects)
+        assertEquals(0, form.connects)
     }
 
     @Test
     fun `remembered server opens credentials and change server clears old password`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
-        var passwordCallbacks = 0
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        val serverChanged = LoginFlow.shouldClearPasswordOnServerChange(
-                            state.serverAddress,
-                            it
-                        )
-                        state = state.copy(
-                            serverAddress = it,
-                            password = if (serverChanged) "" else state.password,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = {
-                        passwordCallbacks += 1
-                        state = state.copy(password = it)
-                    },
-                    onConnect = {}
-                )
-            }
-        }
+        val form = composeRule.showLogin(credentials())
 
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
         val credentials = composeRule.onAllNodes(hasSetTextAction())
@@ -301,10 +228,10 @@ class LoginScreenTest {
         serverFields[0].assertIsFocused()
         serverFields[0].performTextReplacement("https://other.example.com")
         composeRule.waitForIdle()
-        assertEquals("https://other.example.com", state.serverAddress)
-        assertEquals("alex", state.username)
-        assertEquals("", state.password)
-        assertEquals(0, passwordCallbacks)
+        assertEquals("https://other.example.com", form.state.serverAddress)
+        assertEquals("alex", form.state.username)
+        assertEquals("", form.state.password)
+        assertEquals(0, form.passwordCallbacks)
 
         composeRule.onNodeWithText(context.getString(R.string.login_continue))
             .performClick()
@@ -316,12 +243,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "w320dp-h568dp", fontScale = 1.5f)
     fun `compact large text keeps server credentials and primary action reachable`() {
-        var state by mutableStateOf(LoginUiState())
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(state) { state = it }
-            }
-        }
+        composeRule.showLogin()
 
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
         composeRule.onAllNodes(hasSetTextAction())[0]
@@ -355,11 +277,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp")
     fun `landscape two pane places brand beside the bounded form`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture()
-            }
-        }
+        composeRule.showLogin()
 
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
@@ -374,11 +292,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "w960dp-h600dp")
     fun `tablet landscape uses two panes when measured space allows`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture()
-            }
-        }
+        composeRule.showLogin()
 
         val brand = composeRule.onNodeWithText(context.getString(R.string.app_name))
             .fetchSemanticsNode().boundsInRoot
@@ -390,11 +304,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "w600dp-h960dp")
     fun `tablet portrait stacks brand above a bounded form`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture()
-            }
-        }
+        composeRule.showLogin()
 
         val brand = composeRule.onNodeWithText(context.getString(R.string.app_name))
             .fetchSemanticsNode().boundsInRoot
@@ -407,17 +317,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp", fontScale = 2f)
     fun `large text in landscape falls back to one reachable column`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(
-                    LoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret"
-                    )
-                )
-            }
-        }
+        composeRule.showLogin(credentials())
 
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.login_tagline)).assertDoesNotExist()
@@ -465,34 +365,21 @@ class LoginScreenTest {
 
     @Test
     fun `invalid server address shows localized error on server step without credentials`() {
-        var state by mutableStateOf(LoginUiState())
+        val gateway = LoginSessionFixture()
+        val viewModel = gateway.createViewModel()
         var continues = 0
         composeRule.setContent {
+            val state by viewModel.uiState.collectAsState()
             MarinerTheme {
                 LoginScreen(
                     state = state,
-                    onServerAddressChange = {
-                        state = state.copy(
-                            serverAddress = it,
-                            errorMessage = null,
-                            failureTarget = null,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {},
+                    onServerAddressChange = viewModel::onServerAddressChange,
+                    onUsernameChange = viewModel::onUsernameChange,
+                    onPasswordChange = viewModel::onPasswordChange,
+                    onConnect = viewModel::submit,
                     onContinueFromServer = {
                         continues += 1
-                        if (ServerAddress.normalize(state.serverAddress) == null) {
-                            state = state.copy(
-                                errorMessage = context.getString(R.string.login_invalidServer),
-                                failureTarget = LoginField.Server
-                            )
-                            false
-                        } else {
-                            true
-                        }
+                        viewModel.onContinueFromServer()
                     }
                 )
             }
@@ -507,6 +394,7 @@ class LoginScreenTest {
         composeRule.waitForIdle()
 
         assertEquals(1, continues)
+        assertEquals(0, gateway.signInCalls)
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
         composeRule.onNodeWithText(context.getString(R.string.login_invalidServer))
             .assertIsDisplayed()
@@ -517,41 +405,11 @@ class LoginScreenTest {
 
     @Test
     fun `connection failure returns to focused editable server and clears password on edit`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "https://media.exmple.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = {
-                        val serverChanged = LoginFlow.shouldClearPasswordOnServerChange(
-                            state.serverAddress,
-                            it
-                        )
-                        state = state.copy(
-                            serverAddress = it,
-                            password = if (serverChanged) "" else state.password,
-                            errorMessage = null,
-                            noticeMessage = null,
-                            failureTarget = null,
-                            isCleartextRemote = ServerAddress.isCleartextRemote(it)
-                        )
-                    },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
-            }
-        }
+        val form = composeRule.showLogin(credentials("https://media.exmple.com"))
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
 
         composeRule.runOnIdle {
-            state = state.copy(
+            form.state = form.state.copy(
                 errorMessage = context.getString(R.string.errors_offline),
                 failureTarget = LoginField.Server
             )
@@ -566,26 +424,17 @@ class LoginScreenTest {
 
         server[0].performTextReplacement("https://media.example.com")
         composeRule.waitForIdle()
-        assertEquals("https://media.example.com", state.serverAddress)
-        assertEquals("", state.password)
+        assertEquals("https://media.example.com", form.state.serverAddress)
+        assertEquals("", form.state.password)
     }
 
     @Test
     fun `system back returns from credentials to server then native back completes`() {
         val owner = BackDispatcherFixture()
+        val form = LoginFormFixture(credentials())
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner
-            ) {
-                MarinerTheme {
-                    LoginFormFixture(
-                        LoginUiState(
-                            serverAddress = "https://media.example.com",
-                            username = "alex",
-                            password = "secret"
-                        )
-                    )
-                }
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                form.Content()
             }
         }
         composeRule.waitForIdle()
@@ -606,23 +455,13 @@ class LoginScreenTest {
 
     @Test
     fun `restoration with empty state does not restore a stale credentials step`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "https://media.example.com",
-                username = "alex",
-                password = "secret"
-            )
-        )
+        val form = LoginFormFixture(credentials())
         val restorationTester = StateRestorationTester(composeRule)
-        restorationTester.setContent {
-            MarinerTheme {
-                LoginFormFixture(state)
-            }
-        }
+        restorationTester.setContent { form.Content() }
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
 
-        composeRule.runOnIdle { state = LoginUiState() }
+        composeRule.runOnIdle { form.state = LoginUiState() }
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
@@ -636,20 +475,9 @@ class LoginScreenTest {
     fun `loading state shows connecting text and inline error and notice banners`() {
         val error = context.getString(R.string.errors_connect)
         val notice = context.getString(R.string.login_sessionExpired)
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(
-                    LoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        isSubmitting = true,
-                        errorMessage = error,
-                        noticeMessage = notice
-                    )
-                )
-            }
-        }
+        composeRule.showLogin(
+            credentials().copy(isSubmitting = true, errorMessage = error, noticeMessage = notice)
+        )
 
         composeRule.onNodeWithText(context.getString(R.string.login_connecting))
             .assertIsDisplayed()
@@ -663,39 +491,17 @@ class LoginScreenTest {
     @Test
     fun `session notice is shown when form has no local notice`() {
         val sessionNotice = context.getString(R.string.login_sessionNotSaved)
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(
-                    LoginUiState(),
-                    sessionNotice = sessionNotice
-                )
-            }
-        }
+        composeRule.showLogin(sessionNotice = sessionNotice)
 
         composeRule.onNodeWithText(sessionNotice).assertIsDisplayed()
     }
 
     @Test
     fun `wrong credentials error offers retry action and keeps password focus`() {
-        var connects = 0
         val error = context.getString(R.string.errors_invalidCredentialsFallback)
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = error,
-                        failureTarget = LoginField.Password
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = { connects += 1 }
-                )
-            }
-        }
+        val form = composeRule.showLogin(
+            credentials().copy(errorMessage = error, failureTarget = LoginField.Password)
+        )
         composeRule.waitForIdle()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -707,24 +513,17 @@ class LoginScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(1, connects)
+        assertEquals(1, form.connects)
     }
 
     @Test
     fun `invalid server error returns to server entry and focuses address`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(
-                    LoginUiState(
-                        serverAddress = "not a valid address",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = context.getString(R.string.login_invalidServer),
-                        failureTarget = LoginField.Server
-                    )
-                )
-            }
-        }
+        composeRule.showLogin(
+            credentials("not a valid address").copy(
+                errorMessage = context.getString(R.string.login_invalidServer),
+                failureTarget = LoginField.Server
+            )
+        )
         composeRule.waitForIdle()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -736,19 +535,13 @@ class LoginScreenTest {
 
     @Test
     fun `missing username error focuses username field`() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginFormFixture(
-                    LoginUiState(
-                        serverAddress = "https://media.example.com",
-                        username = "",
-                        password = "secret",
-                        errorMessage = context.getString(R.string.login_missingFields),
-                        failureTarget = LoginField.Username
-                    )
-                )
-            }
-        }
+        composeRule.showLogin(
+            credentials().copy(
+                username = "",
+                errorMessage = context.getString(R.string.login_missingFields),
+                failureTarget = LoginField.Username
+            )
+        )
         composeRule.waitForIdle()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -759,19 +552,7 @@ class LoginScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h1600dp", fontScale = 1.3f)
     fun `arabic locale renders localized resources in RTL without hardcoded text`() {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MarinerTheme {
-                    LoginFormFixture(
-                        LoginUiState(
-                            serverAddress = "https://media.example.com",
-                            username = "alex",
-                            password = "secret"
-                        )
-                    )
-                }
-            }
-        }
+        composeRule.showLogin(credentials(), rtl = true)
 
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.login_changeServer))

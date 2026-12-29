@@ -15,20 +15,12 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
-import blue.mariner.mariner.core.session.Session
-import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.core.testing.MainDispatcherRule
-import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.SessionGateway
 import java.net.UnknownHostException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -50,30 +42,26 @@ class LoginRouteFlowTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private val gateway = LoginSessionFixture()
+    private val owner = BackDispatcherFixture()
+    private val viewModel by lazy {
+        gateway.createViewModel(InMemoryServerAddressPreferences("https://media.example.com"))
+    }
+
+    private fun showRoute() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                MarinerTheme { LoginRoute(viewModel = viewModel) }
+            }
+        }
+    }
+
     @Test
     fun `dns failure from view model returns to editable server and drops password on change`() {
-        val gateway = FakeSessionGateway()
         gateway.signInHandler = { _, _, _ ->
             throw MarinerError.Network(UnknownHostException("typo.example.com"))
         }
-        val viewModel = LoginViewModel(
-            sessionGateway = gateway,
-            serverAddressPreferences = InMemoryServerAddressPreferences(
-                "https://media.example.com"
-            ),
-            context = context,
-            errorMessages = MarinerErrorMessages(context)
-        )
-        val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner
-            ) {
-                MarinerTheme {
-                    LoginRoute(viewModel = viewModel)
-                }
-            }
-        }
+        showRoute()
         composeRule.waitForIdle()
         val credentials = composeRule.onAllNodes(hasSetTextAction())
         credentials.assertCountEquals(2)
@@ -114,24 +102,7 @@ class LoginRouteFlowTest {
 
     @Test
     fun `back from remembered credentials returns to server then native back completes`() {
-        val viewModel = LoginViewModel(
-            sessionGateway = FakeSessionGateway(),
-            serverAddressPreferences = InMemoryServerAddressPreferences(
-                "https://media.example.com"
-            ),
-            context = context,
-            errorMessages = MarinerErrorMessages(context)
-        )
-        val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner
-            ) {
-                MarinerTheme {
-                    LoginRoute(viewModel = viewModel)
-                }
-            }
-        }
+        showRoute()
         composeRule.waitForIdle()
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
 
@@ -148,28 +119,10 @@ class LoginRouteFlowTest {
 
     @Test
     fun `back and change server clear stale credential error retry and focus server`() {
-        val gateway = FakeSessionGateway()
         gateway.signInHandler = { _, _, _ ->
             throw MarinerError.Server(401, "invalid username or password")
         }
-        val viewModel = LoginViewModel(
-            sessionGateway = gateway,
-            serverAddressPreferences = InMemoryServerAddressPreferences(
-                "https://media.example.com"
-            ),
-            context = context,
-            errorMessages = MarinerErrorMessages(context)
-        )
-        val owner = BackDispatcherFixture()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides owner
-            ) {
-                MarinerTheme {
-                    LoginRoute(viewModel = viewModel)
-                }
-            }
-        }
+        showRoute()
         composeRule.waitForIdle()
         val credentials = composeRule.onAllNodes(hasSetTextAction())
         credentials.assertCountEquals(2)
@@ -224,28 +177,5 @@ class LoginRouteFlowTest {
         assertNull(viewModel.uiState.value.errorMessage)
         assertNull(viewModel.uiState.value.failureTarget)
         assertEquals(0, owner.nativeBacks)
-    }
-
-    private class FakeSessionGateway : SessionGateway {
-        override val session: StateFlow<Session?> = MutableStateFlow(null)
-        override val notice: StateFlow<SessionNotice?> = MutableStateFlow(null)
-        var signInHandler: suspend (String, String, String) -> Unit = { _, _, _ -> }
-
-        override fun authenticatedClient(): MarinerApiClient? = null
-
-        override suspend fun restore() {}
-
-        override suspend fun signIn(serverAddress: String, username: String, password: String) {
-            signInHandler(serverAddress, username, password)
-        }
-
-        override suspend fun signOut() {}
-
-        override suspend fun handleUnauthorized() {}
-
-        override suspend fun applyProfile(
-            profile: UserProfile,
-            expectedProfileId: String
-        ): Boolean = false
     }
 }

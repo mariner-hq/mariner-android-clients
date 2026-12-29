@@ -1,15 +1,8 @@
 package blue.mariner.mariner.login
 
 import android.content.Context
-import android.graphics.Insets
-import android.view.WindowInsets
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -26,11 +19,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.visual.applyInsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,27 +45,18 @@ class LoginImeGeometryTest {
 
     @Test
     fun `keyboard up collapses brand heading and keeps credentials above IME at 360x640`() {
-        setCredentialsContent(serverAddress = "https://media.example.com")
+        composeRule.showLogin(credentials())
         applyKeyboardInsets()
 
         assertChromeCollapsed()
         assertScrollClippedToSafeBounds()
 
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
-        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.login_connect))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "connect"
-        )
+        assertCredentialsAboveKeyboard()
     }
 
     @Test
     fun `keyboard up keeps remote HTTP warning credentials and submit above IME at 360x640`() {
-        setCredentialsContent(serverAddress = "http://media.example.com")
+        composeRule.showLogin(credentials("http://media.example.com"))
         applyKeyboardInsets()
 
         assertChromeCollapsed()
@@ -87,21 +69,12 @@ class LoginImeGeometryTest {
         val addresses = composeRule.onAllNodesWithText("http://media.example.com")
         addresses.assertCountEquals(1)
         assertInsideSafeBounds(addresses[0].fetchSemanticsNode().boundsInRoot, "summary address")
-        val fields = composeRule.onAllNodes(hasSetTextAction())
-        fields.assertCountEquals(2)
-        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
-        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
-        assertInsideSafeBounds(
-            composeRule.onNodeWithText(context.getString(R.string.login_connect))
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot,
-            "connect"
-        )
+        assertCredentialsAboveKeyboard()
     }
 
     @Test
     fun `keyboard up on server step keeps server field and continue above IME at 360x640`() {
-        setServerContent()
+        composeRule.showLogin()
         applyKeyboardInsets()
 
         assertChromeCollapsed()
@@ -119,7 +92,7 @@ class LoginImeGeometryTest {
 
     @Test
     fun `focused username keeps label and field inside safe bounds when IME opens`() {
-        setCredentialsContent(serverAddress = "http://127.0.0.1:8096")
+        composeRule.showLogin(credentials("http://127.0.0.1:8096"))
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
         username.performClick()
         username.assertIsFocused()
@@ -136,49 +109,32 @@ class LoginImeGeometryTest {
 
     @Test
     fun `focused field survives insets changes and keeps typed text`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "http://127.0.0.1:8096",
-                username = "",
-                password = ""
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
-            }
-        }
+        val form = composeRule.showLogin(LoginUiState(serverAddress = "http://127.0.0.1:8096"))
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
         username.performClick()
         username.performTextInput("alex")
         composeRule.waitForIdle()
-        assertEquals("alex", state.username)
+        assertEquals("alex", form.state.username)
 
         applyKeyboardInsets(statusBarDp = 24, imeDp = 280)
 
         username.assertIsFocused()
         assertInsideSafeBounds(username.fetchSemanticsNode().boundsInRoot, "username after IME")
 
-        applySystemInsets(statusBarDp = 24, imeDp = 0, navigationBarDp = 24)
+        applySystemInsets(navigationBarDp = 24)
 
         username.assertIsFocused()
         assertInsideSafeBounds(username.fetchSemanticsNode().boundsInRoot, "username after hide")
         username.performTextInput("2")
         composeRule.waitForIdle()
-        assertEquals("alex2", state.username)
-        assertEquals("http://127.0.0.1:8096", state.serverAddress)
+        assertEquals("alex2", form.state.username)
+        assertEquals("http://127.0.0.1:8096", form.state.serverAddress)
     }
 
     @Test
     @Config(qualifiers = "w891dp-h411dp")
     fun `landscape keyboard opening preserves focused server field and composition`() {
-        setServerContent()
+        composeRule.showLogin()
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
         val server = composeRule.onAllNodes(hasSetTextAction())[0]
         server.performClick()
@@ -200,30 +156,15 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp")
     fun `landscape keyboard opening preserves focused credentials field across layout switch`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "http://media.example.invalid:7797/mount",
-                username = "",
-                password = ""
-            )
+        val form = composeRule.showLogin(
+            LoginUiState(serverAddress = "http://media.example.invalid:7797/mount")
         )
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
-            }
-        }
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
         username.performScrollTo().performClick()
         username.assertIsFocused()
         username.performTextInput("alex")
         composeRule.waitForIdle()
-        assertEquals("alex", state.username)
+        assertEquals("alex", form.state.username)
 
         applySystemInsets(statusBarDp = 24, imeDp = 180)
 
@@ -238,7 +179,7 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp", fontScale = 1.5f)
     fun `keyboard up large text scrolls to submit inside safe bounds`() {
-        setCredentialsContent(serverAddress = "https://media.example.com")
+        composeRule.showLogin(credentials())
         applyKeyboardInsets()
 
         assertChromeCollapsed()
@@ -258,7 +199,7 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp", fontScale = 1.5f)
     fun `large text without keyboard scrolls naturally at 360x640`() {
-        setCredentialsContent(serverAddress = "https://media.example.com")
+        composeRule.showLogin(credentials())
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.login_tagline)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.login_title)).assertIsDisplayed()
@@ -273,8 +214,8 @@ class LoginImeGeometryTest {
 
     @Test
     fun `compact HTTP credentials stack change server keep warning and show Connect`() {
-        setCredentialsContent(serverAddress = "media.example.invalid:7797/mount")
-        applySystemInsets(statusBarDp = 24, imeDp = 0, navigationBarDp = 24)
+        composeRule.showLogin(credentials("media.example.invalid:7797/mount"))
+        applySystemInsets(navigationBarDp = 24)
         val normalized = "http://media.example.invalid:7797/mount"
 
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertDoesNotExist()
@@ -303,8 +244,8 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp", fontScale = 2f)
     fun `200 percent credentials keep long URL readable and fields reachable`() {
-        setCredentialsContent(serverAddress = "media.example.invalid:7797/mount")
-        applySystemInsets(statusBarDp = 24, imeDp = 0, navigationBarDp = 24)
+        composeRule.showLogin(credentials("media.example.invalid:7797/mount"))
+        applySystemInsets(navigationBarDp = 24)
         val normalized = "http://media.example.invalid:7797/mount"
         val density = composeRule.activity.resources.displayMetrics.density
 
@@ -346,7 +287,7 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp", fontScale = 2f)
     fun `200 percent focused fields and labels stay inside safe bounds with IME`() {
-        setCredentialsContent(serverAddress = "media.example.invalid:7797/mount")
+        composeRule.showLogin(credentials("media.example.invalid:7797/mount"))
         val fields = composeRule.onAllNodes(hasSetTextAction())
         val password = fields[1]
         password.performScrollTo().performClick()
@@ -388,6 +329,18 @@ class LoginImeGeometryTest {
         val password = composeRule.onAllNodes(hasSetTextAction())[1]
         password.assertIsFocused()
         assertInsideSafeBounds(password.fetchSemanticsNode().boundsInRoot, "error password")
+        assertErrorAndRetryReachable()
+    }
+
+    @Test
+    fun `error card stays above navigation bar when clean`() {
+        setErrorContent()
+        applySystemInsets(navigationBarDp = 24)
+
+        assertErrorAndRetryReachable()
+    }
+
+    private fun assertErrorAndRetryReachable() {
         val error = context.getString(R.string.errors_invalidCredentialsFallback)
         val message = composeRule.onNodeWithText(error)
         message.performScrollTo().assertIsDisplayed()
@@ -398,24 +351,10 @@ class LoginImeGeometryTest {
     }
 
     @Test
-    fun `error card stays above navigation bar when clean`() {
-        setErrorContent()
-        applySystemInsets(statusBarDp = 24, imeDp = 0, navigationBarDp = 24)
-
-        val error = context.getString(R.string.errors_invalidCredentialsFallback)
-        val message = composeRule.onNodeWithText(error)
-        message.performScrollTo().assertIsDisplayed()
-        assertInsideSafeBounds(message.fetchSemanticsNode().boundsInRoot, "clean error message")
-        val retry = composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
-        retry.performScrollTo().assertIsDisplayed()
-        assertInsideSafeBounds(retry.fetchSemanticsNode().boundsInRoot, "clean try again")
-    }
-
-    @Test
     @Config(qualifiers = "ar-w360dp-h640dp")
     fun `arabic RTL focused field and summary stay inside safe bounds with IME`() {
-        setCredentialsContent(
-            serverAddress = "http://media.example.invalid:7797/mount",
+        composeRule.showLogin(
+            credentials("http://media.example.invalid:7797/mount"),
             rtl = true
         )
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
@@ -436,11 +375,11 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "ar-w360dp-h640dp")
     fun `arabic compact summary stacks change server and keeps full address in RTL bounds`() {
-        setCredentialsContent(
-            serverAddress = "media.example.invalid:7797/mount",
+        composeRule.showLogin(
+            credentials("media.example.invalid:7797/mount"),
             rtl = true
         )
-        applySystemInsets(statusBarDp = 24, imeDp = 0, navigationBarDp = 24)
+        applySystemInsets(navigationBarDp = 24)
         val normalized = "http://media.example.invalid:7797/mount"
 
         val addresses = composeRule.onAllNodesWithText(normalized)
@@ -464,24 +403,7 @@ class LoginImeGeometryTest {
     @Test
     @Config(qualifiers = "w640dp-h360dp")
     fun `landscape 97dp usable viewport keeps focused fields and labels inside`() {
-        var state by mutableStateOf(
-            LoginUiState(
-                serverAddress = "http://127.0.0.1:8098",
-                username = "",
-                password = ""
-            )
-        )
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = state,
-                    onServerAddressChange = { state = state.copy(serverAddress = it) },
-                    onUsernameChange = { state = state.copy(username = it) },
-                    onPasswordChange = { state = state.copy(password = it) },
-                    onConnect = {}
-                )
-            }
-        }
+        val form = composeRule.showLogin(LoginUiState(serverAddress = "http://127.0.0.1:8098"))
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
         username.performScrollTo().performClick()
         username.assertIsFocused()
@@ -507,7 +429,7 @@ class LoginImeGeometryTest {
             typed += character
             username.performTextInput(character.toString())
             composeRule.waitForIdle()
-            assertEquals(typed, state.username)
+            assertEquals(typed, form.state.username)
             username.assertIsFocused()
             assertFieldAndLabelInsideSafeBounds(username, R.string.login_username, "typed username")
         }
@@ -517,7 +439,7 @@ class LoginImeGeometryTest {
         val fields = composeRule.onAllNodes(hasSetTextAction())
         fields.assertCountEquals(2)
         fields[1].assertIsFocused()
-        assertEquals("alex", state.username)
+        assertEquals("alex", form.state.username)
         assertFieldAndLabelInsideSafeBounds(fields[1], R.string.login_password, "password")
 
         var password = ""
@@ -525,7 +447,7 @@ class LoginImeGeometryTest {
             password += character
             fields[1].performTextInput(character.toString())
             composeRule.waitForIdle()
-            assertEquals(password, state.password)
+            assertEquals(password, form.state.password)
             fields[1].assertIsFocused()
             assertFieldAndLabelInsideSafeBounds(
                 fields[1],
@@ -533,13 +455,13 @@ class LoginImeGeometryTest {
                 "typed password"
             )
         }
-        assertEquals("alex", state.username)
+        assertEquals("alex", form.state.username)
     }
 
     @Test
     @Config(qualifiers = "w640dp-h360dp")
     fun `landscape short 70dp usable viewport still fits focused field and label`() {
-        setCredentialsContent(serverAddress = "http://127.0.0.1:8098")
+        composeRule.showLogin(credentials("http://127.0.0.1:8098"))
         val username = composeRule.onAllNodes(hasSetTextAction())[0]
         username.performScrollTo().performClick()
         username.assertIsFocused()
@@ -550,6 +472,19 @@ class LoginImeGeometryTest {
         assertFieldAndLabelInsideSafeBounds(username, R.string.login_username, "short username")
         val density = composeRule.activity.resources.displayMetrics.density
         assertEquals(70f * density, safeBottomPx() - 24f * density, 0.5f)
+    }
+
+    private fun assertCredentialsAboveKeyboard() {
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields.assertCountEquals(2)
+        assertInsideSafeBounds(fields[0].fetchSemanticsNode().boundsInRoot, "username")
+        assertInsideSafeBounds(fields[1].fetchSemanticsNode().boundsInRoot, "password")
+        assertInsideSafeBounds(
+            composeRule.onNodeWithText(context.getString(R.string.login_connect))
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot,
+            "connect"
+        )
     }
 
     private fun assertFieldAndLabelInsideSafeBounds(
@@ -576,60 +511,13 @@ class LoginImeGeometryTest {
         )
     }
 
-    private fun setServerContent() {
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
-            }
-        }
-    }
-
-    private fun setCredentialsContent(serverAddress: String, rtl: Boolean = false) {
-        composeRule.setContent {
-            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                MarinerTheme {
-                    LoginScreen(
-                        state = LoginUiState(
-                            serverAddress = serverAddress,
-                            username = "alex",
-                            password = "secret"
-                        ),
-                        onServerAddressChange = {},
-                        onUsernameChange = {},
-                        onPasswordChange = {},
-                        onConnect = {}
-                    )
-                }
-            }
-        }
-    }
-
     private fun setErrorContent() {
-        val error = context.getString(R.string.errors_invalidCredentialsFallback)
-        composeRule.setContent {
-            MarinerTheme {
-                LoginScreen(
-                    state = LoginUiState(
-                        serverAddress = "http://127.0.0.1:8096",
-                        username = "alex",
-                        password = "secret",
-                        errorMessage = error,
-                        failureTarget = LoginField.Password
-                    ),
-                    onServerAddressChange = {},
-                    onUsernameChange = {},
-                    onPasswordChange = {},
-                    onConnect = {}
-                )
-            }
-        }
+        composeRule.showLogin(
+            credentials("http://127.0.0.1:8096").copy(
+                errorMessage = context.getString(R.string.errors_invalidCredentialsFallback),
+                failureTarget = LoginField.Password
+            )
+        )
         composeRule.waitForIdle()
     }
 
@@ -641,23 +529,11 @@ class LoginImeGeometryTest {
         this.statusBarDp = statusBarDp.toFloat()
         this.imeDp = imeDp.toFloat()
         this.navigationBarDp = navigationBarDp.toFloat()
-        val activity = composeRule.activity
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        val density = activity.resources.displayMetrics.density
-        val status = (statusBarDp * density).toInt()
-        val ime = (imeDp * density).toInt()
-        val navigation = (navigationBarDp * density).toInt()
-        val insets = WindowInsets.Builder()
-            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, status, 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navigation))
-            .setInsets(WindowInsets.Type.systemBars(), Insets.of(0, status, 0, navigation))
-            .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, ime))
-            .setVisible(WindowInsets.Type.statusBars(), true)
-            .setVisible(WindowInsets.Type.navigationBars(), navigationBarDp > 0)
-            .setVisible(WindowInsets.Type.ime(), imeDp > 0)
-            .build()
-        activity.window.decorView.dispatchApplyWindowInsets(insets)
-        composeRule.waitForIdle()
+        composeRule.applyInsets(
+            statusDp = statusBarDp,
+            navigationDp = navigationBarDp,
+            imeDp = imeDp
+        )
     }
 
     private fun assertChromeCollapsed() {

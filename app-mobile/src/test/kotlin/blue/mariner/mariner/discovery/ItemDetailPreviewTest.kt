@@ -1,37 +1,10 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
-import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.navigation.DiscoveryDestination
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
-import blue.mariner.mariner.visual.captureArtwork
-import blue.mariner.mariner.visual.recordArtwork
-import java.io.File
-import org.junit.After
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,22 +13,11 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ItemDetailPreviewTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-    private val sharedLoader = MarinerImageLoader.Shared
-
-    @After
-    fun reset() {
-        sharedLoader.setFetcher(null)
-        sharedLoader.setNamespace(null)
-        sharedLoader.clear()
-        MarinerThemeRuntime.reset()
-    }
-
+internal class ItemDetailPreviewTest :
+    DetailPreviewFixture(
+        "item-detail-preview",
+        detailStack(DiscoveryDestination.ItemDetail("item-1"))
+    ) {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders portrait movie detail with backdrop poster actions and overview`() {
@@ -196,8 +158,6 @@ class ItemDetailPreviewTest {
         capturePreview("item_detail_phone_long_title.png")
     }
 
-    private fun configureArtwork() = sharedLoader.recordArtwork("item-detail-preview")
-
     private fun waitForRequestedArtwork(requested: List<String>) {
         composeRule.waitForIdle()
         composeRule.waitUntil(8_000) {
@@ -213,81 +173,11 @@ class ItemDetailPreviewTest {
         composeRule.waitForIdle()
     }
 
-    private fun capturePreview(name: String, minDistinctColors: Int = 10) =
-        composeRule.captureArtwork(
-            File("build/outputs/item-detail-previews", name),
-            minDistinctColors
-        )
-
     private fun setDetail(detail: ItemDetailUi, fontScale: Float, rtl: Boolean = false) {
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MarinerPalette.Background)
-                    ) {
-                        val screen: @Composable () -> Unit = {
-                            DiscoveryShell(
-                                state = detailShellState(),
-                                onSelectTab = {}
-                            ) {
-                                ItemDetailScreen(
-                                    state = ItemDetailUiState(
-                                        ItemDetailState.Loaded(detail)
-                                    ),
-                                    onBack = {},
-                                    onRetry = {},
-                                    onPlay = { _, _ -> },
-                                    onDownload = { _, _ -> },
-                                    onSubtitles = { _, _ -> },
-                                    onStartParty = { _, _ -> },
-                                    onJoinParty = { _, _ -> },
-                                    onToggleFavorite = {},
-                                    onAddToCollection = { _, _ -> }
-                                )
-                            }
-                        }
-                        if (rtl) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides LayoutDirection.Rtl
-                            ) {
-                                screen()
-                            }
-                        } else {
-                            screen()
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
+        preview(fontScale, rtl) {
+            ItemWithActions(detail)
         }
-        composeRule.waitForIdle()
-        composeRule.applyInsets()
     }
-
-    private fun detailShellState(): DiscoveryNavigationState = DiscoveryNavigationState(
-        selected = PrimaryDestination.Home,
-        tabStacks = mapOf(
-            PrimaryDestination.Home to listOf(
-                DiscoveryDestination.Home,
-                DiscoveryDestination.ItemDetail("item-1")
-            )
-        )
-    )
 
     private fun populatedDetail(
         title: String = "Arrival",

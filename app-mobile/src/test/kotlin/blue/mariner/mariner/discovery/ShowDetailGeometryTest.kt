@@ -1,42 +1,22 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerTypography
 import blue.mariner.mariner.navigation.DiscoveryDestination
-import blue.mariner.mariner.navigation.DiscoveryNavigationState
-import blue.mariner.mariner.navigation.DiscoveryShell
-import blue.mariner.mariner.navigation.PrimaryDestination
-import blue.mariner.mariner.visual.applyInsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,14 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ShowDetailGeometryTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-    private val density: Float = context.resources.displayMetrics.density
-
+internal class ShowDetailGeometryTest : DetailVisualFixture() {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `portrait hero shows breathing backdrop identity season selection and primary action`() {
@@ -61,24 +34,12 @@ class ShowDetailGeometryTest {
             fontScale = 1f,
             onAddToCollection = { id, title -> added = id to title }
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val poster = composeRule.onNodeWithTag("show-detail-poster")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val title = composeRule.onNodeWithTag("show-detail-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val back = composeRule.onNodeWithTag("show-detail-back")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop").visibleBounds()
+        val poster = composeRule.onNodeWithTag("show-detail-poster").visibleBounds()
+        val title = composeRule.onNodeWithTag("show-detail-title").visibleBounds()
+        val back = composeRule.onNodeWithTag("show-detail-back").targetBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").targetBounds()
         assertEquals(root.width, backdrop.width, 1f)
         assertTrue(backdrop.height < root.height * 0.55f)
         assertTrue(
@@ -111,19 +72,12 @@ class ShowDetailGeometryTest {
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `wide tablet uses two column identity actions bounded column and season grid`() {
         setShowDetail(fontScale = 1f)
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop").visibleBounds()
         val content = composeRule.onNodeWithTag("show-detail-content")
             .fetchSemanticsNode().boundsInRoot
-        val title = composeRule.onNodeWithTag("show-detail-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithTag("show-detail-title").visibleBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").targetBounds()
         assertTrue(
             "wide tablet backdrop should stay bounded: $backdrop vs $root",
             backdrop.height <= root.height * 0.5f
@@ -167,17 +121,10 @@ class ShowDetailGeometryTest {
     @Config(qualifiers = "en-w891dp-h411dp")
     fun `compact landscape bounds backdrop and keeps Back title and action visible`() {
         setShowDetail(fontScale = 1f)
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val title = composeRule.onNodeWithTag("show-detail-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop").visibleBounds()
+        val title = composeRule.onNodeWithTag("show-detail-title").visibleBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").targetBounds()
         assertTrue(backdrop.height <= root.height * 0.5f)
         assertTrue(backdrop.height >= MarinerSpacing.minTouchTarget.value * 3f * density - 1f)
         assertTrue(title.top >= root.top - 1f && title.bottom <= root.bottom + 1f)
@@ -197,43 +144,29 @@ class ShowDetailGeometryTest {
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape full shell insets keeps Back action and rail inside safe bounds`() {
         var backs = 0
-        setShowDetailInShell(fontScale = 1f, onBack = { backs += 1 })
-        composeRule.applyInsets()
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        setShowDetail(inShell = true, fontScale = 1f, onBack = { backs += 1 })
+        val root = rootBounds()
         val statusBottom = root.top + 24f * density
         val navigationTop = root.bottom - 24f * density
         composeRule.onNodeWithTag("primary-navigation-rail").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
             .assertDoesNotExist()
         composeRule.onNodeWithTag("show-detail-chrome-title").assertDoesNotExist()
-        val back = composeRule.onNodeWithTag("show-detail-back")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithTag("show-detail-back").targetBounds()
         assertTrue("back must clear the status inset: $back", back.top >= statusBottom - 1f)
         assertTrue(back.bottom <= root.bottom)
-        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val backdrop = composeRule.onNodeWithTag("show-detail-backdrop").visibleBounds()
         assertTrue(backdrop.top <= root.top + 1f)
         assertTrue(backdrop.height <= root.height * 0.5f)
-        val title = composeRule.onNodeWithTag("show-detail-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithTag("show-detail-title").visibleBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").targetBounds()
         assertTrue(title.top >= statusBottom - 1f && title.bottom <= navigationTop + 1f)
         assertTrue(action.top >= statusBottom - 1f && action.bottom <= navigationTop + 1f)
         assertTrue(title.right <= action.left + 1f)
         assertTrue(action.left >= root.left - 1f && action.right <= root.right + 1f)
         composeRule.onNodeWithText(context.getString(R.string.detail_seasons))
             .assertIsDisplayed()
-        val season = composeRule.onAllNodesWithTag("show-detail-season")[0]
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val season = composeRule.onAllNodesWithTag("show-detail-season")[0].targetBounds()
         assertTrue(
             "first season must stay inside the safe initial viewport: $season",
             season.top >= statusBottom - 1f &&
@@ -241,9 +174,7 @@ class ShowDetailGeometryTest {
                 season.height >= MarinerSpacing.minTouchTarget.value * density - 1f
         )
         assertTrue(season.left >= root.left - 1f && season.right <= root.right + 1f)
-        val seasonTitle = composeRule.onNodeWithText("First Season")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val seasonTitle = composeRule.onNodeWithText("First Season").visibleBounds()
         assertTrue(
             "first season title must be readable before scrolling: $seasonTitle",
             seasonTitle.top >= statusBottom - 1f && seasonTitle.bottom <= navigationTop + 1f
@@ -251,7 +182,7 @@ class ShowDetailGeometryTest {
         val seasonArtwork = composeRule.onAllNodesWithTag(
             "show-detail-season-poster",
             useUnmergedTree = true
-        )[0].assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        )[0].visibleBounds()
         assertTrue(seasonArtwork.width > 0f && seasonArtwork.height > 0f)
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .performClick()
@@ -269,8 +200,7 @@ class ShowDetailGeometryTest {
     @Test
     @Config(qualifiers = "en-w640dp-h360dp")
     fun `compact landscape full shell large text scrolls naturally and preserves artwork`() {
-        setShowDetailInShell(fontScale = 2f, onBack = {})
-        composeRule.applyInsets()
+        setShowDetail(inShell = true, fontScale = 2f, onBack = {})
         composeRule.onNodeWithTag("show-detail-backdrop")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("show-detail-scroll")
@@ -288,17 +218,10 @@ class ShowDetailGeometryTest {
     @Config(qualifiers = "en-w320dp-h568dp")
     fun `small compact phone keeps title metadata poster and action inside first viewport`() {
         setShowDetail(fontScale = 1f)
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val title = composeRule.onNodeWithTag("show-detail-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val poster = composeRule.onNodeWithTag("show-detail-poster")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val title = composeRule.onNodeWithTag("show-detail-title").visibleBounds()
+        val poster = composeRule.onNodeWithTag("show-detail-poster").visibleBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").targetBounds()
         composeRule.onNodeWithText("2020, TV-14, 45 min").assertIsDisplayed()
         assertTrue(title.bottom <= root.bottom && action.bottom <= root.bottom)
         assertTrue(poster.left >= root.left - 1f && poster.right <= root.right + 1f)
@@ -316,13 +239,9 @@ class ShowDetailGeometryTest {
         val longTitle =
             "The Extraordinary Chronicle of the Last Lighthouse Keeper Across the Northern Sea"
         setShowDetail(fontScale = 1f, title = longTitle)
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val title = composeRule.onNodeWithText(longTitle)
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val action = composeRule.onNodeWithTag("show-detail-addToCollection")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val title = composeRule.onNodeWithText(longTitle).visibleBounds()
+        val action = composeRule.onNodeWithTag("show-detail-addToCollection").visibleBounds()
         val lineHeight = MarinerTypography.headlineLarge.lineHeight.value * density
         assertTrue(title.height >= lineHeight * 2f - 1f)
         assertTrue(title.left >= root.left - 1f && title.right <= root.right + 1f)
@@ -351,17 +270,12 @@ class ShowDetailGeometryTest {
                 )
             )
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val titleBounds = composeRule.onNodeWithText(title)
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val root = rootBounds()
+        val titleBounds = composeRule.onNodeWithText(title).visibleBounds()
         val lineHeight = MarinerTypography.headlineLarge.lineHeight.value * density * 2f
         assertTrue(titleBounds.height >= lineHeight - 1f)
         assertTrue(titleBounds.left >= root.left - 1f && titleBounds.right <= root.right + 1f)
-        val back = composeRule.onNodeWithTag("show-detail-back")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithTag("show-detail-back").targetBounds()
         assertTrue(
             "RTL back should sit on the reading start edge: $back vs $root",
             back.center.x > root.center.x
@@ -389,6 +303,7 @@ class ShowDetailGeometryTest {
 
     private fun setShowDetail(
         fontScale: Float,
+        inShell: Boolean = false,
         title: String = "Harbor Lights",
         overview: String = "A coastal town keeps its lighthouse burning through the long winter.",
         rtl: Boolean = false,
@@ -401,92 +316,14 @@ class ShowDetailGeometryTest {
             overview = overview,
             seasons = seasons
         )
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    val screen: @Composable () -> Unit = {
-                        ShowDetailScreen(
-                            state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                            onBack = onBack,
-                            onRetry = {},
-                            onOpenSeason = {},
-                            onAddToCollection = onAddToCollection
-                        )
-                    }
-                    if (rtl) {
-                        CompositionLocalProvider(
-                            LocalLayoutDirection provides LayoutDirection.Rtl
-                        ) {
-                            screen()
-                        }
-                    } else {
-                        screen()
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        }
-        composeRule.waitForIdle()
-    }
-
-    private fun setShowDetailInShell(fontScale: Float, onBack: () -> Unit) {
-        val detail = detailUi(
-            title = "Harbor Lights",
-            overview = "A coastal town keeps its lighthouse burning through the long winter.",
-            seasons = sampleSeasons()
-        )
-        val state = DiscoveryNavigationState(
-            selected = PrimaryDestination.Home,
-            tabStacks = mapOf(
-                PrimaryDestination.Home to listOf(
-                    DiscoveryDestination.Home,
-                    DiscoveryDestination.ShowDetail("show-1")
-                )
+        val shell = if (inShell) detailStack(DiscoveryDestination.ShowDetail("show-1")) else null
+        renderDetail(fontScale, rtl, shell) {
+            ShowContent(
+                ShowDetailUiState(ShowDetailState.Loaded(detail)),
+                onBack = onBack,
+                onAddToCollection = onAddToCollection
             )
-        )
-        composeRule.setContent {
-            val currentDensity = LocalDensity.current
-            val content: @Composable () -> Unit = {
-                MarinerTheme {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        DiscoveryShell(state = state, onSelectTab = {}) {
-                            ShowDetailScreen(
-                                state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                                onBack = onBack,
-                                onRetry = {},
-                                onOpenSeason = {},
-                                onAddToCollection = { _, _ -> }
-                            )
-                        }
-                    }
-                }
-            }
-            if (fontScale != 1f) {
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = currentDensity.density,
-                        fontScale = fontScale
-                    )
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
         }
-        composeRule.waitForIdle()
     }
 
     private fun detailUi(

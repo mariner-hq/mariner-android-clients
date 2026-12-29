@@ -128,8 +128,7 @@ internal fun LoginForm(
     step: LoginStep,
     notice: String?,
     maintenanceNotice: String?,
-    focusRequesters: LoginFocusRequesters,
-    fieldRequesters: LoginFieldBringIntoViewRequesters,
+    fields: Map<LoginField, LoginFieldRequests>,
     onFieldFocusChanged: (LoginField, Boolean) -> Unit,
     onServerAddressChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
@@ -137,13 +136,17 @@ internal fun LoginForm(
     onAdvanceFromServer: () -> Unit,
     onChangeServer: () -> Unit,
     onSubmit: () -> Unit,
-    onSubmitFromPassword: () -> Unit,
     onDismissMaintenanceNotice: () -> Unit,
     onRetryMaintenanceNotice: () -> Unit,
     modifier: Modifier = Modifier,
     showHeading: Boolean = true,
     verticalSpacing: Dp = MarinerSpacing.md
 ) {
+    fun fieldModifier(field: LoginField) = Modifier
+        .fillMaxWidth()
+        .bringIntoViewRequester(fields.getValue(field).viewport)
+        .onFocusChanged { onFieldFocusChanged(field, it.isFocused) }
+
     val warningAddress = LoginFlow.cleartextWarningAddress(state)
     Column(
         modifier = modifier,
@@ -180,18 +183,12 @@ internal fun LoginForm(
                     onValueChange = onServerAddressChange,
                     label = stringResource(R.string.login_server),
                     placeholder = stringResource(R.string.login_serverPlaceholder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .loginField(
-                            field = LoginField.Server,
-                            requesters = fieldRequesters,
-                            onFieldFocusChanged = onFieldFocusChanged
-                        ),
+                    modifier = fieldModifier(LoginField.Server),
                     enabled = !state.isSubmitting,
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next,
                     isError = state.errorMessage != null,
-                    focusRequester = focusRequesters.server,
+                    focusRequester = fields.getValue(LoginField.Server).focus,
                     onImeAction = onAdvanceFromServer,
                     leadingIcon = MarinerIcon.Server,
                     capitalization = KeyboardCapitalization.None,
@@ -228,19 +225,15 @@ internal fun LoginForm(
                     onValueChange = onUsernameChange,
                     label = stringResource(R.string.login_username),
                     placeholder = stringResource(R.string.login_usernamePlaceholder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .loginField(
-                            field = LoginField.Username,
-                            requesters = fieldRequesters,
-                            onFieldFocusChanged = onFieldFocusChanged
-                        ),
+                    modifier = fieldModifier(LoginField.Username),
                     enabled = !state.isSubmitting,
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next,
                     isError = state.errorMessage != null,
-                    focusRequester = focusRequesters.username,
-                    onImeAction = { focusRequesters.password.requestFocus() },
+                    focusRequester = fields.getValue(LoginField.Username).focus,
+                    onImeAction = {
+                        fields.getValue(LoginField.Password).focus.requestFocus()
+                    },
                     leadingIcon = MarinerIcon.Account,
                     contentType = ContentType.Username,
                     capitalization = KeyboardCapitalization.None,
@@ -251,23 +244,13 @@ internal fun LoginForm(
                     onValueChange = onPasswordChange,
                     label = stringResource(R.string.login_password),
                     placeholder = stringResource(R.string.login_passwordPlaceholder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .loginField(
-                            field = LoginField.Password,
-                            requesters = fieldRequesters,
-                            onFieldFocusChanged = onFieldFocusChanged
-                        ),
+                    modifier = fieldModifier(LoginField.Password),
                     enabled = !state.isSubmitting,
                     isPassword = true,
                     imeAction = ImeAction.Done,
                     isError = state.errorMessage != null,
-                    focusRequester = focusRequesters.password,
-                    onImeAction = {
-                        if (state.canSubmit) {
-                            onSubmitFromPassword()
-                        }
-                    },
+                    focusRequester = fields.getValue(LoginField.Password).focus,
+                    onImeAction = onSubmit,
                     leadingIcon = MarinerIcon.Lock,
                     contentType = ContentType.Password,
                     capitalization = KeyboardCapitalization.None,
@@ -300,7 +283,7 @@ internal fun LoginForm(
 @Composable
 private fun LoginErrorFeedback(state: LoginUiState, onSubmit: () -> Unit) {
     val message = state.errorMessage ?: return
-    val canRetry = state.canSubmit && !state.isSubmitting
+    val canRetry = state.canSubmit
     LoginFeedbackBanner(
         message = message,
         accent = MarinerPalette.Error,
@@ -310,28 +293,7 @@ private fun LoginErrorFeedback(state: LoginUiState, onSubmit: () -> Unit) {
     )
 }
 
-internal fun Modifier.loginField(
-    field: LoginField,
-    requesters: LoginFieldBringIntoViewRequesters,
-    onFieldFocusChanged: (LoginField, Boolean) -> Unit
-): Modifier = this
-    .bringIntoViewRequester(requesters.requesterFor(field))
-    .onFocusChanged { onFieldFocusChanged(field, it.isFocused) }
-
-internal class LoginFocusRequesters {
-    val server = FocusRequester()
-    val username = FocusRequester()
-    val password = FocusRequester()
-}
-
-internal class LoginFieldBringIntoViewRequesters {
-    val server = BringIntoViewRequester()
-    val username = BringIntoViewRequester()
-    val password = BringIntoViewRequester()
-
-    fun requesterFor(field: LoginField): BringIntoViewRequester = when (field) {
-        LoginField.Server -> server
-        LoginField.Username -> username
-        LoginField.Password -> password
-    }
+internal class LoginFieldRequests {
+    val focus = FocusRequester()
+    val viewport = BringIntoViewRequester()
 }

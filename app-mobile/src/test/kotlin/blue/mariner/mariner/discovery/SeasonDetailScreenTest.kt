@@ -1,6 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,25 +7,17 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
-import blue.mariner.mariner.core.api.ArtworkFetchResult
-import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
-import blue.mariner.mariner.home.SyntheticMediaArt
-import java.util.concurrent.CopyOnWriteArrayList
-import org.junit.After
+import blue.mariner.mariner.visual.recordArtwork
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,20 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
-class SeasonDetailScreenTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-    private val sharedLoader = MarinerImageLoader.Shared
-
-    @After
-    fun resetArtworkLoader() {
-        sharedLoader.configure(namespace = null, fetcher = null)
-        sharedLoader.clear()
-    }
-
+internal class SeasonDetailScreenTest : DetailArtworkScreenFixture() {
     private fun loaded(
         hasMore: Boolean = true,
         isLoadingMore: Boolean = false,
@@ -70,18 +48,7 @@ class SeasonDetailScreenTest {
 
     @Test
     fun `loading state exposes accessible progress and back`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = SeasonDetailUiState(SeasonDetailState.Loading),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
-            }
-        }
+        render { SeasonContent(SeasonDetailUiState(SeasonDetailState.Loading)) }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
             .assertIsDisplayed()
@@ -97,17 +64,13 @@ class SeasonDetailScreenTest {
         var openedEpisodes = mutableListOf<String>()
         var loadMores = 0
         var backs = 0
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = loaded(hasMore = true),
-                    onBack = { backs += 1 },
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = { loadMores += 1 },
-                    onOpenEpisode = { openedEpisodes += it }
-                )
-            }
+        render {
+            SeasonContent(
+                loaded(hasMore = true),
+                onBack = { backs += 1 },
+                onLoadMore = { loadMores += 1 },
+                onOpenEpisode = { openedEpisodes += it }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
@@ -144,18 +107,7 @@ class SeasonDetailScreenTest {
     @Test
     fun `episode footer shows loading more end state and empty episodes message`() {
         var state by mutableStateOf(loaded(hasMore = true))
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
-            }
-        }
+        render { SeasonContent(state) }
 
         state = loaded(hasMore = true, isLoadingMore = true)
         composeRule.waitForIdle()
@@ -187,17 +139,12 @@ class SeasonDetailScreenTest {
                 episodesError = context.getString(R.string.detail_episodesCouldNotLoad)
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = { episodeRetries += 1 },
-                    onLoadMore = { loadMores += 1 },
-                    onOpenEpisode = {}
-                )
-            }
+        render {
+            SeasonContent(
+                state,
+                onRetryEpisodes = { episodeRetries += 1 },
+                onLoadMore = { loadMores += 1 }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
@@ -229,17 +176,12 @@ class SeasonDetailScreenTest {
         )
         var episodeRetries = 0
         var loadMores = 0
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = { episodeRetries += 1 },
-                    onLoadMore = { loadMores += 1 },
-                    onOpenEpisode = {}
-                )
-            }
+        render {
+            SeasonContent(
+                state,
+                onRetryEpisodes = { episodeRetries += 1 },
+                onLoadMore = { loadMores += 1 }
+            )
         }
 
         composeRule.onNodeWithText("First Season").assertIsDisplayed()
@@ -272,25 +214,18 @@ class SeasonDetailScreenTest {
     @Test
     fun `duplicate episodes render without lazy key collisions`() {
         val episode = mapper.episode(sampleEpisode("ep-1", 1))
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = SeasonDetailUiState(
-                        SeasonDetailState.Loaded(
-                            detail = mapper.seasonDetail(sampleSeasonDetail()),
-                            episodes = listOf(episode, episode),
-                            total = 2,
-                            nextOffset = 2,
-                            hasMore = false
-                        )
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
+        render {
+            SeasonContent(
+                SeasonDetailUiState(
+                    SeasonDetailState.Loaded(
+                        detail = mapper.seasonDetail(sampleSeasonDetail()),
+                        episodes = listOf(episode, episode),
+                        total = 2,
+                        nextOffset = 2,
+                        hasMore = false
+                    )
                 )
-            }
+            )
         }
 
         composeRule.onAllNodesWithText("Episode 1").assertCountEquals(2)
@@ -300,17 +235,11 @@ class SeasonDetailScreenTest {
     fun `error state renders localized message and retry`() {
         var retries = 0
         val message = context.getString(R.string.errors_connect)
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = SeasonDetailUiState(SeasonDetailState.Error(message)),
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
-            }
+        render {
+            SeasonContent(
+                SeasonDetailUiState(SeasonDetailState.Error(message)),
+                onRetry = { retries += 1 }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_couldNotLoad))
@@ -324,18 +253,7 @@ class SeasonDetailScreenTest {
 
     @Test
     fun `missing artwork falls back to Port Light copy for hero and episodes`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = loaded(hasMore = false),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
-            }
-        }
+        render { SeasonContent(loaded(hasMore = false)) }
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_noPosterDescription)
@@ -346,11 +264,7 @@ class SeasonDetailScreenTest {
 
     @Test
     fun `episode rows render artwork metadata overview and open episode detail`() {
-        val requests = CopyOnWriteArrayList<String>()
-        sharedLoader.configure("season-detail-screen-test") { path, _ ->
-            requests += path
-            ArtworkFetchResult.Success(SyntheticMediaArt.png(path), "image/png")
-        }
+        val requests = sharedLoader.recordArtwork("season-detail-screen-test")
         val episode = mapper.episode(
             sampleEpisode("ep-1", 1, "Pilot").copy(
                 overview = "A first transmission.",
@@ -368,17 +282,11 @@ class SeasonDetailScreenTest {
                 hasMore = false
             )
         )
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = state,
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = { opened = it }
-                )
-            }
+        render {
+            SeasonContent(
+                state,
+                onOpenEpisode = { opened = it }
+            )
         }
         composeRule.waitUntil(5_000) {
             sharedLoader.cachedImage(
@@ -402,18 +310,7 @@ class SeasonDetailScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized season and episode strings`() {
-        composeRule.setContent {
-            MarinerTheme {
-                SeasonDetailScreen(
-                    state = loaded(hasMore = true),
-                    onBack = {},
-                    onRetry = {},
-                    onRetryEpisodes = {},
-                    onLoadMore = {},
-                    onOpenEpisode = {}
-                )
-            }
-        }
+        render { SeasonContent(loaded(hasMore = true)) }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_seasonTitle))
             .assertDoesNotExist()

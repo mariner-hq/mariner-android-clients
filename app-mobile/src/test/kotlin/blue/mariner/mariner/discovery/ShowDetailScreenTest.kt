@@ -1,20 +1,15 @@
 package blue.mariner.mariner.discovery
 
-import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,27 +19,18 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
-class ShowDetailScreenTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context: Context = ApplicationProvider.getApplicationContext()
-    private val mapper = DiscoveryContentMapper(context)
-
+internal class ShowDetailScreenTest : DetailScreenFixture() {
     @Test
     fun `loaded show renders metadata seasons credits companies and trailers`() {
         val detail = mapper.showDetail(sampleShowDetail())
         var openedSeasons = mutableListOf<String>()
         var backs = 0
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                    onBack = { backs += 1 },
-                    onRetry = {},
-                    onOpenSeason = { openedSeasons += it }
-                )
-            }
+        render {
+            ShowContent(
+                ShowDetailUiState(ShowDetailState.Loaded(detail)),
+                onBack = { backs += 1 },
+                onOpenSeason = { openedSeasons += it }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
@@ -88,15 +74,12 @@ class ShowDetailScreenTest {
         var retries = 0
         var backs = 0
         val errorMessage = context.getString(R.string.errors_offline)
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Error(errorMessage)),
-                    onBack = { backs += 1 },
-                    onRetry = { retries += 1 },
-                    onOpenSeason = {}
-                )
-            }
+        render {
+            ShowContent(
+                ShowDetailUiState(ShowDetailState.Error(errorMessage)),
+                onBack = { backs += 1 },
+                onRetry = { retries += 1 }
+            )
         }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_couldNotLoad))
@@ -114,16 +97,7 @@ class ShowDetailScreenTest {
 
     @Test
     fun `show loading state shows accessible progress`() {
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loading),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
-            }
-        }
+        render { ShowContent(ShowDetailUiState(ShowDetailState.Loading)) }
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.detail_loadingAccessibility)
@@ -142,16 +116,7 @@ class ShowDetailScreenTest {
                 )
             }
         )
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
-            }
-        }
+        render { ShowContent(ShowDetailUiState(ShowDetailState.Loaded(detail))) }
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_noPosterDescription)
@@ -174,16 +139,7 @@ class ShowDetailScreenTest {
         val detail = mapper.showDetail(sampleShowDetail()).copy(
             seasons = listOf(season, season)
         )
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
-            }
-        }
+        render { ShowContent(ShowDetailUiState(ShowDetailState.Loaded(detail))) }
 
         composeRule.onAllNodesWithText("First Season").assertCountEquals(2)
     }
@@ -192,16 +148,7 @@ class ShowDetailScreenTest {
     @Config(qualifiers = "ar-w600dp-h2400dp", fontScale = 1.3f)
     fun `arabic rtl large font renders localized show labels and seasons`() {
         val detail = mapper.showDetail(sampleShowDetail())
-        composeRule.setContent {
-            MarinerTheme {
-                ShowDetailScreen(
-                    state = ShowDetailUiState(ShowDetailState.Loaded(detail)),
-                    onBack = {},
-                    onRetry = {},
-                    onOpenSeason = {}
-                )
-            }
-        }
+        render { ShowContent(ShowDetailUiState(ShowDetailState.Loaded(detail))) }
 
         composeRule.onNodeWithText(context.getString(R.string.detail_showTitle))
             .assertDoesNotExist()
