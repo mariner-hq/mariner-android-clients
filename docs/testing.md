@@ -631,7 +631,9 @@ that crosses the cap.
   delayed HLS start returns and verify which reader gets released.
   `PlaybackScreenFixture` hosts the Compose player, records actions and
   applies state transitions for controls, settings and extras tests.
-- Mobile engine tests exercise ExoPlayer and Activity lifecycle boundaries
+- Shared engine tests drive play, pause and seek through an attached
+  ExoPlayer and check surface and timeline cleanup after release.
+  Mobile engine tests exercise ExoPlayer and Activity lifecycle boundaries
   under Robolectric, including surface replacement and a stop during source
   resolution. Shared `core:playback` tests stall collectors to check
   overflow, terminal failure counts,

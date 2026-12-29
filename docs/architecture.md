@@ -559,7 +559,10 @@ server may reuse a session ID. `PlaybackSessionResources` keeps the session
 ID, client ID and cleanup operation together in an immutable `HlsReader`.
 Only the attached reader can release its preparation, so a late callback
 cannot detach a replacement with the same server ID.
-On mobile and TV, Media3 listeners belong to one player. Release detaches its surface
+`Media3PlayerEngine` in `core:playback` owns the player, surface, transport
+and timeline for both shells. Mobile adds local file playback, volume
+preferences and typed server error codes. TV uses HTTP status alone for
+server failures. Listeners belong to one player. Release detaches its surface
 and clears queued callbacks. `PlaybackEngineEvents` in `core:playback`
 exposes a coroutine Flow. Each active collector buffers up to 64 events
 in order. On overflow, the oldest transient state yields to newer events.

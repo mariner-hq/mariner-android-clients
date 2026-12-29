@@ -41,6 +41,22 @@ class Media3PlaybackEngineTest {
     fun release() = engine.release()
 
     @Test
+    fun `mobile volume clamps and survives local player replacement`() {
+        val surface = engine.createSurface(context) as PlayerView
+        engine.prepare(request, 0L, false)
+        val first = requireNotNull(surface.player)
+        assertEquals(1f, first.volume, 0f)
+        engine.setVolume(-1f)
+        assertEquals(0f, first.volume, 0f)
+        engine.setVolume(0.25f)
+        engine.prepare(request, 0L, false)
+        val replacement = requireNotNull(surface.player)
+        assertEquals(0.25f, replacement.volume, 0f)
+        engine.setVolume(Float.NaN)
+        assertEquals(1f, replacement.volume, 0f)
+    }
+
+    @Test
     fun `collector spanning replacement receives only current player events`() = runTest {
         val events = mutableListOf<PlaybackEngineEvent>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -90,6 +106,10 @@ class Media3PlaybackEngineTest {
         runCurrent()
         assertEquals(retained, events.count { it == PlaybackEngineEvent.Buffering })
         assertTrue(events.last() is PlaybackEngineEvent.Failed)
+        assertEquals(
+            "ERROR_CODE_IO_FILE_NOT_FOUND",
+            (events.last() as PlaybackEngineEvent.Failed).code
+        )
     }
 
     @Test

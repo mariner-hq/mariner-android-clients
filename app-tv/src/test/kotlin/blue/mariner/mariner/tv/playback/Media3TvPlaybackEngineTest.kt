@@ -39,7 +39,10 @@ class Media3TvPlaybackEngineTest {
     private val engine = Media3TvPlaybackEngine(context)
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = MockResponse(code = 401)
+            override fun dispatch(request: RecordedRequest) = MockResponse.Builder()
+                .code(401)
+                .body("""{"code":"unauthorized","message":"expired"}""")
+                .build()
         }
         start()
     }
