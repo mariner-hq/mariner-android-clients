@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -54,6 +55,13 @@ class HomeLayoutTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val density get() = context.resources.displayMetrics.density
+    private val rootBounds get() = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+    private val feed get() = composeRule.onNodeWithTag("home-feed")
+    private val polite = SemanticsMatcher.expectValue(
+        SemanticsProperties.LiveRegion,
+        LiveRegionMode.Polite
+    )
 
     @Test
     fun `spotlight continues watching before invite compact libraries and remaining rails`() {
@@ -64,17 +72,7 @@ class HomeLayoutTest {
             ),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(content),
-                partyInvite = HomeTogetherInvite(
-                    itemId = "resume-1",
-                    title = "Party Pick",
-                    source = HomeTogetherSource.ContinueWatching
-                )
-            )
-        )
+        showWithInvite(content, "resume-1", HomeTogetherSource.ContinueWatching)
 
         val spotlightTop = topOf("Resume One")
         val continueTop = topOfHeading(context.getString(R.string.home_continueWatching))
@@ -87,7 +85,6 @@ class HomeLayoutTest {
         assertTrue(librariesTop < featuredTop)
         val wideCard = composeRule.onNodeWithTag("home-wide-card")
             .fetchSemanticsNode().boundsInRoot
-        val density = context.resources.displayMetrics.density
         assertEquals(
             HomeLayoutMetrics.wideRailCardWidth.value * density,
             wideCard.width,
@@ -98,18 +95,10 @@ class HomeLayoutTest {
 
     @Test
     fun `featured spotlight leads before invite and libraries when continue watching is absent`() {
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    homeContent(featured = listOf(itemCard("Featured One", "f1")))
-                ),
-                partyInvite = HomeTogetherInvite(
-                    itemId = "f1",
-                    title = "Party Pick",
-                    source = HomeTogetherSource.Featured
-                )
-            )
+        showWithInvite(
+            homeContent(featured = listOf(itemCard("Featured One", "f1"))),
+            "f1",
+            HomeTogetherSource.Featured
         )
         assertTrue(topOf("Featured One") < topOf("Party Pick"))
         assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
@@ -119,18 +108,10 @@ class HomeLayoutTest {
 
     @Test
     fun `next available media spotlight leads when continue watching and featured are absent`() {
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    homeContent(upNext = listOf(itemCard("Next One", "n1")))
-                ),
-                partyInvite = HomeTogetherInvite(
-                    itemId = "n1",
-                    title = "Party Pick",
-                    source = HomeTogetherSource.UpNext
-                )
-            )
+        showWithInvite(
+            homeContent(upNext = listOf(itemCard("Next One", "n1"))),
+            "n1",
+            HomeTogetherSource.UpNext
         )
         assertTrue(topOf("Next One") < topOf("Party Pick"))
         assertTrue(topOf("Party Pick") < topOf(context.getString(R.string.home_libraries)))
@@ -141,19 +122,8 @@ class HomeLayoutTest {
     fun `compact phone shows complete actionable hero and next section reachable`() {
         var openedItem: String? = null
         val longName = "Alexandria Long Profile Name"
-        val libraries = (0 until 8).map { index ->
-            HomeLibraryUi(
-                id = "lib-$index",
-                name = "Library $index",
-                type = "movie",
-                typeLabel = context.getString(R.string.home_libraryTypeMovie),
-                itemCount = index + 1,
-                itemCountLabel = context.getString(R.string.common_itemCount, index + 1)
-            )
-        }
-        val content = HomeContent(
-            hasLibraries = true,
-            libraries = libraries,
+        val content = homeContent(
+            libraries = List(8) { movieLibrary("lib-$it", "Library $it", it + 1) },
             continueWatching = listOf(resumeCard("Resume Wide", progress = 0.42f)),
             featured = listOf(itemCard("Featured One", "featured-1"))
         )
@@ -165,7 +135,7 @@ class HomeLayoutTest {
             onOpenItem = { openedItem = it }
         )
 
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds
         val spotlight = composeRule.onNodeWithTag("home-spotlight")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
@@ -175,12 +145,7 @@ class HomeLayoutTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(title.top >= root.top)
         assertTrue(title.bottom <= root.bottom)
-        composeRule.onNodeWithTag("home-spotlight-play")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        composeRule.onNodeWithTag("home-spotlight-details")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        composeRule.spotlightActionBounds()
         composeRule.onNodeWithText(context.getString(R.string.home_progressPercentage, 42))
             .assertIsDisplayed()
         composeRule.onNodeWithText("Resume Wide").performClick()
@@ -191,10 +156,7 @@ class HomeLayoutTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithText(context.getString(R.string.home_title))
             .assertIsDisplayed()
-        val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(hasText(context.getString(R.string.home_libraries)))
-        val nextSection = composeRule.onNodeWithText(context.getString(R.string.home_libraries))
-            .assertIsDisplayed()
+        val nextSection = scrollToFeedText(context.getString(R.string.home_libraries))
             .fetchSemanticsNode().boundsInRoot
         assertTrue(nextSection.top < root.bottom)
         composeRule.onNodeWithText("Library 0").assertIsDisplayed()
@@ -205,8 +167,7 @@ class HomeLayoutTest {
     @Config(qualifiers = "w1200dp-h1600dp")
     fun `tablet layout centers masthead and refresh action within max content width`() {
         composeRule.setHome(loadedHome(homeContent()))
-        val density = context.resources.displayMetrics.density
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = rootBounds
         val maxContentPx = MarinerSpacing.maxContentWidth.value * density
         val contentLeft = (root.width - maxContentPx) / 2f
         val contentRight = contentLeft + maxContentPx
@@ -227,22 +188,13 @@ class HomeLayoutTest {
         var dismissed = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
         composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    homeContent(
-                        continueWatching = listOf(resumeCard("Resume One")),
-                        featured = listOf(itemCard("Featured One", "f1"))
-                    )
-                )
-            ),
+            state = loadedHome(resumeFeed()),
             maintenanceNotice = notice,
             onDismissMaintenanceNotice = { dismissed += 1 },
             rtl = true
         )
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(
+        val root = rootBounds
+        feed.performScrollToNode(
             hasContentDescription(context.getString(R.string.home_refreshDescription))
         )
         val refresh = composeRule.onNodeWithContentDescription(
@@ -253,19 +205,11 @@ class HomeLayoutTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(refresh.left >= root.left && refresh.right <= root.right)
         composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
-            .performScrollTo()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_dismiss)).scrollAndClick()
         assertEquals(1, dismissed)
-        list.performScrollToNode(hasText("Resume One"))
-        val card = composeRule.onNodeWithText("Resume One")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val card = scrollToFeedText("Resume One").fetchSemanticsNode().boundsInRoot
         assertTrue(card.left >= root.left && card.right <= root.right + 1f)
-        list.performScrollToNode(hasText(context.getString(R.string.home_featured)))
-        composeRule.onNodeWithText(context.getString(R.string.home_featured))
-            .assertIsDisplayed()
+        scrollToFeedText(context.getString(R.string.home_featured))
     }
 
     @Test
@@ -287,23 +231,13 @@ class HomeLayoutTest {
             rtl = true
         )
         composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).scrollAndClick()
         assertEquals(1, retries)
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_downloadsDescription)
-        ).performScrollTo()
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
+        ).scrollAndClick()
         assertEquals(1, downloads)
-        composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_dismiss)).scrollAndClick()
         assertEquals(1, dismissed)
     }
 
@@ -311,10 +245,7 @@ class HomeLayoutTest {
     @Config(qualifiers = "w640dp-h360dp")
     fun `short landscape viewport keeps compact hero backdrop and title above fold`() {
         val title = "Episode One: The Long Crossing to the Outer Breakwater"
-        val content = homeContent(
-            continueWatching = listOf(resumeCard(title)),
-            featured = listOf(itemCard("Featured One", "f1"))
-        )
+        val content = resumeFeed(title)
         composeRule.setContent {
             MarinerTheme {
                 Box(
@@ -323,30 +254,26 @@ class HomeLayoutTest {
                         .padding(top = 28.dp, bottom = 24.dp)
                 ) {
                     HomeScreen(
-                        state = HomeUiState(
-                            displayName = "Alex",
-                            state = HomeState.Loaded(content)
-                        ),
+                        state = loadedHome(content),
                         onRetry = {},
                         onRefresh = {}
                     )
                 }
             }
         }
-        val density = context.resources.displayMetrics.density
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        val feed = composeRule.onNodeWithTag("home-feed").fetchSemanticsNode().boundsInRoot
+        val root = rootBounds
+        val feedBounds = feed.fetchSemanticsNode().boundsInRoot
         val backdrop = composeRule.onNodeWithTag("home-spotlight-backdrop")
             .fetchSemanticsNode().boundsInRoot
         val titleBounds = composeRule.onNodeWithText(title)
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val lineHeight = MarinerTypography.headlineLarge.lineHeight.value * density
-        assertTrue(backdrop.width >= feed.width - 1f)
+        assertTrue(backdrop.width >= feedBounds.width - 1f)
         assertTrue(backdrop.height <= root.height * 0.75f)
         assertTrue(backdrop.height >= MarinerSpacing.minTouchTarget.value * 4f * density)
-        assertTrue(titleBounds.top >= feed.top)
-        assertTrue(titleBounds.bottom <= feed.bottom + 1f)
+        assertTrue(titleBounds.top >= feedBounds.top)
+        assertTrue(titleBounds.bottom <= feedBounds.bottom + 1f)
         assertTrue(titleBounds.height >= lineHeight - 1f)
         assertTrue(titleBounds.left >= root.left && titleBounds.right <= root.right + 1f)
         composeRule.onNodeWithTag("home-spotlight-play")
@@ -358,31 +285,10 @@ class HomeLayoutTest {
     @Test
     @Config(qualifiers = "w360dp-h1200dp")
     fun `compact recent-only home without interposed content uses one recently added heading`() {
-        val rows = (0 until 2).map { index ->
-            HomeLibraryRowUi(
-                libraryId = "recent-lib-$index",
-                title = "Recent Library $index",
-                typeLabel = context.getString(R.string.home_libraryTypeMovie),
-                entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
-            )
-        }
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    HomeContent(
-                        hasLibraries = false,
-                        recentlyAdded = rows
-                    )
-                )
-            )
-        )
+        composeRule.setHome(loadedHome(HomeContent(recentlyAdded = recentRows(2))))
         val recentTitle = context.getString(R.string.home_recentlyAdded)
         composeRule.onAllNodesWithText(recentTitle).assertCountEquals(1)
-        val recentHeadings = composeRule.onAllNodes(
-            hasText(recentTitle) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-        )
-        assertEquals(1, recentHeadings.fetchSemanticsNodes().size)
+        headings(recentTitle).assertCountEquals(1)
         assertTrue(topOf("Recent Library 0") < topOf("Recent Library 1"))
         composeRule.onNodeWithText("Recent Library 1").assertIsDisplayed()
     }
@@ -391,11 +297,7 @@ class HomeLayoutTest {
     @Config(qualifiers = "w600dp-h480dp")
     fun `home scroll position restores after detail and back`() {
         var showDetail by mutableStateOf(false)
-        val content = homeContent(
-            continueWatching = listOf(resumeCard("Resume One")),
-            featured = listOf(itemCard("Featured One", "f1")),
-            upNext = listOf(itemCard("Next One", "n1")),
-            favorites = listOf(itemCard("Favorite One", "fav1")),
+        val content = multiRailFeed().copy(
             recentlyAdded = listOf(
                 HomeLibraryRowUi(
                     libraryId = "lib-1",
@@ -425,10 +327,7 @@ class HomeLayoutTest {
                 } else {
                     holder.SaveableStateProvider("home") {
                         HomeScreen(
-                            state = HomeUiState(
-                                displayName = "Alex",
-                                state = HomeState.Loaded(content)
-                            ),
+                            state = loadedHome(content),
                             onRetry = {},
                             onRefresh = {},
                             onOpenItem = { showDetail = true }
@@ -439,9 +338,7 @@ class HomeLayoutTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.home_continueWatching).uppercase())
             .assertIsDisplayed()
-        val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(hasText("Deep Item"))
-        composeRule.onNodeWithText("Deep Item").assertIsDisplayed().performClick()
+        scrollToFeedText("Deep Item").performClick()
         composeRule.onNodeWithText("Detail screen").assertIsDisplayed()
         composeRule.onNodeWithText("Back to home").performClick()
         composeRule.onNodeWithText("Deep Item").assertIsDisplayed()
@@ -452,68 +349,24 @@ class HomeLayoutTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun `compact recent-only primary composes library rows lazily`() {
-        val rows = (0 until 8).map { index ->
-            HomeLibraryRowUi(
-                libraryId = "recent-lib-$index",
-                title = "Recent Library $index",
-                typeLabel = context.getString(R.string.home_libraryTypeMovie),
-                entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
-            )
-        }
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    HomeContent(
-                        hasLibraries = true,
-                        libraries = homeContent().libraries,
-                        recentlyAdded = rows
-                    )
-                )
-            )
-        )
+        composeRule.setHome(loadedHome(homeContent(recentlyAdded = recentRows(8))))
         composeRule.onAllNodesWithText(context.getString(R.string.home_recentlyAdded))[0]
             .assertIsDisplayed()
         composeRule.onNodeWithText("Recent Library 0").assertIsDisplayed()
         composeRule.onNodeWithText("Recent Library 7").assertDoesNotExist()
-        val list = composeRule.onNodeWithTag("home-feed")
-        list.performScrollToNode(hasText("Recent Library 7"))
-        composeRule.onNodeWithText("Recent Library 7").assertIsDisplayed()
+        scrollToFeedText("Recent Library 7")
     }
 
     @Test
     @Config(qualifiers = "w360dp-h1200dp")
     fun `compact recent-only primary puts first row before actions and rest after`() {
-        val rows = (0 until 2).map { index ->
-            HomeLibraryRowUi(
-                libraryId = "recent-lib-$index",
-                title = "Recent Library $index",
-                typeLabel = context.getString(R.string.home_libraryTypeMovie),
-                entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
-            )
-        }
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    HomeContent(
-                        hasLibraries = true,
-                        libraries = homeContent().libraries,
-                        recentlyAdded = rows
-                    )
-                ),
-                partyInvite = HomeTogetherInvite(
-                    itemId = "recent-entry-0",
-                    title = "Party Pick",
-                    source = HomeTogetherSource.ContinueWatching
-                )
-            )
+        showWithInvite(
+            homeContent(recentlyAdded = recentRows(2)),
+            "recent-entry-0",
+            HomeTogetherSource.ContinueWatching
         )
         val recentTitle = context.getString(R.string.home_recentlyAdded)
-        val recentHeadings = composeRule.onAllNodes(
-            hasText(recentTitle) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-        )
-        assertEquals(2, recentHeadings.fetchSemanticsNodes().size)
+        val recentHeadings = headings(recentTitle).assertCountEquals(2)
         val firstHeading = recentHeadings[0].fetchSemanticsNode().boundsInRoot.top
         val secondHeading = recentHeadings[1].fetchSemanticsNode().boundsInRoot.top
         val firstRow = topOf("Recent Library 0")
@@ -548,12 +401,7 @@ class HomeLayoutTest {
         )
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle))
             .assertIsDisplayed()
-        composeRule.onNode(
-            hasText(message) and SemanticsMatcher.expectValue(
-                SemanticsProperties.LiveRegion,
-                LiveRegionMode.Polite
-            )
-        ).assertIsDisplayed()
+        composeRule.onNode(hasText(message) and polite).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
             .assertIsDisplayed()
             .assertHasClickAction()
@@ -569,15 +417,8 @@ class HomeLayoutTest {
         var dismissals = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
         val failure = context.getString(R.string.home_refreshFailed)
-        val content = homeContent(
-            continueWatching = listOf(resumeCard("Resume One")),
-            featured = listOf(itemCard("Featured One", "f1")),
-            upNext = listOf(itemCard("Next One", "n1")),
-            favorites = listOf(itemCard("Favorite One", "fav1"))
-        )
-        var state by mutableStateOf(
-            HomeUiState(displayName = "Alex", state = HomeState.Loaded(content))
-        )
+        val content = multiRailFeed()
+        var state by mutableStateOf(loadedHome(content))
         var noticeState by mutableStateOf<String?>(null)
         composeRule.setContent {
             MarinerTheme {
@@ -590,7 +431,7 @@ class HomeLayoutTest {
                 )
             }
         }
-        val list = composeRule.onNodeWithTag("home-feed")
+        val list = feed
         list.performScrollToNode(hasText("Favorite One"))
         val listTop = list.fetchSemanticsNode().boundsInRoot.top
         val favoriteTop = topOf("Favorite One")
@@ -614,40 +455,15 @@ class HomeLayoutTest {
             context.getString(R.string.home_loadingAccessibility)
         ).performScrollTo()
             .assertIsDisplayed()
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.LiveRegion,
-                    LiveRegionMode.Polite
-                )
-            )
-        composeRule.onNode(
-            hasText(notice) and SemanticsMatcher.expectValue(
-                SemanticsProperties.LiveRegion,
-                LiveRegionMode.Polite
-            )
-        ).performScrollTo().assertIsDisplayed()
-        composeRule.onNode(
-            hasText(failure) and SemanticsMatcher.expectValue(
-                SemanticsProperties.LiveRegion,
-                LiveRegionMode.Polite
-            )
-        ).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertHasClickAction()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
+            .assert(polite)
+        composeRule.onNode(hasText(notice) and polite).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText(failure) and polite).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).scrollAndClick()
         assertEquals(1, refreshes)
-        composeRule.onNodeWithText(context.getString(R.string.common_dismiss))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertHasClickAction()
-            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_dismiss)).scrollAndClick()
         assertEquals(1, dismissals)
         composeRule.runOnIdle {
-            state = HomeUiState(displayName = "Alex", state = HomeState.Loaded(content))
+            state = loadedHome(content)
             noticeState = null
         }
         composeRule.waitForIdle()
@@ -660,10 +476,7 @@ class HomeLayoutTest {
         var refreshes = 0
         val notice = context.getString(R.string.common_maintenanceFailed)
         val failure = context.getString(R.string.home_refreshFailed)
-        val content = homeContent(
-            continueWatching = listOf(resumeCard("Resume One")),
-            featured = listOf(itemCard("Featured One", "f1"))
-        )
+        val content = resumeFeed()
         composeRule.setHome(
             state = HomeUiState(
                 displayName = "Alex",
@@ -684,16 +497,11 @@ class HomeLayoutTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        val list = composeRule.onNodeWithTag("home-feed")
         val continueLabel = context.getString(R.string.home_continueWatching).uppercase()
-        list.performScrollToNode(hasText(continueLabel))
-        val heading = composeRule.onNodeWithText(continueLabel)
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
+        val heading = scrollToFeedText(continueLabel).fetchSemanticsNode().boundsInRoot
         val progressBounds = progress.fetchSemanticsNode().boundsInRoot
         assertTrue(progressBounds.bottom <= heading.top)
-        list.performScrollToNode(hasText("Resume One"))
-        composeRule.onNodeWithText("Resume One").assertIsDisplayed()
+        scrollToFeedText("Resume One")
         retry.assertIsDisplayed().performClick()
         assertEquals(1, refreshes)
     }
@@ -702,33 +510,9 @@ class HomeLayoutTest {
     @Config(qualifiers = "w360dp-h640dp")
     fun `compact library chip bounds width and wraps long names`() {
         val longName = "Very Long Documentary Film Archive Collection"
-        composeRule.setHome(
-            state = HomeUiState(
-                displayName = "Alex",
-                state = HomeState.Loaded(
-                    HomeContent(
-                        hasLibraries = true,
-                        libraries = listOf(
-                            HomeLibraryUi(
-                                id = "long-library",
-                                name = longName,
-                                type = "movie",
-                                typeLabel = context.getString(
-                                    R.string.home_libraryTypeMovie
-                                ),
-                                itemCount = 2,
-                                itemCountLabel = context.getString(
-                                    R.string.common_itemCount,
-                                    2
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-        val density = context.resources.displayMetrics.density
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val library = movieLibrary("long-library", longName, 2)
+        composeRule.setHome(loadedHome(homeContent(libraries = listOf(library))))
+        val root = rootBounds
         val nameBounds = composeRule.onNodeWithText(longName, useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
@@ -758,32 +542,71 @@ class HomeLayoutTest {
     private fun topOf(text: String): Float = composeRule.onNodeWithText(text)
         .fetchSemanticsNode().boundsInRoot.top
 
-    private fun topOfHeading(text: String): Float = composeRule.onAllNodes(
+    private fun headings(text: String) = composeRule.onAllNodes(
         hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-    )[0].fetchSemanticsNode().boundsInRoot.top
+    )
+
+    private fun topOfHeading(text: String): Float = headings(text)[0]
+        .fetchSemanticsNode().boundsInRoot.top
+
+    private fun scrollToFeedText(text: String): SemanticsNodeInteraction {
+        feed.performScrollToNode(hasText(text))
+        return composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    private fun SemanticsNodeInteraction.scrollAndClick() {
+        performScrollTo()
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+    }
+
+    private fun showWithInvite(content: HomeContent, itemId: String, source: HomeTogetherSource) {
+        val invite = HomeTogetherInvite(itemId = itemId, title = "Party Pick", source = source)
+        composeRule.setHome(loadedHome(content).copy(partyInvite = invite))
+    }
+
+    private fun movieLibrary(id: String, name: String, count: Int) = HomeLibraryUi(
+        id = id,
+        name = name,
+        type = "movie",
+        typeLabel = context.getString(R.string.home_libraryTypeMovie),
+        itemCount = count,
+        itemCountLabel = context.getString(R.string.common_itemCount, count)
+    )
+
+    private fun recentRows(count: Int) = List(count) { index ->
+        HomeLibraryRowUi(
+            libraryId = "recent-lib-$index",
+            title = "Recent Library $index",
+            typeLabel = context.getString(R.string.home_libraryTypeMovie),
+            entries = listOf(itemCard("Recent Entry $index", "recent-entry-$index"))
+        )
+    }
+
+    private fun resumeFeed(title: String = "Resume One") = homeContent(
+        continueWatching = listOf(resumeCard(title)),
+        featured = listOf(itemCard("Featured One", "f1"))
+    )
+
+    private fun multiRailFeed() = resumeFeed().copy(
+        upNext = listOf(itemCard("Next One", "n1")),
+        favorites = listOf(itemCard("Favorite One", "fav1"))
+    )
 
     private fun homeContent(
+        libraries: List<HomeLibraryUi> = listOf(movieLibrary("lib-1", "Movies", 3)),
         continueWatching: List<HomeCard> = emptyList(),
         featured: List<HomeCard> = emptyList(),
         upNext: List<HomeCard> = emptyList(),
-        favorites: List<HomeCard> = emptyList(),
         recentlyAdded: List<HomeLibraryRowUi> = emptyList()
     ): HomeContent = HomeContent(
         hasLibraries = true,
-        libraries = listOf(
-            HomeLibraryUi(
-                id = "lib-1",
-                name = "Movies",
-                type = "movie",
-                typeLabel = context.getString(R.string.home_libraryTypeMovie),
-                itemCount = 3,
-                itemCountLabel = context.getString(R.string.common_itemCount, 3)
-            )
-        ),
+        libraries = libraries,
         continueWatching = continueWatching,
         featured = featured,
         upNext = upNext,
-        favorites = favorites,
         recentlyAdded = recentlyAdded
     )
 

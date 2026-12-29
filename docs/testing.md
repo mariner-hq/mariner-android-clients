@@ -49,6 +49,8 @@ that crosses the cap.
   interactions and preview capture through `HomeScreenFixture`,
   `HomePreviewFixture`, `NavigationShellFixture`, `NavigationChromeFixture`
   and `NavigationPreviewFixture`. Each suite owns its scenario and assertions.
+  `HomeLayoutTest` shares feed and invitation setup and checks heading
+  counts, live regions and touch targets after scrolling.
   The Account preview checks layout and pixels after system bars are
   redispatched. The Downloads tooltip capture waits for a stable held press.
 - Search and Library use `SearchLibraryShellFixture` for the navigation host
