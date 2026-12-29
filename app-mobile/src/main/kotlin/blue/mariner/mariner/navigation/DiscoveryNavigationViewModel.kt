@@ -13,6 +13,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Owns the five retained destination stacks, their scopes and session fences. */
@@ -24,8 +25,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(restoreState())
     val uiState: StateFlow<DiscoveryNavigationState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
+    private var observedAccount = currentAccount()
     private val destinationScopes: DestinationScopes = DestinationScopeStore(
         savedStateHandle = savedStateHandle,
         savedStateKey = DESTINATION_STATES_KEY
@@ -33,18 +33,26 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    reset()
-                }
-            }
+            combine(sessionGateway.session, sessionGateway.signOutFence) { _, _ -> Unit }
+                .collect { checkSession() }
         }
+    }
+
+    private fun currentAccount() = sessionGateway.session.value?.let(AccountIdentity::from) to
+        sessionGateway.currentSignOutFence()
+
+    // A navigation action can arrive before the login change reaches the collector.
+    private fun checkSession(): Boolean {
+        val account = currentAccount()
+        if (account == observedAccount) return true
+        observedAccount = account
+        reset()
+        return false
     }
 
     /** Switches tabs, retaining every tab stack; reselecting active pops it to root. */
     fun selectTab(tab: PrimaryDestination) {
+        if (!checkSession()) return
         val current = mutableState.value
         if (tab != current.selected) {
             update(current.copy(selected = tab))
@@ -63,6 +71,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Pushes a destination onto its owning tab stack and selects that tab. */
     fun navigate(destination: DiscoveryDestination) {
+        if (!checkSession()) return
         val current = mutableState.value
         val targetTab = destination.owningTab() ?: current.selected
         if (destination == targetTab.root) {
@@ -91,6 +100,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Switches to [tab] and opens [destination] on top of its retained stack. */
     fun openInTab(tab: PrimaryDestination, destination: DiscoveryDestination) {
+        if (!checkSession()) return
         val current = mutableState.value
         val stack = current.stackFor(tab)
         val nextStack = if (stack.lastOrNull() == destination) {
@@ -108,6 +118,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Replaces the current destination, keeping the rest of the active tab stack. */
     fun replaceCurrent(destination: DiscoveryDestination) {
+        if (!checkSession()) return
         val current = mutableState.value
         val tab = current.selected
         val stack = current.stackFor(tab)
@@ -122,6 +133,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Pops the active stack, then returns to Home from a non-Home root. */
     fun back(): Boolean {
+        if (!checkSession()) return false
         val current = mutableState.value
         val tab = current.selected
         val stack = current.stackFor(tab)
@@ -142,6 +154,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Returns to the Home root without changing the session epoch. */
     fun goHome() {
+        if (!checkSession()) return
         val current = mutableState.value
         update(
             current.copy(
@@ -195,15 +208,24 @@ class DiscoveryNavigationViewModel @Inject constructor(
     }
 
     private fun update(next: DiscoveryNavigationState) {
+        val previous = mutableState.value
+        if (next == previous) return
+        persistState(next, previous)
         mutableState.value = next
-        persistState(next)
     }
 
-    private fun persistState(state: DiscoveryNavigationState) {
+    private fun persistState(
+        state: DiscoveryNavigationState,
+        previous: DiscoveryNavigationState? = null
+    ) {
+        savedStateHandle[SESSION_EPOCH_KEY] = state.sessionEpoch
         savedStateHandle[SELECTED_TAB_KEY] = state.selected.key
         PrimaryDestination.entries.forEach { tab ->
-            savedStateHandle[TAB_STACK_PREFIX + tab.key] =
-                ArrayList(state.stackFor(tab).map(DiscoveryDestinationCodec::encode))
+            val key = TAB_STACK_PREFIX + tab.key
+            val stack = state.stackFor(tab)
+            if (previous?.stackFor(tab) !== stack || !savedStateHandle.contains(key)) {
+                savedStateHandle[key] = ArrayList(stack.map(DiscoveryDestinationCodec::encode))
+            }
         }
     }
 
@@ -235,7 +257,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
                 decoded
             }
         }
-        return DiscoveryNavigationState(selected = selected, tabStacks = stacks)
+        return DiscoveryNavigationState(
+            selected = selected,
+            tabStacks = stacks,
+            sessionEpoch = savedStateHandle[SESSION_EPOCH_KEY] ?: 0L
+        )
     }
 
     private fun migrateLegacy(decoded: List<DiscoveryDestination>): DiscoveryNavigationState {
@@ -263,6 +289,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     }
 
     private companion object {
+        const val SESSION_EPOCH_KEY = "discovery_session_epoch"
         const val SELECTED_TAB_KEY = "discovery_selected_tab"
         const val TAB_STACK_PREFIX = "discovery_tab_stack_"
         const val LEGACY_BACK_STACK_KEY = "discovery_back_stack"

@@ -51,6 +51,9 @@ that crosses the cap.
   and `NavigationPreviewFixture`. Each suite owns its scenario and assertions.
   `HomeLayoutTest` shares feed and invitation setup and checks heading
   counts, live regions and touch targets after scrolling.
+  Navigation tests replace a sign-in while Home is visible, restore Search
+  without starting Home, check reuse of unchanged saved stacks and verify
+  that viewer events stop when the shell leaves the foreground.
   The Account preview checks layout and pixels after system bars are
   redispatched. The Downloads tooltip capture waits for a stable held press.
 - Search and Library use `SearchLibraryShellFixture` for the navigation host

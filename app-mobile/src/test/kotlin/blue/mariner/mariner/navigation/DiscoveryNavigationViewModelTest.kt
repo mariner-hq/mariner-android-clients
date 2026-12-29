@@ -2,12 +2,16 @@ package blue.mariner.mariner.navigation
 
 import androidx.lifecycle.SavedStateHandle
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
+import blue.mariner.mariner.session.SessionGateway
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +22,37 @@ import org.robolectric.RobolectricTestRunner
 class DiscoveryNavigationViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `navigation rejects an old action before the login collector runs`() {
+        val source = DiscoveryBreadthSessionFixture()
+        val gateway = object : SessionGateway by source {
+            override val signOutFence = MutableStateFlow(source.currentSignOutFence())
+        }
+        val navigation = DiscoveryNavigationViewModel(gateway, SavedStateHandle())
+        navigation.selectTab(PrimaryDestination.Search)
+        source.relogin()
+        navigation.navigate(DiscoveryDestination.ItemDetail("old"))
+        assertEquals(DiscoveryNavigationState(sessionEpoch = 1), navigation.uiState.value)
+        gateway.signOutFence.value = source.currentSignOutFence()
+        navigation.selectTab(PrimaryDestination.Library)
+        assertEquals(1L, navigation.uiState.value.sessionEpoch)
+        assertEquals(PrimaryDestination.Library, navigation.uiState.value.selected)
+    }
+
+    @Test
+    fun `switching and editing other tabs keeps the encoded Home stack`() {
+        val handle = SavedStateHandle()
+        val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+        navigation.navigate(DiscoveryDestination.ItemDetail("item"))
+        val home = checkNotNull(handle.get<ArrayList<String>>("discovery_tab_stack_tab-home"))
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(DiscoveryDestination.ItemDetail("other"))
+        assertSame(home, handle.get<ArrayList<String>>("discovery_tab_stack_tab-home"))
+        val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+        assertEquals(navigation.uiState.value.tabStacks, restored.uiState.value.tabStacks)
+        assertEquals(PrimaryDestination.Search, restored.uiState.value.selected)
+    }
 
     @Test
     fun `starts at Home with five primary roots and navigates on the owning tab`() = runTest {

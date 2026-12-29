@@ -383,7 +383,12 @@ stack. Owners survive configuration and Activity recreation, restore pending
 destination state after a saved-state round trip, and clear both scope and
 saved state when a route is popped or on sign-out/account switch, so production
 `hiltViewModel` lookups for signed-in Home and destination routes receive the
-required saved-state creation extras. Home exposes Libraries and card
+required saved-state creation extras. A replacement login resets all five
+stacks and recreates the active Compose subtree even for the same user.
+The saved reset counter keeps restored UI state aligned with its stack.
+Tab switches reuse unchanged encoded stacks. Restoring another destination
+defers creation of the shared feed until Home or Library opens.
+Home exposes Libraries and card
 destinations. Browse lists library entries with server
 cursor/offset paging and dedupe, rendered as an adaptive lazy poster grid
 through the scoped artwork loader with Port Light fallback and poster Card or

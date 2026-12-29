@@ -35,7 +35,8 @@ On mobile, switching from burned-in subtitles to Off or a text track rebuilds
 the video stream at your current position so the old subtitles disappear.
 
 Signing back into the same account prevents delayed playlist previews and
-collection edits from affecting the new session. Pending preferences and
+collection edits from affecting the new session. A new mobile sign-in
+starts all five tabs fresh, even for the same account. Pending preferences and
 welcome tour updates also stay with the original session. Restoring a saved session
 also preserves profile edits made while validation is in progress.
 

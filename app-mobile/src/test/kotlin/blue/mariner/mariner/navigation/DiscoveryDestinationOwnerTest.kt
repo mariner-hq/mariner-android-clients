@@ -8,9 +8,11 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,38 @@ import org.robolectric.RobolectricTestRunner
 class DiscoveryDestinationOwnerTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `same user login clears every stack and shared Home but profile edits retain them`() =
+        runTest {
+            val session = DiscoveryBreadthSessionFixture()
+            val handle = SavedStateHandle()
+            val navigation = DiscoveryNavigationViewModel(session, handle)
+            val item = DiscoveryDestination.ItemDetail("old")
+            val models = PrimaryDestination.entries.map { tab ->
+                navigation.selectTab(tab)
+                navigation.navigate(item)
+                createViewModel(navigation.ownerFor(tab, item)).apply { value = tab.key }
+            } + createViewModel(navigation.ownerFor(SHARED_HOME_SCOPE_KEY))
+            val before = navigation.uiState.value
+            session.sessionState.value = testSession(displayName = "Renamed")
+            runCurrent()
+            assertEquals(before, navigation.uiState.value)
+            assertTrue(models.none { it.cleared })
+
+            session.relogin()
+            runCurrent()
+            assertEquals(DiscoveryNavigationState(sessionEpoch = 1), navigation.uiState.value)
+            assertTrue(models.all { it.cleared })
+            val restored = DiscoveryNavigationViewModel(
+                session,
+                restoreHandle(handle.savedStateProvider().saveState())
+            )
+            assertEquals(navigation.uiState.value, restored.uiState.value)
+            PrimaryDestination.entries.forEach { tab ->
+                assertNull(createViewModel(restored.ownerFor(tab, item)).value)
+            }
+        }
 
     @Test
     fun `popping a destination clears its scope and saved state`() = runTest {
