@@ -20,6 +20,12 @@ internal class DiscoveryBreadthSessionFixture(
     override fun currentSignOutFence() =
         sessionState.value?.let { SessionSignOutFence.from(it, generation.value) }
 
+    override suspend fun handleUnauthorized(fence: SessionSignOutFence): Boolean {
+        if (fence != currentSignOutFence()) return false
+        fake.handleUnauthorized()
+        return true
+    }
+
     fun relogin() {
         generation.value += 1
     }

@@ -149,7 +149,10 @@ that crosses the cap.
 - Production-graph JVM/Robolectric shell smoke tests launch the real mobile
   and TV `MainActivity` instances with production Hilt DI and `hiltViewModel`
   lookups over shared `ShellFixtureServer`/`ShellWireFixtures` MockWebServer
-  fixtures. These are JVM tests under Robolectric, not APK installation or
+  fixtures. The server tests cover early Home publication, cancellation
+  and bounded event stream teardown. Search tests replace a sign-in during
+  debounce and paging, including a late unauthorized response.
+  These are JVM tests under Robolectric, not APK installation or
   device instrumentation; they exercise the production encrypted session path
   with the in-memory test Keystore and cover sign-in to Home, persisted-session
   restore, item detail/back and Activity recreation on compact phone and TV

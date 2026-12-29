@@ -9,21 +9,16 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.searchPage
 import blue.mariner.mariner.core.api.trimmedSuggestion
 import blue.mariner.mariner.core.design.DistinctPages
-import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.error.MarinerErrorMessages
-import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 internal const val SEARCH_DEBOUNCE_MILLIS: Long = 300L
 
@@ -31,7 +26,7 @@ internal const val SEARCH_DEBOUNCE_MILLIS: Long = 300L
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val discoveryGateway: DiscoveryGateway,
-    private val sessionGateway: SessionGateway,
+    sessionGateway: SessionGateway,
     private val contentMapper: DiscoveryContentMapper,
     private val errorMessages: MarinerErrorMessages,
     @ApplicationContext private val context: Context
@@ -39,26 +34,11 @@ class SearchViewModel @Inject constructor(
     private val mutableState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = mutableState.asStateFlow()
 
-    private var observedAccount: AccountIdentity? =
-        sessionGateway.session.value?.let(AccountIdentity::from)
-    private var generation: Long = 0L
     private var resultSequence: Long = 0L
-    private var debounceJob: Job? = null
-    private var searchJob: Job? = null
-    private var loadMoreJob: Job? = null
     private var pendingQuery: String? = null
-    private var pendingScope: SearchScope? = null
-
-    init {
-        viewModelScope.launch {
-            sessionGateway.session.collect { session ->
-                val account = session?.let(AccountIdentity::from)
-                if (account != observedAccount) {
-                    observedAccount = account
-                    resetForSessionChange()
-                }
-            }
-        }
+    private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway) {
+        pendingQuery = null
+        mutableState.value = SearchUiState()
     }
 
     fun onQueryChange(value: String) {
@@ -68,20 +48,13 @@ class SearchViewModel @Inject constructor(
             mutableState.value = current.copy(query = value)
             return
         }
-        if (normalized.isNotEmpty() &&
-            normalized == pendingQuery &&
-            current.scope == pendingScope
-        ) {
+        if (normalized == pendingQuery) {
             mutableState.value = current.copy(query = value)
             return
         }
         invalidateWork()
-        if (normalized.isEmpty()) {
-            mutableState.value = current.copy(query = value, result = SearchResultState.Idle)
-            return
-        }
         mutableState.value = current.copy(query = value, result = SearchResultState.Idle)
-        scheduleDebouncedSearch(normalized, current.scope)
+        if (normalized.isNotEmpty()) search(normalized, current.scope, debounce = true)
     }
 
     fun onScopeChange(scope: SearchScope) {
@@ -144,15 +117,13 @@ class SearchViewModel @Inject constructor(
         ) {
             return
         }
-        val operation = generation
         val requestedOffset = result.nextOffset
-        loadMoreJob?.cancel()
-        mutableState.update { state ->
-            val latest = state.result as? SearchResultState.Success ?: return@update state
-            if (latest.query != result.query) return@update state
-            state.copy(result = latest.copy(isLoadingMore = true, loadMoreError = null))
-        }
-        loadMoreJob = viewModelScope.launch {
+        requests.launch { isCurrent ->
+            if (mutableState.value.result !== result) return@launch
+            mutableState.value = current.copy(
+                result = result.copy(isLoadingMore = true, loadMoreError = null)
+            )
+            if (!isCurrent()) return@launch
             try {
                 val response = discoveryGateway.search(
                     query = result.query,
@@ -160,7 +131,7 @@ class SearchViewModel @Inject constructor(
                     offset = requestedOffset,
                     limit = PAGE_SIZE
                 )
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 val latestState = mutableState.value
                 if (latestState.scope != scope) return@launch
                 val latest = latestState.result as? SearchResultState.Success ?: return@launch
@@ -171,7 +142,7 @@ class SearchViewModel @Inject constructor(
                     .mapNotNull(contentMapper::libraryEntry)
                 val newPeople = response.people.map(contentMapper::person)
                 mutableState.update { state ->
-                    if (operation != generation) return@update state
+                    if (!isCurrent()) return@update state
                     if (state.scope != scope) return@update state
                     val currentResult =
                         state.result as? SearchResultState.Success ?: return@update state
@@ -189,22 +160,13 @@ class SearchViewModel @Inject constructor(
                         )
                     )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.update { state ->
-                        if (state.result is SearchResultState.Success && state.scope == scope) {
-                            state.copy(result = SearchResultState.Idle)
-                        } else {
-                            state
-                        }
-                    }
+                    expire(isCurrent)
                 } else {
                     mutableState.update { state ->
-                        if (operation != generation) return@update state
+                        if (!isCurrent()) return@update state
                         if (state.scope != scope) return@update state
                         val latest = state.result as? SearchResultState.Success
                             ?: return@update state
@@ -221,50 +183,24 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private fun scheduleDebouncedSearch(query: String, scope: SearchScope) {
-        val operation = generation
-        pendingQuery = query
-        pendingScope = scope
-        debounceJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MILLIS)
-            if (operation != generation) return@launch
-            debounceJob = null
-            pendingQuery = null
-            pendingScope = null
-            val current = mutableState.value
-            if (current.query.trim() != query || current.scope != scope) return@launch
-            val inFlight = current.result as? SearchResultState.Loading
-            if (inFlight?.query == query) return@launch
-            mutableState.update { state ->
-                if (state.query.trim() != query || state.scope != scope) {
-                    state
-                } else {
-                    state.copy(result = SearchResultState.Loading(query))
-                }
-            }
-            if (operation != generation) return@launch
-            launchSearch(query, scope, operation)
-        }
-    }
-
     private fun startImmediateSearch(query: String, scope: SearchScope) {
         val current = mutableState.value
         val inFlight = current.result as? SearchResultState.Loading
         if (inFlight?.query == query && current.scope == scope) return
         invalidateWork()
-        val operation = generation
-        mutableState.update { state ->
-            if (state.query.trim() != query || state.scope != scope) {
-                state
-            } else {
-                state.copy(result = SearchResultState.Loading(query))
-            }
-        }
-        launchSearch(query, scope, operation)
+        search(query, scope, debounce = false)
     }
 
-    private fun launchSearch(query: String, scope: SearchScope, operation: Long) {
-        searchJob = viewModelScope.launch {
+    private fun search(query: String, scope: SearchScope, debounce: Boolean) {
+        if (debounce) pendingQuery = query
+        requests.launch { isCurrent ->
+            if (debounce) delay(SEARCH_DEBOUNCE_MILLIS)
+            if (!isCurrent()) return@launch
+            val current = mutableState.value
+            if (current.query.trim() != query || current.scope != scope) return@launch
+            pendingQuery = null
+            mutableState.value = current.copy(result = SearchResultState.Loading(query))
+            if (!isCurrent()) return@launch
             try {
                 val response = discoveryGateway.search(
                     query = query,
@@ -272,7 +208,7 @@ class SearchViewModel @Inject constructor(
                     offset = 0,
                     limit = PAGE_SIZE
                 )
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 val pageState = response.searchPage(requestedOffset = 0)
                 val items = response.items
                     .filter { isVisibleEntry(it, scope) }
@@ -282,7 +218,7 @@ class SearchViewModel @Inject constructor(
                     peoplePages.append(emptyList(), response.people.map(contentMapper::person))
                 val resultId = nextResultId()
                 mutableState.update { state ->
-                    if (operation != generation) return@update state
+                    if (!isCurrent()) return@update state
                     if (state.scope != scope || state.query.trim() != query) return@update state
                     if (state.result !is SearchResultState.Loading) return@update state
                     state.copy(
@@ -300,22 +236,13 @@ class SearchViewModel @Inject constructor(
                         )
                     )
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } catch (error: MarinerError) {
-                if (operation != generation) return@launch
+                if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {
-                    handleUnauthorized()
-                    mutableState.update { state ->
-                        if (state.scope == scope && state.query.trim() == query) {
-                            state.copy(result = SearchResultState.Idle)
-                        } else {
-                            state
-                        }
-                    }
+                    expire(isCurrent)
                 } else {
                     mutableState.update { state ->
-                        if (operation != generation) return@update state
+                        if (!isCurrent()) return@update state
                         if (state.scope != scope || state.query.trim() != query) {
                             return@update state
                         }
@@ -338,15 +265,8 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun invalidateWork() {
-        debounceJob?.cancel()
-        debounceJob = null
-        searchJob?.cancel()
-        searchJob = null
-        loadMoreJob?.cancel()
-        loadMoreJob = null
+        requests.cancelAll()
         pendingQuery = null
-        pendingScope = null
-        generation += 1
     }
 
     private fun isVisibleEntry(entry: LibraryEntry, scope: SearchScope): Boolean {
@@ -368,19 +288,9 @@ class SearchViewModel @Inject constructor(
         is SearchResultState.Error -> query
     }
 
-    private fun resetForSessionChange() {
-        invalidateWork()
-        mutableState.value = SearchUiState()
-    }
-
-    private suspend fun handleUnauthorized() {
-        try {
-            sessionGateway.handleUnauthorized()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: SessionStorageException) {
-            // The session gateway has already exposed the expiry notice.
-        }
+    private fun expire(isCurrent: () -> Boolean) {
+        requests.unauthorized()
+        if (isCurrent()) mutableState.update { it.copy(result = SearchResultState.Idle) }
     }
 
     private companion object {

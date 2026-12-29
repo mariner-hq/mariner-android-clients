@@ -1,23 +1,17 @@
 package blue.mariner.mariner.people
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedPeopleResponse
-import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.BrowseState
-import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
-import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
-import blue.mariner.mariner.discovery.DiscoveryContentMapper
+import blue.mariner.mariner.discovery.DirectoryResponseGate
+import blue.mariner.mariner.discovery.DirectoryViewModelFixture
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoverySortDraft
 import blue.mariner.mariner.discovery.FakeDiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.FakeDiscoveryGateway
-import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.FilterListing
-import blue.mariner.mariner.discovery.GenreLabels
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.checkStaleFilterLookups
 import blue.mariner.mariner.discovery.checkStalePage
@@ -28,7 +22,6 @@ import blue.mariner.mariner.discovery.sampleMediaEntry
 import blue.mariner.mariner.discovery.samplePerson
 import blue.mariner.mariner.discovery.sampleShowEntry
 import blue.mariner.mariner.discovery.testSession
-import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 import kotlinx.coroutines.CompletableDeferred
@@ -41,22 +34,106 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class PeopleViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+internal class PeopleViewModelTest : DirectoryViewModelFixture() {
+    private val people by model { PeopleViewModel(gateway, session, mapper, errors, context) }
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    @Test
+    fun `same-user login drops a late first page and resets sort and role input`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.peopleHandler = { _, _, _, _, _ ->
+            gate.pause()
+            PaginatedPeopleResponse(people = listOf(samplePerson(id = "old")))
+        }
+        people.setSort(PeopleSortOption.Name)
+        gate.awaitStart()
+        people.onRoleInputChange("director")
+        session.relogin()
+        gate.resume()
+        assertEquals(PeopleUiState(), people.uiState.value)
+        assertEquals(1, gateway.peopleCalls.size)
+    }
+
+    @Test
+    fun `same-user login ignores late append expiry and can reload the first page`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.peopleHandler = { offset, _, _, _, _ ->
+            if (offset != 0L) {
+                gate.pause()
+                throw MarinerError.Unauthorized()
+            }
+            PaginatedPeopleResponse(
+                people = listOf(samplePerson(id = "first")),
+                total = 25,
+                limit = 20
+            )
+        }
+        people.load()
+        people.loadMore()
+        gate.awaitStart()
+        people.loadMore()
+        session.relogin()
+        gate.resume()
+        assertEquals(0, session.unauthorizedCalls)
+        assertEquals(PeopleUiState(), people.uiState.value)
+        people.load()
+        assertEquals(listOf(0L, 20L, 0L), gateway.peopleCalls.map { it.offset })
+        assertTrue(people.uiState.value.state is PeopleState.Loaded)
+    }
+
+    @Test
+    fun `draft edits preserve the active append and 422 retry offset`() = runTest {
+        val gate = DirectoryResponseGate()
+        gateway.peopleHandler = { offset, _, _, _, _ ->
+            when (gateway.peopleCalls.size) {
+                1 -> PaginatedPeopleResponse(people = listOf(samplePerson(id = "p1")), total = 2)
+                2 -> {
+                    gate.pause()
+                    throw MarinerError.Server(422, "raw")
+                }
+                else -> PaginatedPeopleResponse(
+                    people = listOf(samplePerson(id = "p2")),
+                    total = 2,
+                    offset = requireNotNull(offset)
+                )
+            }
+        }
+        people.onRoleInputChange("actor")
+        people.applyRoles()
+        people.loadMore()
+        gate.awaitStart()
+        people.onRoleInputChange("director")
+        gate.resume()
+        val failed = people.uiState.value.state as PeopleState.Loaded
+        assertEquals(context.getString(R.string.errors_invalidQuery), failed.loadMoreError)
+        assertEquals(1, failed.nextOffset)
+        assertFalse(failed.isLoadingMore)
+        people.loadMore()
+        val loaded = people.uiState.value.state as PeopleState.Loaded
+        assertEquals(listOf("p1", "p2"), loaded.people.map { it.id })
+        assertNull(loaded.loadMoreError)
+        assertEquals("director", people.uiState.value.controls.roleInput)
+        assertEquals(listOf(0L, 1L, 1L), gateway.peopleCalls.map { it.offset })
+        assertTrue(gateway.peopleCalls.all { it.role == "actor" })
+    }
+
+    @Test
+    fun `current people expiry clears controls and suppresses signed out requests`() = runTest {
+        gateway.peopleHandler = { _, _, _, _, _ -> throw MarinerError.Unauthorized() }
+        people.setSort(PeopleSortOption.Name)
+        people.retry()
+        assertEquals(1, session.unauthorizedCalls)
+        assertEquals(1, gateway.peopleCalls.size)
+        assertEquals(PeopleUiState(), people.uiState.value)
+    }
 
     @Test
     fun `loads default ordered paged people and deduplicates pages`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.peopleHandler = { _, _, _, _, _ ->
             PaginatedPeopleResponse(
                 people = listOf(samplePerson(id = "p1", name = "Jane Doe", creditCount = 2)),
@@ -65,9 +142,8 @@ class PeopleViewModelTest {
                 limit = 0
             )
         }
-        val viewModel = createPeopleViewModel(gateway)
-        viewModel.load()
-        val loaded = viewModel.uiState.awaitState {
+        people.load()
+        val loaded = people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.people?.size == 1
         }
         val call = gateway.peopleCalls.single()
@@ -92,8 +168,8 @@ class PeopleViewModelTest {
                 limit = 0
             )
         }
-        viewModel.loadMore()
-        val more = viewModel.uiState.awaitState {
+        people.loadMore()
+        val more = people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.hasMore == false
         }
         val page = more.state as PeopleState.Loaded
@@ -105,7 +181,6 @@ class PeopleViewModelTest {
     @Test
     fun `sort direction and role controls send only selected server params and reset paging`() =
         runTest {
-            val gateway = FakeDiscoveryBreadthGateway()
             gateway.peopleHandler = { _, _, _, _, _ ->
                 PaginatedPeopleResponse(
                     people = listOf(samplePerson(id = "p1")),
@@ -114,17 +189,16 @@ class PeopleViewModelTest {
                     limit = 0
                 )
             }
-            val viewModel = createPeopleViewModel(gateway)
-            viewModel.load()
-            viewModel.uiState.awaitState { it.state is PeopleState.Loaded }
-            assertEquals(PeopleSortOption.Credits, viewModel.uiState.value.controls.sort)
+            people.load()
+            people.uiState.awaitState { it.state is PeopleState.Loaded }
+            assertEquals(PeopleSortOption.Credits, people.uiState.value.controls.sort)
             assertEquals(
                 PeopleSortDirection.Desc,
-                viewModel.uiState.value.controls.effectiveDirection
+                people.uiState.value.controls.effectiveDirection
             )
 
-            viewModel.setSort(PeopleSortOption.Name)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 2 }
+            people.setSort(PeopleSortOption.Name)
+            people.uiState.awaitState { gateway.peopleCalls.size == 2 }
             var call = gateway.peopleCalls.last()
             assertEquals(0L, call.offset)
             assertEquals("name", call.sort)
@@ -132,60 +206,59 @@ class PeopleViewModelTest {
             assertNull(call.role)
             assertEquals(
                 PeopleSortDirection.Asc,
-                viewModel.uiState.value.controls.effectiveDirection
+                people.uiState.value.controls.effectiveDirection
             )
 
-            viewModel.setDirection(PeopleSortDirection.Desc)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 3 }
+            people.setDirection(PeopleSortDirection.Desc)
+            people.uiState.awaitState { gateway.peopleCalls.size == 3 }
             call = gateway.peopleCalls.last()
             assertEquals("name", call.sort)
             assertEquals("desc", call.direction)
 
-            viewModel.setDirection(PeopleSortDirection.Asc)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 4 }
+            people.setDirection(PeopleSortDirection.Asc)
+            people.uiState.awaitState { gateway.peopleCalls.size == 4 }
             call = gateway.peopleCalls.last()
             assertEquals("name", call.sort)
             assertNull(call.direction)
 
-            viewModel.setSort(PeopleSortOption.Recent)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 5 }
+            people.setSort(PeopleSortOption.Recent)
+            people.uiState.awaitState { gateway.peopleCalls.size == 5 }
             call = gateway.peopleCalls.last()
             assertEquals("recent", call.sort)
             assertNull(call.direction)
-            assertFalse(viewModel.uiState.value.controls.directionSelectable)
-            viewModel.setDirection(PeopleSortDirection.Asc)
+            assertFalse(people.uiState.value.controls.directionSelectable)
+            people.setDirection(PeopleSortDirection.Asc)
             assertEquals(5, gateway.peopleCalls.size)
 
-            viewModel.setSort(PeopleSortOption.Credits)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 6 }
+            people.setSort(PeopleSortOption.Credits)
+            people.uiState.awaitState { gateway.peopleCalls.size == 6 }
             call = gateway.peopleCalls.last()
             assertNull(call.sort)
             assertNull(call.direction)
-            viewModel.setDirection(PeopleSortDirection.Asc)
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 7 }
+            people.setDirection(PeopleSortDirection.Asc)
+            people.uiState.awaitState { gateway.peopleCalls.size == 7 }
             call = gateway.peopleCalls.last()
             assertNull(call.sort)
             assertEquals("asc", call.direction)
 
-            viewModel.onRoleInputChange(" actor, director ,, actor ")
-            viewModel.applyRoles()
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 8 }
+            people.onRoleInputChange(" actor, director ,, actor ")
+            people.applyRoles()
+            people.uiState.awaitState { gateway.peopleCalls.size == 8 }
             call = gateway.peopleCalls.last()
             assertEquals("actor,director", call.role)
             assertEquals(0L, call.offset)
-            assertEquals("actor, director", viewModel.uiState.value.controls.roleInput)
-            assertEquals(listOf("actor", "director"), viewModel.uiState.value.controls.appliedRoles)
-            assertTrue(viewModel.uiState.value.controls.isFiltered)
+            assertEquals("actor, director", people.uiState.value.controls.roleInput)
+            assertEquals(listOf("actor", "director"), people.uiState.value.controls.appliedRoles)
+            assertTrue(people.uiState.value.controls.isFiltered)
 
-            viewModel.clearRoles()
-            viewModel.uiState.awaitState { gateway.peopleCalls.size == 9 }
+            people.clearRoles()
+            people.uiState.awaitState { gateway.peopleCalls.size == 9 }
             assertNull(gateway.peopleCalls.last().role)
-            assertFalse(viewModel.uiState.value.controls.isFiltered)
+            assertFalse(people.uiState.value.controls.isFiltered)
         }
 
     @Test
-    fun `people errors retry refresh and unauthorized stay fenced with localized 422`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
+    fun `people errors retry refresh and account switch preserve localized 422`() = runTest {
         var calls = 0
         gateway.peopleHandler = { _, _, _, _, _ ->
             calls += 1
@@ -201,48 +274,43 @@ class PeopleViewModelTest {
                 else -> throw MarinerError.Unauthorized()
             }
         }
-        val session = FakeSessionGateway()
-        val viewModel = createPeopleViewModel(gateway, session)
-        viewModel.load()
-        val failed = viewModel.uiState.awaitState { it.state is PeopleState.Error }
+        people.load()
+        val failed = people.uiState.awaitState { it.state is PeopleState.Error }
         assertEquals(
             context.getString(R.string.errors_requestFailed),
             (failed.state as PeopleState.Error).message
         )
-        viewModel.retry()
-        val invalid = viewModel.uiState.awaitState {
+        people.retry()
+        val invalid = people.uiState.awaitState {
             it.state is PeopleState.Error &&
                 it.state.message == context.getString(
                     R.string.errors_invalidQuery
                 )
         }
         assertFalse((invalid.state as PeopleState.Error).message.contains("raw"))
-        viewModel.retry()
-        viewModel.uiState.awaitState { it.state is PeopleState.Loaded }
+        people.retry()
+        people.uiState.awaitState { it.state is PeopleState.Loaded }
 
         // Refresh failure keeps rows.
         gateway.peopleHandler = { _, _, _, _, _ -> throw MarinerError.Server(503, "raw") }
-        viewModel.refresh()
-        val refreshed = viewModel.uiState.awaitState {
+        people.refresh()
+        val refreshed = people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.refreshError != null
         }
         assertEquals(1, (refreshed.state as PeopleState.Loaded).people.size)
 
         // Account switch clears.
         session.sessionState.value = testSession(userId = "user-2", username = "other")
-        viewModel.uiState.awaitState { it.state is PeopleState.Loading }
-        assertEquals(PeopleState.Loading, viewModel.uiState.value.state)
+        people.uiState.awaitState { it.state is PeopleState.Loading }
+        assertEquals(PeopleState.Loading, people.uiState.value.state)
     }
 
     @Test
     fun `stale earlier people response is ignored after controls change`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        val firstStarted = CompletableDeferred<Unit>()
-        val firstGate = CompletableDeferred<Unit>()
+        val firstGate = DirectoryResponseGate()
         gateway.peopleHandler = { _, _, sort, _, _ ->
             if (sort == "name") {
-                firstStarted.complete(Unit)
-                firstGate.await()
+                firstGate.pause()
                 PaginatedPeopleResponse(
                     people = listOf(samplePerson(id = "stale", name = "Stale")),
                     total = 1,
@@ -258,24 +326,23 @@ class PeopleViewModelTest {
                 )
             }
         }
-        val viewModel = createPeopleViewModel(gateway)
-        viewModel.load()
-        viewModel.uiState.awaitState {
+        people.load()
+        people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.people?.singleOrNull()?.id == "fresh"
         }
-        viewModel.setSort(PeopleSortOption.Name)
-        firstStarted.await()
-        viewModel.setSort(PeopleSortOption.Recent)
-        val fresh = viewModel.uiState.awaitState {
+        people.setSort(PeopleSortOption.Name)
+        firstGate.awaitStart()
+        people.setSort(PeopleSortOption.Recent)
+        val fresh = people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.people?.singleOrNull()?.id == "fresh"
         }
-        firstGate.complete(Unit)
+        firstGate.resume()
+        assertEquals(fresh, people.uiState.value)
         assertEquals("fresh", (fresh.state as PeopleState.Loaded).people.single().id)
     }
 
     @Test
     fun `person detail keeps credits usable with route name fallback`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.personHandler = { throw MarinerError.Server(404, "missing") }
         gateway.browseHandler = { request ->
             assertEquals("person", request.scope.kind)
@@ -308,7 +375,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `person detail standalone error only when no usable person or credits`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         val creditsGate = CompletableDeferred<Unit>()
         val creditsStarted = CompletableDeferred<Unit>()
         gateway.personHandler = { throw MarinerError.Server(404, "missing") }
@@ -333,7 +399,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `person detail loads person credits retries and pages with 401 handling`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.personHandler = { id -> samplePerson(id = id, name = "Jane Doe", creditCount = 3) }
         var creditCalls = 0
         gateway.browseHandler = { request ->
@@ -355,7 +420,6 @@ class PeopleViewModelTest {
                 )
             }
         }
-        val session = FakeSessionGateway()
         val viewModel = createPersonDetailViewModel(gateway, session)
         viewModel.load("person-1", "Fallback")
         val loaded = viewModel.uiState.awaitState {
@@ -399,7 +463,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `person detail fences stale responses on account switch`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
         gateway.personHandler = { id ->
@@ -410,7 +473,6 @@ class PeopleViewModelTest {
         gateway.browseHandler = { _ ->
             PaginatedLibraryEntries(items = listOf(sampleMediaEntry(id = "m1")))
         }
-        val session = FakeSessionGateway()
         val viewModel = createPersonDetailViewModel(gateway, session)
         viewModel.load("person-1", "Route")
         started.await()
@@ -423,7 +485,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `person detail credits filters sorts cursors and localized 422`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.personHandler = { id -> samplePerson(id = id, name = "Jane Doe", creditCount = 3) }
         gateway.browseHandler = { request ->
             when {
@@ -523,9 +584,7 @@ class PeopleViewModelTest {
 
     @Test
     fun `refresh failure while load more is in flight clears loading flags`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        val loadMoreStarted = CompletableDeferred<Unit>()
-        val loadMoreGate = CompletableDeferred<Unit>()
+        val loadMoreGate = DirectoryResponseGate()
         var calls = 0
         gateway.peopleHandler = { _, _, _, _, _ ->
             calls += 1
@@ -537,24 +596,22 @@ class PeopleViewModelTest {
                     limit = 0
                 )
                 calls == 2 -> {
-                    loadMoreStarted.complete(Unit)
-                    loadMoreGate.await()
+                    loadMoreGate.pause()
                     PaginatedPeopleResponse()
                 }
                 else -> throw MarinerError.Server(500, "raw")
             }
         }
-        val viewModel = createPeopleViewModel(gateway)
-        viewModel.load()
-        viewModel.uiState.awaitState {
+        people.load()
+        people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.hasMore == true
         }
-        viewModel.loadMore()
-        loadMoreStarted.await()
-        assertTrue((viewModel.uiState.value.state as PeopleState.Loaded).isLoadingMore)
+        people.loadMore()
+        loadMoreGate.awaitStart()
+        assertTrue((people.uiState.value.state as PeopleState.Loaded).isLoadingMore)
 
-        viewModel.refresh()
-        val failed = viewModel.uiState.awaitState {
+        people.refresh()
+        val failed = people.uiState.awaitState {
             (it.state as? PeopleState.Loaded)?.refreshError != null
         }
         val loaded = failed.state as PeopleState.Loaded
@@ -562,12 +619,12 @@ class PeopleViewModelTest {
         assertFalse(loaded.isLoadingMore)
         assertNull(loaded.loadMoreError)
         assertEquals(listOf("p1"), loaded.people.map { it.id })
-        loadMoreGate.complete(Unit)
+        loadMoreGate.resume()
+        assertEquals(failed, people.uiState.value)
     }
 
     @Test
     fun `person detail initial credits 422 stays failed and retry recovers`() = runTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.personHandler = { throw MarinerError.Server(404, "missing") }
         gateway.browseHandler = { request ->
             if (request.filter != null || request.sorts != listOf("title_asc")) {
@@ -606,7 +663,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `person detail 422 recovery keeps query and reset restores defaults`() = runFilterTest {
-        val gateway = FakeDiscoveryBreadthGateway()
         gateway.personHandler = { throw MarinerError.Server(404, "missing") }
         gateway.browseHandler = { request ->
             if (request.filter != null || request.sorts != listOf("title_asc")) {
@@ -682,8 +738,6 @@ class PeopleViewModelTest {
 
     @Test
     fun `same-user login drops the old person record and reloads the same route`() = runFilterTest {
-        val gateway = FakeDiscoveryBreadthGateway()
-        val session = DiscoveryBreadthSessionFixture()
         val gate = CompletableDeferred<Unit>()
         gateway.personHandler = {
             withContext(NonCancellable) { gate.await() }
@@ -713,33 +767,16 @@ class PeopleViewModelTest {
         }
     }
 
-    private fun createPeopleViewModel(
-        gateway: FakeDiscoveryBreadthGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
-    ): PeopleViewModel = PeopleViewModel(
-        breadthGateway = gateway,
-        sessionGateway = session,
-        mapper = mapper(),
-        errorMessages = MarinerErrorMessages(context),
-        context = context
-    )
-
     private fun createPersonDetailViewModel(
         gateway: FakeDiscoveryBreadthGateway,
-        session: SessionGateway = FakeSessionGateway(),
+        session: SessionGateway = this.session,
         discovery: FakeDiscoveryGateway = FakeDiscoveryGateway()
     ): PersonDetailViewModel = PersonDetailViewModel(
         breadthGateway = gateway,
         discoveryGateway = discovery,
         sessionGateway = session,
-        mapper = mapper(),
-        errorMessages = MarinerErrorMessages(context),
+        mapper = mapper,
+        errorMessages = errors,
         context = context
-    )
-
-    private fun mapper(): DiscoveryBreadthMapper = DiscoveryBreadthMapper(
-        context,
-        DiscoveryContentMapper(context),
-        GenreLabels(context)
     )
 }

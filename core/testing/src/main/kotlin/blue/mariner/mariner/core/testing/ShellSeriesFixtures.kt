@@ -14,6 +14,21 @@ object ShellSeriesFixtures {
     const val EPISODE_ID = "episode-1"
     const val EPISODE_TITLE = "The Quiet Signal"
 
+    private val season = """
+        {
+          "id": "$SEASON_ID",
+          "show_id": "$SHOW_ID",
+          "season_number": 1,
+          "name": "$SEASON_TITLE",
+          "overview": "The first season.",
+          "year": 2020,
+          "air_date": 1704067200,
+          "poster_url": null,
+          "backdrop_url": null,
+          "needs_review": false
+        }
+    """.trimIndent()
+
     val SHOW_DETAIL_JSON: String = """
         {
           "show": {
@@ -39,18 +54,7 @@ object ShellSeriesFixtures {
             "average_runtime": 45
           },
           "seasons": [
-            {
-              "id": "$SEASON_ID",
-              "show_id": "$SHOW_ID",
-              "season_number": 1,
-              "name": "$SEASON_TITLE",
-              "overview": "The first season.",
-              "year": 2020,
-              "air_date": 1704067200,
-              "poster_url": null,
-              "backdrop_url": null,
-              "needs_review": false
-            }
+        %s
           ],
           "cast": [],
           "crew": [],
@@ -60,22 +64,11 @@ object ShellSeriesFixtures {
             {"id": "genre-1", "key": "science_fiction", "name": "Science fiction"}
           ]
         }
-    """.trimIndent()
+    """.trimIndent().format(season.prependIndent("    "))
 
     val SEASON_DETAIL_JSON: String = """
         {
-          "season": {
-            "id": "$SEASON_ID",
-            "show_id": "$SHOW_ID",
-            "season_number": 1,
-            "name": "$SEASON_TITLE",
-            "overview": "The first season.",
-            "year": 2020,
-            "air_date": 1704067200,
-            "poster_url": null,
-            "backdrop_url": null,
-            "needs_review": false
-          },
+          "season": %s,
           "show": {
             "id": "$SHOW_ID",
             "title": "$SHOW_TITLE"
@@ -87,7 +80,7 @@ object ShellSeriesFixtures {
             {"id": "genre-1", "key": "science_fiction", "name": "Science fiction"}
           ]
         }
-    """.trimIndent()
+    """.trimIndent().format(season.prependIndent("  ").trimStart())
 
     val SEASON_ITEMS_JSON: String = """
         {

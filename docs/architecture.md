@@ -708,10 +708,13 @@ M7 Discovery Breadth adds Favorites, Collections, Smart Playlists, Genres and
 People. `core:api` exposes the 24 M7 endpoints with verified DTOs/fixtures and
 source-compatible positional constructors; `SessionDiscoveryBreadthGateway`
 wraps them with account fencing, typed `MarinerError` mapping and a shared
-`DiscoveryBreadthGateway` seam. Browse, Favorites, Person, collections and smart playlists share
-`DiscoveryBreadthRequests`. It checks account and sign-in generation before
+`DiscoveryBreadthGateway` seam. Search, Browse, Favorites, People, Person,
+Genres, collections and smart playlists share `DiscoveryBreadthRequests`.
+It checks account and sign-in generation before
 dispatch, between dependent calls, before publishing and before handling
-expiry. Replacing a collection page read does not cancel independent writes.
+expiry. Discovery and detail requests pass the original generation to the
+store for an atomic expiry check. Replacing a collection page read does not
+cancel independent writes.
 Favorites removals survive page refreshes. Person records and credits load
 independently within the same session.
 Mobile item, show and season screens use `DetailRequests` to cancel work

@@ -20,6 +20,42 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 internal class SearchRequestLifecycleTest : SearchRequestFixture() {
+    @Test
+    fun `same account sign-in drops pending search and clears query`() = runTest {
+        val sessions = DiscoveryBreadthSessionFixture()
+        val search = createViewModel(discovery, sessions)
+        search.onQueryChange("arrival")
+        sessions.relogin()
+        advanceTimeBy(SEARCH_DEBOUNCE_MILLIS)
+        runCurrent()
+        assertTrue(discovery.searchRequests.isEmpty())
+        assertEquals(SearchUiState(), search.uiState.value)
+    }
+
+    @Test
+    fun `same account replacement during paging rejects old expiry and permits new search`() =
+        runTest {
+            val sessions = DiscoveryBreadthSessionFixture()
+            val search = createViewModel(discovery, sessions)
+            discovery.searchHandler = { _, _, offset, _ ->
+                if (offset != null && offset > 0) {
+                    sessions.relogin()
+                    throw MarinerError.Unauthorized()
+                }
+                searchPage(listOf(sampleMediaEntry()), total = 45)
+            }
+            search.onQueryChange("arrival")
+            search.submit()
+            search.loadMore()
+            runCurrent()
+            assertEquals(2, discovery.searchRequests.size)
+            assertEquals(0, sessions.unauthorizedCalls)
+            assertEquals(SearchUiState(), search.uiState.value)
+            search.onQueryChange("new")
+            search.submit()
+            assertTrue(search.uiState.value.result is SearchResultState.Success)
+        }
+
     private fun musicEntry(id: String): LibraryEntry = LibraryEntry(
         kind = "music",
         item = MediaItem(id = id, title = "Track $id")

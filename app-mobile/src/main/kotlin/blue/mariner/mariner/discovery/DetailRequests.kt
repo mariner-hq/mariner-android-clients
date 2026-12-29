@@ -72,6 +72,7 @@ internal class DetailRequests<S>(
         success: suspend CoroutineScope.(T) -> Unit
     ) {
         val target = currentId ?: return
+        val fence = owner ?: return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             fun current() = isActive && currentId == target
             if (!current()) return@launch
@@ -81,7 +82,7 @@ internal class DetailRequests<S>(
                 if (!current()) return@launch
                 if (error is MarinerError.Unauthorized) {
                     try {
-                        session.handleUnauthorized()
+                        session.handleUnauthorized(fence)
                     } catch (_: SessionStorageException) {
                         // The session gateway has already exposed the expiry notice.
                     }

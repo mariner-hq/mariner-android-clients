@@ -50,13 +50,14 @@ internal class DiscoveryBreadthRequests(
 
     fun unauthorized() {
         val expired = binding
+        val fence = expired.fence ?: return
         if (unauthorizedHandled || expired != currentBinding()) return
         unauthorizedHandled = true
         // Expiry can clear the session and cancel the request that reported it.
         owner.launch {
             if (expired != binding || expired != currentBinding()) return@launch
             try {
-                session.handleUnauthorized()
+                session.handleUnauthorized(fence)
             } catch (_: SessionStorageException) {
                 // The session gateway has already exposed the expiry notice.
             }

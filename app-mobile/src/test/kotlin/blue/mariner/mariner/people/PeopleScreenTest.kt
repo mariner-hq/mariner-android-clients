@@ -36,38 +36,43 @@ class PeopleScreenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    @Test
-    fun `people list renders initials credit counts and opens person detail`() {
-        var opened: Pair<String, String>? = null
+    private fun people(credits: Long = 1, hasMore: Boolean = false): PeopleState.Loaded {
+        val person = PeopleItemUi(
+            id = "p1",
+            name = "Jane Doe",
+            initials = "JD",
+            creditCount = credits,
+            creditCountLabel = context.getString(R.string.people_creditCount, credits)
+        )
+        return PeopleState.Loaded(people = listOf(person), total = 1, hasMore = hasMore)
+    }
+
+    private fun showPeople(
+        state: PeopleState,
+        onRetry: () -> Unit = {},
+        onOpen: (String, String) -> Unit = { _, _ -> }
+    ) {
         composeRule.setContent {
             MarinerTheme {
                 PeopleScreen(
-                    state = PeopleUiState(
-                        state = PeopleState.Loaded(
-                            people = listOf(
-                                PeopleItemUi(
-                                    id = "p1",
-                                    name = "Jane Doe",
-                                    initials = "JD",
-                                    creditCount = 4,
-                                    creditCountLabel = context.getString(
-                                        R.string.people_creditCount,
-                                        4L
-                                    )
-                                )
-                            ),
-                            total = 1,
-                            hasMore = true
-                        )
-                    ),
+                    state = PeopleUiState(state),
                     onBack = {},
-                    onRetry = {},
+                    onRetry = onRetry,
                     onRefresh = {},
                     onLoadMore = {},
-                    onOpenPerson = { id, name -> opened = id to name }
+                    onOpenPerson = onOpen
                 )
             }
         }
+    }
+
+    @Test
+    fun `people list renders initials credit counts and opens person detail`() {
+        var opened: Pair<String, String>? = null
+        showPeople(
+            state = people(credits = 4, hasMore = true),
+            onOpen = { id, name -> opened = id to name }
+        )
         composeRule.onNodeWithText("Jane Doe").assertIsDisplayed().performClick()
         assertEquals("p1" to "Jane Doe", opened)
         composeRule.onNodeWithText(context.getString(R.string.people_creditCount, 4L))
@@ -77,20 +82,18 @@ class PeopleScreenTest {
     }
 
     @Test
-    fun `people error and empty states expose retry and explanation`() {
+    fun `empty people list explains why there are no results`() {
+        showPeople(PeopleState.Loaded())
+        composeRule.onNodeWithText(context.getString(R.string.people_emptyTitle))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.people_emptyMessage))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `people error exposes retry`() {
         var retries = 0
-        composeRule.setContent {
-            MarinerTheme {
-                PeopleScreen(
-                    state = PeopleUiState(state = PeopleState.Error("Offline")),
-                    onBack = {},
-                    onRetry = { retries += 1 },
-                    onRefresh = {},
-                    onLoadMore = {},
-                    onOpenPerson = { _, _ -> }
-                )
-            }
-        }
+        showPeople(PeopleState.Error("Offline"), onRetry = { retries += 1 })
         composeRule.onNodeWithText(context.getString(R.string.people_couldNotLoad))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).performClick()
@@ -214,34 +217,7 @@ class PeopleScreenTest {
     @Test
     @Config(qualifiers = "ar-w640dp-h360dp", fontScale = 1.5f)
     fun `arabic rtl landscape large font keeps people controls and first result reachable`() {
-        composeRule.setContent {
-            MarinerTheme {
-                PeopleScreen(
-                    state = PeopleUiState(
-                        state = PeopleState.Loaded(
-                            people = listOf(
-                                PeopleItemUi(
-                                    id = "p1",
-                                    name = "Jane Doe",
-                                    initials = "JD",
-                                    creditCount = 1,
-                                    creditCountLabel = context.getString(
-                                        R.string.people_creditCount,
-                                        1L
-                                    )
-                                )
-                            ),
-                            total = 1
-                        )
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onLoadMore = {},
-                    onOpenPerson = { _, _ -> }
-                )
-            }
-        }
+        showPeople(people())
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasText(context.getString(R.string.people_sortCredits)))
         composeRule.onNodeWithText(context.getString(R.string.people_sortCredits))
@@ -253,34 +229,7 @@ class PeopleScreenTest {
     @Test
     @Config(qualifiers = "ar-w600dp-h2200dp", fontScale = 1.3f)
     fun `arabic rtl large font keeps people list localized and reachable`() {
-        composeRule.setContent {
-            MarinerTheme {
-                PeopleScreen(
-                    state = PeopleUiState(
-                        state = PeopleState.Loaded(
-                            people = listOf(
-                                PeopleItemUi(
-                                    id = "p1",
-                                    name = "Jane Doe",
-                                    initials = "JD",
-                                    creditCount = 1,
-                                    creditCountLabel = context.getString(
-                                        R.string.people_creditCount,
-                                        1L
-                                    )
-                                )
-                            ),
-                            total = 1
-                        )
-                    ),
-                    onBack = {},
-                    onRetry = {},
-                    onRefresh = {},
-                    onLoadMore = {},
-                    onOpenPerson = { _, _ -> }
-                )
-            }
-        }
+        showPeople(people())
         composeRule.onNodeWithText(context.getString(R.string.people_title))
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(

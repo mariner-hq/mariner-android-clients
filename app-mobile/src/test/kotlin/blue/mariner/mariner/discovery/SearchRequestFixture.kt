@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.Person
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 
@@ -21,7 +22,7 @@ internal abstract class SearchRequestFixture {
 
     protected fun createViewModel(
         discovery: FakeDiscoveryGateway,
-        session: FakeSessionGateway = FakeSessionGateway()
+        session: SessionGateway = FakeSessionGateway()
     ): SearchViewModel = SearchViewModel(
         discoveryGateway = discovery,
         sessionGateway = session,
