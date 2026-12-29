@@ -11,7 +11,6 @@ import androidx.media3.ui.PlayerView
 import blue.mariner.mariner.core.playback.PlaybackMedia3Boundary
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * Production playback engine backed by Media3 ExoPlayer and PlayerView.
@@ -22,43 +21,48 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * view without recreating the screen.
  */
 class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
-    private val eventFlow = MutableSharedFlow<PlaybackEngineEvent>(extraBufferCapacity = 32)
-    override val events: Flow<PlaybackEngineEvent> = eventFlow
+    private val notifications = PlaybackEngineEvents()
+    override val events: Flow<PlaybackEngineEvent> = notifications.events
 
     private var player: ExoPlayer? = null
     private var surface: PlayerView? = null
     private var volume: Float = 1f
 
-    private val listener = object : Player.Listener {
+    private inner class Listener(private val source: ExoPlayer) : Player.Listener {
+        private fun send(event: PlaybackEngineEvent) {
+            if (source === player) notifications.send(event)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
-                Player.STATE_BUFFERING -> eventFlow.tryEmit(PlaybackEngineEvent.Buffering)
-                Player.STATE_READY -> eventFlow.tryEmit(PlaybackEngineEvent.Ready)
-                Player.STATE_ENDED -> eventFlow.tryEmit(PlaybackEngineEvent.Ended)
+                Player.STATE_BUFFERING -> send(PlaybackEngineEvent.Buffering)
+                Player.STATE_READY -> send(PlaybackEngineEvent.Ready)
+                Player.STATE_ENDED -> send(PlaybackEngineEvent.Ended)
                 else -> Unit
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
-                eventFlow.tryEmit(PlaybackEngineEvent.Playing)
-            } else if (player?.playbackState == Player.STATE_READY) {
-                eventFlow.tryEmit(PlaybackEngineEvent.Paused)
+                send(PlaybackEngineEvent.Playing)
+            } else if (source === player && source.playbackState == Player.STATE_READY) {
+                send(PlaybackEngineEvent.Paused)
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            eventFlow.tryEmit(playbackFailureFrom(error))
+            send(playbackFailureFrom(error))
         }
     }
+
+    private var listener: Listener? = null
 
     override fun prepare(
         request: PlaybackMediaRequest,
         startPositionMs: Long,
         playWhenReady: Boolean
     ) {
-        player?.removeListener(listener)
-        player?.release()
+        release()
         val created = if (PlaybackLocalMedia.isLocalFileRequest(request)) {
             PlaybackLocalMedia.createPlayer(
                 context = context,
@@ -74,11 +78,14 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
                 playWhenReady = playWhenReady
             )
         }
-        created.volume = volume
-        created.addListener(listener)
         player = created
+        val callbacks = Listener(created)
+        listener = callbacks
+        created.volume = volume
+        created.addListener(callbacks)
         surface?.player = created
-        emitCurrentState(created)
+        callbacks.onPlaybackStateChanged(created.playbackState)
+        if (player === created && created.isPlaying) callbacks.onIsPlayingChanged(true)
     }
 
     override fun play() {
@@ -125,6 +132,7 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
             useController = false
             player = this@Media3PlaybackEngine.player
         }
+        surface?.player = null
         surface = view
         return view
     }
@@ -139,21 +147,12 @@ class Media3PlaybackEngine(private val context: Context) : PlaybackEngine {
     }
 
     override fun release() {
-        player?.removeListener(listener)
-        player?.release()
+        val previous = player ?: return
         player = null
+        notifications.clear()
+        listener?.let(previous::removeListener)
+        listener = null
         surface?.player = null
-    }
-
-    private fun emitCurrentState(created: ExoPlayer) {
-        when (created.playbackState) {
-            Player.STATE_BUFFERING -> eventFlow.tryEmit(PlaybackEngineEvent.Buffering)
-            Player.STATE_READY -> eventFlow.tryEmit(PlaybackEngineEvent.Ready)
-            Player.STATE_ENDED -> eventFlow.tryEmit(PlaybackEngineEvent.Ended)
-            else -> Unit
-        }
-        if (created.isPlaying) {
-            eventFlow.tryEmit(PlaybackEngineEvent.Playing)
-        }
+        previous.release()
     }
 }

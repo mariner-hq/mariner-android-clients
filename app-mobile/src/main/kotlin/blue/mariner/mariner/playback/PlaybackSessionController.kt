@@ -331,6 +331,7 @@ internal class PlaybackSessionController(
             resumeMs = if (useResume) pending.positionMs else 0L,
             promptPositionMs = null
         )
+        lifecycle.setPlayIntent(updated.playWhenReady)
         attemptLauncher.launch(operation) { applyResolved(itemId, updated, operation) }
     }
 

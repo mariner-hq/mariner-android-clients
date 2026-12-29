@@ -627,6 +627,10 @@ that crosses the cap.
   delayed HLS start returns and verify which reader gets released.
   `PlaybackScreenFixture` hosts the Compose player, records actions and
   applies state transitions for controls, settings and extras tests.
+- Mobile engine tests exercise ExoPlayer and Activity lifecycle boundaries
+  under Robolectric, including surface replacement and a stop during source
+  resolution. Stalled collectors exercise overflow, terminal failure counts,
+  independent delivery and queue clearing on release.
 - Mobile HLS tests deliver a late reader after account replacement with the
   same server session ID. An immediate retry from a failure observer checks
   which reader gets deleted and when the replacement engine is released.

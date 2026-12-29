@@ -5,9 +5,11 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,87 @@ class PlaybackLifecycleTest {
     val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private suspend fun stopDuringResolution(
+        probeState: String,
+        verify: suspend (PlaybackViewModel, FakePlaybackGateway, FakePlaybackEngine) -> Unit
+    ) {
+        val gateway = hlsGateway(10.0)
+        val started = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        gateway.technicalInfoHandler = {
+            started.complete(Unit)
+            resume.await()
+            sampleTechnicalInfo(probeState = probeState)
+        }
+        val engine = FakePlaybackEngine()
+        val viewModel = mainDispatcherRule.readerViewModel(gateway, engine)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            viewModel.load("item-1", "Adaptive")
+            awaitCondition { started.isCompleted }
+            activity.pause().stop().start().resume()
+            resume.complete(Unit)
+            verify(viewModel, gateway, engine)
+        } finally {
+            viewModel.close()
+            activity.pause().stop().destroy()
+        }
+        if (gateway.startHlsRequests.isNotEmpty()) {
+            awaitCondition { gateway.endHlsRequests.size == 1 }
+        }
+    }
+
+    @Test
+    fun `stop and return during resolution parks hls until explicit play`() = runTest {
+        stopDuringResolution("pending") { viewModel, gateway, engine ->
+            awaitCondition {
+                viewModel.uiState.value.phase == PlaybackUiPhase.Ready ||
+                    gateway.startHlsRequests.isNotEmpty()
+            }
+            assertTrue(gateway.startHlsRequests.isEmpty())
+            assertTrue(engine.prepares.isEmpty())
+            assertFalse(viewModel.uiState.value.isPlaying)
+            assertEquals(10_000L, viewModel.uiState.value.positionMs)
+            viewModel.togglePlayPause()
+            awaitCondition { engine.prepares.size == 1 }
+            assertTrue(engine.prepares.single().playWhenReady)
+            assertEquals(10.0, gateway.startHlsRequests.single().startSeconds ?: -1.0, 0.0)
+        }
+    }
+
+    @Test
+    fun `stop and return during resolution prepares direct playback paused`() = runTest {
+        stopDuringResolution("ok") { viewModel, gateway, engine ->
+            viewModel.readyFirstSource(engine)
+            assertTrue(gateway.startHlsRequests.isEmpty())
+            assertFalse(engine.prepares.single().playWhenReady)
+            assertFalse(viewModel.uiState.value.isPlaying)
+            viewModel.togglePlayPause()
+            assertTrue(engine.playing)
+        }
+    }
+
+    @Test
+    fun `stopped activity ignores late play intent for retained direct source`() = runTest {
+        val engine = FakePlaybackEngine()
+        val viewModel = mainDispatcherRule.createPlaybackViewModel(context, engine = engine)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            viewModel.load("item-1", "Arrival")
+            viewModel.readyFirstSource(engine)
+            activity.pause().stop()
+            viewModel.togglePlayPause()
+            assertEquals(0, engine.playCalls)
+            assertFalse(engine.playing)
+            activity.start().resume()
+            viewModel.togglePlayPause()
+            assertEquals(1, engine.playCalls)
+        } finally {
+            viewModel.close()
+            activity.destroy()
+        }
+    }
 
     @Test
     fun `activity stop while subtitle management is on top pauses saves and ends hls`() = runTest {

@@ -20,7 +20,9 @@ sealed interface PlaybackEngineEvent {
     data class Failed(
         val unauthorized: Boolean = false,
         val statusCode: Int? = null,
-        val code: String? = null
+        val code: String? = null,
+        /** Additional failures with the same recovery action folded into this notification. */
+        val coalescedFailures: Long = 0L
     ) : PlaybackEngineEvent
 }
 

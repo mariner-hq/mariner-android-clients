@@ -5,10 +5,9 @@ import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 
 /** User transport, lifecycle and teardown intents for the playback controller. */
 internal fun PlaybackSessionController.togglePlayPause() {
-    if (closed || machine.phase != PlaybackPhase.Ready) return
+    if (closed || lifecycle.backgrounded || machine.phase != PlaybackPhase.Ready) return
     val parked = lifecycle.parked
     if (parked != null) {
-        if (lifecycle.backgrounded) return
         restartSource(parked.itemId, parked.positionMs, playWhenReady = true)
         return
     }

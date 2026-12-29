@@ -78,7 +78,7 @@ internal class PlaybackSessionResources(
     private var nextToken = 0L
     private val pendingReaders = LinkedHashMap<String, PendingReader>()
     private var activeReader: HlsReader? = null
-    private var playerActive = false
+    private var playerOwner: Any? = null
 
     fun newClientSessionId(): String = clientSessionIdProvider.newId()
 
@@ -101,8 +101,12 @@ internal class PlaybackSessionResources(
 
     fun releaseAttempt() {
         endActiveHlsBestEffort()
-        if (!playerActive) return
-        playerActive = false
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
+        if (playerOwner == null) return
+        playerOwner = null
         engine.release()
     }
 
@@ -181,7 +185,7 @@ internal class PlaybackSessionResources(
         synchronized(lock) { pendingReaders.clear() }
     }
 
-    fun isPlayerActive(): Boolean = playerActive
+    fun isPlayerActive(): Boolean = playerOwner != null
 
     fun prepareEngine(
         request: PlaybackMediaRequest,
@@ -189,12 +193,14 @@ internal class PlaybackSessionResources(
         playWhenReady: Boolean,
         volume: Float = 1f
     ) {
-        playerActive = true
+        // A synchronous engine callback can release this player and prepare another.
+        val owner = Any()
+        playerOwner = owner
         try {
             engine.prepare(request, startPositionMs, playWhenReady)
-            engine.setVolume(volume.coerceIn(0f, 1f))
+            if (playerOwner === owner) engine.setVolume(volume.coerceIn(0f, 1f))
         } catch (error: RuntimeException) {
-            playerActive = false
+            if (playerOwner === owner) releasePlayer()
             throw error
         }
     }

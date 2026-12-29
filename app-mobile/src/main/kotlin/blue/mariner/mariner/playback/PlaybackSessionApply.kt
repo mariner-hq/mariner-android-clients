@@ -10,7 +10,6 @@ internal suspend fun PlaybackSessionController.prepareResolved(
 ) {
     val owner = playbackSourceOwner(resolved.plan.mode, localPlayback)
     lifecycle.useSource(owner)
-    lifecycle.setPlayIntent(resolved.playWhenReady && !lifecycle.backgrounded)
     val extrasOperation = extrasEpoch
     val isExtrasCurrent = {
         extrasOperation == extrasEpoch && currentItemId == itemId && !closed
@@ -30,7 +29,9 @@ internal suspend fun PlaybackSessionController.prepareResolved(
     }
     val burnInTrackId = subtitleRenderer.prepare(itemId, subtitlePlan, isExtrasCurrent)
     if (!isCurrent()) return
-    if (owner == PlaybackSourceOwner.SoloHls && lifecycle.backgrounded) {
+    // A stop clears autoplay even if the Activity returns before resolution completes.
+    val interrupted = resolved.playWhenReady && !lifecycle.playIntent
+    if (owner == PlaybackSourceOwner.SoloHls && (lifecycle.backgrounded || interrupted)) {
         parkHls(resolved.resumeMs, currentDurationMs())
         return
     }
@@ -40,7 +41,7 @@ internal suspend fun PlaybackSessionController.prepareResolved(
             startPositionMs = resolved.resumeMs,
             resolved = resolved,
             isCurrent = isCurrent,
-            playWhenReady = { resolved.playWhenReady && !lifecycle.backgrounded },
+            playWhenReady = shouldPlay,
             volume = preferences.volumeFraction,
             publish = { publishState() }
         )
