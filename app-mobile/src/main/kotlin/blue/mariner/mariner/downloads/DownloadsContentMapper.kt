@@ -24,7 +24,7 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         val bytesLabel = bytes?.let {
             Formatter.formatFileSize(context, it)
         }
-        val expiresAt = entity.expiresAt?.takeIf { it > 0L }
+        val expiresAt = entity.expiresAt?.takeIf { it > 0L && it != Long.MAX_VALUE }
         val expiresLabel = expiresAt?.let {
             DateFormat.getDateTimeInstance(
                 DateFormat.MEDIUM,
