@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.discovery.DetailLayoutMetrics as Metrics
 
 /** Artwork-first season hero with parent show eyebrow and clear metadata. */
@@ -23,7 +24,8 @@ internal fun SeasonDetailHero(
     val separator = stringResource(R.string.common_listSeparator)
     val heroMetadata = buildList {
         detail.seasonNumber?.let {
-            add(stringResource(R.string.detail_seasonNumber, it))
+            val label = stringResource(R.string.detail_seasonNumber, it)
+            if (label != displayTitle) add(label)
         }
         detail.year?.let { add(it.toString()) }
         if (episodeCount > 0L) {
@@ -32,7 +34,7 @@ internal fun SeasonDetailHero(
     }.joinToString(separator).ifEmpty {
         Metrics.heroMetadataLine(
             rows = detail.metadata,
-            showRatingText = true,
+            showRatingText = LocalMarinerThemeSnapshot.current.capabilities.showRatingText,
             separator = separator
         )
     }

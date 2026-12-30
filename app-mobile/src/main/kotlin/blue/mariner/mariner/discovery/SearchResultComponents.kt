@@ -1,12 +1,11 @@
 package blue.mariner.mariner.discovery
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -56,26 +55,13 @@ internal fun SearchPeopleOnlyNotice(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = MarinerSpacing.md,
-                    end = MarinerSpacing.xs,
-                    top = MarinerSpacing.sm,
-                    bottom = MarinerSpacing.sm
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(MarinerSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             Column(
-                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
             ) {
                 Text(
@@ -88,7 +74,7 @@ internal fun SearchPeopleOnlyNotice(
                 )
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
@@ -114,7 +100,7 @@ internal fun SearchSuggestionButton(suggestion: String, onSuggestionClick: (Stri
             horizontal = MarinerSpacing.sm,
             vertical = MarinerSpacing.xs
         ),
-        colors = ButtonDefaults.textButtonColors(contentColor = MarinerPalette.PortLight)
+        colors = ButtonDefaults.textButtonColors(contentColor = MarinerPalette.PortLightForeground)
     ) {
         Text(
             text = stringResource(R.string.search_suggestion, suggestion),
@@ -133,7 +119,6 @@ internal fun SearchMediaCard(
     compact: Boolean = false
 ) {
     val title = entry.title.ifBlank { stringResource(R.string.detail_untitled) }
-    val separator = stringResource(R.string.common_listSeparator)
     val kindLabel = stringResource(
         if (entry.kind == DiscoveryEntryKind.Show) {
             R.string.search_kindTv
@@ -141,9 +126,7 @@ internal fun SearchMediaCard(
             R.string.search_kindMovie
         }
     )
-    val metadata = listOfNotNull(entry.subtitle, entry.metadata)
-        .joinToString(separator)
-        .takeIf { it.isNotEmpty() }
+    val metadata = entryMetadata(entry)
     val posterPath = entry.posterPath?.trim()?.takeIf(String::isNotEmpty)
     val backdropPath = entry.backdropPath?.trim()?.takeIf(String::isNotEmpty)
     val artworkPath = posterPath ?: backdropPath ?: entry.artworkPath
@@ -174,43 +157,19 @@ internal fun SearchMediaCard(
             onClick = onClick
         )
         .semantics(mergeDescendants = true) {}
-    if (compact) {
+    if (compact || horizontal) {
         Row(
             modifier = cardModifier,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top
         ) {
+            val width = MarinerSpacing.minTouchTarget * if (compact) 1f else 1.5f
             SearchArtwork(
                 path = artworkPath,
                 description = artworkDescription,
                 rendition = rendition,
                 modifier = Modifier
-                    .width(MarinerSpacing.minTouchTarget)
-                    .aspectRatio(2f / 3f)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                SearchCardCopy(
-                    kindLabel = kindLabel,
-                    title = title,
-                    metadata = metadata
-                )
-            }
-        }
-    } else if (horizontal) {
-        Row(
-            modifier = cardModifier,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.Top
-        ) {
-            SearchArtwork(
-                path = artworkPath,
-                description = artworkDescription,
-                rendition = rendition,
-                modifier = Modifier
-                    .width(MarinerSpacing.minTouchTarget * 2.5f)
+                    .width(width)
                     .aspectRatio(2f / 3f)
             )
             Column(
@@ -256,45 +215,40 @@ private fun SearchArtwork(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.MaritimeInner
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MarinerPalette.MaritimeInner)
-        ) {
-            MarinerRemoteImage(
-                path = path,
-                contentDescription = description,
-                rendition = rendition,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        MarinerRemoteImage(
+            path = path,
+            contentDescription = description,
+            rendition = rendition,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchCardCopy(kindLabel: String, title: String, metadata: String?) {
-    Text(
-        text = kindLabel,
-        style = MaterialTheme.typography.labelMedium,
-        color = MarinerPalette.PortLight
-    )
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
         color = MarinerPalette.OnSurface
     )
-    metadata?.let { text ->
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
+            text = kindLabel,
+            style = MaterialTheme.typography.labelLarge,
             color = MarinerPalette.OnSurfaceVariant
         )
+        metadata?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
     }
 }
 
@@ -325,11 +279,7 @@ internal fun SearchPersonRow(
             .then(clickModifier)
             .semantics(mergeDescendants = true) {},
         shape = shape,
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Row(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -352,7 +302,7 @@ internal fun SearchPersonRow(
                 person.subtitle?.takeIf(String::isNotBlank)?.let { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -389,7 +339,7 @@ internal fun SearchFooter(result: SearchResultState.Success, onLoadMore: () -> U
             )
             else -> Text(
                 text = stringResource(R.string.search_endOfResults),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -413,16 +363,6 @@ internal fun SearchMessageState(
         ),
         content = content
     )
-}
-
-@Composable
-internal fun SearchDiscoveryState(modifier: Modifier = Modifier) {
-    SearchMessageState(modifier = modifier) {
-        MarinerMessage(
-            title = stringResource(R.string.search_initialTitle),
-            message = stringResource(R.string.search_initialMessage)
-        )
-    }
 }
 
 @Composable

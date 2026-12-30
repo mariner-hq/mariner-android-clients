@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.offsetPage
 import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.discovery.DetailRequests.Action
@@ -97,7 +98,7 @@ class SeasonDetailViewModel @Inject constructor(
         ) { page ->
             val paging = page.offsetPage(offset)
             val previous = if (append) loaded.episodes else emptyList()
-            val incoming = page.items.map(contentMapper::episode)
+            val incoming = page.items.map(contentMapper::seasonEpisode)
             requests.state.value = SeasonDetailUiState(
                 idle.copy(
                     episodes = episodePages.append(previous, incoming),
@@ -112,4 +113,11 @@ class SeasonDetailViewModel @Inject constructor(
     private companion object {
         const val PAGE_SIZE = 24
     }
+}
+
+private fun DiscoveryContentMapper.seasonEpisode(item: MediaItem): EpisodeUi {
+    val row = episode(item)
+    val position = item.positionSeconds?.takeIf { it.isFinite() && it > 0 } ?: return row
+    val duration = item.durationSeconds?.takeIf { it.isFinite() && it > 0 } ?: return row
+    return row.copy(watchProgress = (position / duration).coerceAtMost(1.0).toFloat())
 }

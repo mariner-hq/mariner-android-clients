@@ -1,7 +1,6 @@
 package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,11 +109,9 @@ private fun SeasonCard(
         .fillMaxWidth()
         .heightIn(min = MarinerSpacing.minTouchTarget)
         .clip(shape)
-        .background(MarinerPalette.SurfaceContainerLow)
-        .border(width = MarinerSpacing.xs / 2, color = MarinerPalette.OutlineVariant, shape = shape)
         .clickable(role = Role.Button, onClick = onClick)
         .semantics(mergeDescendants = true) {}
-        .padding(if (compact) MarinerSpacing.sm else MarinerSpacing.md)
+        .padding(vertical = MarinerSpacing.xs)
         .testTag("show-detail-season")
     if (largeText) {
         Column(
@@ -167,8 +164,8 @@ private fun SeasonText(
         season.subtitle?.trim()?.takeIf(String::isNotEmpty)?.let { subtitle ->
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.TextMuted
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
             )
         }
         season.overview?.trim()?.takeIf(String::isNotEmpty)?.let { overview ->
@@ -179,7 +176,7 @@ private fun SeasonText(
             }
             Text(
                 text = overview,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis

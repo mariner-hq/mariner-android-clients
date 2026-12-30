@@ -40,6 +40,50 @@ class BrowseScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `phone labels open filters and sort and closing sort leaves query unchanged`() {
+        var filters = 0
+        var sorts = 0
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreen(
+                    state = BrowseUiState(
+                        libraryTitle = "Cinema",
+                        state = BrowseState.Loaded(
+                            entries = populatedEntries(3),
+                            total = 3,
+                            nextOffset = 3,
+                            hasMore = false
+                        )
+                    ),
+                    onBack = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onOpenItem = {},
+                    onOpenShow = {},
+                    onOpenFilters = { filters++ },
+                    onApplySort = { sorts++ }
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.browse_filters))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, filters)
+        composeRule.onNodeWithText(context.getString(R.string.browse_sort))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.browse_sortAddTiebreaker))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.common_close)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.browse_apply)).assertDoesNotExist()
+        assertEquals(0, sorts)
+    }
+
+    @Test
     fun `loading state exposes accessible progress and library title`() {
         composeRule.setContent {
             MarinerTheme {

@@ -27,6 +27,29 @@ class SeasonDetailViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun `episode progress uses only positive finite timing from the existing page`() = runTest {
+        val discovery = FakeDiscoveryGateway()
+        discovery.seasonHandler = { sampleSeasonDetail(it) }
+        val episodes = listOf(
+            sampleEpisode("a", 1).copy(positionSeconds = 15.0, durationSeconds = 60.0),
+            sampleEpisode("b", 2).copy(positionSeconds = 75.0, durationSeconds = 60.0),
+            sampleEpisode("c", 3).copy(positionSeconds = 0.0, durationSeconds = 60.0),
+            sampleEpisode("d", 4).copy(positionSeconds = Double.NaN, durationSeconds = 60.0),
+            sampleEpisode("e", 5).copy(positionSeconds = 15.0, durationSeconds = 0.0),
+            sampleEpisode("f", 6).copy(positionSeconds = 15.0, durationSeconds = null)
+        )
+        discovery.seasonItemsHandler = { _, _, _ ->
+            PaginatedMediaItems(items = episodes, total = episodes.size.toLong())
+        }
+        val viewModel = createViewModel(discovery)
+        viewModel.load("season-1")
+        val loaded = viewModel.uiState.awaitState { it.state is SeasonDetailState.Loaded }
+        val rows = (loaded.state as SeasonDetailState.Loaded).episodes
+        assertEquals(listOf(0.25f, 1f, null, null, null, null), rows.map { it.watchProgress })
+        assertEquals(Triple("season-1", 0, 24), discovery.seasonItemRequests.single())
+    }
+
+    @Test
     fun `loads season detail and first episode page`() = runTest {
         val discovery = FakeDiscoveryGateway()
         discovery.seasonHandler = { sampleSeasonDetail(it) }

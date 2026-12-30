@@ -182,20 +182,14 @@ private fun ItemDetailLoaded(
                     }
                 }
             }
-            item(key = "item-detail-metadata") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailMetadataSection(
-                        title = stringResource(R.string.detail_details),
-                        rows = detail.metadata
-                    )
-                }
-            }
-            item(key = "item-detail-genres") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailGenresSection(
-                        title = stringResource(R.string.detail_genres),
-                        genres = detail.genres
-                    )
+            if (detail.genres.isNotEmpty()) {
+                item(key = "item-detail-genres") {
+                    DetailSectionContainer(viewportWidth = viewportWidth) {
+                        DetailGenresSection(
+                            title = stringResource(R.string.detail_genres),
+                            genres = detail.genres
+                        )
+                    }
                 }
             }
             item(key = "item-detail-cast") {
@@ -228,6 +222,16 @@ private fun ItemDetailLoaded(
                         title = stringResource(R.string.detail_trailers),
                         trailers = detail.trailers
                     )
+                }
+            }
+            if (detail.metadata.isNotEmpty()) {
+                item(key = "item-detail-metadata") {
+                    DetailSectionContainer(viewportWidth = viewportWidth) {
+                        DetailMetadataSection(
+                            title = stringResource(R.string.detail_details),
+                            rows = detail.metadata
+                        )
+                    }
                 }
             }
         }

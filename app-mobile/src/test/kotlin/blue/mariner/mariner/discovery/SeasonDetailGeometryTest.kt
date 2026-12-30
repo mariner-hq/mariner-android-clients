@@ -26,6 +26,27 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class SeasonDetailGeometryTest : DetailVisualFixture() {
     @Test
+    @Config(qualifiers = "en-w360dp-h800dp")
+    fun `numbered season avoids duplicate label and synopsis uses full row below art`() {
+        val first = sampleEpisodes().first().copy(watchProgress = 0.42f)
+        setSeasonDetail(fontScale = 1f, title = "Season 1", episodes = listOf(first))
+        composeRule.onNodeWithText("Season 1").assertIsDisplayed()
+        composeRule.onNodeWithText("2020, Episodes: 1").assertIsDisplayed()
+        composeRule.onNodeWithText("2020, 42% watched").assertIsDisplayed()
+        val art = composeRule.onAllNodesWithTag(
+            "season-detail-episode-artwork",
+            useUnmergedTree = true
+        )[0].visibleBounds()
+        val summary = composeRule.onNodeWithText(
+            requireNotNull(first.subtitle),
+            useUnmergedTree = true
+        ).visibleBounds()
+        assertTrue(summary.top >= art.bottom)
+        assertEquals(art.left, summary.left, 1f)
+        assertTrue(summary.width > rootBounds().width * 0.8f)
+    }
+
+    @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `portrait hero shows series identity metadata overview and episode imagery`() {
         val opened = mutableListOf<String>()

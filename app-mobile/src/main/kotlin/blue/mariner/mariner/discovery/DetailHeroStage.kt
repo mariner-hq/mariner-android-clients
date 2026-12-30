@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -54,9 +57,6 @@ internal object DetailLayoutMetrics {
     private const val REGULAR_OVERLAP_FRACTION = 0.38f
     private const val SIDE_BY_SIDE_IDENTITY_WEIGHT = 0.46f
     private const val SIDE_BY_SIDE_ACTIONS_WEIGHT = 0.54f
-
-    val identityWeight: Float = SIDE_BY_SIDE_IDENTITY_WEIGHT
-    val actionsWeight: Float = SIDE_BY_SIDE_ACTIONS_WEIGHT
 
     fun isCompactHeight(viewportHeight: Dp): Boolean = viewportHeight < compactHeightThreshold
 
@@ -95,7 +95,7 @@ internal object DetailLayoutMetrics {
         return (viewportHeight * SHORT_BACKDROP_FRACTION).coerceIn(minimum, maximum)
     }
 
-    fun compactContentTop(): Dp = MarinerSpacing.minTouchTarget * 1.5f + MarinerSpacing.sm
+    fun compactContentTop(): Dp = MarinerSpacing.minTouchTarget * 1.5f + MarinerSpacing.lg
 
     fun backdropOverlap(backdropHeight: Dp, viewportHeight: Dp): Dp = backdropHeight *
         if (isCompactHeight(viewportHeight)) {
@@ -142,9 +142,6 @@ internal object DetailLayoutMetrics {
         else -> 2
     }
 
-    fun actionAreaWidth(innerWidth: Dp, sideBySide: Boolean): Dp =
-        if (sideBySide) innerWidth * SIDE_BY_SIDE_ACTIONS_WEIGHT else innerWidth
-
     fun heroMetadataLine(
         rows: List<DetailMetadataUi>,
         showRatingText: Boolean,
@@ -187,6 +184,10 @@ internal fun DetailHeroStage(
         (backdropHeight - overlap).coerceAtLeast(0.dp)
     }
     val horizontalPadding = DetailLayoutMetrics.horizontalPadding(viewportWidth)
+    val safeTop = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    val statusFraction = (safeTop / backdropHeight).coerceIn(0.01f, 0.2f)
+    val belowBack = safeTop + MarinerSpacing.minTouchTarget + MarinerSpacing.lg
+    val clear = MarinerPalette.Background.copy(alpha = 0f)
     val cleanBackdrop = backdropPath?.trim()?.takeIf(String::isNotEmpty)
     Box(
         modifier = modifier
@@ -211,13 +212,12 @@ internal fun DetailHeroStage(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to MarinerPalette.OverlayScrim,
-                                0.12f to MarinerPalette.OverlayScrim.copy(alpha = 0.30f),
-                                0.24f to MarinerPalette.Background.copy(alpha = 0f),
-                                0.44f to MarinerPalette.Background.copy(alpha = 0f),
-                                0.60f to MarinerPalette.Background.copy(alpha = 0.76f),
-                                0.74f to MarinerPalette.Background.copy(alpha = 0.94f),
-                                0.88f to MarinerPalette.Background,
+                                0f to MarinerPalette.Background.copy(alpha = 0.94f),
+                                statusFraction to MarinerPalette.Background.copy(alpha = 0.76f),
+                                statusFraction + 0.14f to clear,
+                                0.40f to clear,
+                                0.56f to MarinerPalette.Background.copy(alpha = 0.84f),
+                                0.72f to MarinerPalette.Background.copy(alpha = 0.97f),
                                 1f to MarinerPalette.Background
                             )
                         )
@@ -232,7 +232,7 @@ internal fun DetailHeroStage(
                 .padding(
                     start = horizontalPadding,
                     end = horizontalPadding,
-                    top = contentTop,
+                    top = maxOf(contentTop, belowBack),
                     bottom = if (compact) MarinerSpacing.xs else MarinerSpacing.sm
                 )
                 .testTag("$testTagPrefix-content"),
@@ -264,17 +264,19 @@ internal fun DetailHeroLayout(
             fontScale = fontScale
         )
     val stackedIdentity = DetailLayoutMetrics.stacksIdentity(fontScale)
-    val actionColumns = DetailLayoutMetrics.actionColumns(
-        availableWidth = DetailLayoutMetrics.actionAreaWidth(innerWidth, sideBySide),
-        fontScale = fontScale
-    )
-    val actionContent = actions
     val itemSpacing = if (compact) MarinerSpacing.md else MarinerSpacing.lg
+    val actionWidth = if (sideBySide) {
+        (innerWidth - itemSpacing) * DetailLayoutMetrics.actionsWeightFor(compact)
+    } else {
+        innerWidth
+    }
+    val actionColumns = DetailLayoutMetrics.actionColumns(actionWidth, fontScale)
+    val actionContent = actions
     if (sideBySide) {
         Row(
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(DetailLayoutMetrics.identityWeightFor(compact))) {
                 identity(true, stackedIdentity)
@@ -319,7 +321,7 @@ internal fun DetailHeroIdentity(
     val posterWidth = DetailLayoutMetrics.posterWidth(
         viewportWidth = viewportWidth,
         compactSideBySide = sideBySide,
-        compact = compact
+        compact = compact || stacked
     )
     val posterHeight = posterWidth * 1.5f
     val noPosterDescription = stringResource(R.string.home_noPosterDescription)
@@ -336,7 +338,8 @@ internal fun DetailHeroIdentity(
         MarinerImageRendition.Card
     }
     val titleStyle = when {
-        compact -> MaterialTheme.typography.headlineMedium
+        compact || (sideBySide && viewportWidth < MarinerSpacing.navigationRailMinWidth) ->
+            MaterialTheme.typography.headlineMedium
         viewportWidth >= MarinerSpacing.navigationRailMinWidth && !sideBySide ->
             MaterialTheme.typography.displayLarge
         else -> MaterialTheme.typography.headlineLarge
@@ -366,8 +369,8 @@ internal fun DetailHeroIdentity(
             eyebrow?.trim()?.takeIf(String::isNotEmpty)?.let { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.Accent
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
             }
             Text(
@@ -402,7 +405,7 @@ internal fun DetailHeroIdentity(
         Row(
             modifier = modifier,
             horizontalArrangement = Arrangement.spacedBy(identitySpacing),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = if (sideBySide) Alignment.CenterVertically else Alignment.Bottom
         ) {
             poster()
             titleContent(Modifier.weight(1f))

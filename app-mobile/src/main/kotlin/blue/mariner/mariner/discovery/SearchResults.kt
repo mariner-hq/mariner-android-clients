@@ -1,14 +1,12 @@
 package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -87,7 +85,10 @@ internal fun SearchResultsGrid(
         val fontScale = LocalDensity.current.fontScale
         val horizontalPadding = SearchLayoutMetrics.horizontalPadding(maxWidth)
         val gap = SearchLayoutMetrics.gridGap(maxWidth)
-        val columns = if (compact) {
+        // A poster plus its caption can exceed the remaining height on short phones.
+        val shortPhone = maxWidth < MarinerSpacing.navigationRailMinWidth &&
+            maxHeight < MarinerSpacing.minTouchTarget * 8
+        val columns = if (compact || shortPhone) {
             1
         } else {
             SearchLayoutMetrics.mediaColumns(
@@ -97,7 +98,7 @@ internal fun SearchResultsGrid(
                 fontScale = fontScale
             )
         }
-        val accessibleCards = SearchLayoutMetrics.usesAccessibleLayout(fontScale)
+        val horizontal = shortPhone || SearchLayoutMetrics.usesAccessibleLayout(fontScale)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = listState,
@@ -121,6 +122,7 @@ internal fun SearchResultsGrid(
             ) {
                 SearchResultsHeader(
                     presentation = presentation,
+                    compact = compact,
                     onSuggestionClick = onSuggestionClick
                 )
             }
@@ -146,22 +148,6 @@ internal fun SearchResultsGrid(
                 }
             }
             if (presentation.items.isNotEmpty()) {
-                if (!compact) {
-                    item(
-                        key = "search-media-heading",
-                        span = { GridItemSpan(maxLineSpan) }
-                    ) {
-                        val heading = when (scope) {
-                            SearchScope.Movies -> stringResource(R.string.search_scopeMovies)
-                            SearchScope.Tv -> stringResource(R.string.search_scopeTv)
-                            else -> stringResource(R.string.search_items)
-                        }
-                        MarinerSectionHeader(
-                            title = heading,
-                            modifier = Modifier.testTag("search-media-heading")
-                        )
-                    }
-                }
                 itemsIndexed(
                     items = presentation.items,
                     key = { index, item -> "${item.dedupeKey}-$index" },
@@ -173,7 +159,7 @@ internal fun SearchResultsGrid(
                         entry = item,
                         onOpenItem = onOpenItem,
                         onOpenShow = onOpenShow,
-                        horizontal = !compact && accessibleCards,
+                        horizontal = horizontal,
                         compact = compact
                     )
                 }
@@ -225,6 +211,7 @@ internal fun SearchResultsGrid(
 @Composable
 private fun SearchResultsHeader(
     presentation: SearchPresentation.Results,
+    compact: Boolean,
     onSuggestionClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -235,22 +222,28 @@ private fun SearchResultsHeader(
     }
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
-        Box(
-            modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MarinerPalette.OnSurfaceVariant,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                }
+        if (!compact && presentation.items.isNotEmpty()) {
+            MarinerSectionHeader(
+                title = when (presentation.scope) {
+                    SearchScope.Movies, SearchScope.Tv -> searchScopeLabel(presentation.scope)
+                    else -> stringResource(R.string.search_items)
+                },
+                modifier = Modifier.align(
+                    Alignment.CenterVertically
+                ).testTag("search-media-heading")
             )
         }
+        Text(
+            text = countText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MarinerPalette.OnSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterVertically).semantics {
+                liveRegion = LiveRegionMode.Polite
+            }
+        )
         presentation.result.suggestion?.let { suggestion ->
             SearchSuggestionButton(
                 suggestion = suggestion,

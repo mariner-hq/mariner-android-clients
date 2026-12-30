@@ -1,9 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,8 +33,6 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-private val EntryArtworkEdgeWidth = MarinerSpacing.xs / 4f
-
 /** Artwork frame with the shared scoped remote loader and Port Light fallback. */
 @Composable
 internal fun EntryArtwork(
@@ -63,13 +59,6 @@ internal fun EntryArtwork(
             .aspectRatio(aspectRatio)
             .clip(shape)
             .background(MarinerPalette.MaritimeInner)
-            .border(
-                BorderStroke(
-                    width = EntryArtworkEdgeWidth,
-                    color = MarinerPalette.OnSurface.copy(alpha = 0.10f)
-                ),
-                shape
-            )
             .testTag("browse-entry-artwork")
     ) {
         MarinerRemoteImage(
@@ -151,7 +140,7 @@ internal fun DiscoveryMediaRow(
             metadata?.let { text ->
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.TextMuted
                 )
             }

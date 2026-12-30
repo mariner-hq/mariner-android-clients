@@ -184,6 +184,27 @@ internal class SeasonDetailPreviewTest :
         }
     }
 
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp")
+    fun `renders progress beside episode metadata`() {
+        val requested = configureArtwork()
+        val loaded = populatedSeason().state as SeasonDetailState.Loaded
+        val episodes = loaded.episodes.mapIndexed { index, episode ->
+            if (index == 0) episode.copy(watchProgress = 0.42f) else episode
+        }
+        setSeason(SeasonDetailUiState(loaded.copy(episodes = episodes)), fontScale = 1f)
+        waitForHero(requested)
+        waitForEpisodes(
+            requested,
+            listOf(
+                "/preview/backdrop-harbor.png",
+                "/preview/backdrop-city.png",
+                "/preview/backdrop-alpine.png"
+            )
+        )
+        capturePreview("season_detail_phone_progress.png")
+    }
+
     private fun setSeason(state: SeasonDetailUiState, fontScale: Float, rtl: Boolean = false) {
         preview(fontScale, rtl) {
             SeasonContent(state)

@@ -1,10 +1,13 @@
 package blue.mariner.mariner.discovery
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import blue.mariner.mariner.core.design.MarinerImageRendition
+import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.navigation.DiscoveryDestination
+import blue.mariner.mariner.navigation.productionLightTheme
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +21,18 @@ internal class ItemDetailPreviewTest :
         "item-detail-preview",
         detailStack(DiscoveryDestination.ItemDetail("item-1"))
     ) {
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `compact server light theme keeps back and play visible`() {
+        MarinerThemeRuntime.apply(productionLightTheme(), cache = false)
+        val requested = configureArtwork()
+        setDetail(populatedDetail(), fontScale = 1f)
+        waitForRequestedArtwork(requested)
+        composeRule.onNodeWithTag("item-detail-back").assertIsDisplayed()
+        composeRule.onNodeWithTag("item-detail-play").assertIsDisplayed()
+        capturePreview("item_detail_phone_light_compact.png")
+    }
+
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders portrait movie detail with backdrop poster actions and overview`() {

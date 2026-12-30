@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -76,6 +77,40 @@ class SearchScreenTest {
         hasText(context.getString(R.string.search_submit)) and hasClickAction()
 
     @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp", fontScale = 2f)
+    fun `idle shortcuts are reachable at double text and disappear on editing`() {
+        val opened = mutableListOf<Int>()
+        var state by mutableStateOf(SearchUiState())
+        setSearch {
+            TestSearch(
+                state = state,
+                onQueryChange = { state = state.copy(query = it) },
+                onOpenGenres = { opened += R.string.home_openGenres },
+                onOpenPeople = { opened += R.string.home_openPeople },
+                onOpenCollections = { opened += R.string.home_openCollections }
+            )
+        }
+        val labels = listOf(
+            R.string.home_openGenres,
+            R.string.home_openPeople,
+            R.string.home_openCollections
+        )
+        labels.forEach { label ->
+            composeRule.onNodeWithContentDescription(context.getString(label), substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+                .performClick()
+        }
+        assertEquals(labels, opened)
+        composeRule.onNode(hasSetTextAction()).performTextInput("a")
+        labels.forEach { label ->
+            composeRule.onNodeWithContentDescription(context.getString(label), substring = true)
+                .assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun `idle search renders discovery field scopes and explicit submit paths`() {
         var state by mutableStateOf(SearchUiState())
         var submits = 0
@@ -93,6 +128,12 @@ class SearchScreenTest {
         }
 
         composeRule.onNode(titleMatcher()).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openGenres))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openPeople))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.home_openCollections))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.search_initialTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.search_initialMessage))

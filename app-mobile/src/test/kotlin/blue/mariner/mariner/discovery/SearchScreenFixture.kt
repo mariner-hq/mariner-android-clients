@@ -15,6 +15,9 @@ internal fun SearchLibraryShellFixture.renderSearchTab(
     imeDp: Int = 0,
     onOpenItem: (String) -> Unit = {},
     onOpenPerson: ((String, String) -> Unit)? = null,
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null,
     onScopeChange: (SearchScope) -> Unit = {}
 ) {
     setTab(PrimaryDestination.Search, rtl, fontScale, imeDp) {
@@ -23,6 +26,9 @@ internal fun SearchLibraryShellFixture.renderSearchTab(
             onBack = null,
             onOpenItem = onOpenItem,
             onOpenPerson = onOpenPerson,
+            onOpenGenres = onOpenGenres,
+            onOpenPeople = onOpenPeople,
+            onOpenCollections = onOpenCollections,
             onScopeChange = onScopeChange
         )
     }
@@ -40,6 +46,9 @@ internal fun TestSearch(
     onOpenItem: (String) -> Unit = {},
     onOpenShow: (String) -> Unit = {},
     onOpenPerson: ((String, String) -> Unit)? = null,
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null,
     onScopeChange: (SearchScope) -> Unit = {},
     onClearQuery: () -> Unit = {}
 ) {
@@ -54,6 +63,9 @@ internal fun TestSearch(
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
         onOpenPerson = onOpenPerson,
+        onOpenGenres = onOpenGenres,
+        onOpenPeople = onOpenPeople,
+        onOpenCollections = onOpenCollections,
         onScopeChange = onScopeChange,
         onClearQuery = onClearQuery
     )

@@ -3,11 +3,16 @@ package blue.mariner.mariner.discovery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,15 +22,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerBackButton
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconButton
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
@@ -72,7 +82,8 @@ internal fun BrowseHeader(
                 vertical = MarinerSpacing.xs
             )
     ) {
-        val singleRow = BrowseLayoutMetrics.usesSingleRowHeader(maxWidth, fontScale)
+        val headerWidth = maxWidth
+        val singleRow = BrowseLayoutMetrics.usesSingleRowHeader(headerWidth, fontScale)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -91,6 +102,7 @@ internal fun BrowseHeader(
                         modifier = Modifier.weight(1f)
                     )
                     BrowseHeaderActions(
+                        availableWidth = headerWidth - MarinerSpacing.minTouchTarget * 4,
                         isRefreshing = isRefreshing,
                         onRefresh = onRefresh,
                         refreshDescription = refreshDescription,
@@ -117,10 +129,12 @@ internal fun BrowseHeader(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BrowseHeaderActions(
+                        availableWidth = headerWidth,
+                        modifier = Modifier.fillMaxWidth(),
                         isRefreshing = isRefreshing,
                         onRefresh = onRefresh,
                         refreshDescription = refreshDescription,
@@ -176,13 +190,13 @@ private fun BrowseHeaderTitle(
             if (typeLabel.isNotBlank()) {
                 Text(
                     text = typeLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.TextMuted
                 )
                 if (separator.isNotBlank()) {
                     Text(
                         text = separator,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted,
                         modifier = Modifier.clearAndSetSemantics {}
                     )
@@ -190,7 +204,7 @@ private fun BrowseHeaderTitle(
             }
             Text(
                 text = countLabel,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.TextMuted,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
@@ -200,6 +214,7 @@ private fun BrowseHeaderTitle(
 
 @Composable
 private fun BrowseHeaderActions(
+    availableWidth: Dp,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     refreshDescription: String,
@@ -207,10 +222,35 @@ private fun BrowseHeaderActions(
     sortSummary: String,
     onOpenFilters: () -> Unit,
     onOpenSort: () -> Unit,
-    onLayoutChange: (DiscoveryLayout) -> Unit
+    onLayoutChange: (DiscoveryLayout) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val count = query.filter.appliedCount
+    val filters = if (count > 0) {
+        stringResource(R.string.browse_filtersWithCount, count)
+    } else {
+        stringResource(R.string.browse_filters)
+    }
+    val sort = stringResource(R.string.browse_sort)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    // Reserve refresh, both layout choices and the three gaps before adding labels.
+    val sortActive = query.sort.isNonDefault()
+    val indicator = if (sortActive) MarinerSpacing.lg else 0.dp
+    val room = availableWidth - MarinerSpacing.minTouchTarget * 3 -
+        MarinerSpacing.xs * 3 - indicator
+    val required = with(LocalDensity.current) {
+        listOf(filters, sort).map { label ->
+            maxOf(
+                MarinerSpacing.minTouchTarget,
+                measurer.measure(label, style).size.width.toDp() + MarinerSpacing.sm * 2
+            )
+        }.reduce(Dp::plus)
+    }
+    val showIcons = room >= required + (MarinerSpacing.xl + MarinerSpacing.xs) * 2
     Row(
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         BrowseRefreshButton(
@@ -218,19 +258,80 @@ private fun BrowseHeaderActions(
             refreshDescription = refreshDescription,
             onRefresh = onRefresh
         )
-        BrowseFilterIconButton(
-            appliedCount = query.filter.appliedCount,
-            onClick = onOpenFilters
-        )
-        BrowseSortIconButton(
-            sortDescription = sortSummary,
-            active = query.sort.isNonDefault(),
-            onClick = onOpenSort
-        )
+        if (room >= required) {
+            BrowseQueryAction(
+                label = filters,
+                description = filters,
+                icon = MarinerIcon.Filter.takeIf { showIcons },
+                active = count > 0,
+                onClick = onOpenFilters,
+                modifier = Modifier.testTag("browse-filter")
+            )
+            BrowseQueryAction(
+                label = sort,
+                description = sortSummary,
+                icon = MarinerIcon.Sort.takeIf { showIcons && !sortActive },
+                active = sortActive,
+                showCheck = sortActive,
+                onClick = onOpenSort,
+                modifier = Modifier.testTag("browse-sort")
+            )
+        } else {
+            BrowseFilterIconButton(appliedCount = count, onClick = onOpenFilters)
+            BrowseSortIconButton(
+                sortDescription = sortSummary,
+                active = sortActive,
+                onClick = onOpenSort
+            )
+        }
         BrowseLayoutToggle(
             layout = query.layout,
             onSelect = onLayoutChange
         )
+    }
+}
+
+@Composable
+private fun BrowseQueryAction(
+    label: String,
+    description: String,
+    icon: MarinerIcon?,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showCheck: Boolean = false
+) {
+    val color = if (active) MarinerPalette.PortLightForeground else MarinerPalette.OnSurface
+    TextButton(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .widthIn(min = MarinerSpacing.minTouchTarget)
+            .semantics {
+                contentDescription = label
+                stateDescription = description
+            },
+        contentPadding = PaddingValues(horizontal = MarinerSpacing.sm)
+    ) {
+        if (icon != null) {
+            MarinerIconGlyph(
+                icon = icon,
+                modifier = Modifier.padding(end = MarinerSpacing.xs).size(MarinerSpacing.xl),
+                tint = color
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = color
+        )
+        if (showCheck) {
+            MarinerIconGlyph(
+                icon = MarinerIcon.Check,
+                modifier = Modifier.size(MarinerSpacing.lg),
+                tint = color
+            )
+        }
     }
 }
 

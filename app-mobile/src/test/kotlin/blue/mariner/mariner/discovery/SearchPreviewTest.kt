@@ -18,6 +18,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class SearchPreviewTest : SearchLibraryShellFixture() {
     @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `renders short phone results with kind and title alongside artwork`() {
+        val requested = configureArtwork()
+        setSearchInShell(populatedState())
+        waitForRequestedArtwork(requested)
+        capturePreview("search_short_phone_populated.png", minDistinctColors = 12)
+    }
+
+    @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders populated phone portrait search full shell preview`() {
         val requested = configureArtwork()
@@ -44,9 +53,29 @@ internal class SearchPreviewTest : SearchLibraryShellFixture() {
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders discovery idle phone preview`() {
-        setSearchInShell(SearchUiState())
+        renderSearchTab(
+            state = SearchUiState(),
+            onOpenGenres = {},
+            onOpenPeople = {},
+            onOpenCollections = {}
+        )
         composeRule.waitForIdle()
         capturePreview("search_phone_discovery.png", minDistinctColors = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp", fontScale = 2f)
+    fun `renders Arabic exploration at double text`() {
+        renderSearchTab(
+            state = SearchUiState(),
+            rtl = true,
+            fontScale = 2f,
+            onOpenGenres = {},
+            onOpenPeople = {},
+            onOpenCollections = {}
+        )
+        composeRule.waitForIdle()
+        capturePreview("search_phone_discovery_rtl_200.png", minDistinctColors = 6)
     }
 
     @Test
