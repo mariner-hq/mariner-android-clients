@@ -58,6 +58,7 @@ internal suspend fun PartyLiveViewModel.sendControlAction(action: PartyControlAc
             routeUnauthorized(operation)
         } else {
             mutableState.update { it.copy(actionError = errorMessages.partyMessage(error)) }
+            roomStream?.recoverAfterControlFailure()
         }
         false
     } finally {

@@ -23,6 +23,67 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
     @Test
+    fun `control conflict during reconnect recovers a missed pause`() =
+        checkControlRecovery(MarinerError.Server(409))
+
+    @Test
+    fun `network failure during reconnect recovers a missed pause`() =
+        checkControlRecovery(MarinerError.Network(java.io.IOException("offline")))
+
+    private fun checkControlRecovery(error: MarinerError) = runTest {
+        val backoff = ManualPartySleeper()
+        sleeper = backoff
+        loadReady()
+        val stale = CompletableDeferred<PartyDetail>()
+        var reads = 0
+        gateway.partyHandler = {
+            when (++reads) {
+                1 -> withContext(NonCancellable) { stale.await() }
+                2 -> throw MarinerError.Server(503)
+                else -> samplePartyDetail(
+                    state = PartyState.Live,
+                    transport = samplePartyTransport(false)
+                )
+            }
+        }
+        gateway.controlHandler = { _, _ -> throw error }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(1, reads)
+        viewModel.togglePlayback()
+        stale.complete(samplePartyDetail(state = PartyState.Live))
+        testScheduler.runCurrent()
+        assertEquals(2, reads)
+        assertTrue(engine.playing)
+        assertEquals(1000L, backoff.requests.receive())
+        backoff.release()
+        testScheduler.runCurrent()
+        assertEquals(3, reads)
+        assertEquals(false, viewModel.uiState.value.detail?.transport?.playing)
+        assertEquals(1, engine.pauseCalls)
+        assertEquals(1, gateway.controlRequests.size)
+        assertEquals(1, gateway.partyEventLastIds.size)
+    }
+
+    @Test
+    fun `late control failure cannot restart recovery after room ends`() = runTest {
+        loadReady()
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        val control = CompletableDeferred<Unit>()
+        gateway.controlHandler = { _, _ -> control.await() }
+        viewModel.togglePlayback()
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.controlPending)
+        emitStreamFailure()
+        control.completeExceptionally(MarinerError.Server(409))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        assertTrue(viewModel.uiState.value.phase is PartyLivePhase.Ended)
+    }
+
+    @Test
     fun `quiet room retries failed open snapshot and pauses without reconnecting`() = runTest {
         loadReady()
         var reads = 0
