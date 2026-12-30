@@ -45,6 +45,7 @@ import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 @Composable
 internal fun TvSearchQuery(
     query: String,
+    queryFromEditor: Boolean,
     loading: Boolean,
     queryFocus: FocusRequester,
     onQueryChange: (String) -> Unit,
@@ -62,9 +63,13 @@ internal fun TvSearchQuery(
         TextFieldState(initialText = query, initialSelection = TextRange.Zero)
     }
     val queryLayout = remember { QueryLayoutHolder() }
-    val latestQuery by rememberUpdatedState(query)
+    val edits = remember { QueryEdits(query) }
     val latestOnQueryChange by rememberUpdatedState(onQueryChange)
-    LaunchedEffect(query) {
+    // Collected editor updates can be several keystrokes behind the IME.
+    // Only a suggestion or a reset may replace an existing edit buffer.
+    LaunchedEffect(query, queryFromEditor) {
+        if (queryFromEditor) return@LaunchedEffect
+        edits.lastSent = query
         if (queryState.text.toString() != query) {
             queryState.edit {
                 replace(0, length, query)
@@ -74,9 +79,7 @@ internal fun TvSearchQuery(
     }
     LaunchedEffect(queryState) {
         snapshotFlow { queryState.text.toString() }.collect { text ->
-            if (text != latestQuery) {
-                latestOnQueryChange(text)
-            }
+            edits.send(text, latestOnQueryChange)
         }
     }
     BackHandler(enabled = imeVisible) {
@@ -84,7 +87,7 @@ internal fun TvSearchQuery(
     }
     val submit = {
         val text = queryState.text.toString()
-        if (text != latestQuery) latestOnQueryChange(text)
+        edits.send(text, latestOnQueryChange)
         keyboardController?.hide()
         onSubmit()
     }
@@ -144,6 +147,14 @@ internal fun TvSearchQuery(
             enabled = !loading,
             onClickLabel = stringResource(R.string.tvSearch_submitDescription)
         )
+    }
+}
+
+private class QueryEdits(var lastSent: String) {
+    fun send(text: String, onChange: (String) -> Unit) {
+        if (text == lastSent) return
+        lastSent = text
+        onChange(text)
     }
 }
 
