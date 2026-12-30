@@ -47,7 +47,8 @@ docs/                       Architecture, testing and release documentation
 
 - **JDK 25 LTS** (Temurin) to run Gradle; Java compile target 17.
 - **Android SDK** with platform 37.2 and build-tools 37.0.0.
-- **Gradle 9.x** through the committed wrapper (`./gradlew`).
+- **Gradle 9.x** through the committed wrapper (`./gradlew`). For upgrades,
+  follow the distribution checksum procedure in `CONTRIBUTING.md`.
 - **Kotlin** through AGP 9 built-in Kotlin; do not apply `kotlin-android`.
 - **Compose** for mobile UI; **Compose for TV** for TV UI.
 - **Hilt** for dependency injection; **Room** and **DataStore** for local data;

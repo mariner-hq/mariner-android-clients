@@ -212,7 +212,8 @@ that crosses the cap.
   validation without network calls, localized server-step errors before
   credentials, typed address/connection versus wrong-credential failure
   targets, focused editable server correction, atomic password clearing on
-  normalized server changes, deferred remembered-address edits, stale-step
+  normalized server changes, Done immediately after entering or clearing a
+  password, deferred remembered-address edits, stale-step
   restoration, and system Back from credentials returning to server before
   native Back exits. Measured login geometry tests dispatch status-bar and
   IME insets at 360dp x 640dp and assert safe-bound scroll clipping, collapsed
@@ -626,7 +627,30 @@ that crosses the cap.
   mode/error mapping, player screen states, tap-to-toggle visibility, ten-second
   seeks, direct subtitle selection and split-clock geometry in RTL/large-font
   layouts.
-- M4 offline tests cover download API/media requests, Room v1->v2->v3 migration
+- The OpenAPI 0.5.0 manifest covers 93 endpoints and 93 DTOs. Playback tests
+  cover one launch across HLS reader changes, uncertain writes, explicit
+  replay, stale saves, viewer changes and missing legacy routes. Offline
+  tests block an upload while playback finishes, reopen Room, retry the same
+  mutation and check conflicts, account changes and purge. Home tests exclude
+  completed or invalid downloads and preserve server results. Party tests
+  deliver a pause between snapshot and subscription and race recovery with
+  newer events. During reconnect, both a control conflict and a lost response
+  must trigger a fresh room read without repeating the control. A late failure
+  after the room ends must not restart recovery. Transport tests cancel after
+  headers before caller resumption.
+- `LocalMediaExtractorsTest` uses a generated fragmented MP4 to exercise
+  Media3 duration and seeking past the first fragment. Progress tests check
+  that positions without a duration remain local and that a measured update
+  at the same position can sync.
+- `DownloadExpiryTest` checks server timestamps in seconds against the device
+  clock in milliseconds. It covers the last valid millisecond, the expiry
+  boundary, unlimited lifetime, displayed dates and recovery on refresh.
+  Downloads tests also advance a controlled clock while the list is visible,
+  hidden or replaced, and check stale Play errors for missing and expired files.
+- TV Home tests distinguish a library with no highlights from a server with
+  no libraries. Playback tests delay the final save past Back and verify
+  that Home refreshes once for the current viewer and preserves focus.
+- M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,
   WorkManager unique work/worker execution/ownership/revocation/cancellation,
@@ -634,7 +658,7 @@ that crosses the cap.
   user-ID validation, local-only sign-out/expiry purge ordering and maintenance
   notices, Downloads polling/actions/pending-purge state publication and
   no-clobber races/options honesty/error/expiry metadata, zero-network local
-  playback/resume persistence/server backoff and fallback, plus
+  playback/resume persistence, connected retries and fallback, plus
   accessibility/RTL/large-font screen tests. Transport tests cancel before
   call registration, during open and after partial staging. They check file
   cleanup, source reuse, unrelated calls and genuine timeout handling.
@@ -687,8 +711,7 @@ that crosses the cap.
   and old engine callbacks across replacement attempts. `PartyLiveScreenFixture`
   shares the live screen host across interaction suites.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M12 total is
-  90/91), single authoritative SSE parser
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -750,8 +773,7 @@ that crosses the cap.
   maintenance retry; the mobile production shell smoke test covers Account
   sign-out cancel/confirm back to Login, authenticated logout, local encrypted
   session removal and no download DELETE requests.
-- M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
-  91 DTOs after M12),
+- M9 preferences/playback tests cover the manifest snapshot,
   locale boot script parsing/bounds/content-type/errors, preference
   repository defaults/clamp/malformed/account fence/load failure/coalesced
   optimistic writes/rollback/reset/submit races/applied mismatch/401,
@@ -770,7 +792,7 @@ that crosses the cap.
   update, subtitle auto-selection without production device fallback/ISO
   639-1/639-2 normalization/foreign audio/manual override/forced behavior, and
   locale-restored test hygiene.
-- M10 TV tests cover the 0.4.3 manifest (now 90 endpoints / 91 DTOs after M12),
+- M10 TV tests cover the 0.4.3 manifest at that milestone,
   encrypted TV session
   restore/sign-out/notices/fencing, gateway blank/unsafe-ID and malformed-body
   decoding, detail/show/season identity mismatch and unsafe-ID filtering,
@@ -817,7 +839,10 @@ that crosses the cap.
   and bottom bounds through resize, IME Next and focus return while other
   actions remain scrollable. `TvLoginFormFixture` shares keyboard and Back
   journeys. Restoration tests verify that Change Server returns focus to the
-  address field and that the password is cleared. Deferred TV surfaces are
+  address field and that the password is cleared. TV sign-in tests send ordered
+  hardware key events and IME commits directly to the focused Compose view.
+  Enter and Done follow in the same UI turn. The tests compare the submitted
+  value in memory without including it in assertion output. Deferred TV surfaces are
   not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.
@@ -1108,7 +1133,10 @@ that crosses the cap.
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior, the non-sensitive search
   field controlled selection with no password or autofill content type, and
-  secure password masking plus autofill structure. Rendered primary action tests
+  secure password masking plus autofill structure. Secure editing tests cover
+  ordered edits and exactly one same-turn submit, delayed parent echoes,
+  rapid retyping after a clear, cursor placement, composing text, external
+  replacement and clearing. Rendered primary action tests
   measure composited label contrast at 100% and 200% across embedded and
   low-contrast custom dark/light palettes, while unit tests preserve valid
   custom pairs and verify low-contrast pairs fall back through semantic tokens,
@@ -1133,6 +1161,10 @@ every module so the pattern has one obvious home.
 - Regenerate index: `python3 scripts/adr/adr.py index --write`
 - Run all guards: `bash scripts/adr/run-guards.sh`
 
+ADR-000 requires one SHA-256 pin for the Gradle distribution. The wrapper
+verifies the ZIP on download; cached installations skip this check. See
+`CONTRIBUTING.md` for the fresh-download test during upgrades.
+
 Guards cover the Gradle toolchain and wrapper, module boundaries, networking
 isolation and credential scope, encrypted session ownership, test presence and
 enabled tests, design tokens (Kotlin and XML), generated localization parity,
@@ -1140,6 +1172,14 @@ RTL, Kotlin safety, package naming and file-size budgets, dependency allowlist
 and pinned catalog, verification wiring, documentation/ADR hygiene,
 server/account-scoped offline isolation, accessible typography/touch tokens,
 release privacy and pinned CI, and the OpenAPI contract manifest.
+
+ADR-001 follows literal `project` calls through module build scripts, including
+named `path` arguments, quoted configurations and `add`. Core cannot reach an
+app shell. TV cannot reach `:core:offline` through packaging dependencies;
+test and compile-only edges do not package it. Run `bash scripts/adr/adr-001-test.sh`
+for the guards gate's isolated mutations. This static check combines variants
+and cannot resolve computed paths, plugin-added dependencies or Gradle
+exclusions. The release gate checks both merged TV manifests separately.
 
 ## Verification gates
 

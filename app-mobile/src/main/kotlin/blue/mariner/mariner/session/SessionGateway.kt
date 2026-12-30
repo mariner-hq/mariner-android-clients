@@ -29,6 +29,8 @@ interface SessionGateway : ThemeSession {
 
     suspend fun restore()
 
+    suspend fun restoreForWork(matches: (Session) -> Boolean) {}
+
     /**
      * Validates the active session through `GET /api/v1/auth/me` before an
      * optional-auth boot that must not apply anonymous data to an account.
@@ -99,6 +101,9 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
     override suspend fun restore() {
         store.restore()
     }
+
+    override suspend fun restoreForWork(matches: (Session) -> Boolean) =
+        store.restoreForWork(matches)
 
     override suspend fun validateSession() {
         store.validateSession()

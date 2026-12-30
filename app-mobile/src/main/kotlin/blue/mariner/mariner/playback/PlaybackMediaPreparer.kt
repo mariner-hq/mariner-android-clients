@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.playback.PlaybackPlan
  */
 internal class PlaybackMediaPreparer(
     private val gateway: PlaybackGateway,
+    private val readOnlyTransport: () -> Boolean,
     private val hlsLauncher: PlaybackHlsLauncher,
     private val resources: PlaybackSessionResources,
     private val timeline: PlaybackTimeline,
@@ -36,7 +37,11 @@ internal class PlaybackMediaPreparer(
     ) {
         val startSeconds = (startPositionMs / 1000.0).takeIf { it > 0.0 }
         val request = resolved.localCopy?.let(gateway::localMediaRequest)
-            ?: gateway.directMediaRequest(itemId, startSeconds, emptyList())
+            ?: gateway.directMediaRequest(
+                itemId,
+                startSeconds,
+                playbackSync = readOnlyTransport()
+            )
         prepare(request, startPositionMs, isCurrent, playWhenReady, volume, publish)
     }
 
@@ -56,6 +61,7 @@ internal class PlaybackMediaPreparer(
             clientSessionId = resources.newClientSessionId(),
             hlsPlan = hlsPlan,
             subtitleTrackId = subtitleTrackId,
+            playbackSync = readOnlyTransport(),
             isCurrent = isCurrent
         )
         val session = started.response

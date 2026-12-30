@@ -78,7 +78,12 @@ class OfflineAccountIdentityTest {
             var created = 0
             val transport = DownloadFileTransport { _, _, _ -> 0L }
             val ownership = DownloadSessionOwnership { _, _ -> true }
-            val runtime = AppDownloadWorkRuntime(repository, transport, ownership)
+            val runtime = AppDownloadWorkRuntime(
+                repository,
+                transport,
+                ownership,
+                OfflinePlaybackWork(playbackScheduler)
+            )
             val provider = Provider<DownloadWorkRuntime> {
                 created += 1
                 runtime
@@ -94,6 +99,18 @@ class OfflineAccountIdentityTest {
             assertSame(transport, installed.transport)
             assertSame(ownership, installed.sessionOwnership)
             assertTrue(installed.isSessionActive("server-a", "account-1"))
+            installed.onCopyReady(
+                blue.mariner.mariner.core.offline.DownloadWorkRequest(
+                    "server-a",
+                    "account-1",
+                    "i",
+                    "d"
+                )
+            )
+            assertEquals(
+                "i",
+                playbackScheduler.enqueued.single().request.workSpec.input.getString("item")
+            )
             assertEquals(1, created)
         } finally {
             restoreRegistry(previous)
@@ -111,7 +128,8 @@ class OfflineAccountIdentityTest {
                 AppDownloadWorkRuntime(
                     repository,
                     DownloadFileTransport { _, _, _ -> 0L },
-                    DownloadSessionOwnership { _, _ -> true }
+                    DownloadSessionOwnership { _, _ -> true },
+                    OfflinePlaybackWork(playbackScheduler)
                 )
             }
             OfflineRuntimeInstaller(provider).install()

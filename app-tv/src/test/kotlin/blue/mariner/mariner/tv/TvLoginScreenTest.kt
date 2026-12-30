@@ -1,6 +1,9 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +15,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -65,6 +69,52 @@ class TvLoginScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `hardware password burst and Enter reach Connect in order`() {
+        val expected = "qwerasdfzxcvb"
+        assertPasswordSubmission(expected) { view ->
+            val codes = expected.map { KeyEvent.KEYCODE_A + (it - 'a') }
+            for (code in codes + KeyEvent.KEYCODE_ENTER) {
+                view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+        }
+    }
+
+    @Test
+    fun `done immediately after a password burst submits the ordered edits`() {
+        val expected = "q7w3e9r2t6y4u"
+        assertPasswordSubmission(expected) { view ->
+            val connection = requireNotNull(view.onCreateInputConnection(EditorInfo()))
+            expected.forEach { assertTrue(connection.commitText(it.toString(), 1)) }
+            assertTrue(connection.performEditorAction(EditorInfo.IME_ACTION_DONE))
+        }
+    }
+
+    private fun assertPasswordSubmission(expected: String, editAndSubmit: (View) -> Unit) {
+        var state by mutableStateOf(filledLogin.copy(password = ""))
+        var submitted: String? = null
+        var host: View? = null
+        composeRule.setContent {
+            host = LocalView.current
+            MarinerTheme {
+                TvLoginScreen(
+                    state = state,
+                    onServerAddressChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = { state = state.copy(password = it) },
+                    onConnect = { submitted = state.password }
+                )
+            }
+        }
+        composeRule.loginFields(2)[1].performClick()
+        composeRule.runOnIdle {
+            editAndSubmit(requireNotNull(host))
+            assertTrue("No immediate submission", submitted != null)
+            assertTrue("Submitted edits differ", submitted == expected)
+        }
+    }
 
     @Test
     fun `fresh install opens staged server entry with branding and disabled continue`() {

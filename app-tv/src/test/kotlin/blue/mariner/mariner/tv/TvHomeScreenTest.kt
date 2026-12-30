@@ -25,6 +25,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.HomeResponse
+import blue.mariner.mariner.core.api.MediaLibrary
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
@@ -365,14 +367,15 @@ class TvHomeScreenTest {
     }
 
     @Test
-    fun `empty home renders honest empty state with refresh`() {
+    fun `home without libraries shows setup guidance with refresh`() {
         var refreshes = 0
+        val content = TvHomeMapper(context, TvDiscoveryMapper(context)).map(HomeResponse())
         composeRule.setContent {
             MarinerTheme {
                 TvHomeScreen(
                     state = TvHomeUiState(
                         displayName = "Alex",
-                        state = TvHomeState.Loaded(TvHomeContentUi())
+                        state = TvHomeState.Loaded(content)
                     ),
                     onRetry = {},
                     onRefresh = { refreshes += 1 },
@@ -385,6 +388,8 @@ class TvHomeScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyMessage))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_noHighlightsMessage))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))
             .assertIsDisplayed()
             .assertIsFocused()
@@ -393,13 +398,17 @@ class TvHomeScreenTest {
     }
 
     @Test
-    fun `empty home with libraries shows a distinct no items message`() {
+    fun `home with a populated library and empty rails directs viewers to Library`() {
+        val cinema = MediaLibrary(id = "cinema", name = "Cinema", type = "movie", itemCount = 2)
+        val content = TvHomeMapper(context, TvDiscoveryMapper(context)).map(
+            HomeResponse(libraries = listOf(cinema))
+        )
         composeRule.setContent {
             MarinerTheme {
                 TvHomeScreen(
                     state = TvHomeUiState(
                         displayName = "Alex",
-                        state = TvHomeState.Loaded(TvHomeContentUi(hasLibraries = true))
+                        state = TvHomeState.Loaded(content)
                     ),
                     onRetry = {},
                     onRefresh = {},
@@ -408,8 +417,14 @@ class TvHomeScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyNoItems))
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_noHighlightsTitle))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_noHighlightsMessage))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyTitle))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.tvBrowse_emptyTitle))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvHome_emptyMessage))
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.tvCommon_refresh))

@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -12,6 +13,7 @@ import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import blue.mariner.mariner.tv.playback.TvPlaybackChanges
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
@@ -35,6 +37,163 @@ class TvPlaybackViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `late final after same viewer signs in again cannot invalidate Home`() = runTest {
+        val session = TvExpiryFixture()
+        val gateway = FakeTvGateway()
+        val engine = FakeTvPlaybackEngine()
+        val changes = TvPlaybackChanges()
+        val save = CompletableDeferred<Unit>()
+        gateway.updateHandler = { id, request ->
+            save.await()
+            sampleTvPlaybackState(id, request.positionSeconds)
+        }
+        val player = createTvPlaybackViewModel(context, gateway, session, engine, changes = changes)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        engine.positionMs = 42_000
+        player.close()
+        assertEquals(1, gateway.updateRequests.size)
+        val old = session.currentSignOutFence()
+        session.signOutFence.value = old.copy(generation = old.generation + 1)
+        save.complete(Unit)
+        assertNull(changes.changes.value)
+    }
+
+    @Test
+    fun `pause and duplicate close publish a single change only on exit`() = runTest {
+        val gateway = FakeTvGateway()
+        val resume = sampleTvPlaybackState()
+        val initial = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            initial.copy(
+                outcome = "applied",
+                revision = 9,
+                state = resume.copy(positionSeconds = 42.0)
+            )
+        }
+        val session = FakeTvSessionGateway()
+        val engine = FakeTvPlaybackEngine()
+        val changes = TvPlaybackChanges()
+        val player = createTvPlaybackViewModel(context, gateway, session, engine, changes = changes)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        engine.positionMs = 42_000
+        player.togglePlayPause()
+        assertEquals(1, gateway.mutations.size)
+        assertNull(changes.changes.value)
+        player.close()
+        val change = changes.changes.value
+        assertEquals(session.currentSignOutFence(), change?.account)
+        player.close()
+        assertEquals(change, changes.changes.value)
+        assertEquals(1, gateway.mutations.size)
+    }
+
+    @Test
+    fun `ignored legacy progress and sync conflict do not invalidate Home`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.updateHandler = { _, _ -> null }
+        val changes = TvPlaybackChanges()
+        suspend fun playAndClose() {
+            val engine = FakeTvPlaybackEngine()
+            val player = createTvPlaybackViewModel(
+                context,
+                gateway,
+                engine = engine,
+                changes = changes
+            )
+            player.loadAndAwaitPrepare(engine, "Arrival")
+            player.emitReadyAndAwaitState(engine)
+            engine.positionMs = 42_000
+            player.close()
+            assertNull(changes.changes.value)
+        }
+        playAndClose()
+        assertEquals(1, gateway.updateRequests.size)
+        val resume = sampleTvPlaybackState()
+        gateway.snapshot = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        playAndClose()
+        assertEquals(1, gateway.mutations.size)
+    }
+
+    @Test
+    fun `resumed HLS ends and replays from content zero on the completion revision`() = runTest {
+        val gateway = pendingHlsGateway()
+        val resume = sampleTvPlaybackState(positionSeconds = 30.0)
+        val initial = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            val finish = gateway.mutations.size == 1
+            initial.copy(
+                outcome = "applied",
+                state = resume.copy(
+                    positionSeconds = if (finish) 120.0 else 20.0,
+                    completed = finish
+                ),
+                revision = if (finish) 9 else 10,
+                launchId = null
+            )
+        }
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        assertEquals(30_000L, player.emitReadyAndAwaitState(engine).positionMs)
+        engine.positionMs = 90_000L
+        engine.emit(TvPlaybackEngineEvent.Ended)
+        player.uiState.awaitTvState { it.phase == TvPlaybackUiPhase.Ended }
+        awaitTvCondition { gateway.mutations.size == 1 }
+
+        player.replay()
+        awaitTvCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(30.0, 0.0), gateway.startHlsRequests.map { it.startSeconds })
+        engine.positionMs = engine.prepares.last().startPositionMs
+        assertEquals(0L, player.emitReadyAndAwaitState(engine).positionMs)
+        player.seekTo(20_000L)
+        awaitTvCondition { gateway.mutations.size == 2 }
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf("launch", "launch"), gateway.mutations.map { it.launchId })
+        assertEquals(listOf("progress", "replay"), gateway.mutations.map { it.intent })
+        assertEquals(listOf(8L, 9L), gateway.mutations.map { it.baseRevision })
+        assertEquals(listOf(120.0, 20.0), gateway.mutations.map { it.positionSeconds })
+    }
+
+    @Test
+    fun `one launch survives direct fallback and foreground HLS remint after conflict`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.snapshot = PlaybackSyncResponse(
+            1,
+            "user-1",
+            8,
+            sampleTvPlaybackState(),
+            "current",
+            true,
+            "launch"
+        )
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        assertEquals(DirectRequestCall("item-1", 30.0), gateway.directRequests.single())
+        player.seekTo(40_000L)
+        awaitTvCondition { gateway.mutations.size == 1 }
+        engine.emit(TvPlaybackEngineEvent.Failed(statusCode = 500))
+        awaitTvCondition { engine.prepares.size == 2 }
+        player.emitReadyAndAwaitState(engine)
+        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        player.onBackground()
+        player.onForeground()
+        awaitTvCondition { engine.prepares.size == 3 }
+        player.close()
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf(true, true, true), gateway.readOnlyRequests)
+        assertEquals(2, gateway.startHlsRequests.size)
+        assertEquals("launch", gateway.mutations.single().launchId)
+        assertTrue(gateway.updateRequests.isEmpty())
+        assertTrue(gateway.playbackStateRequests.isEmpty())
+    }
 
     @Test
     fun `direct plan resumes saved position and drives ready and play pause`() = runTest {

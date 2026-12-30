@@ -39,6 +39,26 @@ class HomeScreenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun `offline card and resume button play the saved title directly with lazy siblings`() {
+        val cards = (1..60).map {
+            HomeCard("id-$it", "Saved $it", progress = 0.4f, destination = HomeCardDestination.Item)
+        }
+        val played = mutableListOf<Pair<String, String>>()
+        composeRule.setHome(
+            HomeUiState(state = HomeState.Error("Offline", true, cards)),
+            onOpenItem = { error("Offline resumes must bypass details") },
+            onPlay = { id, title -> played += id to title }
+        )
+        val heading = context.getString(R.string.home_continueWatching)
+        val resume = context.getString(R.string.home_resumeItem, "Saved 1")
+        composeRule.onNodeWithText(heading).assertIsDisplayed()
+        composeRule.onNodeWithText("Saved 1").performClick()
+        composeRule.onNodeWithContentDescription(resume).performClick()
+        composeRule.onNodeWithText("Saved 60").assertDoesNotExist()
+        assertEquals(List(2) { "id-1" to "Saved 1" }, played)
+    }
+
+    @Test
     fun `loading state exposes accessible progress and masthead without profile name`() {
         composeRule.setHome(HomeUiState(displayName = "Alex", state = HomeState.Loading))
 

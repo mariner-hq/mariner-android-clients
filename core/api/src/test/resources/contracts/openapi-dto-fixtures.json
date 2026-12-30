@@ -880,6 +880,24 @@
     "position_seconds": 50.0,
     "updated_at": 1704067200
   },
+  "PlaybackSyncRequest": {
+    "base_revision": 4,
+    "duration_seconds": 200.0,
+    "expected_viewer": "108079cb-35f9-434e-919e-03ad85c5b10a",
+    "intent": "progress",
+    "launch_id": "71e7d04a-9020-4af6-b93d-46c101008ecd",
+    "mutation_id": "f3151243-1d3d-4c95-8c14-c3e8b69b4cbe",
+    "position_seconds": 50.0
+  },
+  "PlaybackSyncResponse": {
+    "launch_id": "71e7d04a-9020-4af6-b93d-46c101008ecd",
+    "outcome": "current",
+    "revision": 4,
+    "state": null,
+    "transport_read_only": true,
+    "version": 1,
+    "viewer_id": "108079cb-35f9-434e-919e-03ad85c5b10a"
+  },
   "PlaybackUpdateRequest": {
     "duration_seconds": 100.0,
     "position_seconds": 50.0

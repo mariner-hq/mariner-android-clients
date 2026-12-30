@@ -26,7 +26,8 @@ class TvPlaybackViewModel @Inject constructor(
     ticker: TvPlaybackTicker,
     clientSessionIdProvider: TvPlaybackClientSessionIdProvider,
     timing: TvPlaybackTiming,
-    @ApplicationContext context: Context
+    @ApplicationContext context: Context,
+    changes: TvPlaybackChanges = TvPlaybackChanges()
 ) : ViewModel() {
     private val controller = TvPlaybackSessionController(
         gateway = gateway,
@@ -38,7 +39,8 @@ class TvPlaybackViewModel @Inject constructor(
         clientSessionIdProvider = clientSessionIdProvider,
         timing = timing,
         context = context,
-        scope = viewModelScope
+        scope = viewModelScope,
+        changes = changes
     )
     private val application = context.applicationContext as? Application
     private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {

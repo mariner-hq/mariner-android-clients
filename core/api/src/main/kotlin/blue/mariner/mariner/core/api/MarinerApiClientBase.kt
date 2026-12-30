@@ -3,7 +3,9 @@ package blue.mariner.mariner.core.api
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerializationException
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
+import okio.BufferedSink
 import retrofit2.HttpException
 import retrofit2.Response as RetrofitResponse
 
@@ -130,13 +132,48 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
         return if (response.code() == 204) null else requireBody(response)
     }
 
+    /** Only an explicit missing route permits legacy writes. An inaccessible item also returns 404. */
+    suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
+        val encoded = MarinerPathSegment.encode(itemId)
+        return try {
+            requireBody(
+                execute(UnauthorizedContext.Session) {
+                    if (launch) {
+                        service.launchPlaybackSync(encoded, LaunchBody)
+                    } else {
+                        service.playbackSync(encoded)
+                    }
+                }
+            )
+        } catch (error: MarinerError.Server) {
+            if (error.statusCode == 404 &&
+                error.code == "not_found" &&
+                error.message == "endpoint not found"
+            ) {
+                return null
+            }
+            throw error
+        }
+    }
+
+    suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse {
+        val encoded = MarinerPathSegment.encode(itemId)
+        return requireBody(
+            execute(UnauthorizedContext.Session) { service.updatePlaybackSync(encoded, request) }
+        )
+    }
+
     /** `GET /api/v1/items/{id}/hls` -- starts an HLS transcoding session. */
     suspend fun startHlsSession(
         itemId: String,
         startSeconds: Double? = null,
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
-        hdr: Boolean? = null
+        hdr: Boolean? = null,
+        playbackSync: Boolean = false
     ): HlsSessionResponse {
         val encoded = MarinerPathSegment.encode(itemId)
         val requestedHdr = hdr?.takeIf { it }
@@ -146,7 +183,8 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
                 startSeconds,
                 clientSessionId,
                 subtitleTrackId,
-                requestedHdr
+                requestedHdr,
+                playbackSync.takeIf { it }
             )
         }
         return requireBody(response)
@@ -447,5 +485,13 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
     protected fun closeResponse(response: RetrofitResponse<ResponseBody>) {
         response.errorBody()?.close()
         response.body()?.close()
+    }
+
+    // Even an empty POST creates an ordering slot. Prevent transparent OkHttp resends.
+    private object LaunchBody : RequestBody() {
+        override fun contentType() = null
+        override fun contentLength() = 0L
+        override fun isOneShot() = true
+        override fun writeTo(sink: BufferedSink) = Unit
     }
 }

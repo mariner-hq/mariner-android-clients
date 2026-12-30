@@ -13,7 +13,8 @@ internal fun downloadsViewModel(
     gateway: OfflineDownloadsGateway,
     session: SessionGateway = FakeSessionGateway(),
     ticker: DownloadsRefreshTicker = DownloadsRefreshTicker { emptyFlow() },
-    invalidations: ViewerInvalidationBus = ViewerInvalidationBus()
+    invalidations: ViewerInvalidationBus = ViewerInvalidationBus(),
+    clock: DownloadsClock = DownloadsClock(System::currentTimeMillis)
 ): DownloadsViewModel {
     val context = ApplicationProvider.getApplicationContext<Context>()
     return DownloadsViewModel(
@@ -22,6 +23,7 @@ internal fun downloadsViewModel(
         contentMapper = DownloadsContentMapper(context),
         errorMessages = MarinerErrorMessages(context),
         refreshTicker = ticker,
+        clock = clock,
         invalidations = invalidations,
         context = context
     )

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +26,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
@@ -66,6 +70,12 @@ fun TvHomeRoute(
     viewModel: TvHomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.observePlaybackChanges()
+        }
+    }
     TvHomeScreen(
         state = state,
         onRetry = viewModel::retry,
@@ -176,11 +186,18 @@ private fun TvHomeLoaded(
                     modifier = Modifier.padding(bottom = MarinerSpacing.md)
                 )
             }
+            val hasLibraries = state.content.hasLibraries
             TvEmptyState(
-                title = stringResource(R.string.tvHome_emptyTitle),
+                title = stringResource(
+                    if (hasLibraries) {
+                        R.string.tvHome_noHighlightsTitle
+                    } else {
+                        R.string.tvHome_emptyTitle
+                    }
+                ),
                 message = stringResource(
-                    if (state.content.hasLibraries) {
-                        R.string.tvHome_emptyNoItems
+                    if (hasLibraries) {
+                        R.string.tvHome_noHighlightsMessage
                     } else {
                         R.string.tvHome_emptyMessage
                     }

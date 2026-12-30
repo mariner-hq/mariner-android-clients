@@ -2,6 +2,7 @@ package blue.mariner.mariner.party
 
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.SseStreamEvent
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyEndReason
@@ -9,9 +10,10 @@ import blue.mariner.mariner.core.playback.party.PartyState
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.playback.awaitCondition
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +22,146 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
+    @Test
+    fun `control conflict during reconnect recovers a missed pause`() =
+        checkControlRecovery(MarinerError.Server(409))
+
+    @Test
+    fun `network failure during reconnect recovers a missed pause`() =
+        checkControlRecovery(MarinerError.Network(java.io.IOException("offline")))
+
+    private fun checkControlRecovery(error: MarinerError) = runTest {
+        val backoff = ManualPartySleeper()
+        sleeper = backoff
+        loadReady()
+        val stale = CompletableDeferred<PartyDetail>()
+        var reads = 0
+        gateway.partyHandler = {
+            when (++reads) {
+                1 -> withContext(NonCancellable) { stale.await() }
+                2 -> throw MarinerError.Server(503)
+                else -> samplePartyDetail(
+                    state = PartyState.Live,
+                    transport = samplePartyTransport(false)
+                )
+            }
+        }
+        gateway.controlHandler = { _, _ -> throw error }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(1, reads)
+        viewModel.togglePlayback()
+        stale.complete(samplePartyDetail(state = PartyState.Live))
+        testScheduler.runCurrent()
+        assertEquals(2, reads)
+        assertTrue(engine.playing)
+        assertEquals(1000L, backoff.requests.receive())
+        backoff.release()
+        testScheduler.runCurrent()
+        assertEquals(3, reads)
+        assertEquals(false, viewModel.uiState.value.detail?.transport?.playing)
+        assertEquals(1, engine.pauseCalls)
+        assertEquals(1, gateway.controlRequests.size)
+        assertEquals(1, gateway.partyEventLastIds.size)
+    }
+
+    @Test
+    fun `late control failure cannot restart recovery after room ends`() = runTest {
+        loadReady()
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        val control = CompletableDeferred<Unit>()
+        gateway.controlHandler = { _, _ -> control.await() }
+        viewModel.togglePlayback()
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.controlPending)
+        emitStreamFailure()
+        control.completeExceptionally(MarinerError.Server(409))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        assertTrue(viewModel.uiState.value.phase is PartyLivePhase.Ended)
+    }
+
+    @Test
+    fun `quiet room retries failed open snapshot and pauses without reconnecting`() = runTest {
+        loadReady()
+        var reads = 0
+        gateway.partyHandler = {
+            if (++reads == 1) throw MarinerError.Server(503)
+            samplePartyDetail(state = PartyState.Live, transport = samplePartyTransport(false))
+        }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(false, viewModel.uiState.value.detail?.transport?.playing)
+        assertEquals(1, engine.pauseCalls)
+        assertEquals(2, reads)
+        assertEquals(1, gateway.partyEventLastIds.size)
+    }
+
+    @Test
+    fun `open snapshot cannot revoke membership or resume after newer pause`() = runTest {
+        loadReady()
+        val response = CompletableDeferred<PartyDetail>()
+        gateway.partyHandler = { response.await() }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        emitTransport(position = 45.0, playing = false)
+        testScheduler.runCurrent()
+        response.complete(liveRoomWithoutViewer())
+        testScheduler.runCurrent()
+        assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
+        assertEquals(false, viewModel.uiState.value.detail?.transport?.playing)
+    }
+
+    @Test
+    fun `background cancels open recovery even when the response arrives late`() = runTest {
+        loadReady()
+        val response = CompletableDeferred<PartyDetail>()
+        gateway.partyHandler = { withContext(NonCancellable) { response.await() } }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+        viewModel.onBackground()
+        response.complete(liveRoomWithoutViewer())
+        testScheduler.runCurrent()
+        assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
+        assertTrue(viewModel.viewerIsMember())
+    }
+
+    @Test
+    fun `background cancels a pending open retry`() = runTest {
+        val backoff = ManualPartySleeper()
+        sleeper = backoff
+        loadReady()
+        gateway.partyHandler = { throw MarinerError.Server(503) }
+        stream.emit(SseStreamEvent.Connected(false))
+        assertEquals(1000L, backoff.requests.receive())
+        viewModel.onBackground()
+        backoff.release()
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyRequests.size)
+    }
+
+    @Test
+    fun `exhausted open recovery offers manual retry without polling`() = runTest {
+        loadReady()
+        val delays = (sleeper as FakePartySleeper).sleeps
+        delays.clear()
+        gateway.partyHandler = { throw MarinerError.Server(503) }
+        stream.emit(SseStreamEvent.Connected(false))
+        testScheduler.runCurrent()
+        assertEquals(listOf(1000L, 2000L, 4000L, 8000L), delays)
+        assertEquals(6, gateway.partyRequests.size)
+        assertTrue((viewModel.uiState.value.phase as PartyLivePhase.Failed).canRetry)
+        gateway.partyHandler = { samplePartyDetail(state = PartyState.Live) }
+        viewModel.retry()
+        testScheduler.runCurrent()
+        assertEquals(2, gateway.partyEventLastIds.size)
+        emitReadyAndAwaitPlayback()
+    }
+
     @Test
     fun `room ended event shows stream failure`() = runTest {
         loadReady()
@@ -165,7 +307,7 @@ internal class PartyLiveRecoveryTest : PartyLiveViewModelFixture() {
         awaitCondition { engine.prepares.size == 2 }
         emitReadyAndAwaitPlayback()
         recovery.complete(Unit)
-        runCurrent()
+        testScheduler.runCurrent()
 
         assertEquals(PartyLivePhase.Ready, viewModel.uiState.value.phase)
         assertEquals("new", viewModel.uiState.value.detail?.transport?.session?.sessionId)

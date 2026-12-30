@@ -15,6 +15,8 @@ interface DownloadWorkRuntime {
 
     suspend fun isSessionActive(serverKey: String, accountId: String): Boolean =
         sessionOwnership.isActive(serverKey, accountId)
+
+    fun onCopyReady(request: DownloadWorkRequest) {}
 }
 
 /** Process-wide seam installed by app-mobile before WorkManager starts work. */

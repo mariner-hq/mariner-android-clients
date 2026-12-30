@@ -48,6 +48,7 @@ internal class PlaybackHlsLauncher(
         clientSessionId: String,
         hlsPlan: PlaybackPlan,
         subtitleTrackId: String?,
+        playbackSync: Boolean = false,
         isCurrent: () -> Boolean
     ): ActiveHlsSession {
         var retryIndex = 0
@@ -56,6 +57,7 @@ internal class PlaybackHlsLauncher(
             val hdr = hlsPlan.requestHdr.takeIf { it }
             val reconciled = withContext(NonCancellable) {
                 reconcilePendingReaders(
+                    playbackSync = playbackSync,
                     itemId = itemId,
                     startSeconds = startSeconds,
                     subtitleTrackId = subtitleTrackId,
@@ -72,6 +74,7 @@ internal class PlaybackHlsLauncher(
                     var keepPending = false
                     try {
                         val deferred = launchStartRequest(
+                            playbackSync = playbackSync,
                             itemId = itemId,
                             startSeconds = startSeconds,
                             clientSessionId = clientSessionId,
@@ -161,6 +164,7 @@ internal class PlaybackHlsLauncher(
     }
 
     private fun launchStartRequest(
+        playbackSync: Boolean,
         itemId: String,
         startSeconds: Double,
         clientSessionId: String,
@@ -173,7 +177,8 @@ internal class PlaybackHlsLauncher(
                 startSeconds = startSeconds,
                 clientSessionId = clientSessionId,
                 subtitleTrackId = subtitleTrackId,
-                hdr = hdr
+                hdr = hdr,
+                playbackSync = playbackSync
             )
         }
 
@@ -195,6 +200,7 @@ internal class PlaybackHlsLauncher(
         HlsReader(clientSessionId, response.sessionId, cleanup)
 
     private suspend fun reconcilePendingReaders(
+        playbackSync: Boolean,
         itemId: String,
         startSeconds: Double,
         subtitleTrackId: String?,
@@ -257,6 +263,7 @@ internal class PlaybackHlsLauncher(
                     if (remaining <= 0L) break
                     if (!isCurrent()) break
                     val deferred = launchStartRequest(
+                        playbackSync = playbackSync,
                         itemId = itemId,
                         startSeconds = startSeconds,
                         clientSessionId = entry.clientSessionId,

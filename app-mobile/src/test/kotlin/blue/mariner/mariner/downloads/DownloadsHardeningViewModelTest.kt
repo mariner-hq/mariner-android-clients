@@ -397,6 +397,7 @@ class DownloadsHardeningViewModelTest {
         assertTrue(localFailed.rowDetails.contains("Pixel 9"))
 
         val ready = mapper.map(sampleDownloadEntity(expiresAt = null))
+        assertEquals(ready, mapper.map(sampleDownloadEntity(expiresAt = Long.MAX_VALUE)))
         assertTrue(ready.metadata.contains(context.getString(R.string.downloads_metaNeverExpires)))
         assertEquals(
             listOf("720p", "MP4", "H264", "AAC"),

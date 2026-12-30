@@ -148,7 +148,10 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
             var response: Response? = null
             try {
                 val opened = try {
-                    withContext(Dispatchers.IO) { call.execute() }
+                    withContext(Dispatchers.IO) {
+                        // Cancellation can discard the result on return to the caller.
+                        call.execute().also { response = it }
+                    }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: IOException) {
@@ -160,7 +163,6 @@ internal class SseStreamTransport(private val base: HttpUrl, client: OkHttpClien
                         received = false
                     )
                 }
-                response = opened
                 when {
                     opened.code == 401 -> {
                         AttemptOutcome.Fatal(MarinerError.Unauthorized())

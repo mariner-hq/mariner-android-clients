@@ -93,10 +93,14 @@ class TvLocalizationResourcesTest {
         )
         for (locale in listOf("en", "ar", "de", "es", "fr", "pt")) {
             val values = strings(locale)
+            val guidance = values.getValue("tvHome_noHighlightsMessage")
             assertFalse(
                 "$locale empty message is not distinct",
-                values.getValue("tvHome_emptyNoItems") ==
-                    values.getValue("tvHome_emptyMessage")
+                guidance == values.getValue("tvHome_emptyMessage")
+            )
+            assertTrue(
+                "$locale Home guidance should name the Library destination",
+                guidance.contains(values.getValue("tvShell_library"))
             )
         }
         val german = strings("de")

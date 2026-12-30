@@ -9,6 +9,12 @@ require_file gradle/libs.versions.toml
 require_file build-logic/convention/build.gradle.kts
 require_file build-logic/settings.gradle.kts
 
+awk '
+  /^[[:space:]]*distributionSha256Sum([[:space:]:=]|$)/ { entries++ }
+  /^distributionSha256Sum=[0-9a-f]+$/ && length($0) == length("distributionSha256Sum=") + 64 { valid++ }
+  END { exit !(entries == 1 && valid == 1) }
+' gradle/wrapper/gradle-wrapper.properties || fail "pin exactly one Gradle distribution SHA-256 checksum"
+
 if grep -RIn --include='*.gradle.kts' 'org.jetbrains.kotlin.android' . >/dev/null 2>&1; then
   fail "legacy kotlin-android plugin is not allowed with AGP built-in Kotlin"
 fi

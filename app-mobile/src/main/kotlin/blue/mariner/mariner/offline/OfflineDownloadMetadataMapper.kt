@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.api.DownloadResponse
 import blue.mariner.mariner.core.offline.DownloadProgress
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.core.offline.OfflineDownloadMetadata
+import java.util.concurrent.TimeUnit
 
 /** Maps verified server download records into account-scoped offline metadata. */
 internal object OfflineDownloadMetadataMapper {
@@ -34,12 +35,19 @@ internal object OfflineDownloadMetadataMapper {
             waitingReason = response.waitingReason,
             error = response.error,
             readyAt = response.readyAt,
-            expiresAt = response.expiresAt,
+            expiresAt = expiryMillis(response.expiresAt),
             deviceLabel = response.deviceLabel,
             createdAt = response.createdAt,
             hdr = response.hdr,
             deliveredMode = response.deliveredMode,
             subtitleTrackId = response.subtitleTrackId
         )
+    }
+
+    // The server serializes its never-expire sentinel as null. TimeUnit saturates
+    // extreme finite Unix seconds instead of wrapping across the epoch.
+    private fun expiryMillis(seconds: Long?): Long? = when (seconds) {
+        null, Long.MAX_VALUE -> null
+        else -> TimeUnit.SECONDS.toMillis(seconds)
     }
 }

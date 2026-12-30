@@ -7,6 +7,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 internal val playbackDtoFixtures = listOf(
+    DtoFixture("PlaybackSyncResponse", PlaybackSyncResponse.serializer()) { decoded ->
+        assertEquals(1, decoded.version)
+        assertTrue(decoded.transportReadOnly)
+        assertEquals("current", decoded.outcome)
+        assertNotNull(decoded.launchId)
+        assertNull(decoded.state)
+    },
+    DtoFixture("PlaybackSyncRequest", PlaybackSyncRequest.serializer()) { decoded ->
+        assertEquals("progress", decoded.intent)
+        assertEquals(4L, decoded.baseRevision)
+        assertNotNull(decoded.expectedViewer)
+    },
     DtoFixture("MarkerDto", MarkerDto.serializer()) { decoded ->
         assertEquals("marker-1", decoded.id)
         assertEquals("intro", decoded.kind)

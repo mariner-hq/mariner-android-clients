@@ -18,6 +18,8 @@ import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.Person
 import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.Season
@@ -39,6 +41,7 @@ import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.playback.TvPlaybackChanges
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackEngine
 import blue.mariner.mariner.tv.playback.TvPlaybackTicker
@@ -156,6 +159,27 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
 internal data class DirectRequestCall(val itemId: String, val startSeconds: Double?)
 
 internal class FakeTvGateway : TvGateway {
+    val launches = CopyOnWriteArrayList<Boolean>()
+    val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
+    val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
+    var snapshot: PlaybackSyncResponse? = null
+    var syncHandler: suspend () -> PlaybackSyncResponse = {
+        checkNotNull(snapshot).copy(outcome = "conflict")
+    }
+
+    override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
+        launches += launch
+        return snapshot
+    }
+
+    override suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse {
+        mutations += request
+        return syncHandler()
+    }
+
     val homeCalls = CopyOnWriteArrayList<Unit>()
     val browseRequests = CopyOnWriteArrayList<BrowseRequest>()
     val itemRequests = CopyOnWriteArrayList<String>()
@@ -298,8 +322,10 @@ internal class FakeTvGateway : TvGateway {
         startSeconds: Double?,
         clientSessionId: String?,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        hdr: Boolean?,
+        playbackSync: Boolean
     ): HlsSessionResponse {
+        readOnlyRequests += playbackSync
         val request = TvPlaybackTestHlsStart(
             itemId,
             startSeconds,
@@ -321,7 +347,12 @@ internal class FakeTvGateway : TvGateway {
         return hlsPlaylistStatusHandler(masterPlaylistUrl)
     }
 
-    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+    override fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double?,
+        playbackSync: Boolean
+    ): PlaybackMediaRequest {
+        readOnlyRequests += playbackSync
         directRequests += DirectRequestCall(itemId, startSeconds)
         return directRequestHandler(itemId, startSeconds)
     }
@@ -677,7 +708,8 @@ internal fun createTvPlaybackViewModel(
     ticker: FakeTvPlaybackTicker = FakeTvPlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
     timing: TvPlaybackTiming = testTvPlaybackTiming(),
-    clientSessionId: String = "client-session-1"
+    clientSessionId: String = "client-session-1",
+    changes: TvPlaybackChanges = TvPlaybackChanges()
 ): TvPlaybackViewModel = TvPlaybackViewModel(
     gateway = gateway,
     sessionGateway = sessionGateway,
@@ -687,7 +719,8 @@ internal fun createTvPlaybackViewModel(
     ticker = ticker,
     clientSessionIdProvider = TvPlaybackClientSessionIdProvider { clientSessionId },
     timing = timing,
-    context = context
+    context = context,
+    changes = changes
 )
 
 class TvTestFixturesTest {

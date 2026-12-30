@@ -14,6 +14,24 @@ The [release guide](docs/release.md) covers APK verification and distribution.
 
 ### Added
 
+- Phones and tablets can resume downloaded titles when Home cannot connect.
+  Offline progress survives restarts and syncs on reconnection when the server
+  supports it and the viewing history still matches.
+- Mobile and TV use playback revisions to protect completed titles from stale
+  saves. Watch parties check for missed pauses after reconnecting or when
+  a playback control fails.
+- Cancelling artwork or live event requests closes unread responses even when
+  cancellation arrives immediately after the headers.
+- Mobile and TV sign-in use the latest password edit when you press Done or
+  Enter immediately after typing. Clearing the field and quickly retyping
+  preserves the new input.
+- Fixed a date conversion that marked new downloads as expired. Refreshing
+  Downloads now schedules valid copies that previously showed a 1970 date.
+- Mobile can resume prepared fragmented MP4 downloads whose initial headers
+  omit the duration. If the duration is still unknown, progress stays local.
+- Downloads now marks copies expired while the list is open. TV Home updates
+  progress after playback and directs viewers to Library when there are no
+  highlights.
 - Mobile persistent navigation finish: compact phones use a floating inset
   tonal bottom capsule with deliberate breathing room and a true capsule
   selection highlight in the elevated highest surface tone, and tablets at

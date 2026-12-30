@@ -1,6 +1,7 @@
 package blue.mariner.mariner.di
 
 import android.content.Context
+import androidx.work.WorkManager
 import blue.mariner.mariner.core.offline.DownloadFileTransport
 import blue.mariner.mariner.core.offline.DownloadSessionOwnership
 import blue.mariner.mariner.core.offline.DownloadWorkQueue
@@ -12,11 +13,14 @@ import blue.mariner.mariner.core.offline.OfflineFileStore
 import blue.mariner.mariner.core.offline.OfflineRemoteDownloadCleaner
 import blue.mariner.mariner.core.offline.OfflineStorageRoot
 import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
+import blue.mariner.mariner.core.offline.WorkManagerDownloadScheduler
 import blue.mariner.mariner.downloads.CoroutineDownloadsRefreshTicker
+import blue.mariner.mariner.downloads.DownloadsClock
 import blue.mariner.mariner.downloads.DownloadsRefreshTicker
 import blue.mariner.mariner.offline.AppDownloadWorkRuntime
 import blue.mariner.mariner.offline.LocalPlaybackAccess
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
+import blue.mariner.mariner.offline.OfflinePlaybackWork
 import blue.mariner.mariner.offline.OfflineRuntimeInstaller
 import blue.mariner.mariner.offline.OfflineSessionHooks
 import blue.mariner.mariner.offline.OfflineSessionLifecycle
@@ -66,6 +70,11 @@ object OfflineModule {
 
     @Provides
     @Singleton
+    fun providePlaybackWork(@ApplicationContext context: Context): OfflinePlaybackWork =
+        OfflinePlaybackWork(WorkManagerDownloadScheduler(WorkManager.getInstance(context)))
+
+    @Provides
+    @Singleton
     fun provideOfflineRemoteDownloadCleaner(
         sessionGateway: SessionGateway
     ): OfflineRemoteDownloadCleaner = SessionRemoteDownloadCleaner(sessionGateway)
@@ -93,8 +102,10 @@ object OfflineModule {
     fun provideDownloadWorkRuntime(
         repository: OfflineDownloadRepository,
         transport: DownloadFileTransport,
-        sessionOwnership: DownloadSessionOwnership
-    ): DownloadWorkRuntime = AppDownloadWorkRuntime(repository, transport, sessionOwnership)
+        sessionOwnership: DownloadSessionOwnership,
+        playbackWork: OfflinePlaybackWork
+    ): DownloadWorkRuntime =
+        AppDownloadWorkRuntime(repository, transport, sessionOwnership, playbackWork)
 
     @Provides
     @Singleton
@@ -108,12 +119,14 @@ object OfflineModule {
         sessionGateway: SessionGateway,
         repository: OfflineDownloadRepository,
         coordinator: OfflineDownloadCoordinator,
-        queue: DownloadWorkQueue
+        queue: DownloadWorkQueue,
+        playbackWork: OfflinePlaybackWork
     ): OfflineDownloadsGateway = SessionOfflineDownloadsGateway(
         sessionGateway = sessionGateway,
         repository = repository,
         coordinator = coordinator,
-        queue = queue
+        queue = queue,
+        playbackWork = playbackWork
     )
 
     @Provides
@@ -144,6 +157,9 @@ object OfflineModule {
     @Provides
     @Singleton
     fun provideDownloadsRefreshTicker(): DownloadsRefreshTicker = CoroutineDownloadsRefreshTicker()
+
+    @Provides
+    fun provideDownloadsClock(): DownloadsClock = DownloadsClock(System::currentTimeMillis)
 
     @Provides
     @Singleton

@@ -29,6 +29,7 @@ import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
+import blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.FakePartyDiscovery
 import blue.mariner.mariner.party.FakePartyGateway
@@ -108,7 +109,8 @@ class HomePartyTest {
                 errors,
                 discovery,
                 gateway,
-                bus
+                bus,
+                { FakeOfflineDownloadsGateway() }
             )
             var visible by mutableStateOf(true)
             val party = composeRule.onNodeWithText(context.getString(R.string.party_activeRoom))
@@ -206,7 +208,8 @@ class HomePartyTest {
                 errorMessages = MarinerErrorMessages(context),
                 partyDiscovery = discovery,
                 partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
-                invalidations = ViewerInvalidationBus()
+                invalidations = ViewerInvalidationBus(),
+                downloads = { FakeOfflineDownloadsGateway() }
             )
             val spotlit = viewModel.uiState.awaitState { it.partySpotlight != null }
             assertEquals("party-1", spotlit.partySpotlight?.id)
@@ -456,7 +459,8 @@ class HomePartyTest {
                 errorMessages = MarinerErrorMessages(context),
                 partyDiscovery = discovery,
                 partyGateway = partyGateway,
-                invalidations = ViewerInvalidationBus()
+                invalidations = ViewerInvalidationBus(),
+                downloads = { FakeOfflineDownloadsGateway() }
             )
             var openedParty: String? = null
             composeRule.setContent {
@@ -509,7 +513,8 @@ class HomePartyTest {
                     errorMessages = MarinerErrorMessages(context),
                     partyDiscovery = FakePartyDiscovery(),
                     partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
-                    invalidations = invalidations
+                    invalidations = invalidations,
+                    downloads = { FakeOfflineDownloadsGateway() }
                 )
                 viewModel.uiState.awaitState { it.state is HomeState.Loaded }
                 viewModel.onVisible()

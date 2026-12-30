@@ -36,7 +36,8 @@ class MediaRequestResolver(
         videoCodec: String? = null,
         audioCodec: String? = null,
         startSeconds: Double? = null,
-        hdr: Boolean? = null
+        hdr: Boolean? = null,
+        playbackSync: Boolean = false
     ): MediaRequest {
         val path = MarinerEndpoint.Stream.concretePath(itemId)
         val resolved = checkNotNull(base.resolve(path)) { "Invalid stream path" }
@@ -50,6 +51,7 @@ class MediaRequestResolver(
         }
         startSeconds?.let { builder.addQueryParameter("start_seconds", it.toString()) }
         hdr?.takeIf { it }?.let { builder.addQueryParameter("hdr", it.toString()) }
+        if (playbackSync) builder.addQueryParameter("playback_sync", "true")
         return requestFor(builder.build())
     }
 

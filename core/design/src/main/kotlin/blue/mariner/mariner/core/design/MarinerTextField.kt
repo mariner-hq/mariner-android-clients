@@ -8,7 +8,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -20,11 +22,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -39,7 +40,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import kotlinx.coroutines.flow.collect
+import java.lang.ref.WeakReference
 
 @Composable
 fun MarinerTextField(
@@ -202,27 +203,40 @@ private fun MarinerOutlinedTextField(
     )
 }
 
-@Composable
-private fun rememberSynchronizedTextFieldState(
-    value: String,
-    onValueChange: (String) -> Unit
-): TextFieldState {
-    val state = remember { TextFieldState(initialText = value) }
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val latestValue by rememberUpdatedState(value)
-    LaunchedEffect(value) {
-        if (state.text.toString() != value) {
-            state.setTextAndPlaceCursorAtEnd(value)
-        }
+private const val MAX_PENDING_SECURE_EDITS = 64
+
+private class SecureFieldEdits(initialValue: String, private val report: (String) -> Unit) :
+    InputTransformation {
+    val state = TextFieldState(initialText = initialValue)
+    private var external = initialValue
+    private val pending = mutableListOf<WeakReference<String>>()
+
+    // Report user edits before Enter or Done can run. Leave selection and composing
+    // text in Compose's buffer, including when the parent echoes an earlier edit.
+    override fun TextFieldBuffer.transformInput() {
+        val text = asCharSequence()
+        if (text.contentEquals(originalText)) return
+        // A user deletion needs its own identity, distinct from an external "" reset.
+        val next = if (text.isEmpty()) String() else text.toString()
+        pending.removeAll { it.get() == null }
+        if (pending.size == MAX_PENDING_SECURE_EDITS) pending.removeAt(0)
+        pending.add(WeakReference(next))
+        report(next)
     }
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { text ->
-            if (text != latestValue) {
-                latestOnValueChange(text)
-            }
+
+    fun synchronize(value: String) {
+        if (value == external) return
+        external = value
+        // The parent passes back the same String. Track identity without keeping
+        // password history alive. A fresh value or explicit clear is authoritative.
+        val echo = pending.indexOfFirst { it.get() === value }
+        if (echo >= 0) {
+            pending.subList(0, echo + 1).clear()
+            return
         }
+        pending.clear()
+        if (!value.contentEquals(state.text)) state.setTextAndPlaceCursorAtEnd(value)
     }
-    return state
 }
 
 @Composable
@@ -321,7 +335,10 @@ private fun MarinerSecureTextField(
     capitalization: KeyboardCapitalization,
     autoCorrectEnabled: Boolean?
 ) {
-    val state = rememberSynchronizedTextFieldState(value, onValueChange)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val edits = remember { SecureFieldEdits(value) { latestOnValueChange(it) } }
+    SideEffect { edits.synchronize(value) }
+    val state = edits.state
     val maskedText = remember(state.text.length) {
         AnnotatedString(SECURE_TEXT_MASK_CHARACTER.repeat(state.text.length))
     }
@@ -331,6 +348,7 @@ private fun MarinerSecureTextField(
     val autofillType = contentType
     OutlinedSecureTextField(
         state = state,
+        inputTransformation = edits,
         modifier = modifier
             .marinerFieldPreferences(focusRequester, autofillType)
             .semantics {

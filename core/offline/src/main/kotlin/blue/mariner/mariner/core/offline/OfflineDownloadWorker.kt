@@ -29,7 +29,10 @@ class OfflineDownloadWorker(appContext: Context, params: WorkerParameters) :
             val runtime = runtimeProvider() ?: return Result.retry()
             val outcome = DownloadWorkExecutor(runtime) { isCancelled() }.execute(request)
             return when (outcome) {
-                is DownloadWorkOutcome.Completed -> Result.success()
+                is DownloadWorkOutcome.Completed -> {
+                    runtime.onCopyReady(request)
+                    Result.success()
+                }
                 is DownloadWorkOutcome.Retry -> Result.retry()
                 is DownloadWorkOutcome.Failed -> Result.failure(errorData(outcome.errorCode))
                 is DownloadWorkOutcome.StaleSession -> {

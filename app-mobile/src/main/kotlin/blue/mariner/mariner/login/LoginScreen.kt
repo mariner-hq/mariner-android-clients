@@ -169,8 +169,12 @@ fun LoginScreen(
         serverEntryRequested = true
         pendingFocus = LoginField.Server
     }
+    // Done can follow an edit before the form recomposes.
+    var hasPassword by remember(state.password.isNotEmpty()) {
+        mutableStateOf(state.password.isNotEmpty())
+    }
     val submit = {
-        if (state.canSubmit) {
+        if (state.canSubmitWithPassword(hasPassword)) {
             focusManager.clearFocus()
             onConnect()
         }
@@ -265,7 +269,10 @@ fun LoginScreen(
                     onFieldFocusChanged = handleFieldFocusChanged,
                     onServerAddressChange = handleServerChange,
                     onUsernameChange = onUsernameChange,
-                    onPasswordChange = onPasswordChange,
+                    onPasswordChange = {
+                        hasPassword = it.isNotEmpty()
+                        onPasswordChange(it)
+                    },
                     onAdvanceFromServer = advanceFromServer,
                     onChangeServer = changeServer,
                     onSubmit = submit,

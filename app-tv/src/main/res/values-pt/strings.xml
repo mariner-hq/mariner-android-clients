@@ -179,7 +179,6 @@
     <string name="tvHome_details">Detalhes</string>
     <string name="tvHome_detailsItem">Detalhes de %1$s</string>
     <string name="tvHome_emptyMessage">Ainda não há bibliotecas disponíveis neste servidor. Adicione uma biblioteca no Mariner e atualize.</string>
-    <string name="tvHome_emptyNoItems">Esta biblioteca está vazia. Adicione mídias e volte em breve.</string>
     <string name="tvHome_emptyTitle">Nada para assistir ainda</string>
     <string name="tvHome_episode">Episódio %1$d</string>
     <string name="tvHome_episodeCount">Episódios: %1$d</string>
@@ -191,6 +190,8 @@
     <string name="tvHome_libraryTypeTv">Séries</string>
     <string name="tvHome_loading">Carregando sua biblioteca</string>
     <string name="tvHome_minutesLeft">Faltam %1$d min</string>
+    <string name="tvHome_noHighlightsMessage">Abra a Biblioteca para explorar suas mídias.</string>
+    <string name="tvHome_noHighlightsTitle">Ainda não há destaques</string>
     <string name="tvHome_openCard">Abrir %1$s</string>
     <string name="tvHome_openLibrary">Abrir %1$s</string>
     <string name="tvHome_play">Reproduzir</string>

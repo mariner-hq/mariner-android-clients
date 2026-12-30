@@ -17,6 +17,28 @@ import org.junit.Test
 
 class SessionStoreTest {
     @Test
+    fun `cold worker restores only its owner and cannot replace or resurrect a login`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse(200, userJson()))
+            server.start()
+            val cached = session(serverUrl = serverAddress(server))
+            val fixture = SessionStoreFixture(cached)
+            val store = fixture.store
+            store.restoreForWork { it.userId == "other" }
+            assertNull(store.session.value)
+            store.restoreForWork { it.userId == cached.userId }
+            val owner = requireNotNull(store.currentSignOutFence())
+            store.restoreForWork { true }
+            assertEquals(owner, store.currentSignOutFence())
+            store.handleUnauthorized(owner)
+            fixture.persistence.write(cached)
+            store.restoreForWork { true }
+            assertNull(store.session.value)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun `sign in persists session remembers normalized address and exposes authenticated client`() =
         runTest {
             MockWebServer().use { server ->

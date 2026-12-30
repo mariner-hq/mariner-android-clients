@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.core.session.SessionSignOutResult
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import blue.mariner.mariner.session.expireIfCurrent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,6 +39,24 @@ class SessionLifecycleCoordinator(
 
     fun clearMaintenanceNotice() {
         mutableMaintenanceNotice.value = false
+    }
+
+    /** A cold worker has no Activity collecting session changes to trigger the local purge. */
+    internal suspend fun expireForWork(fence: SessionSignOutFence) {
+        mutex.withLock {
+            if (sessionGateway.currentSignOutFence() != fence) return
+            val outgoing = sessionGateway.session.value ?: return
+            sessionGateway.expireIfCurrent(fence)
+            if (sessionGateway.session.value != null) return
+            // Cancelling the account tag also stops the worker that requested expiry.
+            withContext(NonCancellable) {
+                localPlaybackAccess.releaseLocalPlayback()
+                lastAccount = null
+                val purge = invoke { hooks.onSignOut(outgoing) }
+                mutableMaintenanceNotice.value = purge.failed ||
+                    purge.value?.hasPendingMaintenance() == true
+            }
+        }
     }
 
     /** Runs the one-time restore activation against the current session, or null. */

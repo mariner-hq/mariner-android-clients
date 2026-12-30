@@ -12,6 +12,8 @@ import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
@@ -76,6 +78,27 @@ private fun defaultUpdateResponse(
 )
 
 internal class FakePlaybackGateway : PlaybackGateway {
+    val launches = CopyOnWriteArrayList<Boolean>()
+    val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
+    val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
+    var snapshot: PlaybackSyncResponse? = null
+    var syncHandler: suspend () -> PlaybackSyncResponse = {
+        checkNotNull(snapshot).copy(outcome = "conflict")
+    }
+
+    override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
+        launches += launch
+        return snapshot
+    }
+
+    override suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse {
+        mutations += request
+        return syncHandler()
+    }
+
     val technicalInfoRequests = CopyOnWriteArrayList<String>()
     val playbackStateRequests = CopyOnWriteArrayList<String>()
     val updateRequests = CopyOnWriteArrayList<Pair<String, PlaybackUpdateRequest>>()
@@ -227,8 +250,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
         startSeconds: Double?,
         clientSessionId: String?,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        hdr: Boolean?,
+        playbackSync: Boolean
     ): PlaybackHlsSessionStart {
+        readOnlyRequests += playbackSync
         val owner = hlsOwnerProvider() ?: throw MarinerError.Unauthorized()
         hlsOwnerAcquisitions += owner
         val response = startHlsSession(
@@ -364,8 +389,10 @@ internal class FakePlaybackGateway : PlaybackGateway {
     override fun directMediaRequest(
         itemId: String,
         startSeconds: Double?,
-        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
+        playbackSync: Boolean
     ): PlaybackMediaRequest {
+        readOnlyRequests += playbackSync
         directRequests += itemId
         directStartSeconds += startSeconds
         directSubtitleConfigurations += subtitleConfigurations

@@ -161,7 +161,7 @@ class PlaybackLocalPlaybackTest {
             engine.positionMs = 20_000L
             ticker.tick()
             awaitCondition { gateway.saveLocalResumeRequests.size == 1 }
-            awaitCondition { gateway.updateRequests.size == 1 }
+            assertTrue(gateway.updateRequests.isEmpty())
             withContext(Dispatchers.Default) { delay(30L) }
             assertEquals(20.0, gateway.saveLocalResumeRequests.first().positionSeconds, 0.0)
             assertFalse(gateway.saveLocalResumeRequests.first().completed)
@@ -169,7 +169,7 @@ class PlaybackLocalPlaybackTest {
             engine.positionMs = 25_000L
             ticker.tick()
             awaitCondition { gateway.saveLocalResumeRequests.size == 2 }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             viewModel.seekTo(30_000L)
             awaitCondition {
@@ -177,7 +177,7 @@ class PlaybackLocalPlaybackTest {
                     it.positionSeconds == 30.0 && it.durationSeconds == 100.0
                 }
             }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             viewModel.togglePlayPause()
             awaitCondition { gateway.saveLocalResumeRequests.size >= 4 }
@@ -188,15 +188,46 @@ class PlaybackLocalPlaybackTest {
             awaitCondition {
                 gateway.saveLocalResumeRequests.lastOrNull()?.completed == true
             }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             assertTrue(viewModel.uiState.value.isLocal)
             viewModel.close()
             awaitCondition { engine.releaseCount == 1 }
             withContext(Dispatchers.Default) { delay(30L) }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
             assertTrue(gateway.technicalInfoRequests.isEmpty())
             assertTrue(gateway.playbackStateRequests.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `close with unknown duration retains local position without completing`() = runTest {
+        val file = Files.createTempFile("offline-copy", ".mp4").toFile()
+        try {
+            file.writeBytes(byteArrayOf(1))
+            val gateway = FakePlaybackGateway()
+            gateway.localCopyHandler = { itemId -> sampleLocalCopy(file = file, itemId = itemId) }
+            val engine = FakePlaybackEngine()
+            val player = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
+            player.load("item-1", "Arrival")
+            awaitCondition { engine.prepares.size == 1 }
+            engine.duration = 0L
+            engine.emit(PlaybackEngineEvent.Ready)
+            player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+            engine.positionMs = 12_500L
+            player.close()
+            awaitCondition { gateway.saveLocalResumeRequests.isNotEmpty() }
+            val saved = gateway.saveLocalResumeRequests.last()
+            assertEquals(12.5, saved.positionSeconds, 0.0)
+            assertNull(saved.durationSeconds)
+            assertFalse(saved.completed)
+            assertTrue(gateway.updateRequests.isEmpty())
         } finally {
             file.delete()
         }

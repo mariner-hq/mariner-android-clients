@@ -14,10 +14,10 @@ data class LoginUiState(
     val failureTarget: LoginField? = null
 ) {
     val canSubmit: Boolean
-        get() = serverAddress.isNotBlank() &&
-            username.isNotBlank() &&
-            password.isNotEmpty() &&
-            !isSubmitting
+        get() = canSubmitWithPassword(password.isNotEmpty())
+
+    internal fun canSubmitWithPassword(hasPassword: Boolean): Boolean =
+        serverAddress.isNotBlank() && username.isNotBlank() && hasPassword && !isSubmitting
 
     internal fun withServerAddress(value: String): LoginUiState {
         val changed = LoginFlow.shouldClearPasswordOnServerChange(serverAddress, value)

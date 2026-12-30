@@ -1,8 +1,6 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.HlsSessionResponse
-import blue.mariner.mariner.core.api.PlaybackStateResponse
-import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
@@ -10,6 +8,7 @@ import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
+import blue.mariner.mariner.core.playback.PlaybackProgressGateway
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
@@ -18,7 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 /** Public account identity fence for local playback progress writes. */
-data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
+data class PlaybackLocalAccount(
+    val serverUrl: String,
+    val userId: String,
+    val writer: blue.mariner.mariner.core.offline.OfflinePlaybackWriter? = null,
+    val fence: blue.mariner.mariner.core.session.SessionSignOutFence? = null
+)
 
 /**
  * Ends an HLS reader with the exact client generation that started it.
@@ -102,15 +106,8 @@ sealed interface PlaybackNextUpFetchResult {
 }
 
 /** App-facing playback operations over the authenticated API and scoped media resolver. */
-interface PlaybackGateway {
+interface PlaybackGateway : PlaybackProgressGateway {
     suspend fun technicalInfo(itemId: String): TechnicalInfoResponse
-
-    suspend fun playbackState(itemId: String): PlaybackStateResponse?
-
-    suspend fun updatePlaybackState(
-        itemId: String,
-        request: PlaybackUpdateRequest
-    ): PlaybackStateResponse?
 
     suspend fun startHlsSession(
         itemId: String,
@@ -129,7 +126,8 @@ interface PlaybackGateway {
         startSeconds: Double? = null,
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
-        hdr: Boolean? = null
+        hdr: Boolean? = null,
+        playbackSync: Boolean = false
     ): PlaybackHlsSessionStart
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
@@ -207,7 +205,8 @@ interface PlaybackGateway {
     fun directMediaRequest(
         itemId: String,
         startSeconds: Double? = null,
-        subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList()
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration> = emptyList(),
+        playbackSync: Boolean = false
     ): PlaybackMediaRequest
 
     /** Builds the scoped HLS playlist media request. Side-load params are deprecated. */

@@ -14,7 +14,8 @@ enforced_by:
 
 1. The Android project is a Gradle multi-module build using Kotlin DSL,
    `gradle/libs.versions.toml` as the single dependency and plugin version
-   catalog, and a committed Gradle wrapper.
+   catalog, and a committed Gradle wrapper with the published distribution
+   SHA-256 checksum.
 2. AGP 9 built-in Kotlin is used; do not apply `org.jetbrains.kotlin.android`.
 3. Build convention plugins live in the included `build-logic` build and own
    shared Android compile, SDK, Java target and test defaults.
@@ -24,7 +25,7 @@ enforced_by:
 
 ## Enforcement
 
-- `scripts/adr/guards/adr-000.sh` checks the wrapper, version catalog,
+- `scripts/adr/guards/adr-000.sh` checks the wrapper and checksum format, version catalog,
   `build-logic` build and absence of the legacy `kotlin-android` plugin.
 
 ## Consequences

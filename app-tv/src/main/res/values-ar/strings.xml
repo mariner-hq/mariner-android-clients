@@ -179,7 +179,6 @@
     <string name="tvHome_details">التفاصيل</string>
     <string name="tvHome_detailsItem">تفاصيل %1$s</string>
     <string name="tvHome_emptyMessage">لا توجد مكتبات متاحة على هذا الخادم بعد. أضف مكتبة في Mariner ثم حدّث.</string>
-    <string name="tvHome_emptyNoItems">هذه المكتبة فارغة. أضف إليها وسائط وتحقق مرة أخرى قريبًا.</string>
     <string name="tvHome_emptyTitle">لا يوجد شيء للمشاهدة بعد</string>
     <string name="tvHome_episode">الحلقة %1$d</string>
     <string name="tvHome_episodeCount">الحلقات: %1$d</string>
@@ -191,6 +190,8 @@
     <string name="tvHome_libraryTypeTv">برامج تلفزيونية</string>
     <string name="tvHome_loading">جارٍ تحميل مكتبتك</string>
     <string name="tvHome_minutesLeft">متبقٍ %1$d دقيقة</string>
+    <string name="tvHome_noHighlightsMessage">افتح المكتبة لتصفح الوسائط.</string>
+    <string name="tvHome_noHighlightsTitle">لا توجد أعمال مميزة بعد</string>
     <string name="tvHome_openCard">فتح %1$s</string>
     <string name="tvHome_openLibrary">فتح %1$s</string>
     <string name="tvHome_play">تشغيل</string>

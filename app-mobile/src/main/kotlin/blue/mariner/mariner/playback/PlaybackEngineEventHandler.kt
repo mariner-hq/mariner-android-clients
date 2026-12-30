@@ -53,9 +53,13 @@ internal class PlaybackEngineEventHandler(
                 buffering = false
                 host.lifecycle.setPlayIntent(false)
                 host.machine.apply(PlaybackPhaseEvent.End)
+                // Capture the finishing play before publishing an actionable Replay state.
+                host.requestCurrentProgressSave(
+                    host.cleanupScope,
+                    PlaybackProgressTrigger.Final
+                )
                 host.extras.onPlaybackEnded()
                 host.publishState()
-                host.requestCurrentProgressSave(host.scope, PlaybackProgressTrigger.Final)
             }
             is PlaybackEngineEvent.Failed -> handleFailure(event)
         }

@@ -247,7 +247,8 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         itemId: String,
         positionSeconds: Double,
         durationSeconds: Double?,
-        completed: Boolean
+        completed: Boolean,
+        writer: blue.mariner.mariner.core.offline.OfflinePlaybackWriter?
     ): Boolean {
         val call = SaveResumeCall(session, itemId, positionSeconds, durationSeconds, completed)
         saveLocalResumeCalls += call

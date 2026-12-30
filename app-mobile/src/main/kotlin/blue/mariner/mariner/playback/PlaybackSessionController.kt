@@ -41,8 +41,7 @@ internal class PlaybackSessionController(
     internal val scope: CoroutineScope,
     trickplayImageLoader: TrickplayImageLoader,
     preferencesSource: PlaybackPreferencesSource,
-    countdownSleeper: PlaybackCountdownSleeper,
-    clock: () -> Long = System::currentTimeMillis
+    countdownSleeper: PlaybackCountdownSleeper
 ) {
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = mutableState.asStateFlow()
@@ -50,7 +49,6 @@ internal class PlaybackSessionController(
     internal val machine = PlaybackStateMachine()
     internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val requestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     internal var preferences: PlaybackPreferences =
         preferencesSource.playbackPreferences.value.normalized()
     internal val eventsBuffer = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
@@ -68,10 +66,9 @@ internal class PlaybackSessionController(
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
         isCurrentAccount = ::isCurrentAccount,
-        onUnauthorized = ::handleUnauthorizedFailure,
-        timing = timing,
-        clock = clock
+        onUnauthorized = ::handleUnauthorizedFailure
     )
+    private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities, progressSync)
     private val eventHandler = PlaybackEngineEventHandler(this, errorMessages)
     private val attemptLauncher = PlaybackAttemptLauncher(
         scope = scope,
@@ -100,6 +97,7 @@ internal class PlaybackSessionController(
     internal val preparer = PlaybackMediaPreparer(
         gateway = playbackGateway,
         hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing, resources, requestScope),
+        readOnlyTransport = { progressSync.online?.readOnlyTransport == true },
         resources = resources,
         timeline = timeline,
         collectors = collectors
@@ -173,7 +171,7 @@ internal class PlaybackSessionController(
             }
             return
         }
-        progressSync.reset()
+        progressSync.reset(itemId, observedAccount)
         extrasEpoch += 1
         subtitleRenderer.reset()
         extras.resetForItem(itemId)

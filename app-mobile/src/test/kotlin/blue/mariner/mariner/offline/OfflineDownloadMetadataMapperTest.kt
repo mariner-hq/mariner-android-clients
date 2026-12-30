@@ -73,12 +73,27 @@ class OfflineDownloadMetadataMapperTest {
         assertEquals("playback_active", metadata.waitingReason)
         assertEquals("prepare_failed", metadata.error)
         assertEquals(1_704_067_320L, metadata.readyAt)
-        assertEquals(1_704_153_600L, metadata.expiresAt)
+        assertEquals(1_704_153_600_000L, metadata.expiresAt)
         assertEquals("Pixel 9", metadata.deviceLabel)
         assertEquals(1_704_067_200L, metadata.createdAt)
         assertEquals(true, metadata.hdr)
         assertEquals("hdr10", metadata.deliveredMode)
         assertEquals("subtitle-1", metadata.subtitleTrackId)
+    }
+
+    @Test
+    fun `expiry preserves unlimited downloads and saturates out of range seconds`() {
+        val key = requireNotNull(OfflineAccountIdentity.from(offlineTestSession()))
+        fun mapped(seconds: Long?): Long? {
+            val response = downloadResponse("download", "item", expiresAt = seconds)
+            return OfflineDownloadMetadataMapper.map(response, key).expiresAt
+        }
+
+        assertNull(mapped(null))
+        assertNull(mapped(Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, mapped(Long.MAX_VALUE - 1))
+        assertEquals(Long.MIN_VALUE, mapped(Long.MIN_VALUE))
+        assertEquals(0L, mapped(0L))
     }
 
     @Test

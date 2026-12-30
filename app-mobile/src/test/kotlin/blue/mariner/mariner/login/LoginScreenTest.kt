@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -185,6 +187,37 @@ class LoginScreenTest {
         credentials[1].performImeAction()
         composeRule.waitForIdle()
         assertEquals(1, form.connects)
+    }
+
+    @Test
+    fun `password done submits a first edit before recomposition`() {
+        val form = composeRule.showLogin(credentials().copy(password = ""))
+        replacePasswordAndSubmit("abc")
+        composeRule.runOnIdle {
+            assertTrue(form.state.password == "abc")
+            assertEquals(1, form.connects)
+        }
+    }
+
+    @Test
+    fun `password done rejects a clear before recomposition`() {
+        val form = composeRule.showLogin(credentials())
+        replacePasswordAndSubmit("")
+        composeRule.runOnIdle {
+            assertTrue(form.state.password.isEmpty())
+            assertEquals(0, form.connects)
+        }
+    }
+
+    private fun replacePasswordAndSubmit(text: String) {
+        val field = composeRule.onAllNodes(hasSetTextAction())[1].performClick()
+        val config = field.fetchSemanticsNode().config
+        val replace = requireNotNull(config[SemanticsActions.SetText].action)
+        val done = requireNotNull(config[SemanticsActions.OnImeAction].action)
+        composeRule.runOnIdle {
+            assertTrue(replace(AnnotatedString(text)))
+            assertTrue(done())
+        }
     }
 
     @Test

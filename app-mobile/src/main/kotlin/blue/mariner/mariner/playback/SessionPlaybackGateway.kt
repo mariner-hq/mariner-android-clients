@@ -5,6 +5,8 @@ import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaRequest
 import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
@@ -42,6 +44,14 @@ class SessionPlaybackGateway(
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
         authenticatedClient().technicalInfo(itemId)
 
+    override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? =
+        authenticatedClient().playbackSync(itemId, launch)
+
+    override suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse = authenticatedClient().updatePlaybackSync(itemId, request)
+
     override suspend fun playbackState(itemId: String): PlaybackStateResponse? =
         authenticatedClient().playbackState(itemId)
 
@@ -69,7 +79,8 @@ class SessionPlaybackGateway(
         startSeconds: Double?,
         clientSessionId: String?,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        hdr: Boolean?,
+        playbackSync: Boolean
     ): PlaybackHlsSessionStart {
         val owner = sessionGateway.currentSignOutFence() ?: throw MarinerError.Unauthorized()
         val client = authenticatedClient()
@@ -79,7 +90,8 @@ class SessionPlaybackGateway(
             startSeconds = startSeconds,
             clientSessionId = clientSessionId,
             subtitleTrackId = subtitleTrackId,
-            hdr = hdr
+            hdr = hdr,
+            playbackSync = playbackSync
         )
         return PlaybackHlsSessionStart(
             response = response,
@@ -233,12 +245,14 @@ class SessionPlaybackGateway(
     override fun directMediaRequest(
         itemId: String,
         startSeconds: Double?,
-        subtitleConfigurations: List<PlaybackSubtitleConfiguration>
+        subtitleConfigurations: List<PlaybackSubtitleConfiguration>,
+        playbackSync: Boolean
     ): PlaybackMediaRequest {
         val client = authenticatedClient()
         val request = client.mediaRequests.streamRequest(
             itemId = itemId,
-            startSeconds = startSeconds
+            startSeconds = startSeconds,
+            playbackSync = playbackSync
         )
         return request.toPlaybackMediaRequest(PlaybackMode.Direct, client, subtitleConfigurations)
     }
@@ -271,6 +285,14 @@ class SessionPlaybackGateway(
     ): Boolean {
         val session = sessionGateway.session.value ?: return false
         if (expectedAccount == null) return false
+        if (expectedAccount.fence != null &&
+            (
+                sessionGateway.currentSignOutFence() != expectedAccount.fence ||
+                    expectedAccount.writer == null
+                )
+        ) {
+            return false
+        }
         if (session.serverUrl != expectedAccount.serverUrl ||
             session.userId != expectedAccount.userId
         ) {
@@ -281,7 +303,8 @@ class SessionPlaybackGateway(
             itemId,
             positionSeconds,
             durationSeconds,
-            completed
+            completed,
+            expectedAccount.writer
         )
     }
 

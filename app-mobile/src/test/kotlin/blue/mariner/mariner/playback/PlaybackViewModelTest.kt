@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
@@ -20,6 +21,117 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
+    @Test
+    fun `resumed HLS ends and replays from content zero on the completion revision`() = runTest {
+        resumedHls(30.0)
+        val resume = samplePlaybackState(positionSeconds = 30.0, durationSeconds = 300.0)
+        val initial = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            val finish = gateway.mutations.size == 1
+            initial.copy(
+                outcome = "applied",
+                state = resume.copy(
+                    positionSeconds = if (finish) 300.0 else 20.0,
+                    completed = finish
+                ),
+                revision = if (finish) 9 else 10,
+                launchId = null
+            )
+        }
+        val player = createPlayer()
+        player.loadReady("Arrival")
+        assertEquals(30_000L, player.uiState.value.positionMs)
+        engine.positionMs = 270_000L
+        engine.emit(PlaybackEngineEvent.Ended)
+        player.uiState.awaitState { it.phase == PlaybackUiPhase.Ended }
+        awaitCondition { gateway.mutations.size == 1 }
+
+        player.replay()
+        awaitCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(30.0, 0.0), gateway.startHlsRequests.map { it.startSeconds })
+        engine.emit(PlaybackEngineEvent.Ready)
+        val ready = player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(0L, ready.positionMs)
+        player.seekTo(20_000L)
+        awaitCondition { gateway.mutations.size == 2 }
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf("launch", "launch"), gateway.mutations.map { it.launchId })
+        assertEquals(listOf("progress", "replay"), gateway.mutations.map { it.intent })
+        assertEquals(listOf(8L, 9L), gateway.mutations.map { it.baseRevision })
+        assertEquals(listOf(300.0, 20.0), gateway.mutations.map { it.positionSeconds })
+    }
+
+    @Test
+    fun `replay while finish response is lost retries the original mutation first`() = runTest {
+        val initial = PlaybackSyncResponse(1, "user-1", 0, null, "current", true, "launch")
+        gateway.snapshot = initial
+        val gate = CompletableDeferred<Unit>()
+        gateway.syncHandler = {
+            when (gateway.mutations.size) {
+                1 -> {
+                    gate.await()
+                    throw MarinerError.Network(IOException())
+                }
+                2 -> initial.copy(
+                    outcome = "duplicate",
+                    state = samplePlaybackState(positionSeconds = 100.0, completed = true),
+                    revision = 1,
+                    launchId = null
+                )
+                else -> initial.copy(outcome = "conflict")
+            }
+        }
+        val player = createPlayer()
+        player.loadReady("Arrival", 100_000L)
+        engine.positionMs = 100_000L
+        engine.emit(PlaybackEngineEvent.Ended)
+        player.uiState.awaitState { it.phase == PlaybackUiPhase.Ended }
+        awaitCondition { gateway.mutations.size == 1 }
+        player.replay()
+        awaitCondition { engine.prepares.size == 2 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        player.seekTo(20_000L)
+        gate.complete(Unit)
+        awaitCondition { gateway.mutations.size == 3 }
+        assertEquals(gateway.mutations[0], gateway.mutations[1])
+        assertEquals("replay", gateway.mutations.last().intent)
+        assertEquals(1L, gateway.mutations.last().baseRevision)
+        assertEquals("launch", gateway.mutations.last().launchId)
+        assertEquals(listOf(true), gateway.launches)
+    }
+
+    @Test
+    fun `one launch spans conflict direct fallback and HLS reanchor`() = runTest {
+        gateway.snapshot = PlaybackSyncResponse(
+            1,
+            "user-1",
+            8,
+            samplePlaybackState(positionSeconds = 20.0),
+            "current",
+            true,
+            "launch"
+        )
+        val player = createPlayer()
+        player.loadReady("Arrival")
+        assertEquals(20_000L, engine.prepares.single().startPositionMs)
+        player.seekTo(40_000L)
+        awaitCondition { gateway.mutations.size == 1 }
+        engine.emit(PlaybackEngineEvent.Failed())
+        awaitCondition { engine.prepares.size == 2 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        player.seekTo(10_000L)
+        awaitCondition { engine.prepares.size == 3 }
+        player.close()
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf(true, true, true), gateway.readOnlyRequests)
+        assertEquals("launch", gateway.mutations.single().launchId)
+        assertTrue(gateway.updateRequests.isEmpty())
+        assertTrue(gateway.playbackStateRequests.isEmpty())
+    }
+
     @Test
     fun `direct plan requests stream and resumes saved position`() = runTest {
         gateway.technicalInfoHandler = { sampleTechnicalInfo(itemId = it) }

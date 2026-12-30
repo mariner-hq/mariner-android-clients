@@ -104,7 +104,7 @@ class OfflineDownloadsGatewayTest {
                     estimatedBytes = 12,
                     fileSize = 10,
                     progress = DownloadProgressResponse(10, 10, "bytes", 100.0, 1.5),
-                    expiresAt = now + 100_000L,
+                    expiresAt = TimeUnit.MILLISECONDS.toSeconds(now) + 100L,
                     readyAt = now - 1_000L,
                     deviceLabel = "Tablet",
                     createdAt = 500
