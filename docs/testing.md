@@ -1139,6 +1139,10 @@ every module so the pattern has one obvious home.
 - Regenerate index: `python3 scripts/adr/adr.py index --write`
 - Run all guards: `bash scripts/adr/run-guards.sh`
 
+ADR-000 requires one SHA-256 pin for the Gradle distribution. The wrapper
+verifies the ZIP on download; cached installations skip this check. See
+`CONTRIBUTING.md` for the fresh-download test during upgrades.
+
 Guards cover the Gradle toolchain and wrapper, module boundaries, networking
 isolation and credential scope, encrypted session ownership, test presence and
 enabled tests, design tokens (Kotlin and XML), generated localization parity,

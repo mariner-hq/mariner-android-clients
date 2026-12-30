@@ -27,6 +27,15 @@ Change both `mariner.versionName` and `mariner.versionCode` in
 `gradle.properties` for a new release. Follow the [release guide](docs/release.md)
 to rehearse signing or publish a specific `main` commit.
 
+## Upgrading Gradle
+
+Update `distributionUrl` and `distributionSha256Sum` together in
+`gradle/wrapper/gradle-wrapper.properties`. Match the binary ZIP hash on
+[Gradle's release page](https://gradle.org/release-checksums/) against the
+distribution URL with `.sha256` appended. Verify the wrapper JAR against its
+separate published checksum. Run `./gradlew --version` with a fresh temporary
+`GRADLE_USER_HOME` so the wrapper verifies a new download.
+
 ## Before opening a pull request
 
 1. Search existing issues and pull requests before starting work.
