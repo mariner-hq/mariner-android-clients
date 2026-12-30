@@ -256,6 +256,24 @@ fun DiscoveryRoot(
             )
             DiscoveryDestination.Search -> SearchRoute(
                 onBack = null,
+                onOpenGenres = {
+                    navigationViewModel.openInTab(
+                        PrimaryDestination.Search,
+                        DiscoveryDestination.Genres
+                    )
+                },
+                onOpenPeople = {
+                    navigationViewModel.openInTab(
+                        PrimaryDestination.Search,
+                        DiscoveryDestination.People
+                    )
+                },
+                onOpenCollections = {
+                    navigationViewModel.openInTab(
+                        PrimaryDestination.Search,
+                        DiscoveryDestination.Collections
+                    )
+                },
                 onOpenItem = { itemId ->
                     navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
                 },

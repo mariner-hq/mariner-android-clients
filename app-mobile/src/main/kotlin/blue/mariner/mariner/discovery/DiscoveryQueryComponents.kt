@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
@@ -83,6 +85,11 @@ internal fun DiscoveryMenuButton(
                             style = MaterialTheme.typography.bodyLarge,
                             color = MarinerPalette.OnSurface
                         )
+                    },
+                    trailingIcon = if (option.selected) {
+                        { MarinerIconGlyph(MarinerIcon.Check) }
+                    } else {
+                        null
                     },
                     onClick = {
                         expanded = false

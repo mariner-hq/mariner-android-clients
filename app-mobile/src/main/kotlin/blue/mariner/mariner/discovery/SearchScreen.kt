@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 
 @Composable
@@ -31,7 +33,10 @@ fun SearchRoute(
     onOpenShow: (String) -> Unit,
     onOpenPerson: ((String, String) -> Unit)? = null,
     reselectToken: Long = 0L,
-    viewModel: SearchViewModel = hiltViewModel()
+    viewModel: SearchViewModel = hiltViewModel(),
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SearchScreen(
@@ -47,6 +52,9 @@ fun SearchRoute(
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
         onOpenPerson = onOpenPerson,
+        onOpenGenres = onOpenGenres,
+        onOpenPeople = onOpenPeople,
+        onOpenCollections = onOpenCollections,
         reselectToken = reselectToken
     )
 }
@@ -71,7 +79,10 @@ fun SearchScreen(
     onOpenPerson: ((String, String) -> Unit)? = null,
     reselectToken: Long = 0L,
     onScopeChange: (SearchScope) -> Unit = {},
-    onClearQuery: () -> Unit = {}
+    onClearQuery: () -> Unit = {},
+    onOpenGenres: (() -> Unit)? = null,
+    onOpenPeople: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null
 ) {
     val gridState = rememberLazyGridState()
     val presentation = state.presentation()
@@ -111,9 +122,12 @@ fun SearchScreen(
             .safeDrawingPadding()
     ) {
         val compactControls = maxHeight < CompactSearchControlsHeight
+        val horizontalPadding = SearchLayoutMetrics.horizontalPadding(maxWidth)
+        val inlineScope = compactControls && maxWidth >= MarinerSpacing.minTouchTarget * 9
         Column(modifier = Modifier.fillMaxSize()) {
             if (!compactControls) {
                 MarinerTopBar(
+                    modifier = Modifier.padding(horizontal = horizontalPadding - MarinerSpacing.sm),
                     title = stringResource(R.string.search_title),
                     backContentDescription = if (onBack != null) {
                         stringResource(R.string.common_back)
@@ -125,7 +139,8 @@ fun SearchScreen(
             }
             SearchControls(
                 state = state,
-                compact = compactControls,
+                horizontalPadding = horizontalPadding,
+                inlineScope = inlineScope,
                 onQueryChange = onQueryChange,
                 onSubmit = onSubmit,
                 onScopeChange = onScopeChange,
@@ -133,8 +148,12 @@ fun SearchScreen(
             )
             when (presentation) {
                 SearchPresentation.Discovery -> SearchDiscoveryState(
+                    onOpenGenres = onOpenGenres,
+                    onOpenPeople = onOpenPeople,
+                    onOpenCollections = onOpenCollections,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding)
                         .weight(1f)
                         .testTag("search-discovery")
                 )

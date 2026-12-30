@@ -1,6 +1,5 @@
 package blue.mariner.mariner.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -181,11 +180,7 @@ internal fun LibraryCoverCard(
             )
             .semantics(mergeDescendants = true) {},
         shape = shape,
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val minHeight = LibraryLayoutMetrics.coverMinHeight(maxWidth)
@@ -248,7 +243,7 @@ internal fun LibraryCoverCard(
                     if (metadata.isNotEmpty()) {
                         Text(
                             text = metadata,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = contentColor
                         )
                     }
@@ -258,7 +253,7 @@ internal fun LibraryCoverCard(
     }
 }
 
-private data class LibraryDestination(
+internal data class LibraryDestination(
     val icon: MarinerIcon,
     val label: String,
     val actionDescription: String,
@@ -333,6 +328,7 @@ internal fun LibraryDiscoverGrid(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .testTag("library-discover-destination")
                     )
                 }
                 repeat(safeColumns - rowDestinations.size) {
@@ -348,7 +344,10 @@ internal fun LibraryDiscoverGrid(
 }
 
 @Composable
-private fun LibraryDestinationTile(destination: LibraryDestination, modifier: Modifier = Modifier) {
+internal fun LibraryDestinationTile(
+    destination: LibraryDestination,
+    modifier: Modifier = Modifier
+) {
     val shape = RoundedCornerShape(MarinerRadius.large)
     val accessibleName = if (
         destination.actionDescription.contains(destination.label, ignoreCase = true)
@@ -362,37 +361,27 @@ private fun LibraryDestinationTile(destination: LibraryDestination, modifier: Mo
     Surface(
         modifier = modifier
             .heightIn(min = MarinerSpacing.minTouchTarget)
-            .testTag("library-discover-destination")
             .clip(shape)
             .clickable(role = Role.Button, onClick = destination.onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleName
             },
         shape = shape,
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalAlignment = Alignment.Start
+        Row(
+            modifier = Modifier.padding(
+                horizontal = MarinerSpacing.md,
+                vertical = MarinerSpacing.lg
+            ),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(MarinerSpacing.minTouchTarget - MarinerSpacing.xs)
-                    .clip(RoundedCornerShape(MarinerRadius.small))
-                    .background(MarinerPalette.SurfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                MarinerIconGlyph(
-                    icon = destination.icon,
-                    modifier = Modifier.size(MarinerSpacing.xl),
-                    tint = MarinerPalette.PortLight
-                )
-            }
-            Spacer(modifier = Modifier.height(MarinerSpacing.lg))
+            MarinerIconGlyph(
+                icon = destination.icon,
+                modifier = Modifier.size(MarinerSpacing.xl),
+                tint = MarinerPalette.OnSurfaceVariant
+            )
             Text(
                 text = destination.label,
                 style = MaterialTheme.typography.titleMedium,

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -158,6 +159,30 @@ class DiscoverySheetsTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.browse_apply))
             .assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp", fontScale = 2f)
+    fun `apply remains visible while scrolling a large text sort draft`() {
+        var applied: DiscoverySortDraft? = null
+        composeRule.setContent {
+            MarinerTheme {
+                DiscoverySortSheet(
+                    sort = DiscoverySortDraft.titleAsc().addTiebreaker(),
+                    mapper = mapper,
+                    onDismiss = {},
+                    onApply = { applied = it }
+                )
+            }
+        }
+        val apply = composeRule.onNodeWithText(context.getString(R.string.browse_apply))
+        val before = apply.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithText(context.getString(R.string.browse_sortReset))
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertEquals(before, apply.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        apply.performClick()
+        assertEquals(2, applied?.tokens?.size)
     }
 
     @Test

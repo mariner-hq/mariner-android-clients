@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -51,7 +50,6 @@ import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.home.HomeContent
 import blue.mariner.mariner.home.HomeLibraryUi
 import blue.mariner.mariner.home.HomeState
@@ -203,17 +201,12 @@ private fun LibraryHeader(refreshEnabled: Boolean, onRefresh: () -> Unit, horizo
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
-        PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.xxl),
-            contentDescription = null
-        )
         Text(
             text = stringResource(R.string.navigation_library),
             style = MaterialTheme.typography.headlineMedium,
             color = MarinerPalette.TextFoam,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = MarinerSpacing.xs)
                 .semantics { heading() }
         )
         TextButton(
@@ -223,7 +216,7 @@ private fun LibraryHeader(refreshEnabled: Boolean, onRefresh: () -> Unit, horizo
                 .heightIn(min = MarinerSpacing.minTouchTarget)
                 .semantics { contentDescription = refreshDescription },
             colors = ButtonDefaults.textButtonColors(
-                contentColor = MarinerPalette.PortLight,
+                contentColor = MarinerPalette.OnSurface,
                 disabledContentColor = MarinerPalette.TextMuted
             )
         ) {
@@ -307,7 +300,10 @@ private fun LibraryGrid(
             }
         }
         item(key = "discover-heading", span = { GridItemSpan(maxLineSpan) }) {
-            LibrarySectionHeading(text = stringResource(R.string.home_discover))
+            LibrarySectionHeading(
+                text = stringResource(R.string.home_discover),
+                modifier = Modifier.padding(top = MarinerSpacing.md)
+            )
         }
         item(key = "discover-entries", span = { GridItemSpan(maxLineSpan) }) {
             LibraryDiscoverGrid(

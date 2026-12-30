@@ -1,6 +1,5 @@
 package blue.mariner.mariner.discovery
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,11 +43,7 @@ internal fun BrowseRecoveryBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.Error
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Row(
             modifier = Modifier

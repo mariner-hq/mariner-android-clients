@@ -67,6 +67,34 @@ internal class SearchGeometryTest : SearchLibraryShellFixture() {
     ).asSearchState(scope)
 
     @Test
+    @Config(qualifiers = "en-w360dp-h640dp")
+    fun `all scopes and first result captions fit on a small phone before scrolling`() {
+        renderSearchTab(state = populatedState())
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        SearchScope.entries.forEach { scope ->
+            val bounds = composeRule.onNodeWithTag("search-scope-${scope.name.lowercase()}")
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.width >= MarinerSpacing.minTouchTarget.value * density - 1f)
+            assertTrue(bounds.left >= root.left && bounds.right <= root.right)
+        }
+        val bottom = composeRule.onNodeWithTag("primary-navigation-bottom")
+            .fetchSemanticsNode().boundsInRoot.top
+        listOf(R.string.search_kindMovie, R.string.search_kindTv).forEach { kind ->
+            val caption = composeRule.onNodeWithText(
+                context.getString(kind),
+                useUnmergedTree = true
+            )
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Caption $caption must clear navigation at $bottom",
+                caption.bottom <= bottom
+            )
+        }
+    }
+
+    @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `phone portrait keeps controls results artwork and people in safe bounds`() {
         val openedItems = mutableListOf<String>()

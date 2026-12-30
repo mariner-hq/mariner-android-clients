@@ -1,24 +1,21 @@
 package blue.mariner.mariner.discovery
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -46,10 +42,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconButton
-import blue.mariner.mariner.core.design.MarinerMotion
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -60,12 +58,12 @@ import blue.mariner.mariner.core.design.MarinerTextField
 internal val CompactSearchControlsHeight = MarinerSpacing.minTouchTarget * 8f
 
 private const val ACCESSIBILITY_SCOPE_MENU_SCALE = 1.5f
-private const val SCOPE_ANIMATION_MILLIS = 150
 
 @Composable
 internal fun SearchControls(
     state: SearchUiState,
-    compact: Boolean,
+    horizontalPadding: Dp,
+    inlineScope: Boolean,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onScopeChange: (SearchScope) -> Unit,
@@ -96,8 +94,8 @@ internal fun SearchControls(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = MarinerSpacing.lg,
-                vertical = if (compact) MarinerSpacing.xs else MarinerSpacing.md
+                horizontal = horizontalPadding,
+                vertical = MarinerSpacing.xs
             ),
         content = {
             SearchQueryField(
@@ -119,7 +117,7 @@ internal fun SearchControls(
             )
             SearchScopeControl(
                 scope = state.scope,
-                compact = compact,
+                compact = inlineScope,
                 onScopeChange = onScopeChange,
                 modifier = Modifier
             )
@@ -131,7 +129,7 @@ internal fun SearchControls(
         val spacing = MarinerSpacing.sm.roundToPx()
         val width = constraints.maxWidth
         val submitMinWidth = minOf(MarinerSpacing.minTouchTarget.roundToPx(), width)
-        if (compact) {
+        if (inlineScope) {
             val scopePlaceable = scopeMeasurable.measure(
                 constraints.copy(minWidth = 0, maxWidth = width)
             )
@@ -242,7 +240,7 @@ private fun SearchScopeMenu(
     )
     Box(modifier = modifier) {
         MarinerSecondaryButton(
-            text = currentLabel,
+            text = if (fillWidth) description else currentLabel,
             onClick = { expanded = true },
             modifier = Modifier
                 .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
@@ -273,6 +271,11 @@ private fun SearchScopeMenu(
                             color = MarinerPalette.OnSurface
                         )
                     },
+                    trailingIcon = if (option == scope) {
+                        { MarinerIconGlyph(MarinerIcon.Check) }
+                    } else {
+                        null
+                    },
                     onClick = {
                         expanded = false
                         onScopeChange(option)
@@ -289,82 +292,70 @@ private fun SearchScopeChips(
     onScopeChange: (SearchScope) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .background(MarinerPalette.SurfaceContainerLow)
+            .selectableGroup()
     ) {
-        SearchScope.entries.forEach { option ->
-            SearchScopeChip(
-                scope = option,
-                selected = option == scope,
-                onClick = { onScopeChange(option) }
-            )
+        // Share spare space across the actual touch targets. Long translations scroll
+        // as a group only when their combined intrinsic widths exceed the viewport.
+        Layout(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+            content = {
+                SearchScope.entries.forEach { option ->
+                    SearchScopeChip(
+                        scope = option,
+                        selected = option == scope,
+                        onClick = { onScopeChange(option) }
+                    )
+                }
+            }
+        ) { tabs, constraints ->
+            val widths = tabs.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+            val spare = (constraints.minWidth - widths.sum()).coerceAtLeast(0)
+            val cells = tabs.mapIndexed { index, tab ->
+                val extra = spare / tabs.size + if (index < spare % tabs.size) 1 else 0
+                tab.measure(Constraints.fixedWidth(widths[index] + extra))
+            }
+            layout(cells.sumOf { it.width }, cells.maxOf { it.height }) {
+                var start = 0
+                cells.forEach { cell ->
+                    cell.placeRelative(start, 0)
+                    start += cell.width
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun SearchScopeChip(scope: SearchScope, selected: Boolean, onClick: () -> Unit) {
-    val reducedMotion = MarinerMotion.LocalReducedMotion.current
-    val animationSpec: AnimationSpec<Color> = if (reducedMotion) {
-        snap()
-    } else {
-        tween(SCOPE_ANIMATION_MILLIS)
-    }
-    val container by animateColorAsState(
-        targetValue = if (selected) {
-            MarinerPalette.PrimaryActionContainer
-        } else {
-            MarinerPalette.SurfaceContainerLow
-        },
-        animationSpec = animationSpec,
-        label = "searchScopeContainer"
-    )
-    val content by animateColorAsState(
-        targetValue = if (selected) {
-            MarinerPalette.PrimaryActionContent
-        } else {
-            MarinerPalette.OnSurfaceVariant
-        },
-        animationSpec = animationSpec,
-        label = "searchScopeContent"
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) {
-            MarinerPalette.PrimaryActionContainer
-        } else {
-            MarinerPalette.OutlineVariant
-        },
-        animationSpec = animationSpec,
-        label = "searchScopeBorder"
-    )
-    val shape = RoundedCornerShape(MarinerRadius.large)
-    Surface(
+    Box(
         modifier = Modifier
-            .heightIn(min = MarinerSpacing.minTouchTarget)
-            .testTag("search-scope-${scope.name.lowercase()}")
-            .clip(shape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics { this.selected = selected },
-        shape = shape,
-        color = container,
-        border = BorderStroke(width = MarinerSpacing.xs / 2f, color = border)
-    ) {
-        Box(
-            modifier = Modifier
-                .heightIn(min = MarinerSpacing.minTouchTarget)
-                .padding(horizontal = MarinerSpacing.lg),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = searchScopeLabel(scope),
-                style = MaterialTheme.typography.labelLarge,
-                color = content
+            .defaultMinSize(
+                minWidth = MarinerSpacing.minTouchTarget,
+                minHeight = MarinerSpacing.minTouchTarget
             )
-        }
+            .testTag("search-scope-${scope.name.lowercase()}")
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .background(
+                if (selected) {
+                    MarinerPalette.PrimaryActionContainer
+                } else {
+                    MarinerPalette.SurfaceContainerLow
+                }
+            )
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = MarinerSpacing.sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = searchScopeLabel(scope),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MarinerPalette.PrimaryActionContent else MarinerPalette.OnSurface
+        )
     }
 }
 

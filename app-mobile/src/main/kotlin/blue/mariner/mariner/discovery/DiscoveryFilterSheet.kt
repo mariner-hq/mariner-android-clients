@@ -2,13 +2,8 @@ package blue.mariner.mariner.discovery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,14 +12,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleEditorActions
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleField
 import blue.mariner.mariner.smartplaylists.SmartPlaylistRuleNodeEditor
@@ -47,102 +38,77 @@ internal fun DiscoveryFilterSheet(
     mapper: SmartPlaylistUiMapper,
     actions: DiscoveryFilterSheetActions
 ) {
-    Dialog(
-        onDismissRequest = actions.onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    DiscoveryQuerySheet(
+        title = stringResource(R.string.browse_filters),
+        onDismiss = actions.onDismiss,
+        onApply = actions.onApply,
+        applyEnabled = issues.isEmpty()
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MarinerPalette.Background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                MarinerTopBar(
-                    title = stringResource(R.string.browse_filters),
-                    actionText = stringResource(R.string.common_close),
-                    onAction = actions.onDismiss
+        Text(
+            text = stringResource(
+                R.string.browse_appliedFilterCount,
+                draft.appliedCount
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (draft.appliedCount > 0) {
+                MarinerPalette.PortLightForeground
+            } else {
+                MarinerPalette.TextMuted
+            },
+            modifier = Modifier.semantics { heading() }
+        )
+        lookup.lookupsError?.takeIf { it.isNotBlank() }?.let { message ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.Error
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(MarinerSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
-                ) {
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.common_tryAgain),
+                    onClick = actions.onRetryLookups,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        if (issues.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            ) {
+                issues.forEach { issue ->
                     Text(
-                        text = stringResource(
-                            R.string.browse_appliedFilterCount,
-                            draft.appliedCount
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (draft.appliedCount > 0) {
-                            MarinerPalette.PortLight
-                        } else {
-                            MarinerPalette.TextMuted
-                        },
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    lookup.lookupsError?.takeIf { it.isNotBlank() }?.let { message ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                        ) {
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MarinerPalette.Error
-                            )
-                            MarinerSecondaryButton(
-                                text = stringResource(R.string.common_tryAgain),
-                                onClick = actions.onRetryLookups,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    if (issues.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-                        ) {
-                            issues.forEach { issue ->
-                                Text(
-                                    text = validationMessage(issue, mapper),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MarinerPalette.Error
-                                )
-                            }
-                        }
-                    }
-                    SmartPlaylistRuleNodeEditor(
-                        node = draft.root,
-                        index = 1,
-                        depth = 0,
-                        isRoot = true,
-                        lookups = lookup.lookups,
-                        personQuery = lookup.personQuery,
-                        mapper = mapper,
-                        actions = actions.rules,
-                        enabled = true
-                    )
-                    MarinerSecondaryButton(
-                        text = stringResource(R.string.browse_clearAll),
-                        onClick = actions.onClear,
-                        enabled = draft.hasRules,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    MarinerPrimaryButton(
-                        text = stringResource(R.string.browse_apply),
-                        onClick = actions.onApply,
-                        enabled = issues.isEmpty(),
-                        modifier = Modifier.fillMaxWidth()
+                        text = validationMessage(issue, mapper),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MarinerPalette.Error
                     )
                 }
             }
         }
+        SmartPlaylistRuleNodeEditor(
+            node = draft.root,
+            index = 1,
+            depth = 0,
+            isRoot = true,
+            lookups = lookup.lookups,
+            personQuery = lookup.personQuery,
+            mapper = mapper,
+            actions = actions.rules,
+            enabled = true
+        )
+        MarinerSecondaryButton(
+            text = stringResource(R.string.browse_clearAll),
+            onClick = actions.onClear,
+            enabled = draft.hasRules,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

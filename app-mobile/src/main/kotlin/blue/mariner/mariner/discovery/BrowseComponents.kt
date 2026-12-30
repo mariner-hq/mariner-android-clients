@@ -315,7 +315,9 @@ internal fun BrowseActiveFilterChips(
         TextButton(
             onClick = onClear,
             modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
-            colors = ButtonDefaults.textButtonColors(contentColor = MarinerPalette.PortLight),
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = MarinerPalette.PortLightForeground
+            ),
             contentPadding = PaddingValues(
                 horizontal = MarinerSpacing.sm,
                 vertical = MarinerSpacing.xs

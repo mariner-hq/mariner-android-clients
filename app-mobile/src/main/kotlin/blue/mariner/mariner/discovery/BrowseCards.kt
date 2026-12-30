@@ -60,7 +60,7 @@ internal fun BrowsePosterCard(
         metadata?.let { text ->
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.TextMuted
             )
         }
@@ -112,7 +112,7 @@ internal fun BrowseAccessibleCard(
             metadata?.let { text ->
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.TextMuted
                 )
             }
