@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.tv.discovery.TvEntryKind
@@ -70,7 +71,7 @@ internal fun TvHomeShelf(
             }
             Text(
                 text = shelf.row.title,
-                style = metrics.typography.shelfTitle,
+                style = metrics.typography.shelfTitle.copy(fontWeight = FontWeight.Bold),
                 color = MarinerPalette.OnSurface,
                 modifier = Modifier
                     .testTag(tvHomeShelfTitleTag(shelf.key))

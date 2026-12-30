@@ -2,7 +2,9 @@ package blue.mariner.mariner.tv.home
 
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvHomeFocusModelTest {
@@ -28,6 +30,23 @@ class TvHomeFocusModelTest {
 
     private fun cardTarget(shelf: Int, item: Int = 1) =
         TvHomeFocusTarget.Card("shelf-$shelf", "shelf-$shelf-$item")
+
+    @Test
+    fun `only live shelf focus subdues the spotlight and neighboring artwork`() {
+        val first = cardTarget(1)
+        val second = cardTarget(1, 2)
+        val state = TvHomeFocusState(saved = first)
+        assertFalse(state.cardFocused)
+        state.gained(first)
+        assertTrue(state.cardFocused)
+        state.gained(second)
+        state.lost(first)
+        assertTrue(state.cardFocused)
+        state.lost(second)
+        assertFalse(state.cardFocused)
+        state.gained(TvHomeFocusTarget.SpotlightPrimary)
+        assertFalse(state.cardFocused)
+    }
 
     @Test
     fun `default focus prefers playable hero then details then first card`() {

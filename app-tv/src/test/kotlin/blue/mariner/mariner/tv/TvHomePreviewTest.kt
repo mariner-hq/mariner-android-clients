@@ -326,6 +326,12 @@ class TvHomePreviewTest {
         composeRule.waitForArtwork(requested)
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
         capturePreview("tv_home_1280x720_ltr.png")
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Amber Coast").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithText("Night Signal").assertIsFocused()
+        capturePreview("tv_home_1280x720_shelf_focus.png")
     }
 
     @Test

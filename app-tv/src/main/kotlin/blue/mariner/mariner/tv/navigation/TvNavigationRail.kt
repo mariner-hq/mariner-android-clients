@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -86,8 +87,8 @@ internal fun TvNavigationRail(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = MarinerSpacing.xs, vertical = MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+                .padding(horizontal = MarinerSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
@@ -98,10 +99,11 @@ internal fun TvNavigationRail(
                 contentAlignment = Alignment.Center
             ) {
                 PortLightMark(
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget * 0.75f),
+                    modifier = Modifier.size(MarinerSpacing.xxl + MarinerSpacing.sm),
                     contentDescription = null
                 )
             }
+            Spacer(Modifier.weight(1f))
             TvPrimaryDestination.entries.forEach { destination ->
                 TvNavigationRailItem(
                     destination = destination,
@@ -120,6 +122,7 @@ internal fun TvNavigationRail(
                     }
                 )
             }
+            Spacer(Modifier.weight(1.5f))
         }
     }
 }
@@ -145,7 +148,7 @@ private fun TvNavigationRailItem(
     val iconTint = when {
         selected -> MarinerPalette.PortLight
         itemFocused -> MarinerPalette.PortLightGlow
-        else -> MarinerPalette.OnSurfaceVariant
+        else -> MarinerPalette.OnSurfaceVariant.copy(alpha = if (showLabel) 1f else 0.8f)
     }
     val labelColor = when {
         selected -> MarinerPalette.PortLight
@@ -201,7 +204,7 @@ private fun TvNavigationRailItem(
                     .align(Alignment.CenterStart)
                     .padding(start = MarinerSpacing.sm)
                     .width(MarinerSpacing.xs / 2)
-                    .heightIn(min = MarinerSpacing.xxl)
+                    .heightIn(min = MarinerSpacing.lg)
                     .testTag(railMarkerTag(destination))
                     .background(
                         color = MarinerPalette.PortLight,
@@ -225,7 +228,7 @@ private fun TvNavigationRailItem(
             ) {
                 MarinerIconGlyph(
                     icon = destination.icon(),
-                    modifier = Modifier.size(MarinerSpacing.xxl),
+                    modifier = Modifier.size(MarinerSpacing.xl),
                     tint = iconTint,
                     contentDescription = if (showLabel) null else label
                 )

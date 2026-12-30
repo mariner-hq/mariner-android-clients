@@ -35,7 +35,8 @@ internal class TvHomeFocusRequest(
 internal class TvHomeFocusState(private var saved: TvHomeFocusTarget? = null) {
     val rows = mutableStateMapOf<String, LazyListState>()
     private val handles = mutableStateMapOf<TvHomeFocusTarget, TvHomeFocusHandle>()
-    private var current: TvHomeFocusTarget? = null
+    private var current by mutableStateOf<TvHomeFocusTarget?>(null)
+    val cardFocused: Boolean by derivedStateOf { current is TvHomeFocusTarget.Card }
     var pending by mutableStateOf<TvHomeFocusRequest?>(null)
     var initialFocusHandled = false
     val refresh = FocusRequester()

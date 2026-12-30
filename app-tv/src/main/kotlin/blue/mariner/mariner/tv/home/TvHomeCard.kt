@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import kotlin.math.roundToInt
 
@@ -146,7 +148,14 @@ internal fun TvHomeCard(
                     }
                 }
             ) {
-                TvHomeCardArtwork(card, target, subtitle, metadata, focused)
+                TvHomeCardArtwork(
+                    card = card,
+                    target = target,
+                    subtitle = subtitle,
+                    metadata = metadata,
+                    focused = focused,
+                    dimArtwork = focus.state.cardFocused && !focused
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -173,12 +182,13 @@ private fun TvHomeCardArtwork(
     target: TvHomeFocusTarget.Card,
     subtitle: String,
     metadata: String,
-    focused: Boolean
+    focused: Boolean,
+    dimArtwork: Boolean
 ) {
     val noArtwork = stringResource(R.string.tvCommon_noArtwork)
     val clampedProgress = card.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     val hasCaption = subtitle.isNotEmpty() || metadata.isNotEmpty()
-    val artShape = RoundedCornerShape(MarinerRadius.medium)
+    val artShape = RoundedCornerShape(MarinerRadius.small)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -191,8 +201,22 @@ private fun TvHomeCardArtwork(
             path = card.artworkPath,
             contentDescription = if (card.hasArtwork) null else noArtwork,
             rendition = MarinerImageRendition.Card,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            placeholder = { state ->
+                PortLightMark(
+                    modifier = Modifier.align(Alignment.Center)
+                        .padding(bottom = MarinerSpacing.xl)
+                        .size(MarinerSpacing.minTouchTarget),
+                    contentDescription = state.contentDescription
+                )
+            }
         )
+        if (dimArtwork) {
+            Box(
+                Modifier.matchParentSize()
+                    .background(MarinerPalette.OverlayScrim.copy(alpha = 0.28f))
+            )
+        }
         if (hasCaption || clampedProgress != null) {
             Box(
                 modifier = Modifier
@@ -201,8 +225,8 @@ private fun TvHomeCardArtwork(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.42f to Color.Transparent,
-                                0.72f to MarinerPalette.OverlayScrim.copy(alpha = 0.3f),
-                                1f to MarinerPalette.OverlayScrim.copy(alpha = 0.78f)
+                                0.72f to MarinerPalette.OverlayScrim.copy(alpha = 0.56f),
+                                1f to MarinerPalette.OverlayScrim.copy(alpha = 0.86f)
                             )
                         )
                     )
@@ -217,8 +241,8 @@ private fun TvHomeCardArtwork(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .padding(
-                        start = MarinerSpacing.xs + MarinerSpacing.xs / 2,
-                        end = MarinerSpacing.xs + MarinerSpacing.xs / 2,
+                        start = MarinerSpacing.sm,
+                        end = MarinerSpacing.sm,
                         bottom = if (clampedProgress != null) {
                             MarinerSpacing.md
                         } else {

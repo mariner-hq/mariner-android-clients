@@ -11,15 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,7 +43,7 @@ import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTvSpacing
 import blue.mariner.mariner.core.design.MarinerTvTypography
-import blue.mariner.mariner.core.design.MarinerTypography
+import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.tvHeroMediaColors
 import kotlin.math.roundToInt
@@ -102,7 +107,11 @@ internal fun TvHomeHero(
         spacing.heroMinHeight
     }
     val textMaxWidth = minOf(spacing.heroContentMaxWidth, viewportWidth * HERO_TEXT_WIDTH_FRACTION)
-    val titleStyle = heroTitleStyle(metrics)
+    val titleStyle = if (typography == MarinerTvTypography.Compact) {
+        MarinerTvTypography.Standard.heroTitle.copy(fontWeight = FontWeight.Black)
+    } else {
+        typography.heroTitle.copy(fontWeight = FontWeight.ExtraBold)
+    }
     val tightGap = if (isLargeText) {
         spacing.heroTextGap
     } else {
@@ -118,11 +127,8 @@ internal fun TvHomeHero(
     } else {
         maxOf(spacing.heroSectionGap, MarinerSpacing.md)
     }
-    val progressLabelGap = if (isLargeText) {
-        MarinerSpacing.xs / 2
-    } else {
-        MarinerSpacing.xs
-    }
+    val copyWidth = remember { mutableIntStateOf(0) }
+    val refreshFocused = remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -130,21 +136,17 @@ internal fun TvHomeHero(
             .background(MarinerPalette.Background)
             .testTag(TV_HOME_HERO_TEST_TAG)
     ) {
-        Box(modifier = Modifier.matchParentSize()) {
-            if (!spotlight.hasArtwork) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MarinerPalette.MaritimeInner,
-                                    MarinerPalette.Background
-                                )
-                            )
-                        )
+        // Let the photograph feather behind the shelf without enlarging the lazy
+        // item or moving the safe landing point of the first row.
+        Box(
+            modifier = Modifier.matchParentSize().layout { measurable, constraints ->
+                val height = constraints.maxHeight + (viewportHeight * 0.26f).roundToPx()
+                val image = measurable.measure(
+                    constraints.copy(minHeight = height, maxHeight = height)
                 )
+                layout(constraints.maxWidth, constraints.maxHeight) { image.place(0, 0) }
             }
+        ) {
             MarinerRemoteImage(
                 path = spotlight.artworkPath,
                 contentDescription = artworkDescription,
@@ -153,9 +155,25 @@ internal fun TvHomeHero(
                 } else {
                     MarinerImageRendition.Card
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                placeholder = { state ->
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(MarinerPalette.MaritimeInner, MarinerPalette.Background)
+                            )
+                        )
+                    ) {
+                        PortLightMark(
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                                .padding(end = viewportWidth * 0.12f)
+                                .size(viewportWidth * 0.18f),
+                            contentDescription = state.contentDescription
+                        )
+                    }
+                }
             )
-            TvHomeHeroScrim(isRtl = isRtl, media = media)
+            TvHomeHeroScrim(isRtl, media, horizontalStart) { copyWidth.intValue }
         }
         Column(
             modifier = Modifier
@@ -183,16 +201,22 @@ internal fun TvHomeHero(
                             style = typography.chromeLabel,
                             iconSize = MarinerSpacing.xl,
                             contentColor = media.content,
-                            iconTint = media.mutedContent
+                            iconTint = media.mutedContent,
+                            modifier = Modifier.widthIn(max = viewportWidth * 0.24f)
                         )
                     }
                 }
                 Row(
-                    modifier = Modifier.tvHomeChromeBackdrop(
-                        color = MarinerPalette.OverlayScrim.copy(
-                            alpha = TV_HOME_CHROME_BACKDROP_ALPHA
+                    modifier = if (isRefreshing || refreshFocused.value) {
+                        Modifier.tvHomeChromeBackdrop(
+                            MarinerPalette.OverlayScrim.copy(alpha = TV_HOME_CHROME_BACKDROP_ALPHA)
                         )
-                    ),
+                    } else {
+                        Modifier.background(
+                            MarinerPalette.OverlayScrim.copy(alpha = 0.54f),
+                            CircleShape
+                        )
+                    },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isRefreshing) {
@@ -209,33 +233,26 @@ internal fun TvHomeHero(
                         text = stringResource(R.string.tvCommon_refresh),
                         onClick = onRefresh,
                         isRefreshing = isRefreshing,
-                        modifier = focus.refreshModifier
+                        modifier = focus.refreshModifier.onFocusChanged {
+                            refreshFocused.value = it.isFocused
+                        },
+                        overArtwork = true
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(spacing.heroChromeGap))
+            val chromeGap = if (isLargeText) spacing.heroChromeGap else MarinerSpacing.md
+            Spacer(modifier = Modifier.height(chromeGap))
             Column(
-                modifier = Modifier.widthIn(max = textMaxWidth),
+                modifier = Modifier.widthIn(max = textMaxWidth)
+                    .onSizeChanged { copyWidth.intValue = it.width },
                 horizontalAlignment = Alignment.Start
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(MarinerSpacing.xxl)
-                            .height(MarinerSpacing.xs / 2)
-                            .clip(RoundedCornerShape(MarinerSpacing.xs))
-                            .background(media.accent)
-                    )
-                    Text(
-                        text = sourceLabel,
-                        style = typography.heroEyebrow,
-                        color = media.accent,
-                        modifier = Modifier.testTag(TV_HOME_SOURCE_TEST_TAG)
-                    )
-                }
+                Text(
+                    text = sourceLabel,
+                    style = typography.heroEyebrow,
+                    color = media.accent,
+                    modifier = Modifier.testTag(TV_HOME_SOURCE_TEST_TAG)
+                )
                 Spacer(modifier = Modifier.height(tightGap))
                 Text(
                     text = spotlight.title,
@@ -249,7 +266,7 @@ internal fun TvHomeHero(
                     Spacer(modifier = Modifier.height(tightGap))
                     Text(
                         text = metadata,
-                        style = typography.heroMetadata,
+                        style = typography.heroMetadata.copy(fontWeight = FontWeight.Normal),
                         color = media.mutedContent
                     )
                 }
@@ -269,17 +286,11 @@ internal fun TvHomeHero(
                         minutesLabel = minutesLabel,
                         typography = typography,
                         media = media,
-                        maxWidth = if (isLargeText) {
-                            MarinerSpacing.minTouchTarget * 6
-                        } else {
-                            MarinerSpacing.minTouchTarget * 5
-                        },
-                        labelGap = progressLabelGap
+                        trackWidth = MarinerSpacing.xxl * (if (isLargeText) 3 else 5)
                     )
                 }
                 Spacer(modifier = Modifier.height(actionGap))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.heroActionGap),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -310,17 +321,6 @@ internal fun TvHomeHero(
                 }
             }
         }
-    }
-}
-
-private fun heroTitleStyle(metrics: TvHomeLayoutMetrics): androidx.compose.ui.text.TextStyle {
-    val typography = metrics.typography
-    return when {
-        metrics.spacing == MarinerTvSpacing.LargeText ->
-            typography.heroTitle.copy(fontWeight = FontWeight.ExtraBold)
-        metrics.typography == MarinerTvTypography.Compact ->
-            MarinerTypography.displayLarge.copy(fontWeight = FontWeight.ExtraBold)
-        else -> typography.heroTitle.copy(fontWeight = FontWeight.ExtraBold)
     }
 }
 

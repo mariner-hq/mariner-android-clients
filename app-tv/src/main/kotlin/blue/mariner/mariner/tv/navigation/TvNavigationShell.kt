@@ -161,7 +161,8 @@ internal fun TvNavigationShell(
             } else {
                 1f
             }
-            val backdropAlpha = 0.75f + 0.25f * scrimAlpha
+            val collapsedAlpha = if (contentFrame == TvContentFrame.Bleed) 0.2f else 0.75f
+            val backdropAlpha = collapsedAlpha + (1f - collapsedAlpha) * scrimAlpha
             val backdropStopsLtr = arrayOf(
                 0f to MarinerPalette.Background.copy(alpha = backdropAlpha),
                 backdropOpaqueFraction to MarinerPalette.Background.copy(alpha = backdropAlpha),
