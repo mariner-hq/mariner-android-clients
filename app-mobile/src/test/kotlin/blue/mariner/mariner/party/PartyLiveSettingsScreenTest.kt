@@ -1,11 +1,14 @@
 package blue.mariner.mariner.party
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,6 +21,32 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
 internal class PartyLiveSettingsScreenTest : PartyLiveScreenFixture() {
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `enlarged player settings lead with shared subtitles and scroll to the quality note`() {
+        val state = readyLiveState().copy(
+            subtitles = PartySharedSubtitleUiState(phase = PartySubtitleDiscoveryPhase.Failed)
+        )
+        var retries = 0
+        render(state = { state }, onRetrySubtitles = { retries++ })
+        composeRule.onNodeWithContentDescription(context.getString(R.string.playback_settingsTitle))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.playback_subtitlesSection))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, retries)
+        composeRule.onNodeWithText(context.getString(R.string.party_qualityNote))
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.playback_close))
+            .assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.party_qualityNote))
+            .assertDoesNotExist()
+    }
+
     @Test
     fun `settings sheet shows honest quality speed and shared subtitle controls`() {
         var selected: String? = null

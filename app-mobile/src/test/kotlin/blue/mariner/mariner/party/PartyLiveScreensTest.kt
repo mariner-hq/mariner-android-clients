@@ -22,7 +22,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerContrast
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.core.playback.party.PartyChatToast
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyMember
@@ -41,8 +45,46 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w600dp-h2400dp")
 internal class PartyLiveScreensTest : PartyLiveScreenFixture() {
     @Test
+    @Config(qualifiers = "w360dp-h720dp")
+    fun `light theme title sync and elapsed time contrast with control surfaces`() {
+        MarinerThemeRuntime.apply(MarinerThemeSnapshot.MarinerLight)
+        try {
+            render(state = { readyLiveState() })
+            val labels = listOf(
+                "Arrival",
+                context.getString(R.string.party_synced),
+                context.getString(R.string.playback_timePosition, "0:30", "2:00")
+            )
+            labels.forEach { label ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                composeRule.onNodeWithText(label, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val ink = layouts.single().layoutInput.style.color
+                val contrast = MarinerContrast.contrastRatio(
+                    ink,
+                    MarinerPalette.SurfaceContainerLow
+                )
+                assertTrue(label, contrast >= MarinerContrast.MIN_TEXT_CONTRAST)
+            }
+        } finally {
+            MarinerThemeRuntime.reset()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "ar-ldrtl-w320dp-h640dp", fontScale = 1.6f)
     fun `large Arabic transport labels wrap at word boundaries`() {
+        assertTransportWordBoundaries()
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w320dp-h640dp", fontScale = 2f)
+    fun `double size French transport keeps seconds intact`() {
+        assertTransportWordBoundaries()
+    }
+
+    private fun assertTransportWordBoundaries() {
         render(state = { readyLiveState() })
         val labels = listOf(
             R.string.party_goBack10,

@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,20 +133,17 @@ fun PartiesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.party_title),
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )
+        val body = Modifier.widthIn(max = MarinerSpacing.maxContentWidth).fillMaxSize()
         when {
-            !state.hasLoaded && state.errorMessage != null -> Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(MarinerSpacing.lg),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            !state.hasLoaded && state.errorMessage != null -> PartyListMessage(body) {
                 MarinerMessage(
                     title = stringResource(R.string.party_couldNotLoad),
                     message = state.errorMessage,
@@ -152,19 +152,14 @@ fun PartiesScreen(
                 )
             }
             !state.hasLoaded -> PartyListLoading()
-            state.summaries.isEmpty() -> Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(MarinerSpacing.lg),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            state.summaries.isEmpty() -> PartyListMessage(body) {
                 MarinerMessage(
                     title = stringResource(R.string.party_emptyTitle),
                     message = stringResource(R.string.party_emptyMessage)
                 )
             }
             else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = body,
                 contentPadding = PaddingValues(MarinerSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
@@ -182,6 +177,17 @@ fun PartiesScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PartyListMessage(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        content()
     }
 }
 
@@ -205,11 +211,6 @@ private fun PartyListLoading() {
 
 @Composable
 private fun PartySummaryRow(summary: PartySummary, onOpen: () -> Unit) {
-    val creator = summary.createdByName.trim().ifEmpty {
-        stringResource(R.string.party_unknownCreator)
-    }
-    val startedBy = stringResource(R.string.party_startedByFormat, creator)
-    val watching = stringResource(R.string.party_watchingFormat, summary.seatCount)
     val shape = RoundedCornerShape(MarinerRadius.medium)
     Row(
         modifier = Modifier
@@ -222,47 +223,15 @@ private fun PartySummaryRow(summary: PartySummary, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PartyArtworkPlaceholder(
-            modifier = Modifier.size(
-                width = MarinerSpacing.minTouchTarget * 1.5f,
-                height = MarinerSpacing.minTouchTarget * 2f
-            ),
-            posterUrl = summary.posterUrl
+        PartyRoomHeader(
+            title = summary.itemTitle,
+            posterUrl = summary.posterUrl,
+            creator = summary.createdByName,
+            avatarKey = summary.createdByAvatarKey,
+            live = summary.isLive,
+            watching = summary.seatCount,
+            modifier = Modifier.weight(1f)
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-        ) {
-            Text(
-                text = summary.itemTitle.trim().ifEmpty {
-                    stringResource(R.string.detail_untitled)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.TextFoam
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PartyAvatar(name = creator, avatarKey = summary.createdByAvatarKey)
-                Text(
-                    text = startedBy,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.TextMuted
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PartyBadge(live = summary.isLive)
-                Text(
-                    text = watching,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.TextMuted
-                )
-            }
-        }
         PartyChevron()
     }
 }
@@ -272,7 +241,7 @@ private fun PartyChevron() {
     val layoutDirection = LocalLayoutDirection.current
     Box(
         modifier = Modifier
-            .size(MarinerSpacing.minTouchTarget)
+            .size(MarinerSpacing.xl)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {

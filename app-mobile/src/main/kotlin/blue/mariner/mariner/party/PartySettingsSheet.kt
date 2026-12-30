@@ -1,6 +1,5 @@
 package blue.mariner.mariner.party
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +54,10 @@ internal fun PartySettingsSheet(
             modifier = Modifier.fillMaxSize(),
             color = MarinerPalette.Background
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 MarinerTopBar(
                     title = stringResource(R.string.playback_settingsTitle),
                     actionText = stringResource(R.string.playback_close),
@@ -61,12 +65,20 @@ internal fun PartySettingsSheet(
                 )
                 Column(
                     modifier = Modifier
+                        .widthIn(max = MarinerSpacing.maxContentWidth)
                         .fillMaxWidth()
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(MarinerSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
                 ) {
+                    SharedSubtitlesSection(
+                        subtitles = state.subtitles,
+                        enabled = enabled,
+                        onRetry = onRetrySubtitles,
+                        onSelectTrack = onSelectTrack,
+                        onClear = onClear
+                    )
                     InfoSection(
                         title = stringResource(R.string.party_quality),
                         note = stringResource(R.string.party_qualityNote)
@@ -87,13 +99,6 @@ internal fun PartySettingsSheet(
                         title = stringResource(R.string.party_playbackSpeed),
                         note = stringResource(R.string.party_speedNote)
                     )
-                    SharedSubtitlesSection(
-                        subtitles = state.subtitles,
-                        enabled = enabled,
-                        onRetry = onRetrySubtitles,
-                        onSelectTrack = onSelectTrack,
-                        onClear = onClear
-                    )
                 }
             }
         }
@@ -109,18 +114,11 @@ private fun InfoSection(title: String, note: String) {
             color = MarinerPalette.TextFoam,
             modifier = Modifier.semantics { heading() }
         )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(MarinerRadius.medium),
-            color = MarinerPalette.SurfaceContainer
-        ) {
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.TextMuted,
-                modifier = Modifier.padding(MarinerSpacing.md)
-            )
-        }
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurfaceVariant
+        )
     }
 }
 
@@ -141,8 +139,8 @@ private fun SharedSubtitlesSection(
         )
         Text(
             text = stringResource(R.string.party_sharedSubtitlesNote),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MarinerPalette.TextMuted
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurfaceVariant
         )
         when (subtitles.phase) {
             PartySubtitleDiscoveryPhase.Idle, PartySubtitleDiscoveryPhase.Loading -> {
@@ -157,7 +155,7 @@ private fun SharedSubtitlesSection(
                     )
                     Text(
                         text = stringResource(R.string.playback_subtitlesLoading),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted
                     )
                 }
@@ -165,7 +163,7 @@ private fun SharedSubtitlesSection(
             PartySubtitleDiscoveryPhase.Failed -> {
                 Text(
                     text = stringResource(R.string.playback_subtitlesFailed),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.Error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
@@ -179,7 +177,7 @@ private fun SharedSubtitlesSection(
                 if (subtitles.burnableTracks.isEmpty()) {
                     Text(
                         text = stringResource(R.string.party_sharedSubtitlesNone),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted
                     )
                 } else {
@@ -218,7 +216,7 @@ private fun SharedSubtitlesSection(
                         )
                         Text(
                             text = stringResource(R.string.party_sharedSubtitlesUpdating),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.TextMuted
                         )
                     }
@@ -226,7 +224,7 @@ private fun SharedSubtitlesSection(
                 if (subtitles.requestFailed) {
                     Text(
                         text = stringResource(R.string.party_sharedSubtitlesFailed),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.Error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
@@ -267,47 +265,37 @@ private fun SubtitleChoiceRow(
                 onClick = onClick
             ),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = if (selected) selectedContainer else MarinerPalette.SurfaceContainer,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = if (selected) selectedContainer else MarinerPalette.OutlineVariant
-        )
+        color = if (selected) selectedContainer else MarinerPalette.SurfaceContainer
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (selected) selectedContent else MarinerPalette.TextFoam
+            )
+            detail?.let {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) selectedContent else MarinerPalette.TextFoam
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) selectedContent else MarinerPalette.TextMuted
                 )
-                detail?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) selectedContent else MarinerPalette.TextMuted
-                    )
-                }
-                if (badges.isNotEmpty()) {
-                    Text(
-                        text = badges.joinToString(
-                            stringResource(R.string.common_listSeparator)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) selectedContent else MarinerPalette.TextMuted
-                    )
-                }
+            }
+            if (badges.isNotEmpty()) {
+                Text(
+                    text = badges.joinToString(
+                        stringResource(R.string.common_listSeparator)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) selectedContent else MarinerPalette.TextMuted
+                )
             }
             if (selected) {
                 Text(
                     text = selectedLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = selectedContent
                 )
             }

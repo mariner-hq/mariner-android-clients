@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import blue.mariner.mariner.R
 import blue.mariner.mariner.account.AvatarCatalog
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -138,11 +141,7 @@ internal fun PartyArtworkPlaceholder(modifier: Modifier = Modifier, posterUrl: S
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.MaritimeInner
     ) {
         MarinerRemoteImage(
             path = path,
@@ -160,7 +159,7 @@ internal fun PartyReactionFlyOver(
     modifier: Modifier = Modifier
 ) {
     if (reducedMotion || reactions.isEmpty()) return
-    Row(
+    FlowRow(
         modifier = modifier
             .testTag("party-reaction-flyover")
             .clip(RoundedCornerShape(MarinerRadius.large))
@@ -168,7 +167,7 @@ internal fun PartyReactionFlyOver(
             .padding(horizontal = MarinerSpacing.md, vertical = MarinerSpacing.sm)
             .clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
         reactions.forEach { reaction ->
             Text(
@@ -182,14 +181,12 @@ internal fun PartyReactionFlyOver(
 
 @Composable
 internal fun PartyNoticeRow(text: String, modifier: Modifier = Modifier, error: Boolean = false) {
-    val tint = if (error) MarinerPalette.Error else MarinerPalette.Warning
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(MarinerSpacing.xs / 2, tint)
+        color = MarinerPalette.SurfaceContainer
     ) {
         Text(
             text = text,
@@ -221,9 +218,6 @@ internal fun PartyChatMessageRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MarinerRadius.medium))
-            .background(MarinerPalette.SurfaceContainer)
-            .padding(MarinerSpacing.sm)
             .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
         verticalAlignment = Alignment.Top
@@ -240,12 +234,13 @@ internal fun PartyChatMessageRow(
                 color = MarinerPalette.TextFoam
             )
         } else {
-            androidx.compose.foundation.layout.Column(
+            Column(
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
             ) {
                 Text(
                     text = name,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (mine) {
                         MarinerPalette.TextMuted
                     } else {
@@ -254,7 +249,9 @@ internal fun PartyChatMessageRow(
                 )
                 Text(
                     text = message.body,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        textDirection = TextDirection.Content
+                    ),
                     color = MarinerPalette.TextFoam
                 )
             }
