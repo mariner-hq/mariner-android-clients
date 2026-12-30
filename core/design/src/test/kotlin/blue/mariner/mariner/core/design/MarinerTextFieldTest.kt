@@ -1,5 +1,7 @@
 package blue.mariner.mariner.core.design
 
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -259,9 +263,10 @@ class MarinerTextFieldTest {
     }
 
     @Test
-    fun `password field forwards ime submit action`() {
+    fun `password submit sees ordered edits before the next frame`() {
         var value by mutableStateOf("")
-        var actions = 0
+        val expected = "q7w3e9r2t6y4u"
+        var submitted: String? = null
         composeRule.setMarinerContent {
             MarinerTextField(
                 value = value,
@@ -269,15 +274,92 @@ class MarinerTextFieldTest {
                 label = "Password",
                 isPassword = true,
                 imeAction = ImeAction.Done,
-                onImeAction = { actions += 1 }
+                onImeAction = { submitted = value }
             )
         }
 
-        val field = composeRule.onNode(hasSetTextAction())
-        field.performTextInput("secret")
-        composeRule.waitForIdle()
-        field.performImeAction()
-        composeRule.waitForIdle()
-        assertEquals(1, actions)
+        val field = composeRule.onNode(hasSetTextAction()).performClick()
+        val config = field.fetchSemanticsNode().config
+        val insert = requireNotNull(config[SemanticsActions.InsertTextAtCursor].action)
+        val submit = requireNotNull(config[SemanticsActions.OnImeAction].action)
+        // Separate performTextInput calls would idle between characters and before Done.
+        composeRule.runOnIdle {
+            expected.forEach { assertTrue(insert(AnnotatedString(it.toString()))) }
+            assertTrue(submit())
+        }
+        composeRule.runOnIdle {
+            assertTrue("Order changed after idle", value == expected)
+            assertTrue("Submit missed or reordered edits", submitted == expected)
+        }
+    }
+
+    @Test
+    fun `password edits survive a delayed parent echo`() {
+        var external by mutableStateOf("")
+        var reported = ""
+        composeRule.setMarinerContent {
+            MarinerTextField(
+                value = external,
+                onValueChange = { reported = it },
+                label = "Password",
+                isPassword = true
+            )
+        }
+        val field = composeRule.onNode(hasSetTextAction()).performClick()
+        field.performTextInput("ab")
+        val config = field.fetchSemanticsNode().config
+        val insert = requireNotNull(config[SemanticsActions.InsertTextAtCursor].action)
+        composeRule.runOnIdle {
+            assertTrue(reported == "ab")
+            val delayed = reported
+            assertTrue(insert(AnnotatedString("c")))
+            external = delayed
+        }
+        assertEquals(
+            TextRange(3),
+            field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+        )
+        composeRule.runOnIdle {
+            assertTrue(reported == "abc")
+            external = reported
+        }
+        field.performTextInput("d")
+        composeRule.runOnIdle { assertTrue(reported == "abcd") }
+    }
+
+    @Test
+    fun `password echo preserves composing text and cursor until external replacement or clear`() {
+        var value by mutableStateOf("ad")
+        var host: View? = null
+        composeRule.setMarinerContent {
+            host = LocalView.current
+            MarinerTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = "Password",
+                isPassword = true
+            )
+        }
+        val field = composeRule.onNode(hasSetTextAction()).performClick()
+        field.performTextInputSelection(TextRange(1))
+        val connection = composeRule.runOnIdle {
+            requireNotNull(host?.onCreateInputConnection(EditorInfo()))
+        }
+        composeRule.runOnIdle { assertTrue(connection.setComposingText("b", 1)) }
+        composeRule.runOnIdle {
+            assertTrue(value == "abd")
+            assertTrue(connection.commitText("bc", 1))
+        }
+        composeRule.runOnIdle {
+            assertTrue(value == "abcd")
+            value = "xy"
+        }
+        field.performTextInput("z")
+        composeRule.runOnIdle {
+            assertTrue(value == "xyz")
+            value = ""
+        }
+        field.performTextInput("k")
+        composeRule.runOnIdle { assertTrue(value == "k") }
     }
 }

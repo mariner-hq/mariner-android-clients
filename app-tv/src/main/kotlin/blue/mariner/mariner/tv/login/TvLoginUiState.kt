@@ -12,10 +12,10 @@ data class TvLoginUiState(
     val isCleartextRemote: Boolean = false
 ) {
     val canSubmit: Boolean
-        get() = serverAddress.isNotBlank() &&
-            username.isNotBlank() &&
-            password.isNotEmpty() &&
-            !isSubmitting
+        get() = canSubmitWithPassword(password.isNotEmpty())
+
+    internal fun canSubmitWithPassword(hasPassword: Boolean): Boolean =
+        serverAddress.isNotBlank() && username.isNotBlank() && hasPassword && !isSubmitting
 
     override fun toString(): String =
         "TvLoginUiState(serverAddress=<redacted>, username=<redacted>, " +

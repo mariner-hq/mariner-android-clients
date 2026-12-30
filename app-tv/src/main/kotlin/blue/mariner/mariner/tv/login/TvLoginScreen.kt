@@ -128,8 +128,10 @@ fun TvLoginScreen(
         onPasswordChange("")
         showField(TvLoginField.Server)
     }
+    // Done and hardware Enter can arrive before the next view model emission is rendered.
+    var hasPassword by remember(state.password) { mutableStateOf(state.password.isNotEmpty()) }
     val submit = {
-        if (state.canSubmit) {
+        if (state.canSubmitWithPassword(hasPassword)) {
             focus.dismiss()
             focusManager.clearFocus()
             onConnect()
@@ -214,7 +216,10 @@ fun TvLoginScreen(
                     focus = focus,
                     onServerAddressChange = handleServerChange,
                     onUsernameChange = onUsernameChange,
-                    onPasswordChange = onPasswordChange,
+                    onPasswordChange = {
+                        hasPassword = it.isNotEmpty()
+                        onPasswordChange(it)
+                    },
                     onAdvanceFromServer = advanceFromServer,
                     onChangeServer = changeServer,
                     onSubmit = submit,

@@ -826,7 +826,10 @@ that crosses the cap.
   and bottom bounds through resize, IME Next and focus return while other
   actions remain scrollable. `TvLoginFormFixture` shares keyboard and Back
   journeys. Restoration tests verify that Change Server returns focus to the
-  address field and that the password is cleared. Deferred TV surfaces are
+  address field and that the password is cleared. TV sign-in tests send ordered
+  hardware key events and IME commits directly to the focused Compose view.
+  Enter and Done follow in the same UI turn. The tests compare the submitted
+  value in memory without including it in assertion output. Deferred TV surfaces are
   not tested because unimplemented;
   physical-device remote focus and bounded poster request evidence remain
   manual sign-off checks in `docs/release.md`.
@@ -1117,7 +1120,9 @@ that crosses the cap.
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior, the non-sensitive search
   field controlled selection with no password or autofill content type, and
-  secure password masking plus autofill structure. Rendered primary action tests
+  secure password masking plus autofill structure. Secure editing tests cover
+  same-turn submit, delayed parent echoes, cursor placement, composing text,
+  external replacement and clearing. Rendered primary action tests
   measure composited label contrast at 100% and 200% across embedded and
   low-contrast custom dark/light palettes, while unit tests preserve valid
   custom pairs and verify low-contrast pairs fall back through semantic tokens,
