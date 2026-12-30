@@ -1,6 +1,7 @@
 package blue.mariner.mariner.home
 
 import android.content.Context
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -362,8 +363,9 @@ class HomeSpotlightTest {
             onPlay = { itemId, title -> played = itemId to title }
         )
 
-        composeRule.onNodeWithText(
-            context.getString(R.string.home_continueWatching).uppercase()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_continueWatching),
+            substring = true
         ).assertIsDisplayed()
         composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed()
@@ -374,8 +376,15 @@ class HomeSpotlightTest {
         ).joinToString(context.getString(R.string.common_listSeparator))
         composeRule.onNodeWithText(metadata).assertIsDisplayed()
         composeRule.onNodeWithText("Hidden while resuming").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.home_progressPercentage, 50))
-            .assertIsDisplayed()
+        val percentage = context.getString(R.string.home_progressPercentage, 50)
+        composeRule.onNodeWithText(percentage).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(percentage).assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ProgressBarRangeInfo,
+                    ProgressBarRangeInfo(0.5f, 0f..1f)
+                )
+            )
         composeRule.onNodeWithText(context.getString(R.string.home_minutesLeft, 30))
             .assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-play")
@@ -435,8 +444,10 @@ class HomeSpotlightTest {
             onPlay = { itemId, title -> played = itemId to title }
         )
 
-        composeRule.onNodeWithText(context.getString(R.string.home_upNext).uppercase())
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_upNext),
+            substring = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("A signal arrives from the outer breakwater.")
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.playback_play))
@@ -472,8 +483,10 @@ class HomeSpotlightTest {
             onOpenShow = { openedShow = it }
         )
 
-        composeRule.onNodeWithText(context.getString(R.string.home_featured).uppercase())
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_featured),
+            substring = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Keepers on the last lit coast.").assertIsDisplayed()
         composeRule.onNodeWithTag("home-spotlight-play").assertDoesNotExist()
         composeRule.onNodeWithTag("home-spotlight-details")

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -153,19 +154,14 @@ internal fun LazyListScope.homeMediaRailItems(
 ) {
     if (rail.rows.isEmpty()) {
         item(key = "rail-${rail.key}") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
-            ) {
-                HomeMediaRailSection(
-                    rail = rail,
-                    posterWidth = posterWidth,
-                    onOpenItem = onOpenItem,
-                    onOpenShow = onOpenShow,
-                    onPlay = onPlay
-                )
-            }
+            HomeMediaRailSection(
+                rail = rail,
+                horizontalPadding = horizontalPadding,
+                posterWidth = posterWidth,
+                onOpenItem = onOpenItem,
+                onOpenShow = onOpenShow,
+                onPlay = onPlay
+            )
         }
         return
     }
@@ -201,6 +197,7 @@ internal fun LazyListScope.homeMediaRailItems(
 @Composable
 private fun HomeMediaRailSection(
     rail: HomeMediaRail,
+    horizontalPadding: Dp,
     posterWidth: Dp,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
@@ -208,13 +205,18 @@ private fun HomeMediaRailSection(
 ) {
     val cardKeys = homeItemKeys("${rail.key}-card", rail.cards.map { it.id })
     Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-        SectionTitle(text = rail.title)
-        if (rail.wide) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-                itemsIndexed(
-                    items = rail.cards,
-                    key = { index, _ -> cardKeys[index] }
-                ) { _, card ->
+        Box(Modifier.padding(horizontal = horizontalPadding)) {
+            SectionTitle(text = rail.title)
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
+            itemsIndexed(
+                items = rail.cards,
+                key = { index, _ -> cardKeys[index] }
+            ) { _, card ->
+                if (rail.wide) {
                     HomeWideCard(
                         card = card,
                         width = HomeLayoutMetrics.wideRailCardWidth,
@@ -222,14 +224,7 @@ private fun HomeMediaRailSection(
                         onOpenShow = onOpenShow,
                         onPlay = onPlay
                     )
-                }
-            }
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-                itemsIndexed(
-                    items = rail.cards,
-                    key = { index, _ -> cardKeys[index] }
-                ) { _, card ->
+                } else {
                     HomePosterCard(
                         card = card,
                         width = posterWidth,

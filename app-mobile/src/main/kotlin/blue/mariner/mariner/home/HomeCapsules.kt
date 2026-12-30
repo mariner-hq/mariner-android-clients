@@ -2,7 +2,6 @@ package blue.mariner.mariner.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,11 +32,10 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-private val CapsuleBorderWidth = MarinerSpacing.xs / 4
 private val SecondaryContainerAlpha = 0.82f
-private val SecondaryBorderAlpha = 0.16f
 
 /** Icon-led primary capsule in the high-contrast Port Light brand accent. */
 @Composable
@@ -67,7 +65,7 @@ internal fun HomeAccentCapsule(
     Box(
         modifier = modifier
             .heightIn(min = MarinerSpacing.minTouchTarget)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(MarinerRadius.medium))
             .background(container)
             .clickable(enabled = actionable, role = Role.Button, onClick = onClick)
             .semantics { if (!actionable) disabled() }
@@ -121,13 +119,8 @@ internal fun HomeSecondaryCapsule(
     Box(
         modifier = modifier
             .heightIn(min = MarinerSpacing.minTouchTarget)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(MarinerRadius.medium))
             .background(container)
-            .border(
-                width = CapsuleBorderWidth,
-                color = MarinerPalette.OnSurface.copy(alpha = SecondaryBorderAlpha),
-                shape = CircleShape
-            )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs),
         contentAlignment = Alignment.Center

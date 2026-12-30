@@ -6,15 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -35,12 +32,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerImageLoader
@@ -50,24 +44,14 @@ import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToInt
 
-private val SpotlightActionsMaxWidth: Dp = MarinerSpacing.minTouchTarget * 9.5f
-private val EyebrowRuleWidth: Dp = MarinerSpacing.xl
-private val EyebrowRuleHeight: Dp = MarinerSpacing.xs / 4
-private val EyebrowGap: Dp = MarinerSpacing.sm + MarinerSpacing.xs / 2f
-private const val EYEBROW_TRACKING_EM = 0.1125f
-private const val AMBIENT_DARK_ALPHA = 0.34f
-private const val AMBIENT_LIGHT_ALPHA = 0.16f
+private val SpotlightActionsMaxWidth: Dp = MarinerSpacing.minTouchTarget * 6f
+private const val AMBIENT_DARK_ALPHA = 0.16f
+private const val AMBIENT_LIGHT_ALPHA = 0.08f
 private const val AMBIENT_TAIL_ALPHA = 0.42f
 internal const val DARK_SCRIM_TOP_ALPHA = 0.88f
 internal const val LIGHT_SCRIM_TOP_ALPHA = 0.94f
 private const val DARK_SCRIM_BASE_ALPHA = 0.58f
 private const val LIGHT_SCRIM_BASE_ALPHA = 0.76f
-private const val SCRIM_FADE_EXTENSION = 0.14f
-private const val SCRIM_FADE_MAX = 0.48f
-private const val FEATHER_START_ALPHA = 0.18f
-private const val FEATHER_MID_ALPHA = 0.82f
-private const val FEATHER_DEEP_ALPHA = 0.95f
-private const val RULE_ALPHA = 0.6f
 private const val OVERVIEW_LINE_LIMIT = 2
 
 /** Immersive backdrop hero that promotes the lead card from the `/home` feed. */
@@ -111,6 +95,7 @@ internal fun HomeSpotlightCard(
         HomeSpotlightSource.Featured -> stringResource(R.string.home_featured)
     }
     val metadata = spotlightMetadata(card, separator)
+    val titleDescription = listOf(sourceLabel, card.title).joinToString(separator)
     val overview = card.overview?.trim()?.takeIf { card.progress == null && it.isNotEmpty() }
     val progress = card.progress?.coerceIn(0f, 1f)
     val artHeight = HomeLayoutMetrics.heroArtHeight(
@@ -127,33 +112,21 @@ internal fun HomeSpotlightCard(
         screenPadding = screenPadding,
         compactHeight = compactHeight
     )
-    val eyebrowStyle = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = EYEBROW_TRACKING_EM.em
-    )
     val imageHeight = artHeight + topInset
-    val scrimEnd = if (imageHeight > 0.dp) {
-        ((topInset + MarinerSpacing.minTouchTarget + MarinerSpacing.lg) / imageHeight)
-            .coerceIn(0.18f, 0.42f)
-    } else {
-        0.28f
-    }
-    val scrimClear = (scrimEnd + SCRIM_FADE_EXTENSION).coerceAtMost(SCRIM_FADE_MAX)
+    val titleStart = 1f - overlap / imageHeight
+    val scrimEnd = ((topInset + MarinerSpacing.minTouchTarget + MarinerSpacing.lg) / imageHeight)
+        .coerceIn(0.18f, 0.42f)
     val scrimColor = if (isLight) MarinerPalette.Background else MarinerPalette.OverlayScrim
     val scrimTopAlpha = if (isLight) LIGHT_SCRIM_TOP_ALPHA else DARK_SCRIM_TOP_ALPHA
     val scrimBaseAlpha = if (isLight) LIGHT_SCRIM_BASE_ALPHA else DARK_SCRIM_BASE_ALPHA
+    // Keep an open band of artwork between the masthead and the measured text.
     val artOverlay = Brush.verticalGradient(
-        colorStops = buildList {
-            add(0f to scrimColor.copy(alpha = scrimTopAlpha))
-            add(scrimEnd to scrimColor.copy(alpha = scrimBaseAlpha))
-            add(scrimClear to Color.Transparent)
-            add(0.52f to Color.Transparent)
-            add(0.58f to MarinerPalette.Background.copy(alpha = FEATHER_START_ALPHA))
-            add(0.66f to MarinerPalette.Background.copy(alpha = FEATHER_MID_ALPHA))
-            add(0.76f to MarinerPalette.Background.copy(alpha = FEATHER_DEEP_ALPHA))
-            add(0.86f to MarinerPalette.Background)
-            add(1f to MarinerPalette.Background)
-        }.toTypedArray()
+        0f to scrimColor.copy(alpha = scrimTopAlpha),
+        scrimEnd to scrimColor.copy(alpha = scrimBaseAlpha),
+        (scrimEnd + titleStart) / 2f to Color.Transparent,
+        titleStart to MarinerPalette.Background.copy(alpha = if (isLight) 0.82f else 0.64f),
+        (titleStart + 1f) / 2f to MarinerPalette.Background.copy(alpha = 0.88f),
+        1f to MarinerPalette.Background
     )
     val artPlaceholder = Brush.verticalGradient(
         colors = listOf(MarinerPalette.MaritimeInner, MarinerPalette.Background)
@@ -230,8 +203,7 @@ internal fun HomeSpotlightCard(
                     top = imageHeight - overlap,
                     bottom = bottomPadding
                 )
-                .testTag("home-spotlight-content"),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .testTag("home-spotlight-content")
         ) {
             Column(
                 modifier = Modifier
@@ -240,33 +212,17 @@ internal fun HomeSpotlightCard(
                     .onSizeChanged { size ->
                         contentHeight = with(density) { size.height.toDp() }
                     },
-                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        EyebrowGap,
-                        Alignment.CenterHorizontally
-                    ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    EyebrowRule()
-                    Text(
-                        text = sourceLabel.uppercase(),
-                        style = eyebrowStyle,
-                        color = MarinerPalette.PortLight,
-                        textAlign = TextAlign.Center
-                    )
-                    EyebrowRule()
-                }
                 Text(
                     text = card.title,
                     style = titleStyle,
                     color = MarinerPalette.TextFoam,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .heightIn(min = MarinerSpacing.minTouchTarget)
+                        .sizeIn(
+                            minWidth = MarinerSpacing.minTouchTarget,
+                            minHeight = MarinerSpacing.minTouchTarget
+                        )
                         .testTag("home-spotlight-title")
                         .then(
                             if (detailsAction != null) {
@@ -275,16 +231,16 @@ internal fun HomeSpotlightCard(
                                 Modifier
                             }
                         )
-                        .semantics { heading() }
+                        .semantics {
+                            heading()
+                            contentDescription = titleDescription
+                        }
                 )
                 if (metadata.isNotEmpty()) {
                     Text(
                         text = metadata,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant,
-                        textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -293,7 +249,6 @@ internal fun HomeSpotlightCard(
                         text = overview,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted,
-                        textAlign = TextAlign.Center,
                         maxLines = OVERVIEW_LINE_LIMIT,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
@@ -318,17 +273,6 @@ internal fun HomeSpotlightCard(
 }
 
 @Composable
-private fun EyebrowRule() {
-    Box(
-        modifier = Modifier
-            .width(EyebrowRuleWidth)
-            .height(EyebrowRuleHeight)
-            .clip(RoundedCornerShape(EyebrowRuleHeight))
-            .background(MarinerPalette.PortLight.copy(alpha = RULE_ALPHA))
-    )
-}
-
-@Composable
 private fun spotlightMetadata(card: HomeCard, separator: String): String {
     val context = homeCardMetadata(card)
     return listOfNotNull(card.subtitle, context)
@@ -342,39 +286,23 @@ private fun SpotlightProgress(progress: Float, remainingMinutes: Int?) {
         R.string.home_progressPercentage,
         (progress * 100f).roundToInt()
     )
-    Column(
-        modifier = Modifier
-            .widthIn(max = SpotlightActionsMaxWidth)
-            .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         HomeProgressLine(
             progress = progress,
             contentDescription = percentageLabel,
-            modifier = Modifier.fillMaxWidth(),
-            trackColor = MarinerPalette.OnSurface.copy(alpha = 0.18f),
+            modifier = Modifier.width(MarinerSpacing.minTouchTarget * 2f),
+            trackColor = MarinerPalette.OnSurface.copy(alpha = 0.3f),
             progressColor = MarinerPalette.PortLight
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = percentageLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.PortLight
-            )
-            remainingMinutes?.let { minutes ->
-                Spacer(modifier = Modifier.width(MarinerSpacing.sm))
-                Text(
-                    text = stringResource(R.string.home_minutesLeft, minutes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.OnSurfaceVariant,
-                    textAlign = TextAlign.End
-                )
-            }
-        }
+        Text(
+            text = remainingMinutes?.let { stringResource(R.string.home_minutesLeft, it) }
+                ?: percentageLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MarinerPalette.OnSurfaceVariant
+        )
     }
 }
 
@@ -451,7 +379,7 @@ private fun SpotlightActions(
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            playAction(Modifier.weight(1f))
+            playAction(Modifier.weight(1.3f))
             detailsActionContent(Modifier.weight(1f))
         }
     }

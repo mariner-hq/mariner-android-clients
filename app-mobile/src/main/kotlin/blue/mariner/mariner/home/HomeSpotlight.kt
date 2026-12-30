@@ -107,11 +107,12 @@ internal object HomeLayoutMetrics {
     private val landscapeArtHeight = MarinerSpacing.minTouchTarget * 4.333f
     private val landscapeMinArtHeight = MarinerSpacing.minTouchTarget * 4f
     private val portraitMinHeight = MarinerSpacing.minTouchTarget * 5f
-    private val portraitCompactMaxHeight = MarinerSpacing.minTouchTarget * 8f
+    private val portraitCompactMaxHeight = MarinerSpacing.minTouchTarget * 10f
     private val portraitRegularMaxHeight = MarinerSpacing.maxContentWidth * 0.72f
     private val portraitHeroSafetyMargin = MarinerSpacing.xs
-    private const val PORTRAIT_VIEWPORT_FRACTION = 0.49f
-    private const val HERO_OVERLAP_FRACTION = 0.31f
+    private const val PORTRAIT_VIEWPORT_FRACTION = 0.60f
+    private const val HERO_OVERLAP_FRACTION = 0.44f
+    private const val SHORT_PHONE_OVERLAP_FRACTION = 0.53f
     private const val COMPACT_HERO_OVERLAP_FRACTION = 0.35f
     private val compactHeroTopPadding = MarinerSpacing.xs
     private val compactHeroSafetyMargin = MarinerSpacing.xs
@@ -175,12 +176,14 @@ internal object HomeLayoutMetrics {
     fun heroBottomPadding(viewportHeight: Dp): Dp =
         if (isCompactHeight(viewportHeight)) MarinerSpacing.sm else MarinerSpacing.lg
 
-    private fun heroOverlapFraction(viewportHeight: Dp): Float =
-        if (isCompactHeight(viewportHeight)) {
-            COMPACT_HERO_OVERLAP_FRACTION
-        } else {
-            HERO_OVERLAP_FRACTION
-        }
+    private fun heroOverlapFraction(viewportHeight: Dp): Float {
+        if (isCompactHeight(viewportHeight)) return COMPACT_HERO_OVERLAP_FRACTION
+        // Reveal more of the backdrop as space above the first shelf grows.
+        val transitionHeight = MarinerSpacing.minTouchTarget * 5
+        val growth = ((viewportHeight - compactHeightThreshold) / transitionHeight).coerceIn(0f, 1f)
+        return SHORT_PHONE_OVERLAP_FRACTION +
+            (HERO_OVERLAP_FRACTION - SHORT_PHONE_OVERLAP_FRACTION) * growth
+    }
 
     fun horizontalPadding(viewportWidth: Dp): Dp =
         if (viewportWidth >= MarinerSpacing.navigationRailMinWidth) {

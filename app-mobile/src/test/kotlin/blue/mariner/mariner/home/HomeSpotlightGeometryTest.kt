@@ -51,10 +51,13 @@ class HomeSpotlightGeometryTest {
         assertEquals(root.width, spotlight.width, 1f)
         assertEquals(root.width, backdrop.width, 1f)
         assertTrue(backdrop.height >= MarinerSpacing.minTouchTarget.value * 5f * density - 1f)
-        assertTrue(backdrop.height <= MarinerSpacing.minTouchTarget.value * 8f * density + 1f)
+        assertTrue(backdrop.height <= MarinerSpacing.minTouchTarget.value * 10f * density + 1f)
         val title = composeRule.onNodeWithText("The Long Crossing")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val (play, details) = composeRule.spotlightActionBounds()
+        assertEquals(title.left, play.left, 1f)
+        assertTrue(play.width > details.width)
+        assertTrue(play.bottom <= backdrop.bottom + 1f)
         listOf(title, play, details).forEach { bounds ->
             assertTrue(bounds.left >= root.left - 1f && bounds.right <= root.right + 1f)
         }
@@ -189,6 +192,7 @@ class HomeSpotlightGeometryTest {
         val details = composeRule.onNodeWithTag("home-spotlight-details")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(play.width >= root.width * 0.75f)
+        assertEquals(play.right, title.right, 1f)
         assertTrue(details.width >= root.width * 0.75f)
         assertTrue(details.top >= play.bottom - 1f)
         listOf(play, details).forEach { bounds ->

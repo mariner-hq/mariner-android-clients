@@ -15,8 +15,8 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 
 internal val SpotlightLockupMaxWidth: Dp = MarinerSpacing.maxContentWidth * 0.78f
 
-private const val TITLE_TRACKING_EM = 0.012f
-private const val HEADLINE_TRACKING_EM = 0.006f
+private const val TITLE_TRACKING_EM = -0.035f
+private const val HEADLINE_TRACKING_EM = -0.015f
 private const val MAX_DISPLAY_TITLE_LINES = 3
 private const val MAX_HEADLINE_TITLE_LINES = 4
 

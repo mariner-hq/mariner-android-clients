@@ -170,12 +170,12 @@ internal fun HomeWideCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(MarinerSpacing.xxl + MarinerSpacing.md)
+                        .size(MarinerSpacing.xxl + MarinerSpacing.sm)
                         .clip(CircleShape)
-                        .background(MarinerPalette.PortLightActionContainer),
+                        .background(MarinerPalette.OverlayScrim.copy(alpha = 0.68f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    HomePlayIcon(tint = MarinerPalette.PortLightActionContent)
+                    HomePlayIcon(tint = MarinerPalette.OnMedia)
                 }
             }
         }

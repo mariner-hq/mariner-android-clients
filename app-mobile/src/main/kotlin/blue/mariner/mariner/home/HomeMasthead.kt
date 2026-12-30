@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -45,18 +43,9 @@ internal fun HomeMasthead(
     val refreshDescription = stringResource(R.string.home_refreshDescription)
     val isLight = LocalMarinerThemeSnapshot.current.isLight
     val overMediaContent = if (isLight) MarinerPalette.TextFoam else MarinerPalette.OnMedia
-    val titleStyle = MaterialTheme.typography.titleLarge.copy(
+    val titleStyle = MaterialTheme.typography.titleMedium.copy(
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = MASTHEAD_TITLE_TRACKING_EM.em,
-        shadow = if (overMedia) {
-            Shadow(
-                color = MarinerPalette.OverlayScrim,
-                offset = Offset(0f, 1f),
-                blurRadius = 5f
-            )
-        } else {
-            null
-        }
+        letterSpacing = MASTHEAD_TITLE_TRACKING_EM.em
     )
     Row(
         modifier = modifier
@@ -71,7 +60,7 @@ internal fun HomeMasthead(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
         PortLightMark(
-            modifier = Modifier.size(MarinerSpacing.xxl + MarinerSpacing.sm),
+            modifier = Modifier.size(MarinerSpacing.xxl),
             contentDescription = null
         )
         Text(

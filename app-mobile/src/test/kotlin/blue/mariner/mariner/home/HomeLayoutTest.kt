@@ -146,8 +146,9 @@ class HomeLayoutTest {
         assertTrue(title.top >= root.top)
         assertTrue(title.bottom <= root.bottom)
         composeRule.spotlightActionBounds()
-        composeRule.onNodeWithText(context.getString(R.string.home_progressPercentage, 42))
-            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_progressPercentage, 42)
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Resume Wide").performClick()
         assertEquals("resume-1", openedItem)
         composeRule.onNodeWithContentDescription(
@@ -336,13 +337,13 @@ class HomeLayoutTest {
                 }
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching).uppercase())
+        composeRule.onNodeWithTag("home-spotlight-title")
             .assertIsDisplayed()
         scrollToFeedText("Deep Item").performClick()
         composeRule.onNodeWithText("Detail screen").assertIsDisplayed()
         composeRule.onNodeWithText("Back to home").performClick()
         composeRule.onNodeWithText("Deep Item").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.home_continueWatching).uppercase())
+        composeRule.onNodeWithTag("home-spotlight-title")
             .assertDoesNotExist()
     }
 
@@ -497,11 +498,9 @@ class HomeLayoutTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
-        val continueLabel = context.getString(R.string.home_continueWatching).uppercase()
-        val heading = scrollToFeedText(continueLabel).fetchSemanticsNode().boundsInRoot
+        val heading = scrollToFeedText("Resume One").fetchSemanticsNode().boundsInRoot
         val progressBounds = progress.fetchSemanticsNode().boundsInRoot
         assertTrue(progressBounds.bottom <= heading.top)
-        scrollToFeedText("Resume One")
         retry.assertIsDisplayed().performClick()
         assertEquals(1, refreshes)
     }

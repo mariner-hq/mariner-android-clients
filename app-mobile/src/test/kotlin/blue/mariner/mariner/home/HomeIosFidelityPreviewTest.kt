@@ -13,6 +13,8 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +99,17 @@ class HomeIosFidelityPreviewTest {
         val title = composeRule.onNodeWithTag("home-spotlight-title")
             .fetchSemanticsNode()
             .boundsInRoot
+        val primary = composeRule.onNodeWithTag("home-spotlight-play")
+            .fetchSemanticsNode().boundsInRoot
+        val firstCard = composeRule.onAllNodesWithTag("home-wide-card")[0]
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(firstCard.left, title.left, 1f)
+        assertEquals(title.left, primary.left, 1f)
+        assertTrue("Title should sit over artwork", title.bottom <= backdrop.bottom)
+        assertTrue(
+            "The complete first 16:9 image should fit above navigation: $firstCard",
+            firstCard.height >= firstCard.width * 9f / 16f - 1f
+        )
         val refresh = runCatching {
             composeRule.onNode(
                 hasContentDescription(context.getString(R.string.home_refreshDescription))

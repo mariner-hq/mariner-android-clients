@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -108,8 +109,8 @@ class HomeShellGeometryTest {
         ).assertIsDisplayed().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         composeRule.onNodeWithTag("home-spotlight-play").performClick()
         assertEquals("resume-1" to "The Long Crossing", played)
-        composeRule.onNodeWithTag("home-feed")
-            .performScrollToNode(hasText("Next Signal"))
+        // The nested row can already be composed just outside the viewport.
+        composeRule.onNodeWithTag("home-feed").performScrollToIndex(1)
         composeRule.onNodeWithText("Next Signal").assertIsDisplayed()
     }
 
