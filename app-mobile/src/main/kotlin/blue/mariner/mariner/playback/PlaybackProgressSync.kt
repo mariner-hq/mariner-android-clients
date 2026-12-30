@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.session.SessionSignOutFence
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,7 @@ internal class PlaybackProgressSync(
     private var epoch: Long = 0L
     private var allowedPreviousFinalEpoch: Long? = null
     private var localWriter: OfflinePlaybackWriter? = null
+    private var unmeasuredPosition: Double? = null
 
     fun captureLocal(writer: OfflinePlaybackWriter?) {
         if (localWriter == null) localWriter = writer
@@ -47,6 +49,7 @@ internal class PlaybackProgressSync(
         allowedPreviousFinalEpoch = null
         policy.reset()
         localWriter = null
+        unmeasuredPosition = null
     }
 
     /** Resets playback policy but lets an in-flight Ended final save still persist. */
@@ -54,6 +57,7 @@ internal class PlaybackProgressSync(
         val previous = epoch
         epoch += 1
         allowedPreviousFinalEpoch = previous
+        unmeasuredPosition = null
         policy.reset()
     }
 
@@ -67,7 +71,7 @@ internal class PlaybackProgressSync(
         account: SessionSignOutFence,
         local: Boolean = false
     ): Job? {
-        if (durationMs <= 0L) return null
+        if (durationMs <= 0L && (!local || positionMs <= 0L)) return null
         val saveEpoch = epoch
         val writer = localWriter
         val positionSeconds = positionMs / 1000.0
@@ -82,10 +86,35 @@ internal class PlaybackProgressSync(
                 if (trigger != PlaybackProgressTrigger.Final && !isOperationCurrent()) {
                     return@withLock
                 }
+                if (durationMs <= 0L) {
+                    // Room accepts a position alone. Keep it out of the outbox and
+                    // let the first measured update pass even at the same position.
+                    val previous = unmeasuredPosition ?: 0.0
+                    if (trigger == PlaybackProgressTrigger.Periodic &&
+                        abs(positionSeconds - previous) <
+                        PlaybackProgressPolicy.DEFAULT_MINIMUM_POSITION_DELTA_SECONDS
+                    ) {
+                        return@withLock
+                    }
+                    if (saveLocal(itemId, positionSeconds, null, false, account, writer) &&
+                        saveEpoch == epoch
+                    ) {
+                        unmeasuredPosition = positionSeconds
+                    }
+                    return@withLock
+                }
                 val decision = policy.decide(positionSeconds, durationSeconds, trigger)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 if (local) {
-                    if (saveLocal(itemId, save, account, writer) && saveEpoch == epoch) {
+                    val saved = saveLocal(
+                        itemId,
+                        save.positionSeconds,
+                        save.durationSeconds,
+                        save.completesPlayback,
+                        account,
+                        writer
+                    )
+                    if (saved && saveEpoch == epoch) {
                         policy.onSaveSucceeded(save)
                     }
                 } else {
@@ -97,15 +126,17 @@ internal class PlaybackProgressSync(
 
     private suspend fun saveLocal(
         itemId: String,
-        save: PlaybackProgressDecision.Save,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean,
         account: SessionSignOutFence,
         writer: OfflinePlaybackWriter?
     ): Boolean = try {
         gateway.saveLocalResume(
             itemId = itemId,
-            positionSeconds = save.positionSeconds,
-            durationSeconds = save.durationSeconds,
-            completed = save.completesPlayback,
+            positionSeconds = positionSeconds,
+            durationSeconds = durationSeconds,
+            completed = completed,
             expectedAccount = PlaybackLocalAccount(
                 account.serverUrl,
                 account.userId,

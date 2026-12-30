@@ -43,7 +43,6 @@ internal fun PlaybackSessionController.requestCurrentProgressSave(
 ) {
     val itemId = currentItemId ?: return
     val durationMs = durationOverrideMs ?: currentDurationMs()
-    if (durationMs <= 0L) return
     val positionMs = positionOverrideMs ?: lifecycle.parked?.positionMs
         ?: timeline.absolutePositionMs()
     val operation = generation
