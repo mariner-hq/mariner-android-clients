@@ -17,7 +17,9 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +30,7 @@ import blue.mariner.mariner.tv.playback.TvPlaybackScreen
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackUiState
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +53,38 @@ class TvPlaybackGeometryTest {
     @Config(qualifiers = "ar-w960dp-h540dp")
     fun `large RTL controls keep remote focus and safe margins`() =
         verifyFrame(LayoutDirection.Rtl, 2f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp", fontScale = 2f)
+    fun `failure on bright frame keeps retry focused and close available`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val message = context.getString(R.string.tvPlayback_errorPlaylistTimeout)
+        var retries = 0
+        rule.setContent {
+            MarinerTheme {
+                TvPlaybackScreen(
+                    TvPlaybackUiState(
+                        title = "The Last Crossing",
+                        phase = TvPlaybackUiPhase.Failed(message)
+                    ),
+                    onClose = {},
+                    onRetry = { retries++ },
+                    onReplay = {},
+                    onTogglePlayPause = {},
+                    onSeek = {},
+                    playerSurface = { Box(it.background(Color.White)) }
+                )
+            }
+        }
+        rule.onNodeWithText(message).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.tvCommon_close)).assertIsDisplayed()
+        val retry = rule.onNodeWithText(context.getString(R.string.tvCommon_retry))
+            .assertIsDisplayed().assertIsFocused()
+        rule.onRoot().captureToImage().asAndroidBitmap()
+            .writeTvPreview(File(tvPreviewDirectory("tv-playback-previews"), "failure.png"))
+        retry.performClick()
+        assertEquals(1, retries)
+    }
 
     private fun verifyFrame(direction: LayoutDirection, scale: Float) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -95,6 +130,9 @@ class TvPlaybackGeometryTest {
         val close = bounds(R.string.tvPlayback_closePlayer)
         val back = bounds(R.string.tvPlayback_seekBackward)
         val forward = bounds(R.string.tvPlayback_seekForward)
+        rule.onNodeWithText(context.getString(R.string.tvPlayback_playDescription))
+            .assertIsDisplayed().assertIsFocused()
+        rule.onNodeWithText(context.getString(R.string.tvCommon_close)).assertIsDisplayed()
         for (box in listOf(play, close, back, forward)) {
             assertTrue("horizontal $box", box.left >= x - 1 && box.right <= root.width - x + 1)
             assertTrue("vertical $box", box.top >= y - 1 && box.bottom <= root.height - y + 1)

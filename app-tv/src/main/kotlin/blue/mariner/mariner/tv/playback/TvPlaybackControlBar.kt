@@ -3,13 +3,13 @@ package blue.mariner.mariner.tv.playback
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -74,7 +74,8 @@ internal fun TvPlaybackControlBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
-            Text(elapsed, color = media.content, style = MaterialTheme.typography.labelLarge)
+            val clock = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+            Text(elapsed, color = media.content, style = clock)
             TvSeekBar(
                 fraction = scrubFraction ?: if (durationMs > 0) {
                     (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -91,7 +92,7 @@ internal fun TvPlaybackControlBar(
                 onScrubFinished = onScrubFinished,
                 modifier = Modifier.weight(1f)
             )
-            Text(duration, color = media.mutedContent, style = MaterialTheme.typography.labelLarge)
+            Text(duration, color = media.mutedContent, style = clock)
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xxl),
@@ -113,7 +114,7 @@ internal fun TvPlaybackControlBar(
                 ),
                 onClick = onTogglePlayPause,
                 primary = true,
-                modifier = Modifier.focusRequester(playPauseFocus)
+                modifier = Modifier.weight(1f, fill = false).focusRequester(playPauseFocus)
             ) { tint ->
                 MarinerIconGlyph(
                     if (state.isPlaying) MarinerIcon.Pause else MarinerIcon.Play,
@@ -135,6 +136,7 @@ internal fun TvMediaButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
+    visibleLabel: String? = if (primary) label else null,
     glyph: @Composable (Color) -> Unit
 ) {
     val media = playbackMediaColors()
@@ -143,19 +145,30 @@ internal fun TvMediaButton(
     TvFocusableSurface(
         onClick = onClick,
         onClickLabel = label,
-        modifier = modifier.size(diameter),
+        modifier = modifier.heightIn(min = diameter).widthIn(min = diameter),
         shape = CircleShape,
         idleBorder = null,
-        scaleOnFocus = true,
+        scaleOnFocus = visibleLabel == null,
         focusRingStyle = TvFocusRingStyle.Action,
         containerColor = if (primary) {
             MarinerPalette.PortLightActionContainer
         } else {
-            media.content.copy(alpha = 0.16f)
+            media.scrim.copy(alpha = 0.52f)
         }
     ) {
-        Box(Modifier.align(Alignment.Center)) {
-            glyph(if (primary) MarinerPalette.PortLightActionContent else media.content)
+        val tint = if (primary) MarinerPalette.PortLightActionContent else media.content
+        Row(
+            Modifier.align(Alignment.Center)
+                .padding(
+                    horizontal = if (visibleLabel == null) MarinerSpacing.sm else MarinerSpacing.xl
+                ),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            glyph(tint)
+            if (visibleLabel != null) {
+                Text(visibleLabel, color = tint, style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }
