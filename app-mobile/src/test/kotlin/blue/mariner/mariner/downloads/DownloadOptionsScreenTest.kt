@@ -3,6 +3,7 @@ package blue.mariner.mariner.downloads
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import blue.mariner.mariner.R
@@ -24,6 +25,7 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     private var retries = 0
     private var opens = 0
     private var submits = 0
+    private val selectedModes = mutableListOf<DownloadMode>()
     private val selectedTiers = mutableListOf<String>()
     private val selectedCodecs = mutableListOf<String>()
 
@@ -42,6 +44,7 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
                 onBack = {},
                 onRetry = { retries++ },
                 onOpenDownloads = { opens++ },
+                onSelectMode = { selectedModes += it },
                 onSelectTier = { selectedTiers += it },
                 onSelectCodec = { selectedCodecs += it },
                 onSubmit = { submits++ }
@@ -88,9 +91,12 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
-    fun `loaded options render tiers codecs selection and submit without inert original info`() {
+    fun `loaded options default to prepared and expose both download modes`() {
         showOptions(loaded())
 
+        text(R.string.downloads_prepared).assertIsSelected()
+        text(R.string.downloads_original).clickTouchTarget()
+        assertEquals(DownloadMode.Original, selectedModes.single())
         composeRule.onNodeWithText("Arrival").assertIsDisplayed()
         text(R.string.downloads_optionsTiers).assertIsDisplayed()
         composeRule.onNodeWithText("1080p").assertIsDisplayed()
@@ -181,6 +187,19 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
+    fun `failed original explains removal and hides all replacement controls`() {
+        val failed = sampleDownloadEntity(localState = DownloadLocalState.FAILED)
+            .copy(isOriginal = true)
+        showOptions(loaded().copy(existing = mapper.map(failed)))
+        text(R.string.downloads_originalExisting).assertIsDisplayed()
+        text(R.string.downloads_optionsExistingActive).assertDoesNotExist()
+        text(R.string.downloads_optionsSubmit).assertDoesNotExist()
+        text(R.string.downloads_saveOriginal).assertDoesNotExist()
+        text(R.string.downloads_optionsOpenDownloads).clickTouchTarget()
+        assertEquals(1, opens)
+    }
+
+    @Test
     fun `no options hides submit and explains unavailable without fake controls`() {
         val options = optionsMapper.map(
             sampleDownloadOptions(tiers = emptyList(), codecs = emptyList(), original = null)
@@ -195,15 +214,32 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
-    fun `original only options explain deferral and hide submit`() {
+    fun `original only offers private save with size format and compatibility guidance`() {
         val options = optionsMapper.map(
             sampleDownloadOptions(tiers = emptyList(), codecs = emptyList())
         )
         showOptions(loaded(options))
 
-        text(R.string.downloads_optionsUnavailableTitle).assertIsDisplayed()
-        text(R.string.downloads_optionsOriginalOnly).assertIsDisplayed()
+        text(R.string.downloads_original).assertIsSelected()
+        text(R.string.downloads_originalNote).assertIsDisplayed()
+        val size = android.text.format.Formatter.formatFileSize(context, 4_000_000L)
+        composeRule.onNodeWithText("mkv · h264 · aac · $size").assertIsDisplayed()
+        text(R.string.downloads_prepared).assertDoesNotExist()
         text(R.string.downloads_optionsSubmit).assertDoesNotExist()
+        description(R.string.downloads_saveOriginalDescription, "Arrival").clickTouchTarget()
+        assertEquals(1, submits)
+    }
+
+    @Test
+    fun `inactive copy blocks original with a route to downloads but keeps prepared`() {
+        val failed = mapper.map(sampleDownloadEntity(localState = DownloadLocalState.FAILED))
+        showOptions(loaded().copy(existing = failed))
+        text(R.string.downloads_original).assertIsNotEnabled()
+        text(R.string.downloads_originalBlocked).assertIsDisplayed()
+        text(R.string.downloads_optionsOpenDownloads).clickTouchTarget()
+        assertEquals(1, opens)
+        text(R.string.downloads_optionsSubmit).clickTouchTarget()
+        assertEquals(1, submits)
     }
 
     @Test

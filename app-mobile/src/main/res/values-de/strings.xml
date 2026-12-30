@@ -337,6 +337,7 @@
     <string name="downloads_couldNotLoad">Downloads konnten nicht geladen werden</string>
     <string name="downloads_deleteConfirm">Löschen</string>
     <string name="downloads_deleteMessage">Download von \"%1$s\" löschen? Dadurch werden die Offline-Kopie und der Server-Downloadeintrag entfernt.</string>
+    <string name="downloads_deleteOriginalMessage">Originalkopie von „%1$s“ von diesem Gerät entfernen? Die Datei auf dem Server bleibt erhalten.</string>
     <string name="downloads_deleteTitle">Download löschen?</string>
     <string name="downloads_deliveredHdr10">HDR10</string>
     <string name="downloads_deliveredHlg">HLG</string>
@@ -391,7 +392,6 @@
     <string name="downloads_optionsNoOptions">Für dieses Element sind auf diesem Server keine Downloadoptionen verfügbar.</string>
     <string name="downloads_optionsOpenDownloads">Downloads öffnen</string>
     <string name="downloads_optionsOpenDownloadsDescription">Downloads öffnen</string>
-    <string name="downloads_optionsOriginalOnly">Dieser Eintrag ist nur als Originaldatei verfügbar, und der direkte Download der Originaldatei ist in dieser Version nicht verfügbar.</string>
     <string name="downloads_optionsQueuedMessage">%1$s wurde zum Download eingereiht. Verfolge ihn unter Downloads.</string>
     <string name="downloads_optionsQueuedTitle">Download eingereiht</string>
     <string name="downloads_optionsReadyMessage">%1$s ist auf diesem Gerät bereit.</string>
@@ -406,12 +406,20 @@
     <string name="downloads_optionsTitle">Downloadoptionen</string>
     <string name="downloads_optionsTrackMessage">%1$s wird vorbereitet oder heruntergeladen. Verfolge den Fortschritt unter Downloads.</string>
     <string name="downloads_optionsUnavailableTitle">Download nicht verfügbar</string>
+    <string name="downloads_original">Originaldatei</string>
+    <string name="downloads_originalBlocked">Entferne zuerst den vorhandenen Download unter Downloads, um das Original zu speichern.</string>
+    <string name="downloads_originalExisting">Verwalte das Original unter Downloads. Entferne es von diesem Gerät, bevor du eine weitere Kopie speicherst.</string>
+    <string name="downloads_originalNote">Dieses Gerät unterstützt das Originalformat möglicherweise nicht. Mariner speichert eine private Kopie. Sie wird nur von diesem Gerät entfernt.</string>
     <string name="downloads_pendingDeletionMessage">Einige Offline-Downloads konnten noch nicht von diesem Gerät entfernt werden. Sie bleiben vor dem Server verborgen, bis die Bereinigung abgeschlossen ist.</string>
     <string name="downloads_pendingDeletionTitle">Offline-Bereinigung ausstehend</string>
+    <string name="downloads_prepared">Aufbereitete Kopie</string>
+    <string name="downloads_preparedNote">Wähle, wie der Server deine Kopie aufbereitet.</string>
     <string name="downloads_progressAccessibility">Downloadfortschritt: %1$d%%</string>
     <string name="downloads_progressIndeterminateAccessibility">Download läuft</string>
     <string name="downloads_progressPercent">%1$d %%</string>
     <string name="downloads_refresh">Aktualisieren</string>
+    <string name="downloads_saveOriginal">Original auf diesem Gerät speichern</string>
+    <string name="downloads_saveOriginalDescription">Originaldatei von %1$s auf diesem Gerät speichern</string>
     <string name="downloads_statusCancelled">Abgebrochen</string>
     <string name="downloads_statusDeleting">Wird entfernt</string>
     <string name="downloads_statusDownloading">Wird heruntergeladen</string>

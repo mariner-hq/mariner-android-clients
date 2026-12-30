@@ -21,6 +21,14 @@ interface OfflineDownloadsGateway {
         request: DownloadRequest = DownloadRequest()
     ): OfflineRequestDownloadOutcome
 
+    suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome = OfflineRequestDownloadOutcome.Failure(
+        OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+    )
+
     /** Cancels a server preparation record (queued, waiting or preparing). */
     suspend fun cancelDownload(
         session: Session,

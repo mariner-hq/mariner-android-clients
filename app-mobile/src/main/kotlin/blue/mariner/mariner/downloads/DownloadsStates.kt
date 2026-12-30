@@ -236,7 +236,14 @@ internal fun DownloadsDeleteDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.downloads_deleteMessage, pending.title),
+                text = stringResource(
+                    if (pending.isOriginal) {
+                        R.string.downloads_deleteOriginalMessage
+                    } else {
+                        R.string.downloads_deleteMessage
+                    },
+                    pending.title
+                ),
                 style = MaterialTheme.typography.bodyMedium
             )
         },

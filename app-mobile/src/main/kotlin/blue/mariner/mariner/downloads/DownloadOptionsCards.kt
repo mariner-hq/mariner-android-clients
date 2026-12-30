@@ -105,13 +105,25 @@ internal fun ExistingDownloadCard(item: DownloadItemUi, onOpenDownloads: () -> U
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             Text(
-                text = stringResource(R.string.downloads_optionsExistingTitle),
+                text = stringResource(
+                    if (item.isOriginal) {
+                        R.string.downloads_original
+                    } else {
+                        R.string.downloads_optionsExistingTitle
+                    }
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 color = MarinerPalette.OnSurface,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = stringResource(R.string.downloads_optionsExistingActive),
+                text = stringResource(
+                    if (item.isOriginal) {
+                        R.string.downloads_originalExisting
+                    } else {
+                        R.string.downloads_optionsExistingActive
+                    }
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant
             )

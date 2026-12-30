@@ -128,7 +128,12 @@ class DownloadsViewModel @Inject constructor(
         mutableState.update {
             it.copy(
                 actionError = null,
-                pendingDelete = DownloadDeleteConfirmation(item.itemId, item.title)
+                pendingDelete = DownloadDeleteConfirmation(
+                    item.itemId,
+                    item.title,
+                    item.downloadId,
+                    item.isOriginal
+                )
             )
         }
     }
@@ -141,8 +146,9 @@ class DownloadsViewModel @Inject constructor(
         val pending = mutableState.value.pendingDelete ?: return
         mutableState.update { it.copy(pendingDelete = null) }
         if (pendingPurge) return
-        val item = findItem(pending.itemId)
-        val downloadId = item?.downloadId?.takeIf { it.isNotBlank() }
+        val item = findItem(pending.itemId) ?: return
+        if (item.downloadId != pending.downloadId || item.isOriginal != pending.isOriginal) return
+        val downloadId = item.downloadId.takeIf { it.isNotBlank() }
         performAction(pending.itemId) { requests.delete(it, pending.itemId, downloadId) }
     }
 
@@ -357,6 +363,7 @@ class DownloadsViewModel @Inject constructor(
     }
 
     private fun isActivePreparation(entity: OfflineDownloadEntity): Boolean {
+        if (entity.isOriginal) return false
         if (entity.serverStatus !in DownloadsActiveStatuses.serverStatuses) return false
         val status = contentMapper.statusOf(entity, clock.nowMillis())
         return status in DownloadsActiveStatuses.preparationStatuses

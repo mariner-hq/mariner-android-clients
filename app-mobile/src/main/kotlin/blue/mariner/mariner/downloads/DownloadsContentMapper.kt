@@ -36,15 +36,20 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         }
         val waitingPlayback = status == DownloadStatus.Waiting &&
             entity.waitingReason.trim().lowercase() == WAITING_PLAYBACK
+        val quality = if (entity.isOriginal) {
+            context.getString(R.string.downloads_original)
+        } else {
+            entity.tierName.cleaned()
+        }
         val summary = buildList {
-            entity.tierName.cleaned()?.let(::add)
+            quality?.let(::add)
             bytesLabel?.let(::add)
             expiresLabel?.let {
                 add(context.getString(R.string.downloads_expiresOn, it))
             }
         }
         val metadata = buildList {
-            entity.tierName.cleaned()?.let {
+            quality?.let {
                 add(context.getString(R.string.downloads_metaTier, it))
             }
             entity.container.cleaned()?.let {
@@ -84,7 +89,7 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
             }
         }
         val rowDetails = buildList {
-            entity.tierName.cleaned()?.let { add(it) }
+            quality?.let { add(it) }
             entity.container.cleaned()?.let { add(it.uppercase()) }
             entity.videoCodec.cleaned()?.let { add(it.uppercase()) }
             entity.audioCodec.cleaned()?.let { add(it.uppercase()) }
@@ -114,6 +119,7 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         return DownloadItemUi(
             itemId = entity.itemId,
             downloadId = entity.downloadId,
+            isOriginal = entity.isOriginal,
             title = entity.title.cleaned() ?: context.getString(R.string.home_unknownTitle),
             status = status,
             statusLabel = statusLabel(status),
@@ -148,6 +154,9 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         status: DownloadStatus
     ): DownloadCancelAction? {
         if (entity.downloadId.isBlank()) return null
+        if (entity.isOriginal) {
+            return DownloadCancelAction.LocalTransfer.takeIf { status in ACTIVE_PROGRESS_STATUSES }
+        }
         return when {
             status in SERVER_PREPARATION_STATUSES -> DownloadCancelAction.ServerPreparation
             status == DownloadStatus.Downloading -> when (entity.serverStatus) {
@@ -168,6 +177,7 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
     ): DownloadRetryAction? {
         if (entity.downloadId.isBlank()) return null
         if (status !in RETRYABLE_STATUSES) return null
+        if (entity.isOriginal) return DownloadRetryAction.LocalTransfer
         return when (entity.serverStatus) {
             DownloadServerStatus.READY -> DownloadRetryAction.LocalTransfer
             DownloadServerStatus.FAILED,

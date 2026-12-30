@@ -43,14 +43,20 @@ data class DownloadItemUi(
     val cancelAction: DownloadCancelAction? = null,
     val retryAction: DownloadRetryAction? = null,
     val canDelete: Boolean = false,
-    val canPlayLocal: Boolean = false
+    val canPlayLocal: Boolean = false,
+    val isOriginal: Boolean = false
 ) {
     val canCancel: Boolean get() = cancelAction != null
     val canRetry: Boolean get() = retryAction != null
 }
 
 /** Pending destructive delete confirmation for one download row. */
-data class DownloadDeleteConfirmation(val itemId: String, val title: String)
+data class DownloadDeleteConfirmation(
+    val itemId: String,
+    val title: String,
+    val downloadId: String = "",
+    val isOriginal: Boolean = false
+)
 
 /** One-shot request to open the playback route for a verified local copy. */
 data class DownloadPlayRequest(val itemId: String, val title: String)

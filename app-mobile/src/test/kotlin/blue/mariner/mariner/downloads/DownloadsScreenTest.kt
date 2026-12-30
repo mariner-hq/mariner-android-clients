@@ -311,6 +311,14 @@ internal class DownloadsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
+    fun `original confirmation describes removal only from this device`() {
+        val pending = DownloadDeleteConfirmation("item-1", "Heat", isOriginal = true)
+        showDownloads(heat().copy(pendingDelete = pending))
+        text(R.string.downloads_deleteOriginalMessage, "Heat").assertIsDisplayed()
+        text(R.string.downloads_deleteMessage, "Heat").assertDoesNotExist()
+    }
+
+    @Test
     fun `delete shows confirmation dialog and cancel and confirm callbacks`() {
         showDownloads(heat().copy(pendingDelete = DownloadDeleteConfirmation("item-1", "Heat")))
 

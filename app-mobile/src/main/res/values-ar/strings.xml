@@ -337,6 +337,7 @@
     <string name="downloads_couldNotLoad">تعذر تحميل التنزيلات</string>
     <string name="downloads_deleteConfirm">حذف</string>
     <string name="downloads_deleteMessage">هل تريد حذف تنزيل \"%1$s\"؟ سيؤدي ذلك إلى إزالة النسخة دون اتصال وسجل التنزيل على الخادم.</string>
+    <string name="downloads_deleteOriginalMessage">هل تريد إزالة النسخة الأصلية من «%1$s» من هذا الجهاز؟ سيبقى الملف على الخادم دون تغيير.</string>
     <string name="downloads_deleteTitle">حذف التنزيل؟</string>
     <string name="downloads_deliveredHdr10">HDR10</string>
     <string name="downloads_deliveredHlg">HLG</string>
@@ -391,7 +392,6 @@
     <string name="downloads_optionsNoOptions">لا توجد خيارات تنزيل متاحة لهذا العنصر على هذا الخادم.</string>
     <string name="downloads_optionsOpenDownloads">فتح التنزيلات</string>
     <string name="downloads_optionsOpenDownloadsDescription">فتح التنزيلات</string>
-    <string name="downloads_optionsOriginalOnly">هذا العنصر متاح فقط كملف أصلي، وتنزيل الملف الأصلي المباشر غير متاح في هذا الإصدار.</string>
     <string name="downloads_optionsQueuedMessage">تمت إضافة %1$s إلى قائمة التنزيل. تتبعه من التنزيلات.</string>
     <string name="downloads_optionsQueuedTitle">تم وضع التنزيل في الانتظار</string>
     <string name="downloads_optionsReadyMessage">%1$s جاهز على هذا الجهاز.</string>
@@ -406,12 +406,20 @@
     <string name="downloads_optionsTitle">خيارات التنزيل</string>
     <string name="downloads_optionsTrackMessage">جارٍ تجهيز %1$s أو تنزيله. تابعه في التنزيلات.</string>
     <string name="downloads_optionsUnavailableTitle">التنزيل غير متاح</string>
+    <string name="downloads_original">الملف الأصلي</string>
+    <string name="downloads_originalBlocked">أزل التنزيل الحالي من قسم التنزيلات قبل حفظ الملف الأصلي.</string>
+    <string name="downloads_originalExisting">يمكنك إدارة الملف الأصلي في التنزيلات. أزله من هذا الجهاز قبل حفظ نسخة أخرى.</string>
+    <string name="downloads_originalNote">قد لا يدعم هذا الجهاز التنسيق الأصلي. يحفظ Mariner نسخة خاصة، ولا تؤثر إزالتها إلا على هذا الجهاز.</string>
     <string name="downloads_pendingDeletionMessage">تعذرت إزالة بعض التنزيلات دون اتصال من هذا الجهاز بعد. تبقى مخفية عن الخادم حتى يكتمل التنظيف.</string>
     <string name="downloads_pendingDeletionTitle">تنظيف البيانات دون اتصال معلق</string>
+    <string name="downloads_prepared">نسخة مُعدّة</string>
+    <string name="downloads_preparedNote">اختر كيف يُعدّ الخادم نسختك.</string>
     <string name="downloads_progressAccessibility">تقدم التنزيل: %1$d%%</string>
     <string name="downloads_progressIndeterminateAccessibility">التنزيل قيد التقدم</string>
     <string name="downloads_progressPercent">%1$d٪</string>
     <string name="downloads_refresh">تحديث</string>
+    <string name="downloads_saveOriginal">حفظ الملف الأصلي على هذا الجهاز</string>
+    <string name="downloads_saveOriginalDescription">حفظ الملف الأصلي لـ %1$s على هذا الجهاز</string>
     <string name="downloads_statusCancelled">ملغى</string>
     <string name="downloads_statusDeleting">جارٍ الإزالة</string>
     <string name="downloads_statusDownloading">جارٍ التنزيل</string>
