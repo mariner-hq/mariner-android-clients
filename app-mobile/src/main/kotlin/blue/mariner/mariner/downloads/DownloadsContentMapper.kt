@@ -12,6 +12,9 @@ import java.util.Date
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
+internal fun OfflineDownloadEntity.isExpired(now: Long): Boolean =
+    localState == DownloadLocalState.EXPIRED || expiresAt?.let { it <= now } == true
+
 /** Maps verified offline rows into localized Downloads presentation without raw server text. */
 class DownloadsContentMapper @Inject constructor(@ApplicationContext private val context: Context) {
     fun map(entity: OfflineDownloadEntity, now: Long = System.currentTimeMillis()): DownloadItemUi {
@@ -196,9 +199,7 @@ class DownloadsContentMapper @Inject constructor(@ApplicationContext private val
         ) {
             return DownloadStatus.Deleting
         }
-        if (entity.localState == DownloadLocalState.EXPIRED ||
-            entity.expiresAt?.let { it <= now } == true
-        ) {
+        if (entity.isExpired(now)) {
             return DownloadStatus.Expired
         }
         return when (entity.localState) {

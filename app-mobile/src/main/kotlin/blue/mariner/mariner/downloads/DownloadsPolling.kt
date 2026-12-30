@@ -4,6 +4,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
+fun interface DownloadsClock {
+    fun nowMillis(): Long
+}
+
 /** Emits refresh ticks while Downloads has active server preparations. */
 fun interface DownloadsRefreshTicker {
     fun ticks(): Flow<Unit>

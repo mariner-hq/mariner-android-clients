@@ -15,6 +15,7 @@ import blue.mariner.mariner.core.offline.OfflineStorageRoot
 import blue.mariner.mariner.core.offline.WorkManagerDownloadQueue
 import blue.mariner.mariner.core.offline.WorkManagerDownloadScheduler
 import blue.mariner.mariner.downloads.CoroutineDownloadsRefreshTicker
+import blue.mariner.mariner.downloads.DownloadsClock
 import blue.mariner.mariner.downloads.DownloadsRefreshTicker
 import blue.mariner.mariner.offline.AppDownloadWorkRuntime
 import blue.mariner.mariner.offline.LocalPlaybackAccess
@@ -156,6 +157,9 @@ object OfflineModule {
     @Provides
     @Singleton
     fun provideDownloadsRefreshTicker(): DownloadsRefreshTicker = CoroutineDownloadsRefreshTicker()
+
+    @Provides
+    fun provideDownloadsClock(): DownloadsClock = DownloadsClock(System::currentTimeMillis)
 
     @Provides
     @Singleton
