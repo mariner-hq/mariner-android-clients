@@ -1,7 +1,6 @@
 package blue.mariner.mariner.party
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -291,11 +292,11 @@ private fun PartyLiveEndedOverlay(
     ) {
         Surface(
             modifier = Modifier
+                .widthIn(max = MarinerSpacing.authFormMaxWidth)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             shape = RoundedCornerShape(MarinerRadius.large),
-            color = MarinerPalette.SurfaceContainer,
-            border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.OutlineVariant)
+            color = MarinerPalette.SurfaceContainer
         ) {
             Column(
                 modifier = Modifier.padding(MarinerSpacing.lg),
@@ -304,6 +305,7 @@ private fun PartyLiveEndedOverlay(
             ) {
                 Text(
                     text = title,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.TextFoam
                 )
@@ -316,12 +318,14 @@ private fun PartyLiveEndedOverlay(
                 if (onRetry != null) {
                     MarinerPrimaryButton(
                         text = stringResource(R.string.playback_retry),
-                        onClick = onRetry
+                        onClick = onRetry,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 MarinerSecondaryButton(
                     text = stringResource(R.string.playback_close),
-                    onClick = onClose
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

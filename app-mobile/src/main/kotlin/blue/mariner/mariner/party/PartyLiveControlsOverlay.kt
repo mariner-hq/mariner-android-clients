@@ -1,6 +1,5 @@
 package blue.mariner.mariner.party
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,12 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,13 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,6 +36,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconButton
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -135,7 +135,7 @@ internal fun BoxScope.PartyLiveControlsOverlay(
                         ) {
                             Text(
                                 text = preview,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MarinerPalette.TextFoam,
                                 modifier = Modifier.padding(
                                     horizontal = MarinerSpacing.md,
@@ -173,104 +173,88 @@ private fun PartyLiveTopBar(
     onOpenChat: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MarinerSpacing.sm, vertical = MarinerSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    Column(
+        modifier = Modifier.fillMaxWidth().background(MarinerPalette.SurfaceContainerLow)
     ) {
-        val leaveLabel = stringResource(R.string.party_leaveParty)
-        Box(
+        Row(
             modifier = Modifier
-                .size(MarinerSpacing.minTouchTarget)
-                .clip(CircleShape)
-                .background(MarinerPalette.SurfaceContainer)
-                .clickable(role = Role.Button, onClick = onRequestLeave)
-                .semantics { contentDescription = leaveLabel },
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = MarinerSpacing.sm, vertical = MarinerSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            Canvas(modifier = Modifier.size(MarinerSpacing.lg).clearAndSetSemantics {}) {
-                val stroke = MarinerSpacing.xs.toPx() / 2
-                drawLine(
-                    color = MarinerPalette.OnMedia,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = MarinerPalette.OnMedia,
-                    start = Offset(size.width, 0f),
-                    end = Offset(0f, size.height),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-        if (!compact) PartyLiveTitle(state, Modifier.weight(1f))
-        Box(modifier = if (compact) Modifier.weight(1f) else Modifier) {
-            PartyParticipantCluster(state)
-        }
-        val chatLabel = if (state.chat.unreadCount > 0) {
-            stringResource(R.string.party_chatOpenUnreadFormat, state.chat.unreadCount)
-        } else {
-            stringResource(R.string.party_chatOpen)
-        }
-        Box(
-            modifier = Modifier
-                .size(MarinerSpacing.minTouchTarget)
-                .clip(CircleShape)
-                .background(MarinerPalette.SurfaceContainer)
-                .clickable(role = Role.Button, onClick = onOpenChat)
-                .semantics { contentDescription = chatLabel },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "\uD83D\uDCAC",
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnMedia,
-                modifier = Modifier.clearAndSetSemantics {}
+            MarinerIconButton(
+                icon = MarinerIcon.Close,
+                contentDescription = stringResource(R.string.party_leaveParty),
+                onClick = onRequestLeave
             )
-            if (state.chat.unreadCount > 0) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(MarinerSpacing.minTouchTarget * 0.45f)
-                        .clearAndSetSemantics {},
-                    shape = CircleShape,
-                    color = MarinerPalette.PortLightActionContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = state.chat.unreadCount.coerceAtMost(99).toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MarinerPalette.PortLightActionContent
-                        )
+            if (!compact) {
+                PartyLiveTitle(state, Modifier.weight(1f))
+                PartyParticipantCluster(state)
+            }
+            val chatLabel = if (state.chat.unreadCount > 0) {
+                stringResource(R.string.party_chatOpenUnreadFormat, state.chat.unreadCount)
+            } else {
+                stringResource(R.string.party_chatOpen)
+            }
+            FlowRow(
+                modifier = (if (compact) Modifier.weight(1f) else Modifier)
+                    .wrapContentWidth(Alignment.End)
+                    .heightIn(min = MarinerSpacing.minTouchTarget)
+                    .widthIn(min = MarinerSpacing.minTouchTarget)
+                    .clip(RoundedCornerShape(MarinerRadius.medium))
+                    .clickable(role = Role.Button, onClick = onOpenChat)
+                    .semantics { contentDescription = chatLabel }
+                    .padding(horizontal = MarinerSpacing.sm),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs, Alignment.End)
+            ) {
+                Text(
+                    text = stringResource(R.string.party_chatTitle),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurface,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
+                if (state.chat.unreadCount > 0) {
+                    Surface(
+                        modifier = Modifier.clearAndSetSemantics {},
+                        shape = CircleShape,
+                        color = MarinerPalette.PortLightActionContainer
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(
+                                horizontal = MarinerSpacing.sm,
+                                vertical = MarinerSpacing.xs
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = state.chat.unreadCount.coerceAtMost(99).toString(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MarinerPalette.PortLightActionContent
+                            )
+                        }
                     }
                 }
             }
-        }
-        val settingsLabel = stringResource(R.string.playback_settingsTitle)
-        Box(
-            modifier = Modifier
-                .size(MarinerSpacing.minTouchTarget)
-                .clip(CircleShape)
-                .background(MarinerPalette.SurfaceContainer)
-                .clickable(role = Role.Button, onClick = onOpenSettings)
-                .semantics { contentDescription = settingsLabel },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "\u2699",
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnMedia,
-                modifier = Modifier.clearAndSetSemantics {}
+            MarinerIconButton(
+                icon = MarinerIcon.Settings,
+                contentDescription = stringResource(R.string.playback_settingsTitle),
+                onClick = onOpenSettings
             )
         }
-    }
-    if (compact) {
-        PartyLiveTitle(state, Modifier.padding(horizontal = MarinerSpacing.lg))
+        if (compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = MarinerSpacing.lg)
+                    .padding(bottom = MarinerSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PartyLiveTitle(state, Modifier.weight(1f))
+                PartyParticipantCluster(state)
+            }
+        }
     }
 }
 
@@ -280,25 +264,19 @@ private fun PartyLiveTitle(state: PartyLiveUiState, modifier: Modifier) {
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+        FlowRow(
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             Text(
                 text = stringResource(R.string.party_live),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MarinerPalette.PortLightForeground
             )
             if (state.isSynced) {
                 val syncedLabel = stringResource(R.string.party_synced)
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(MarinerRadius.small))
-                        .background(MarinerPalette.SurfaceContainer)
-                        .padding(
-                            horizontal = MarinerSpacing.xs,
-                            vertical = MarinerSpacing.xs / 2
-                        )
                         .semantics { contentDescription = syncedLabel },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -312,8 +290,8 @@ private fun PartyLiveTitle(state: PartyLiveUiState, modifier: Modifier) {
                     )
                     Text(
                         text = syncedLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MarinerPalette.OnMedia
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MarinerPalette.OnSurfaceVariant
                     )
                 }
             }
@@ -323,8 +301,7 @@ private fun PartyLiveTitle(state: PartyLiveUiState, modifier: Modifier) {
                 stringResource(R.string.detail_untitled)
             },
             style = MaterialTheme.typography.titleMedium,
-            color = MarinerPalette.OnMedia,
-            maxLines = 2
+            color = MarinerPalette.OnSurface
         )
     }
 }
@@ -333,13 +310,10 @@ private fun PartyLiveTitle(state: PartyLiveUiState, modifier: Modifier) {
 private fun PartyParticipantCluster(state: PartyLiveUiState) {
     if (!(state.detail?.isLive ?: false)) return
     val watching = stringResource(R.string.party_watchingFormat, state.watchingCount)
-    Row(
+    FlowRow(
         modifier = Modifier
-            .clip(RoundedCornerShape(MarinerRadius.large))
-            .background(MarinerPalette.SurfaceContainer)
-            .padding(horizontal = MarinerSpacing.xs, vertical = MarinerSpacing.xs)
             .clearAndSetSemantics { contentDescription = watching },
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         state.connectedSeats.take(4).forEach { seat ->
@@ -347,8 +321,8 @@ private fun PartyParticipantCluster(state: PartyLiveUiState) {
         }
         Text(
             text = state.watchingCount.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.OnMedia
+            style = MaterialTheme.typography.labelLarge,
+            color = MarinerPalette.OnSurface
         )
     }
 }
@@ -368,7 +342,7 @@ private fun PartyPausedCard(state: PartyLiveUiState, onTogglePlayPause: () -> Un
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = MarinerSpacing.authFormMaxWidth).fillMaxWidth(),
             shape = RoundedCornerShape(MarinerRadius.large),
             color = MarinerPalette.SurfaceContainer
         ) {

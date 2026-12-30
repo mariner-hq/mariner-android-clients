@@ -1,20 +1,19 @@
 package blue.mariner.mariner.party
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -51,86 +50,26 @@ internal fun LobbyContent(
     val watching = PartyPresence.watchingCount(detail.seats)
     Column(
         modifier = Modifier
+            .widthIn(max = MarinerSpacing.maxContentWidth)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.Top
-        ) {
-            PartyArtworkPlaceholder(
-                modifier = Modifier.size(
-                    width = MarinerSpacing.minTouchTarget * 1.75f,
-                    height = MarinerSpacing.minTouchTarget * 2.5f
-                ),
-                posterUrl = detail.posterUrl
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                Text(
-                    text = detail.itemTitle.trim().ifEmpty {
-                        stringResource(R.string.detail_untitled)
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.TextFoam,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    PartyAvatar(
-                        name = detail.createdBy.displayName.trim().ifEmpty {
-                            stringResource(R.string.party_unknownCreator)
-                        },
-                        avatarKey = detail.createdBy.avatarKey
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.party_startedByFormat,
-                            detail.createdBy.displayName.trim().ifEmpty {
-                                stringResource(R.string.party_unknownCreator)
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    PartyBadge(live = detail.isLive)
-                    if (isMember) {
-                        Text(
-                            text = stringResource(R.string.party_watchingFormat, watching),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MarinerPalette.TextMuted
-                        )
-                    }
-                }
-            }
-        }
+        PartyRoomHeader(
+            title = detail.itemTitle,
+            posterUrl = detail.posterUrl,
+            creator = detail.createdBy.displayName,
+            avatarKey = detail.createdBy.avatarKey,
+            live = detail.isLive,
+            watching = watching.takeIf { isMember },
+            isHeading = true
+        )
         if (state.membershipLost && !isMember) {
             PartyNoticeRow(
                 text = stringResource(R.string.party_notAMember),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
-            detail.seats.forEach { seat ->
-                PartySeatRow(
-                    seat = seat,
-                    isMe = seat.userId == state.viewerId,
-                    viewerId = state.viewerId,
-                    showReady = !detail.isLive
-                )
-            }
         }
         if (!state.showJoinLiveConfirm) {
             state.actionError?.let { message ->
@@ -157,18 +96,25 @@ internal fun LobbyContent(
                 }
                 Text(
                     text = gateText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.TextMuted,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.OnSurface,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
-                MarinerSecondaryButton(
-                    text = stringResource(
-                        if (mySeat.ready) R.string.party_ready else R.string.party_markReady
-                    ),
-                    onClick = onToggleReady,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (mySeat.ready) {
+                    MarinerSecondaryButton(
+                        text = stringResource(R.string.party_ready),
+                        onClick = onToggleReady,
+                        enabled = !state.isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    MarinerPrimaryButton(
+                        text = stringResource(R.string.party_markReady),
+                        onClick = onToggleReady,
+                        enabled = !state.isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 MarinerPrimaryButton(
                     text = stringResource(R.string.party_startWatching),
                     onClick = onStart,
@@ -179,42 +125,25 @@ internal fun LobbyContent(
                 if (gate.presentCount < 2) {
                     Text(
                         text = stringResource(R.string.party_waitingForOthers),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted
                     )
                 } else if (!gate.everyoneReady) {
                     Text(
                         text = stringResource(R.string.party_waitingForReady),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted
                     )
                 }
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.party_leave),
-                    onClick = onLeave,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
         if (isMember && detail.isLive) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                MarinerPrimaryButton(
-                    text = stringResource(R.string.party_backToWatching),
-                    onClick = onWatchLive,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.party_leave),
-                    onClick = onLeave,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            MarinerPrimaryButton(
+                text = stringResource(R.string.party_backToWatching),
+                onClick = onWatchLive,
+                enabled = !state.isBusy,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
         if (!isMember) {
             MarinerPrimaryButton(
@@ -222,6 +151,33 @@ internal fun LobbyContent(
                 onClick = onJoin,
                 enabled = !state.isBusy,
                 loading = state.isBusy,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (detail.seats.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(MarinerRadius.medium),
+                color = MarinerPalette.SurfaceContainer
+            ) {
+                Column(modifier = Modifier.padding(horizontal = MarinerSpacing.md)) {
+                    detail.seats.forEachIndexed { index, seat ->
+                        if (index > 0) HorizontalDivider(color = MarinerPalette.OutlineVariant)
+                        PartySeatRow(
+                            seat = seat,
+                            isMe = seat.userId == state.viewerId,
+                            viewerId = state.viewerId,
+                            showReady = !detail.isLive
+                        )
+                    }
+                }
+            }
+        }
+        if (isMember) {
+            MarinerSecondaryButton(
+                text = stringResource(R.string.party_leave),
+                onClick = onLeave,
+                enabled = !state.isBusy,
+                destructive = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -242,53 +198,33 @@ private fun PartySeatRow(seat: PartySeat, isMe: Boolean, viewerId: String, showR
     } else {
         listOf(name, presence).joinToString(separator)
     }
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(vertical = MarinerSpacing.md)
             .semantics(mergeDescendants = true) { contentDescription = description },
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainer,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+        PartyAvatar(name = seat.displayName, avatarKey = seat.avatarKey)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            PartyAvatar(name = seat.displayName, avatarKey = seat.avatarKey)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.TextFoam
-                )
-                Text(
-                    text = presence,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (present) {
-                        MarinerPalette.PortLightForeground
-                    } else {
-                        MarinerPalette.Warning
-                    }
-                )
-            }
-            if (showReady) {
-                Text(
-                    text = readyLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (seat.ready) {
-                        MarinerPalette.PortLightForeground
-                    } else {
-                        MarinerPalette.TextMuted
-                    }
-                )
-            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.TextFoam
+            )
+            Text(
+                text = if (showReady) presence + separator + readyLabel else presence,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (present && seat.ready && showReady) {
+                    MarinerPalette.PortLightForeground
+                } else {
+                    MarinerPalette.TextMuted
+                }
+            )
         }
     }
 }

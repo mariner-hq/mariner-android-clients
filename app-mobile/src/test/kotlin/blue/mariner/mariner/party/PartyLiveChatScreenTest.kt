@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.party.PartyChatKind
@@ -23,6 +24,27 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h2400dp")
 internal class PartyLiveChatScreenTest : PartyLiveScreenFixture() {
+    @Test
+    @Config(qualifiers = "de-w640dp-h320dp-land", fontScale = 2f)
+    fun `short chat keeps history visible and composer reachable after a send error`() {
+        var sends = 0
+        val chat = PartyChatUiState(
+            messages = listOf(samplePartyChatMessage(body = "Hello")),
+            draft = "Hello again",
+            sendFailed = true
+        )
+        render(state = { readyLiveState().copy(chat = chat) }, onSendChat = { sends++ })
+        composeRule.onNodeWithContentDescription(context.getString(R.string.party_chatOpen))
+            .performClick()
+        composeRule.onNodeWithText("Hello").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.party_send))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, sends)
+    }
+
     @Test
     fun `reaction flyover is hidden under reduced motion`() {
         val state = readyLiveState().copy(

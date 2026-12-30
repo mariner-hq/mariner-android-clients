@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -103,7 +104,8 @@ fun PartyLobbyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.party_title),
@@ -114,9 +116,11 @@ fun PartyLobbyScreen(
             PartyLobbyPresentation.Loading -> LobbyLoading()
             PartyLobbyPresentation.Failed -> Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .widthIn(max = MarinerSpacing.maxContentWidth)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MarinerSpacing.lg),
+                verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 MarinerMessage(
@@ -181,11 +185,12 @@ private fun LobbyEnded(state: PartyLobbyUiState, onOpenItem: (String) -> Unit) {
     val itemId = state.detail?.itemId?.takeIf { it.isNotBlank() }
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .widthIn(max = MarinerSpacing.maxContentWidth)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(MarinerSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md, Alignment.CenterVertically)
     ) {
         MarinerMessage(
             title = stringResource(R.string.party_partyEnded),

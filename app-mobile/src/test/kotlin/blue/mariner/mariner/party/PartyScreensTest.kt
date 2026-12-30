@@ -22,6 +22,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.party.PartyEndReason
 import blue.mariner.mariner.core.playback.party.PartyState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,6 +72,35 @@ internal class PartyScreensTest : PartyScreenFixture() {
                 onOpenItem = onOpenItem
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w568dp-h260dp-land", fontScale = 2f)
+    fun `party list retry stays reachable below a long failure in landscape`() {
+        var retries = 0
+        val error = context.getString(R.string.party_actionFailed)
+        showParties(PartyDiscoveryState(errorMessage = error), onRetry = { retries++ })
+        composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `enlarged party list gives watching count and title separate lines`() {
+        val room = samplePartySummary(title = "Arrival", seatCount = 3)
+        showParties(PartyDiscoveryState(summaries = listOf(room), hasLoaded = true))
+        val count = composeRule.onNodeWithText(
+            context.getString(R.string.party_watchingFormat, 3),
+            useUnmergedTree = true
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = composeRule.onNodeWithText(room.itemTitle, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(count.bottom <= title.top)
+        assertTrue(title.width > count.width)
     }
 
     @Test
