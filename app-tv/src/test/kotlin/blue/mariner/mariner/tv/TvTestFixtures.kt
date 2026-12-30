@@ -162,6 +162,9 @@ internal class FakeTvGateway : TvGateway {
     val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
     val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
     var snapshot: PlaybackSyncResponse? = null
+    var syncHandler: suspend () -> PlaybackSyncResponse = {
+        checkNotNull(snapshot).copy(outcome = "conflict")
+    }
 
     override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
         launches += launch
@@ -173,7 +176,7 @@ internal class FakeTvGateway : TvGateway {
         request: PlaybackSyncRequest
     ): PlaybackSyncResponse {
         mutations += request
-        return checkNotNull(snapshot).copy(outcome = "conflict")
+        return syncHandler()
     }
 
     val homeCalls = CopyOnWriteArrayList<Unit>()
