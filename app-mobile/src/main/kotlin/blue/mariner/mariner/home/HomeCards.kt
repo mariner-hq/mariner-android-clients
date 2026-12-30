@@ -36,6 +36,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.playbackMediaColors
 import kotlin.math.roundToInt
 
 private const val THUMBNAIL_SCRIM_ALPHA = 0.74f
@@ -55,11 +56,13 @@ internal fun HomeRecentlyAddedRow(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MarinerPalette.TextFoam
             )
-            Text(
-                text = row.typeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextMuted
-            )
+            if (!row.title.trim().equals(row.typeLabel, ignoreCase = true)) {
+                Text(
+                    text = row.typeLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
         }
         val entryKeys = homeItemKeys("${row.libraryId}-entry", row.entries.map { it.id })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
@@ -151,12 +154,13 @@ internal fun HomeWideCard(
             metadata?.let { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.TextMuted
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
             }
         }
         if (card.isPlayable) {
+            val media = playbackMediaColors()
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -172,10 +176,10 @@ internal fun HomeWideCard(
                     modifier = Modifier
                         .size(MarinerSpacing.xxl + MarinerSpacing.sm)
                         .clip(CircleShape)
-                        .background(MarinerPalette.OverlayScrim.copy(alpha = 0.68f)),
+                        .background(media.scrim.copy(alpha = 0.78f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    HomePlayIcon(tint = MarinerPalette.OnMedia)
+                    HomePlayIcon(tint = media.content)
                 }
             }
         }
@@ -189,9 +193,7 @@ private fun homeWideCardMetadata(card: HomeCard): String? {
     val remaining = homeRemainingMinutes(card)?.let { minutes ->
         stringResource(R.string.home_minutesLeft, minutes)
     }
-    return listOfNotNull(card.subtitle, contextLabel, remaining)
-        .mapNotNull { value -> value.trim().takeIf(String::isNotEmpty) }
-        .distinct()
+    return distinctCaptions(card.title, card.subtitle, contextLabel, remaining)
         .joinToString(separator)
         .takeIf(String::isNotEmpty)
 }
@@ -262,22 +264,20 @@ private fun HomeCardCaptions(title: String, subtitle: String?, metadata: String?
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MarinerPalette.TextFoam
         )
-        subtitle?.let { label ->
+        distinctCaptions(title, subtitle, metadata).forEach { label ->
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant
-            )
-        }
-        metadata?.let { label ->
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.TextMuted
             )
         }
     }
 }
+
+internal fun distinctCaptions(title: String, vararg labels: String?): List<String> =
+    labels.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+        .filterNot { it.equals(title.trim(), ignoreCase = true) }
+        .distinctBy { it.lowercase() }
 
 @Composable
 private fun HomeArtworkProgress(progress: Float, modifier: Modifier = Modifier) {

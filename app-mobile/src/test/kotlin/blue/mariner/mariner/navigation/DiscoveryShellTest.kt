@@ -46,7 +46,7 @@ class DiscoveryShellTest {
                 .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
         }
         composeRule.onNodeWithTag("nav-tab-Home").assertIsSelected()
-        composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("primary-navigation-selected-title").assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.home_title)).assertIsDisplayed()
         composeRule.selectTab(PrimaryDestination.Search, selected)
         composeRule.onNodeWithText(context.getString(R.string.search_title)).assertIsDisplayed()

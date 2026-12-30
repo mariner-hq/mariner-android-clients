@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.visual.contrastRatio
@@ -102,11 +101,13 @@ class NavigationChromeContrastTest {
             val bitmap = composeRule.captureRootBitmap()
             val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
                 .fetchSemanticsNode().boundsInRoot
+            val surface = composeRule.onNodeWithTag("primary-navigation-surface")
+                .fetchSemanticsNode().boundsInRoot
             val titleContrast = regionContrast(
                 bitmap = bitmap,
                 root = root,
                 region = title,
-                background = MarinerPalette.Background,
+                background = navigationTone((title.center.y - surface.top) / surface.height),
                 minimum = MIN_TEXT_CONTRAST
             )
             assertTrue(
@@ -122,7 +123,7 @@ class NavigationChromeContrastTest {
                 val background = navigationItemBackground(density, bitmap, root, item)
                 assertColorClose(
                     "$name ${destination.name} background",
-                    navigationTone(0.5f, selected),
+                    navigationTone((item.center.y - surface.top) / surface.height, selected),
                     background
                 )
                 val icon = regionContrast(

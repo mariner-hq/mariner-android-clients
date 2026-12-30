@@ -5,9 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,8 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,8 +35,9 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.playbackMediaColors
 
-/** Horizontal library shelf with cover artwork and captions on the canvas. */
+/** Horizontal library shelf with titles anchored to the foot of the artwork. */
 @Composable
 internal fun HomeLibrariesRail(
     libraries: List<HomeLibraryUi>,
@@ -68,6 +72,8 @@ internal fun HomeLibrariesRail(
 @Composable
 private fun LibraryCover(library: HomeLibraryUi, width: Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(MarinerRadius.medium)
+    val fadeHeight = with(LocalDensity.current) { MarinerSpacing.xxl.toPx() }
+    val media = playbackMediaColors()
     Column(
         modifier = Modifier
             .width(width)
@@ -80,9 +86,10 @@ private fun LibraryCover(library: HomeLibraryUi, width: Dp, onClick: () -> Unit)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .heightIn(min = width * 9f / 16f)
                 .clip(shape)
-                .background(MarinerPalette.MaritimeInner)
+                .background(MarinerPalette.MaritimeInner),
+            contentAlignment = Alignment.BottomStart
         ) {
             MarinerRemoteImage(
                 path = library.coverPath,
@@ -92,27 +99,37 @@ private fun LibraryCover(library: HomeLibraryUi, width: Dp, onClick: () -> Unit)
                 } else {
                     MarinerImageRendition.Card
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.matchParentSize()
             )
-        }
-        Column(
-            modifier = Modifier.padding(top = MarinerSpacing.xs / 2f),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2f)
-        ) {
             Text(
                 text = library.name,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MarinerPalette.TextFoam
+                color = media.content,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to media.scrim.copy(alpha = 0.82f),
+                            endY = fadeHeight
+                        )
+                    )
+                    .padding(horizontal = MarinerSpacing.md)
+                    .padding(top = MarinerSpacing.xxl, bottom = MarinerSpacing.sm)
             )
-            Text(
-                text = library.typeLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MarinerPalette.OnSurfaceVariant
-            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+            if (!library.name.trim().equals(library.typeLabel, ignoreCase = true)) {
+                Text(
+                    text = library.typeLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+            }
             Text(
                 text = library.itemCountLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextMuted
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
             )
         }
     }

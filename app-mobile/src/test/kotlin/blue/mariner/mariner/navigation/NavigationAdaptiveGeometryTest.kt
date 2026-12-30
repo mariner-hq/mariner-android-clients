@@ -1,8 +1,8 @@
 package blue.mariner.mariner.navigation
 
 import android.content.Context
-import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerSpacing
 import org.junit.Assert.assertEquals
@@ -103,15 +105,19 @@ class NavigationAdaptiveGeometryTest {
             titleNode.accessibleLabels().contains(expectedTitle)
         )
         assertTrue(
-            "$trace selected title escapes root: title=$title root=$root",
-            title.left >= root.left - 1f &&
-                title.right <= root.right + 1f &&
-                title.top >= root.top - 1f &&
-                title.bottom <= root.bottom + 1f
+            "$trace title must share the navigation surface",
+            composeRule.onNodeWithTag("primary-navigation-surface")
+                .fetchSemanticsNode().boundsInRoot.intersect(title) == title
         )
         val selectedNode = composeRule.onNodeWithTag("nav-tab-${expectedSelected.name}")
             .assertIsSelected()
             .fetchSemanticsNode()
+        val selected = selectedNode.boundsInRoot
+        assertTrue(
+            "$trace caption should sit under its selected icon: $title vs $selected",
+            title.top >= selected.bottom - 1f &&
+                selected.center.x in title.left..title.right
+        )
         assertTrue(
             "$trace selected item label missing: ${selectedNode.accessibleLabels()}",
             selectedNode.accessibleLabels().contains(expectedTitle)
@@ -139,10 +145,25 @@ class NavigationAdaptiveGeometryTest {
                 "$trace ${destination.name} accessible label missing: $accessibleTexts",
                 accessibleTexts.contains(expectedLabel)
             )
+            val layouts = mutableListOf<TextLayoutResult>()
             val label = composeRule.onNodeWithText(
                 expectedLabel,
                 useUnmergedTree = true
-            ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            ).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                .fetchSemanticsNode().boundsInRoot
+            val layout = layouts.single()
+            // TextAlign.Center can keep a paragraph as wide as the parent even
+            // when the Text node wraps its contents. Check the actual line.
+            val lineWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+            assertTrue(
+                "$trace clipped $expectedLabel: ${layout.size} line=$lineWidth",
+                !layout.didOverflowHeight &&
+                    !layout.isLineEllipsized(0) &&
+                    layout.getLineEnd(0) == expectedLabel.length &&
+                    lineWidth <= label.width + 1f
+            )
+            assertEquals(1, layout.lineCount)
             heights += label.height
             println("$trace ${destination.name} item=$item label=$label root=$root")
             assertTrue(
@@ -194,19 +215,14 @@ class NavigationAdaptiveGeometryTest {
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
-    fun `compact default phone keeps capsule bar adaptive labels and selected title`() {
+    fun `compact default phone displays five full labels inside the tabs`() {
         val selected = composeRule.setInteractiveShell(initial = PrimaryDestination.Search)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-        assertIconOnlyBottomBar("phone-default-icon-only", root, PrimaryDestination.Search)
-        val titleNode = composeRule.onNodeWithTag("primary-navigation-selected-title")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        assertTrue(
-            "default compact selected title should name Search: ${titleNode.accessibleLabels()}",
-            titleNode.accessibleLabels().contains(context.labelFor(PrimaryDestination.Search))
-        )
-        composeRule.showDownloadsTooltip(context.labelFor(PrimaryDestination.Downloads))
+        assertNavLabelsContainedAndSingleLine("phone-compact", root, railMode = false)
+        composeRule.onNodeWithTag("nav-tab-Search").assertIsSelected()
+        composeRule.onNodeWithTag("primary-navigation-selected-title").assertDoesNotExist()
         assertEquals(PrimaryDestination.Search, selected())
+        composeRule.selectTab(PrimaryDestination.Downloads, selected)
     }
 
     @Test
@@ -290,6 +306,15 @@ class NavigationAdaptiveGeometryTest {
                 titleNode.accessibleLabels().contains(context.labelFor(destination))
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w411dp-h891dp")
+    fun `French labels use their measured space instead of five uniformly wide slots`() {
+        val selected = composeRule.setInteractiveShell()
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertNavLabelsContainedAndSingleLine("french-full", root, railMode = false)
+        composeRule.selectTab(PrimaryDestination.Downloads, selected)
     }
 
     @Test

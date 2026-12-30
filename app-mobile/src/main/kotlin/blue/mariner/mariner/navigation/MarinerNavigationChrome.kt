@@ -6,22 +6,18 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerMotion
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerSpacing
 
 /** Shared surface, tonal and motion language for persistent mobile navigation. */
 internal object MarinerNavigationChrome {
@@ -34,8 +30,6 @@ internal object MarinerNavigationChrome {
     /** Keep long labels clear of the ripple clip in narrow rail slots. */
     val SelectionShape: RoundedCornerShape = RoundedCornerShape(MarinerRadius.medium)
 
-    val HairlineWidth: Dp = MarinerSpacing.xs / 8
-    val ShadowElevation: Dp = MarinerSpacing.xs
     const val SELECTION_DURATION_MILLIS: Int = 180
 
     fun selectionDurationMillis(reducedMotion: Boolean): Int = if (reducedMotion) {
@@ -72,7 +66,7 @@ internal object MarinerNavigationChrome {
         val spec = remember(reducedMotion) { selectionAnimationSpec(reducedMotion) }
         val stops = surfaceStops
         val accent = selectionWash
-        // Check both ends of the surface gradient with and without the radial wash.
+        // Check both ends of the surface gradient with and without the selected fill.
         val foreground = MarinerPalette.accessibleContentFor(
             container = Color.Transparent,
             preferred = if (selected) MarinerPalette.PortLight else MarinerPalette.OnSurfaceVariant,
@@ -92,33 +86,11 @@ internal object MarinerNavigationChrome {
 internal fun Modifier.navigationChromeSurface(
     shape: RoundedCornerShape = MarinerNavigationChrome.BarSurfaceShape
 ): Modifier = this
-    .shadow(
-        elevation = MarinerNavigationChrome.ShadowElevation,
-        shape = shape,
-        clip = false,
-        ambientColor = MarinerPalette.OverlayScrim,
-        spotColor = MarinerPalette.OverlayScrim
-    )
     .clip(shape)
     .background(MarinerNavigationChrome.surfaceBrush())
-    .border(
-        width = MarinerNavigationChrome.HairlineWidth,
-        brush = Brush.verticalGradient(
-            listOf(
-                MarinerPalette.OnSurface.copy(alpha = 0.32f),
-                MarinerPalette.OnSurface.copy(alpha = 0.08f)
-            )
-        ),
-        shape = shape
-    )
 
 internal fun Modifier.navigationSelection(wash: Color): Modifier {
     val target = clip(MarinerNavigationChrome.SelectionShape)
     if (wash.alpha == 0f) return target
-    return target.background(
-        Brush.radialGradient(
-            0.55f to wash,
-            1f to wash.copy(alpha = 0f)
-        )
-    )
+    return target.background(wash)
 }
