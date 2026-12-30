@@ -20,6 +20,7 @@ internal class TvPlaybackHlsReader(
     private val timing: TvPlaybackTiming,
     private val clientSessionId: String,
     private val cleanupScope: CoroutineScope,
+    private val readOnlyTransport: Boolean,
     private val accountMatches: () -> Boolean
 ) {
     private var sessionId: String? = null
@@ -77,7 +78,8 @@ internal class TvPlaybackHlsReader(
                     startSeconds = startSeconds,
                     clientSessionId = clientSessionId,
                     subtitleTrackId = null,
-                    hdr = hlsPlan.requestHdr.takeIf { it }
+                    hdr = hlsPlan.requestHdr.takeIf { it },
+                    playbackSync = readOnlyTransport
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation

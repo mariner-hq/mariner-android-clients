@@ -50,7 +50,6 @@ internal class PlaybackSessionController(
     internal val machine = PlaybackStateMachine()
     internal val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val requestScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities)
     internal var preferences: PlaybackPreferences =
         preferencesSource.playbackPreferences.value.normalized()
     internal val eventsBuffer = MutableSharedFlow<PlaybackEvent>(extraBufferCapacity = 8)
@@ -72,6 +71,7 @@ internal class PlaybackSessionController(
         timing = timing,
         clock = clock
     )
+    private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities, progressSync)
     private val eventHandler = PlaybackEngineEventHandler(this, errorMessages)
     private val attemptLauncher = PlaybackAttemptLauncher(
         scope = scope,
@@ -100,6 +100,7 @@ internal class PlaybackSessionController(
     internal val preparer = PlaybackMediaPreparer(
         gateway = playbackGateway,
         hlsLauncher = PlaybackHlsLauncher(playbackGateway, timing, resources, requestScope),
+        readOnlyTransport = { progressSync.online?.readOnlyTransport == true },
         resources = resources,
         timeline = timeline,
         collectors = collectors
@@ -173,7 +174,7 @@ internal class PlaybackSessionController(
             }
             return
         }
-        progressSync.reset()
+        progressSync.reset(itemId, observedAccount)
         extrasEpoch += 1
         subtitleRenderer.reset()
         extras.resetForItem(itemId)

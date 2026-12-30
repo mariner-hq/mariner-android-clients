@@ -49,12 +49,12 @@ internal class TvPlaybackSessionController(
     val playbackEngine: TvPlaybackEngine get() = engine
     private val machine = PlaybackStateMachine()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val resolver = TvPlaybackAttemptResolver(gateway, capabilities)
     private val progressSync = TvPlaybackProgressSync(
         gateway = gateway,
         isCurrentAccount = ::isCurrentAccount,
         onUnauthorized = ::handleUnauthorizedFailure
     )
+    private val resolver = TvPlaybackAttemptResolver(gateway, capabilities, progressSync)
     private var observedAccount = activeAccount()
     private var currentItemId: String? = null
     private var currentTitle = ""
@@ -100,7 +100,7 @@ internal class TvPlaybackSessionController(
             }
             return
         }
-        progressSync.reset()
+        progressSync.reset(itemId, observedAccount)
         currentItemId = itemId
         currentTitle = title
         chosenStartPositionMs = null
@@ -266,7 +266,8 @@ internal class TvPlaybackSessionController(
         val request = when (resolved.plan.mode) {
             PlaybackMode.Direct -> {
                 val seconds = (resolved.resumeMs / 1000.0).takeIf { it > 0.0 }
-                mediaRequest { gateway.directMediaRequest(itemId, seconds) }
+                val sync = progressSync.online?.readOnlyTransport == true
+                mediaRequest { gateway.directMediaRequest(itemId, seconds, sync) }
             }
             PlaybackMode.Hls -> hlsRequest(itemId, resolved, current) ?: return
         }
@@ -298,7 +299,8 @@ internal class TvPlaybackSessionController(
             gateway,
             timing,
             clientSessionIdProvider.newId(),
-            cleanupScope
+            cleanupScope,
+            progressSync.online?.readOnlyTransport == true
         ) { isCurrentAccount(account) && sessionGateway.authenticatedClient() === client }
         reader = hls
         val session = hls.open(itemId, resolved, account?.serverUrl, current)
@@ -448,7 +450,6 @@ internal class TvPlaybackSessionController(
         val operation = attempt
         progressSync.save(
             scope = scope,
-            itemId = currentItemId ?: return,
             positionMs = positionOverrideMs ?: absolutePositionMs(),
             durationMs = durationMs(),
             trigger = trigger,

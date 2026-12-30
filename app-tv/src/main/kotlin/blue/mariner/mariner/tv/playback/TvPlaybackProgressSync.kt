@@ -1,7 +1,7 @@
 package blue.mariner.mariner.tv.playback
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
@@ -28,7 +28,16 @@ internal class TvPlaybackProgressSync(
     private var epoch: Long = 0L
     private var allowedPreviousFinalEpoch: Long? = null
 
-    fun reset() {
+    var online: OnlinePlaybackProgress? = null
+        private set
+
+    fun reset(itemId: String? = null, account: SessionSignOutFence? = null) {
+        online?.invalidate()
+        online = if (itemId != null && account != null) {
+            OnlinePlaybackProgress(gateway, itemId, account.userId) { isCurrentAccount(account) }
+        } else {
+            null
+        }
         epoch += 1
         allowedPreviousFinalEpoch = null
         policy.reset()
@@ -44,7 +53,6 @@ internal class TvPlaybackProgressSync(
 
     fun save(
         scope: CoroutineScope,
-        itemId: String,
         positionMs: Long,
         durationMs: Long,
         trigger: PlaybackProgressTrigger,
@@ -68,10 +76,7 @@ internal class TvPlaybackProgressSync(
                 val decision = policy.decide(positionSeconds, durationSeconds, trigger)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 try {
-                    gateway.updatePlaybackState(
-                        itemId,
-                        PlaybackUpdateRequest(save.positionSeconds, save.durationSeconds)
-                    )
+                    online?.save(save, saveEpoch) ?: return@withLock
                     if (saveEpoch == epoch) policy.onSaveSucceeded(save)
                 } catch (cancellation: CancellationException) {
                     throw cancellation

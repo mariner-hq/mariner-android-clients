@@ -13,6 +13,7 @@ internal object MarinerApiPaths {
     const val SEARCH = "api/v1/search"
     const val TECHNICAL_INFO = "api/v1/items/{id}/technical-info"
     const val PLAYBACK_STATE = "api/v1/items/{id}/playback-state"
+    const val PLAYBACK_SYNC = "api/v1/items/{id}/playback-sync"
     const val STREAM = "api/v1/items/{id}/stream"
     const val HLS = "api/v1/items/{id}/hls"
     const val HLS_SESSION = "api/v1/hls/{session_id}"
@@ -102,6 +103,9 @@ internal object MarinerApiPaths {
 
     fun technicalInfo(id: String): String =
         "api/v1/items/${MarinerPathSegment.encode(id)}/technical-info"
+
+    fun playbackSync(id: String): String =
+        "api/v1/items/${MarinerPathSegment.encode(id)}/playback-sync"
 
     fun playbackState(id: String): String =
         "api/v1/items/${MarinerPathSegment.encode(id)}/playback-state"

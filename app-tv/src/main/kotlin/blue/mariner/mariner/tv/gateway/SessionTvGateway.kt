@@ -11,6 +11,8 @@ import blue.mariner.mariner.core.api.MediaRequestResolver
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.SeasonDetail
@@ -68,6 +70,20 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         it.technicalInfo(itemId)
     }
 
+    override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? =
+        fenced {
+            requireId(itemId)
+            it.playbackSync(itemId, launch)
+        }
+
+    override suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse = fenced {
+        requireId(itemId)
+        it.updatePlaybackSync(itemId, request)
+    }
+
     override suspend fun playbackState(itemId: String): PlaybackStateResponse? = fenced {
         requireId(itemId)
         it.playbackState(itemId)
@@ -86,7 +102,8 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         startSeconds: Double?,
         clientSessionId: String?,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        hdr: Boolean?,
+        playbackSync: Boolean
     ): HlsSessionResponse = fenced {
         requireId(itemId)
         it.startHlsSession(
@@ -94,7 +111,8 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
             startSeconds = startSeconds,
             clientSessionId = clientSessionId,
             subtitleTrackId = subtitleTrackId,
-            hdr = hdr
+            hdr = hdr,
+            playbackSync = playbackSync
         )
     }
 
@@ -114,14 +132,19 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         return context.client.mediaRequests
     }
 
-    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+    override fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double?,
+        playbackSync: Boolean
+    ): PlaybackMediaRequest {
         val context = requestContext()
         ensureCurrentAccount(context.account)
         requireId(itemId)
         val request = call {
             context.client.mediaRequests.streamRequest(
                 itemId = itemId,
-                startSeconds = startSeconds
+                startSeconds = startSeconds,
+                playbackSync = playbackSync
             )
         }
         return request.toPlaybackMediaRequest(

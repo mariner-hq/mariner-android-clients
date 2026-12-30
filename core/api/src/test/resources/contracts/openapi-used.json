@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "openapi": "3.1.0",
-  "spec_version": "0.4.3",
+  "spec_version": "0.5.0",
   "source": "mariner/openapi/spec.json",
   "endpoints": [
     {
@@ -687,6 +687,236 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/items/{id}/playback-sync",
+      "operation_id": "get_playback_sync",
+      "used_by": [
+        "playbackSync"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackSyncResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/items/{id}/playback-sync",
+      "operation_id": "launch_playback_sync",
+      "used_by": [
+        "launchPlaybackSync"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": null,
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackSyncResponse"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/items/{id}/playback-sync",
+      "operation_id": "put_playback_sync",
+      "used_by": [
+        "updatePlaybackSync"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PlaybackSyncRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackSyncResponse"
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "413": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "415": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "success_statuses": [
+        "200"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/items/{id}/stream",
       "operation_id": "stream_item",
       "used_by": [
@@ -699,6 +929,14 @@
           "required": true,
           "schema": {
             "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "playback_sync",
+          "required": false,
+          "schema": {
+            "type": "boolean"
           }
         },
         {
@@ -772,6 +1010,14 @@
           "required": true,
           "schema": {
             "type": "string"
+          }
+        },
+        {
+          "in": "query",
+          "name": "playback_sync",
+          "required": false,
+          "schema": {
+            "type": "boolean"
           }
         },
         {
@@ -2526,6 +2772,15 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "500": {
           "content": {
             "application/json": {
               "schema": {
@@ -4586,12 +4841,42 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "in": "query",
+          "name": "size",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ArtworkSize"
+          }
         }
       ],
       "request": null,
       "responses": {
-        "200": {},
+        "200": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            }
+          }
+        },
         "302": {},
+        "400": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -4602,6 +4887,15 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
           "content": {
             "application/json": {
               "schema": {
@@ -4638,12 +4932,42 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "in": "query",
+          "name": "size",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ArtworkSize"
+          }
         }
       ],
       "request": null,
       "responses": {
-        "200": {},
+        "200": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            }
+          }
+        },
         "302": {},
+        "400": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -4654,6 +4978,15 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
           "content": {
             "application/json": {
               "schema": {
@@ -4690,12 +5023,42 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "in": "query",
+          "name": "size",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ArtworkSize"
+          }
         }
       ],
       "request": null,
       "responses": {
-        "200": {},
+        "200": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            }
+          }
+        },
         "302": {},
+        "400": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -4706,6 +5069,15 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
           "content": {
             "application/json": {
               "schema": {
@@ -4742,12 +5114,42 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "in": "query",
+          "name": "size",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/ArtworkSize"
+          }
         }
       ],
       "request": null,
       "responses": {
-        "200": {},
+        "200": {
+          "content": {
+            "image/*": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkBytes"
+              }
+            }
+          }
+        },
         "302": {},
+        "400": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -4758,6 +5160,15 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            }
+          }
+        },
+        "503": {
           "content": {
             "application/json": {
               "schema": {
@@ -5861,6 +6272,53 @@
       ],
       "optional_fields": []
     },
+    "PlaybackSyncRequest": {
+      "schema": "PlaybackSyncRequest",
+      "fields": [
+        "base_revision",
+        "duration_seconds",
+        "expected_viewer",
+        "intent",
+        "launch_id",
+        "mutation_id",
+        "position_seconds"
+      ],
+      "server_required": [
+        "intent",
+        "mutation_id"
+      ],
+      "optional_fields": [
+        "base_revision",
+        "duration_seconds",
+        "expected_viewer",
+        "launch_id",
+        "position_seconds"
+      ]
+    },
+    "PlaybackSyncResponse": {
+      "schema": "PlaybackSyncResponse",
+      "fields": [
+        "launch_id",
+        "outcome",
+        "revision",
+        "state",
+        "transport_read_only",
+        "version",
+        "viewer_id"
+      ],
+      "server_required": [
+        "outcome",
+        "revision",
+        "state",
+        "transport_read_only",
+        "version",
+        "viewer_id"
+      ],
+      "optional_fields": [
+        "launch_id",
+        "state"
+      ]
+    },
     "PlaybackUpdateRequest": {
       "schema": "PlaybackUpdateRequest",
       "fields": [
@@ -6679,6 +7137,16 @@
         }
       },
       "type": "object"
+    },
+    "ArtworkBytes": {
+      "format": "binary",
+      "type": "string"
+    },
+    "ArtworkSize": {
+      "enum": [
+        "thumb"
+      ],
+      "type": "string"
     },
     "AudioTrackResponse": {
       "properties": {
@@ -8830,6 +9298,213 @@
         "duration_seconds",
         "completed",
         "updated_at"
+      ],
+      "type": "object"
+    },
+    "PlaybackSyncOutcome": {
+      "enum": [
+        "current",
+        "applied",
+        "conflict",
+        "duplicate",
+        "below_floor"
+      ],
+      "type": "string"
+    },
+    "PlaybackSyncRequest": {
+      "oneOf": [
+        {
+          "properties": {
+            "base_revision": {
+              "format": "int64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "duration_seconds": {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "maximum": 31536000,
+              "type": "number"
+            },
+            "expected_viewer": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "intent": {
+              "enum": [
+                "progress"
+              ],
+              "type": "string"
+            },
+            "launch_id": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mutation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "position_seconds": {
+              "format": "double",
+              "maximum": 31536000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "mutation_id",
+            "position_seconds",
+            "duration_seconds",
+            "intent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "base_revision": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "duration_seconds": {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "maximum": 31536000,
+              "type": "number"
+            },
+            "expected_viewer": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "intent": {
+              "enum": [
+                "replay"
+              ],
+              "type": "string"
+            },
+            "launch_id": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mutation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "position_seconds": {
+              "format": "double",
+              "maximum": 31536000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "mutation_id",
+            "base_revision",
+            "position_seconds",
+            "duration_seconds",
+            "intent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "base_revision": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "expected_viewer": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "intent": {
+              "enum": [
+                "reset"
+              ],
+              "type": "string"
+            },
+            "mutation_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mutation_id",
+            "base_revision",
+            "intent"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PlaybackSyncResponse": {
+      "properties": {
+        "batch_limit": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "launch_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/components/schemas/PlaybackSyncOutcome"
+        },
+        "revision": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "state": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/components/schemas/PlaybackStateResponse"
+            }
+          ]
+        },
+        "transport_read_only": {
+          "type": "boolean"
+        },
+        "version": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "viewer_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "viewer_id",
+        "version",
+        "transport_read_only",
+        "batch_limit",
+        "revision",
+        "state",
+        "outcome"
       ],
       "type": "object"
     },

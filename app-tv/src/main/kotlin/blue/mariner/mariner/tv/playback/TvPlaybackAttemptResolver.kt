@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.playback
 
+import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackPlan
 import blue.mariner.mariner.core.playback.PlaybackPlanner
@@ -17,7 +18,8 @@ internal data class TvResolvedPlayback(
 /** Loads probe/resume state and plans direct or HLS playback. */
 internal class TvPlaybackAttemptResolver(
     private val gateway: TvGateway,
-    private val capabilities: PlaybackCapabilities
+    private val capabilities: PlaybackCapabilities,
+    private val progressSync: TvPlaybackProgressSync
 ) {
     suspend fun resolveFresh(
         itemId: String,
@@ -27,11 +29,8 @@ internal class TvPlaybackAttemptResolver(
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val probe = info.toTvPlaybackProbeSummary()
-        val savedState = if (fixedStartMs != null) {
-            null
-        } else {
-            gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
-        }
+        val online = progressSync.online ?: throw MarinerError.Unauthorized()
+        val savedState = online.prepare(loadResume = fixedStartMs == null)
         if (!isCurrent()) return null
         val durationSeconds = probe.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }

@@ -27,7 +27,8 @@ internal data class ResolvedPlayback(
 /** Loads probe and saved state, then plans Direct or HLS and resumes cleanly. */
 internal class PlaybackAttemptResolver(
     private val gateway: PlaybackGateway,
-    private val capabilities: PlaybackCapabilities
+    private val capabilities: PlaybackCapabilities,
+    private val progressSync: PlaybackProgressSync
 ) {
     suspend fun resolve(
         itemId: String,
@@ -49,11 +50,8 @@ internal class PlaybackAttemptResolver(
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
         val mappedProbe = info.toPlaybackProbeSummary()
-        val savedState = if (fixedStartMs != null) {
-            null
-        } else {
-            gateway.playbackState(itemId)?.takeIf { it.mediaItemId == itemId }
-        }
+        val online = progressSync.online ?: throw MarinerError.Unauthorized()
+        val savedState = online.prepare(loadResume = fixedStartMs == null)
         if (!isCurrent()) return null
         val durationSeconds = mappedProbe.durationSeconds
             ?.takeIf { it.isFinite() && it > 0.0 }
