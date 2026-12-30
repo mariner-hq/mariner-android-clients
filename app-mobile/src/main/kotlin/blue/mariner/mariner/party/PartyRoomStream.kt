@@ -49,6 +49,12 @@ class PartyRoomStream(
     private var job: Job? = null
     private var stopped = false
     private var lastEventId: String? = null
+    private var recoverOpenRoom: (() -> Unit)? = null
+
+    /** A failed control may have taken effect after the open snapshot was requested. */
+    internal fun recoverAfterControlFailure() {
+        recoverOpenRoom?.invoke()
+    }
 
     fun start() {
         if (job?.isActive == true) return
@@ -122,6 +128,14 @@ class PartyRoomStream(
 
     private suspend fun collectRoom(generation: Long, resetBackoff: () -> Unit) = coroutineScope {
         var recovery: Job? = null
+        fun restartRecovery() {
+            recovery?.cancel()
+            recovery = launch {
+                if (!reconcile(generation, afterOpen = true) && isActive) {
+                    throw StopSignal()
+                }
+            }
+        }
         try {
             partyGateway.partyEvents(partyId, lastEventId).collect { event ->
                 if (stopped || !currentCoroutineContext().isActive) throw StopSignal()
@@ -143,12 +157,8 @@ class PartyRoomStream(
                         }
                     }
                     is SseStreamEvent.Connected -> {
-                        recovery?.cancel()
-                        recovery = launch {
-                            if (!reconcile(generation, afterOpen = true) && isActive) {
-                                throw StopSignal()
-                            }
-                        }
+                        recoverOpenRoom = ::restartRecovery
+                        restartRecovery()
                     }
                     is SseStreamEvent.Heartbeat,
                     is SseStreamEvent.Reconnecting -> Unit
@@ -156,6 +166,7 @@ class PartyRoomStream(
                 }
             }
         } finally {
+            recoverOpenRoom = null
             recovery?.cancel()
         }
     }
