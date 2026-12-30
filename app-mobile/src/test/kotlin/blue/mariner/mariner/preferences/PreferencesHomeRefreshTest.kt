@@ -98,7 +98,8 @@ class PreferencesHomeRefreshTest {
                     errorMessages = MarinerErrorMessages(context),
                     partyDiscovery = FakePartyDiscovery(),
                     partyGateway = blue.mariner.mariner.party.FakePartyGateway(),
-                    invalidations = invalidations
+                    invalidations = invalidations,
+                    downloads = { blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway() }
                 )
                 home.uiState.awaitState { it.state is HomeState.Loaded }
                 home.onVisible()

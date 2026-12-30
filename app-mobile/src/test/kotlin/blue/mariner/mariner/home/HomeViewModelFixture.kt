@@ -12,6 +12,7 @@ import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
+import blue.mariner.mariner.downloads.FakeOfflineDownloadsGateway
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.FakePartyDiscovery
 import blue.mariner.mariner.party.FakePartyGateway
@@ -42,7 +43,14 @@ internal abstract class HomeViewModelFixture {
     protected val invalidations = ViewerInvalidationBus()
     protected val discovery = FakePartyDiscovery()
     protected val partyGateway = FakePartyGateway()
-    private val http = OkHttpClient()
+    protected val downloads = FakeOfflineDownloadsGateway()
+
+    @Volatile
+    protected var disconnected = false
+    private val http = OkHttpClient.Builder().addInterceptor { chain ->
+        if (disconnected) throw java.net.UnknownHostException()
+        chain.proceed(chain.request())
+    }.build()
     protected val gateway by lazy {
         server.start()
         val base = server.url("/").toString().trimEnd('/')
@@ -65,7 +73,8 @@ internal abstract class HomeViewModelFixture {
             errorMessages = MarinerErrorMessages(context),
             partyDiscovery = discovery,
             partyGateway = partyGateway,
-            invalidations = invalidations
+            invalidations = invalidations,
+            downloads = { downloads }
         )
     }
     protected val viewModel by model

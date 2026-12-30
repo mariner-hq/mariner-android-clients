@@ -79,7 +79,11 @@ sealed interface HomeState {
         val refreshError: String? = null
     ) : HomeState
 
-    data class Error(val message: String) : HomeState
+    data class Error(
+        val message: String,
+        val connectivityFailure: Boolean = false,
+        val offlineResumes: List<HomeCard> = emptyList()
+    ) : HomeState
 }
 
 /** Source section for the Home watch-together invitation. */
