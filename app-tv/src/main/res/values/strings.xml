@@ -179,7 +179,6 @@
     <string name="tvHome_details">Details</string>
     <string name="tvHome_detailsItem">Details for %1$s</string>
     <string name="tvHome_emptyMessage">No libraries are available on this server yet. Add a library in Mariner and refresh.</string>
-    <string name="tvHome_emptyNoItems">This library is empty. Add media to it and check back soon.</string>
     <string name="tvHome_emptyTitle">Nothing to watch yet</string>
     <string name="tvHome_episode">Episode %1$d</string>
     <string name="tvHome_episodeCount">Episodes: %1$d</string>
@@ -191,6 +190,8 @@
     <string name="tvHome_libraryTypeTv">TV shows</string>
     <string name="tvHome_loading">Loading your library</string>
     <string name="tvHome_minutesLeft">%1$d min left</string>
+    <string name="tvHome_noHighlightsMessage">Open Library to browse your media.</string>
+    <string name="tvHome_noHighlightsTitle">No highlights yet</string>
     <string name="tvHome_openCard">Open %1$s</string>
     <string name="tvHome_openLibrary">Open %1$s</string>
     <string name="tvHome_play">Play</string>

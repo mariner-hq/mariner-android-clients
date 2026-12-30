@@ -176,11 +176,18 @@ private fun TvHomeLoaded(
                     modifier = Modifier.padding(bottom = MarinerSpacing.md)
                 )
             }
+            val hasLibraries = state.content.hasLibraries
             TvEmptyState(
-                title = stringResource(R.string.tvHome_emptyTitle),
+                title = stringResource(
+                    if (hasLibraries) {
+                        R.string.tvHome_noHighlightsTitle
+                    } else {
+                        R.string.tvHome_emptyTitle
+                    }
+                ),
                 message = stringResource(
-                    if (state.content.hasLibraries) {
-                        R.string.tvHome_emptyNoItems
+                    if (hasLibraries) {
+                        R.string.tvHome_noHighlightsMessage
                     } else {
                         R.string.tvHome_emptyMessage
                     }
