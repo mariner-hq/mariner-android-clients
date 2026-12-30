@@ -1,9 +1,7 @@
 package blue.mariner.mariner.tv.home
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvFocusableSurface
@@ -98,13 +98,15 @@ internal fun TvHomeHeroAction(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(percent = 50)
-    val container = if (primary) {
+    val shape = RoundedCornerShape(MarinerRadius.medium)
+    val prominent = primary && !focus.state.cardFocused
+    val container = if (prominent) {
         MarinerPalette.PortLightActionContainer
     } else {
-        MarinerPalette.OverlayScrim.copy(alpha = 0.55f)
+        MarinerPalette.OnMedia.copy(alpha = 0.12f)
+            .compositeOver(MarinerPalette.OverlayScrim.copy(alpha = 0.72f))
     }
-    val content = if (primary) {
+    val content = if (prominent) {
         MarinerPalette.PortLightActionContent
     } else {
         MarinerPalette.accessibleContentFor(
@@ -113,15 +115,6 @@ internal fun TvHomeHeroAction(
             backdrops = listOf(MarinerPalette.Background, MarinerPalette.SurfaceContainer)
         )
     }
-    val idleBorderColor = if (focused || primary) {
-        Color.Transparent
-    } else {
-        MarinerPalette.OnMedia.copy(alpha = 0.2f)
-    }
-    val borderModifier = Modifier.border(
-        BorderStroke(MarinerSpacing.xs / 2, idleBorderColor),
-        shape
-    )
     val ringModifier = Modifier.tvActionFocusRing(
         focused = focused,
         shape = shape,
@@ -134,7 +127,6 @@ internal fun TvHomeHeroAction(
             .heightIn(min = metrics.spacing.heroActionMinHeight)
             .clip(shape)
             .background(container, shape)
-            .then(borderModifier)
             .then(ringModifier)
             .focusProperties { canFocus = true }
             .clickable(
@@ -151,7 +143,8 @@ internal fun TvHomeHeroAction(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = metrics.spacing.heroActionHorizontalPadding,
+                horizontal = metrics.spacing.heroActionHorizontalPadding +
+                    if (primary) MarinerSpacing.sm else MarinerSpacing.xs,
                 vertical = metrics.spacing.heroActionVerticalPadding
             ),
             verticalAlignment = Alignment.CenterVertically,
@@ -178,25 +171,18 @@ internal fun TvHomeRefreshAction(
     text: String,
     onClick: () -> Unit,
     isRefreshing: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    overArtwork: Boolean = false
 ) {
     val loadingText = stringResource(R.string.tvCommon_loadingAccessibility)
-    val container = if (isRefreshing) {
-        MarinerPalette.SurfaceContainerHigh.copy(alpha = 0.55f)
-    } else {
-        MarinerPalette.OverlayScrim.copy(alpha = 0.42f)
-    }
     TvFocusableSurface(
         onClick = {
             if (!isRefreshing) onClick()
         },
         modifier = modifier.testTag(TV_HOME_REFRESH_TEST_TAG),
-        containerColor = container,
+        containerColor = if (overArtwork) Color.Transparent else MarinerPalette.OverlayScrim,
         shape = CircleShape,
-        idleBorder = BorderStroke(
-            MarinerSpacing.xs / 2,
-            MarinerPalette.OnMedia.copy(alpha = 0.16f)
-        ),
+        idleBorder = null,
         onClickLabel = text,
         stateDescription = if (isRefreshing) loadingText else null,
         liveRegionMode = if (isRefreshing) LiveRegionMode.Polite else null
@@ -208,12 +194,8 @@ internal fun TvHomeRefreshAction(
             Icon(
                 painter = painterResource(R.drawable.ic_tv_refresh),
                 contentDescription = null,
-                tint = if (isRefreshing) {
-                    MarinerPalette.TextMuted
-                } else {
-                    MarinerPalette.OnMedia
-                },
-                modifier = Modifier.size(MarinerSpacing.xxl)
+                tint = MarinerPalette.OnMedia,
+                modifier = Modifier.size(MarinerSpacing.xl)
             )
         }
     }

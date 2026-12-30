@@ -23,11 +23,15 @@ internal fun TvHomeCardMetadataRow(
     prioritizeMetadata: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val style: TextStyle = MaterialTheme.typography.bodyMedium
+    val style = if (prioritizeMetadata) {
+        MaterialTheme.typography.bodyMedium
+    } else {
+        MaterialTheme.typography.labelMedium
+    }
     val hasSubtitle = subtitle.isNotEmpty()
     val hasMetadata = metadata.isNotEmpty()
     val hasBoth = hasSubtitle && hasMetadata
-    val separatorGap = MarinerSpacing.xs / 2
+    val separatorGap = MarinerSpacing.xs
     val separatorDot = MarinerSpacing.xs / 2
     Layout(
         modifier = modifier,

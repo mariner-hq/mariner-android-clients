@@ -3,15 +3,12 @@ package blue.mariner.mariner.tv.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,11 +26,12 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTvTypeTier
+import blue.mariner.mariner.tv.components.TV_HERO_ACCENT_SCRIM_ALPHA
+import blue.mariner.mariner.tv.components.TV_HERO_TEXT_MIN_SCRIM_ALPHA
 import blue.mariner.mariner.tv.components.TvHeroMediaColors
 
 /**
@@ -56,51 +55,44 @@ internal data class TvHomeCanvasInsets(
  * Mirrors horizontally for RTL layouts.
  */
 @Composable
-internal fun TvHomeHeroScrim(isRtl: Boolean, media: TvHeroMediaColors) {
+internal fun TvHomeHeroScrim(
+    isRtl: Boolean,
+    media: TvHeroMediaColors,
+    start: Dp,
+    copyWidth: () -> Int
+) {
+    val background = MarinerPalette.Background
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .drawWithCache {
+                // Follow the measured copy, leaving more of the picture clear
+                // for short titles. Read at draw time, after text layout.
+                val edge = ((start.toPx() + copyWidth()) / size.width).coerceIn(0.42f, 0.9f)
+                val shade = Brush.horizontalGradient(
+                    0f to media.scrim.copy(alpha = 0.98f),
+                    edge * 0.75f to media.scrim.copy(alpha = TV_HERO_ACCENT_SCRIM_ALPHA),
+                    edge to media.scrim.copy(alpha = TV_HERO_TEXT_MIN_SCRIM_ALPHA),
+                    edge + (1f - edge) * 0.55f to media.scrim.copy(alpha = 0.08f),
+                    1f to media.scrim.copy(alpha = 0f),
+                    startX = if (isRtl) size.width else 0f,
+                    endX = if (isRtl) 0f else size.width
+                )
+                onDrawBehind { drawRect(shade) }
+            }
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0f to media.scrim.copy(alpha = 0.58f),
-                        0.18f to media.scrim.copy(alpha = 0.24f),
-                        0.38f to Color.Transparent,
-                        0.54f to Color.Transparent,
-                        0.68f to MarinerPalette.Background.copy(alpha = 0.18f),
-                        0.82f to MarinerPalette.Background.copy(alpha = 0.56f),
-                        0.93f to MarinerPalette.Background.copy(alpha = 0.88f),
-                        1f to MarinerPalette.Background
+                        0f to media.scrim.copy(alpha = 0.36f),
+                        0.26f to Color.Transparent,
+                        0.5f to Color.Transparent,
+                        0.66f to background.copy(alpha = 0.22f),
+                        0.81f to background.copy(alpha = 0.65f),
+                        0.93f to background.copy(alpha = 0.92f),
+                        1f to background
                     )
                 )
             )
-    )
-    // The start-side copy column can span up to 80% of a compact 16:9 frame
-    // when the hero title wraps, so keep protection across the whole copy
-    // column for legible text over bright or dark artwork while the focal end
-    // stays vivid and full-bleed.
-    val darkStops = listOf(
-        0f to 0.92f,
-        0.2f to 0.86f,
-        0.4f to 0.82f,
-        0.6f to 0.76f,
-        0.8f to 0.62f,
-        0.9f to 0.28f,
-        1f to 0f
-    )
-    val stops = if (isRtl) {
-        darkStops.map { (location, alpha) ->
-            (1f - location) to media.scrim.copy(alpha = alpha)
-        }.sortedBy { it.first }
-    } else {
-        darkStops.map { (location, alpha) ->
-            location to media.scrim.copy(alpha = alpha)
-        }
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.horizontalGradient(colorStops = stops.toTypedArray()))
     )
 }
 
@@ -133,18 +125,21 @@ internal fun TvHomeProgressTimeline(
     minutesLabel: String?,
     typography: MarinerTvTypeTier,
     media: TvHeroMediaColors,
-    maxWidth: Dp,
-    modifier: Modifier = Modifier,
-    labelGap: Dp = MarinerSpacing.xs / 2
+    trackWidth: Dp
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
-    Column(
-        modifier = modifier.widthIn(max = maxWidth),
-        verticalArrangement = Arrangement.spacedBy(labelGap)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            text = percentageLabel,
+            style = typography.heroProgress,
+            color = media.mutedContent
+        )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .width(trackWidth)
                 .height(MarinerSpacing.xs)
                 .clip(RoundedCornerShape(MarinerSpacing.xs / 2))
                 .background(media.content.copy(alpha = 0.28f))
@@ -160,25 +155,12 @@ internal fun TvHomeProgressTimeline(
                     .background(media.accent)
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (minutesLabel != null) {
             Text(
-                text = percentageLabel,
+                text = minutesLabel,
                 style = typography.heroProgress,
-                color = media.accent,
-                modifier = Modifier.weight(1f)
+                color = media.mutedContent
             )
-            if (minutesLabel != null) {
-                Spacer(modifier = Modifier.width(MarinerSpacing.sm))
-                Text(
-                    text = minutesLabel,
-                    style = typography.heroProgress,
-                    color = media.mutedContent,
-                    textAlign = TextAlign.End
-                )
-            }
         }
     }
 }

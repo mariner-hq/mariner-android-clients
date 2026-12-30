@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import kotlin.math.roundToInt
 
@@ -65,6 +68,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun TvHomeCard(
     card: TvHomeCardUi,
+    hasStage: Boolean,
     target: TvHomeFocusTarget.Card,
     width: Dp,
     titleStyle: TextStyle,
@@ -76,7 +80,8 @@ internal fun TvHomeCard(
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     val openLabel = stringResource(R.string.tvHome_openCard, card.title)
-    val titleHeight = rememberTvHomeTitleHeight(card.title, titleStyle)
+    val titleLines = if (hasStage) 1 else 2
+    val titleHeight = rememberTvHomeTitleHeight(card.title, titleStyle, titleLines)
     val subtitle = card.subtitle?.trim().orEmpty()
     val metadata = card.metadata?.trim().orEmpty()
     val metadataSeparator = stringResource(R.string.tvCommon_listSeparator)
@@ -146,7 +151,16 @@ internal fun TvHomeCard(
                     }
                 }
             ) {
-                TvHomeCardArtwork(card, target, subtitle, metadata, focused)
+                val showMetadata = !hasStage || !card.hasArtwork || focused || card.progress != null
+                TvHomeCardArtwork(
+                    card = card,
+                    target = target,
+                    subtitle = if (showMetadata) subtitle else "",
+                    metadata = if (showMetadata) metadata else "",
+                    focused = focused,
+                    dimArtwork = focus.state.cardFocused && !focused,
+                    onPlaceholderRemoved = { focus.state.onPlaceholderRemoved(target) }
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -157,8 +171,8 @@ internal fun TvHomeCard(
                         text = card.title,
                         style = titleStyle,
                         color = MarinerPalette.TextFoam,
-                        minLines = 2,
-                        maxLines = 2,
+                        minLines = titleLines,
+                        maxLines = titleLines,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -173,12 +187,14 @@ private fun TvHomeCardArtwork(
     target: TvHomeFocusTarget.Card,
     subtitle: String,
     metadata: String,
-    focused: Boolean
+    focused: Boolean,
+    dimArtwork: Boolean,
+    onPlaceholderRemoved: () -> Unit
 ) {
     val noArtwork = stringResource(R.string.tvCommon_noArtwork)
     val clampedProgress = card.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     val hasCaption = subtitle.isNotEmpty() || metadata.isNotEmpty()
-    val artShape = RoundedCornerShape(MarinerRadius.medium)
+    val artShape = RoundedCornerShape(MarinerRadius.small)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -191,8 +207,25 @@ private fun TvHomeCardArtwork(
             path = card.artworkPath,
             contentDescription = if (card.hasArtwork) null else noArtwork,
             rendition = MarinerImageRendition.Card,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            placeholder = { state ->
+                DisposableEffect(target, card.artworkPath) {
+                    onDispose { onPlaceholderRemoved() }
+                }
+                PortLightMark(
+                    modifier = Modifier.align(Alignment.Center)
+                        .padding(bottom = MarinerSpacing.xl)
+                        .size(MarinerSpacing.minTouchTarget),
+                    contentDescription = state.contentDescription
+                )
+            }
         )
+        if (dimArtwork) {
+            Box(
+                Modifier.matchParentSize()
+                    .background(MarinerPalette.OverlayScrim.copy(alpha = 0.28f))
+            )
+        }
         if (hasCaption || clampedProgress != null) {
             Box(
                 modifier = Modifier
@@ -201,8 +234,8 @@ private fun TvHomeCardArtwork(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.42f to Color.Transparent,
-                                0.72f to MarinerPalette.OverlayScrim.copy(alpha = 0.3f),
-                                1f to MarinerPalette.OverlayScrim.copy(alpha = 0.78f)
+                                0.72f to MarinerPalette.OverlayScrim.copy(alpha = 0.56f),
+                                1f to MarinerPalette.OverlayScrim.copy(alpha = 0.86f)
                             )
                         )
                     )
@@ -217,8 +250,8 @@ private fun TvHomeCardArtwork(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .padding(
-                        start = MarinerSpacing.xs + MarinerSpacing.xs / 2,
-                        end = MarinerSpacing.xs + MarinerSpacing.xs / 2,
+                        start = MarinerSpacing.sm,
+                        end = MarinerSpacing.sm,
                         bottom = if (clampedProgress != null) {
                             MarinerSpacing.md
                         } else {
@@ -272,17 +305,17 @@ private fun TvHomeCardArtwork(
 }
 
 @Composable
-private fun rememberTvHomeTitleHeight(title: String, style: TextStyle): Dp {
+private fun rememberTvHomeTitleHeight(title: String, style: TextStyle, lines: Int): Dp {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val textMeasurer = rememberTextMeasurer()
     val sample = title.ifEmpty { " " }
-    return remember(sample, style, density, layoutDirection, textMeasurer) {
+    return remember(sample, style, lines, density, layoutDirection, textMeasurer) {
         val heightPx = textMeasurer.measure(
-            text = "$sample\n$sample",
+            text = if (lines == 1) sample else "$sample\n$sample",
             style = style,
             overflow = TextOverflow.Ellipsis,
-            maxLines = 2
+            maxLines = lines
         ).size.height
         with(density) { heightPx.toDp() }
     }
