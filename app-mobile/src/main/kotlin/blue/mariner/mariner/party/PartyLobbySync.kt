@@ -1,6 +1,7 @@
 package blue.mariner.mariner.party
 
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.party.PartyDetail
 import blue.mariner.mariner.core.playback.party.PartyEndReason
@@ -154,6 +155,18 @@ internal fun PartyLobbyViewModel.startRoomStreamIfNeeded(detail: PartyDetail) {
         viewerId = viewer,
         scope = viewModelScope,
         beginGeneration = { roomState.beginStream() },
+        roomRevision = { roomState.revision },
+        onRecoveryExhausted = {
+            if (isCurrent(operation)) {
+                mutableState.update {
+                    it.copy(
+                        detail = null,
+                        errorMessage = context.getString(R.string.party_actionFailed)
+                    )
+                }
+                stopStreamAndPoll()
+            }
+        },
         onEvent = { event, generation -> onRoomEvent(event, generation) },
         onResync = { fresh, generation -> onRoomResync(fresh, generation) },
         onUnauthorized = { viewModelScope.launch { routeUnauthorized(operation) } },

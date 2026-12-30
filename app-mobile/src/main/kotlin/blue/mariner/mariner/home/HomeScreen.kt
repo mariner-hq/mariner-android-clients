@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -182,6 +184,8 @@ fun HomeScreen(
                 )
                 HomeError(
                     message = contentState.message,
+                    offlineResumes = contentState.offlineResumes,
+                    onPlay = onPlay,
                     onRetry = onRetry,
                     onOpenDownloads = onOpenDownloads,
                     maintenanceNotice = maintenanceNotice,
@@ -342,6 +346,8 @@ private fun HomeLoading(
 @Composable
 private fun HomeError(
     message: String,
+    offlineResumes: List<HomeCard>,
+    onPlay: (String, String) -> Unit,
     onRetry: () -> Unit,
     onOpenDownloads: () -> Unit,
     maintenanceNotice: String?,
@@ -375,6 +381,20 @@ private fun HomeError(
                 onClick = onOpenDownloads,
                 description = stringResource(R.string.home_downloadsDescription)
             )
+            if (offlineResumes.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.home_continueWatching))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                    items(offlineResumes, key = { it.id }) { card ->
+                        HomeWideCard(
+                            card = card,
+                            width = HomeLayoutMetrics.wideRailCardWidth,
+                            onOpenItem = { onPlay(card.id, card.title) },
+                            onOpenShow = {},
+                            onPlay = onPlay
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -93,6 +93,7 @@ class PartyLobbyViewModelTest {
         gateway.partyHandler = { guestDetail(id = it, state = PartyState.Lobby) }
         gateway.partyEventsHandler = { suspendedStream() }
         gateway.joinHandler = { id ->
+            gateway.partyHandler = { joinedDetail(it, PartyState.Lobby) }
             joinedDetail(id, PartyState.Lobby)
         }
         val viewModel = loadLobby()
@@ -105,6 +106,25 @@ class PartyLobbyViewModelTest {
         assertEquals(listOf("party-1"), gateway.joinRequests)
         assertFalse(joined.showJoinLiveConfirm)
         viewModel.onBackground()
+    }
+
+    @Test
+    fun `lobby offers retry after open snapshot retries are exhausted`() = runTest {
+        gateway.partyEventsHandler = { stream }
+        gateway.partyHandler = { samplePartyDetail() }
+        val model = createViewModel(viewer, gateway)
+        model.load("party-1")
+        model.uiState.awaitState { it.isStreaming }
+        gateway.partyHandler = { throw MarinerError.Server(503) }
+        stream.emit(SseStreamEvent.Connected(false))
+        val failed = model.uiState.awaitState { it.presentation == PartyLobbyPresentation.Failed }
+        assertFalse(failed.ended)
+        assertFalse(failed.isStreaming)
+        assertEquals(6, gateway.partyRequests.size)
+        gateway.partyHandler = { samplePartyDetail() }
+        model.retry()
+        model.uiState.awaitState { it.isStreaming && it.isMember }
+        model.onBackground()
     }
 
     @Test

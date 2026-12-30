@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.discovery.DiscoveryBreadthRequests
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.party.PartyDiscovery
 import blue.mariner.mariner.party.PartyGateway
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
@@ -15,7 +16,11 @@ import blue.mariner.mariner.realtime.ViewerTrailingRefresh
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
+import javax.inject.Provider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +37,8 @@ class HomeViewModel @Inject constructor(
     private val errorMessages: MarinerErrorMessages,
     private val partyDiscovery: PartyDiscovery,
     private val partyGateway: PartyGateway,
-    invalidations: ViewerInvalidationBus
+    invalidations: ViewerInvalidationBus,
+    private val downloads: Provider<OfflineDownloadsGateway>
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = mutableState.asStateFlow()
@@ -44,6 +50,7 @@ class HomeViewModel @Inject constructor(
     private val homeScreenKey = "home"
     private var partyJob: Job? = null
     private var initialLoad: Job? = null
+    private var offlineJob: Job? = null
     private var refreshQueue = ViewerTrailingRefresh(viewModelScope)
     private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway, ::resetSession)
 
@@ -66,6 +73,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun resetSession() {
+        offlineJob = null
         refreshQueue.cancel()
         refreshQueue = ViewerTrailingRefresh(viewModelScope)
         consumedRevision = revisions.value
@@ -85,10 +93,12 @@ class HomeViewModel @Inject constructor(
         visible = true
         partyDiscovery.onVisible(homeScreenKey)
         drainPendingInvalidation()
+        observeOfflineResumes()
     }
 
     fun onHidden() {
         visible = false
+        stopOfflineResumes()
         partyDiscovery.onHidden(homeScreenKey)
     }
 
@@ -96,10 +106,12 @@ class HomeViewModel @Inject constructor(
         foreground = true
         partyDiscovery.onForeground()
         drainPendingInvalidation()
+        observeOfflineResumes()
     }
 
     fun onBackground() {
         foreground = false
+        stopOfflineResumes()
         partyDiscovery.onBackground()
     }
 
@@ -178,6 +190,7 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun performHomeLoad() {
         requests.ensureCurrent()
+        stopOfflineResumes()
         val retained = mutableState.value.state as? HomeState.Loaded
         val loading = retained?.copy(isRefreshing = true, refreshError = null) ?: HomeState.Loading
         mutableState.update { it.copy(state = loading) }
@@ -195,16 +208,49 @@ class HomeViewModel @Inject constructor(
                 requests.unauthorized()
                 return
             }
-            finishWithError(retained, errorMessages.homeMessage(error))
+            // Network also wraps TLS and unexpected client failures. Only offer local
+            // progress for connection failures, never for a rejected server response.
+            val disconnected = when ((error as? MarinerError.Network)?.cause) {
+                is UnknownHostException, is SocketException, is SocketTimeoutException -> true
+                else -> false
+            }
+            finishWithError(retained, errorMessages.homeMessage(error), disconnected)
         }
         drainPendingInvalidation()
     }
 
-    private fun finishWithError(retained: HomeState.Loaded?, message: String) {
+    private fun finishWithError(
+        retained: HomeState.Loaded?,
+        message: String,
+        connectivityFailure: Boolean = false
+    ) {
         val failed = retained?.copy(
             isRefreshing = false,
             refreshError = context.getString(R.string.home_refreshFailed)
-        ) ?: HomeState.Error(message)
+        ) ?: HomeState.Error(message, connectivityFailure)
         mutableState.update { it.copy(state = failed) }
+        observeOfflineResumes()
+    }
+
+    private fun observeOfflineResumes() {
+        if (!visible || !foreground || offlineJob?.isActive == true) return
+        val error = mutableState.value.state as? HomeState.Error ?: return
+        if (!error.connectivityFailure) return
+        val session = sessionGateway.session.value ?: return
+        offlineJob = requests.launch { isCurrent ->
+            downloads.get().homeOfflineResumes(session).collect { cards ->
+                if (!isCurrent()) return@collect
+                mutableState.update { it.copy(state = error.copy(offlineResumes = cards)) }
+            }
+        }
+    }
+
+    private fun stopOfflineResumes() {
+        offlineJob?.cancel()
+        offlineJob = null
+        val error = mutableState.value.state as? HomeState.Error ?: return
+        if (error.offlineResumes.isNotEmpty()) {
+            mutableState.update { it.copy(state = error.copy(offlineResumes = emptyList())) }
+        }
     }
 }
