@@ -231,10 +231,11 @@ card renders a full-width backdrop stage that bleeds behind the status bar
 where the shell is edge-to-edge while the overlay masthead stays inside the
 safe top inset, with a theme-aware top scrim at the hero and a persistent
 theme-aware inset scrim while the feed scrolls that preserve system bar icon
-polarity, a bounded reading column, localized section label, expanded heavy
-title heading, compact semibold metadata, overview when not resuming, progress
-percentage and rounded-up remaining minutes when duration is known, and
-Resume or Play plus Details actions. The stage ambient tint is sampled from
+polarity. A start-aligned column holds the title, metadata, overview when
+not resuming, and Resume or Play plus Details. The title’s accessible name
+includes the localized section. A short progress bar announces the watched
+percentage and displays rounded-up remaining minutes alongside it, falling
+back to the percentage when duration is unknown. The stage ambient tint is sampled from
 the same bounded decoded artwork as the visible backdrop, sharing one fetch and
 decode and clearing on artwork path or account namespace change, and feathers
 smoothly into diffuse art-derived color while custom hero, card and refresh
@@ -281,14 +282,10 @@ semantics, large font scale and RTL.
 
 The signed-in mobile shell hosts five persistent primary destinations: Home,
 Search, Library, Downloads and Account. Compact widths use a floating inset
-tonal bottom capsule with a quiet hairline, soft shadow and deliberate
-horizontal and vertical breathing room, and widths measured at 600dp or more
-use a matching inset persistent rail with the same destinations and content;
-the rail replaces the bottom bar rather than the information architecture. Both
-chrome surfaces host a true capsule selection highlight in the elevated highest
-surface tone for clear separation from the bar and rail, optically balanced
-custom navigation glyphs with a slightly heavier selected weight, and a
-restrained tonal selection transition that snaps when system motion is reduced.
+bottom bar. At 600dp and above, a persistent inset rail hosts the same
+destinations. Both use a vertical tonal gradient, a fine border and a soft
+shadow. Selected destinations have distinct glyphs and a radial accent
+behind the icon. Selection changes snap when system motion is reduced.
 Selected, unselected and selected-title foregrounds resolve through
 contrast-safe semantic tokens across embedded, production server and custom
 themes. Compact bottom bar items use full labels when every localized label
@@ -1123,10 +1120,13 @@ protected. Cinematic TV Home promotes one lead card from the existing `/home`
 response: playable Continue watching with progress, else playable Up next,
 else an eligible Featured show or playable item. The hero renders backdrop art
 (or poster fallback) under an original dark vertical and reading-edge scrim
-mirrored for RTL, with a localized source eyebrow, full wrapping title,
+mirrored for RTL, with a localized source label, a bounded title,
 concise metadata, progress percentage and rounded-up remaining minutes when
 known, and Resume/Play plus Details actions using the existing playback and
-item/show routes. The promoted card is removed from its source shelf so its
+item/show routes. When focus moves to a card in the first shelf, the backdrop,
+title and metadata follow that card. The preview reuses the card artwork
+and hides the lead item's actions. Moving Up restores the lead item and its
+actions. The promoted card is removed from its source shelf so its
 artwork is requested once, while remaining shelves stay lazy, bounded and
 keyed with stable focus identity. TV Home uses the 10-foot `MarinerTvTypography`
 and `MarinerTvSpacing` Compact/LargeText/Standard tiers in `core:design`,
