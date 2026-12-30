@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +30,8 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DirectoryGrid
+import blue.mariner.mariner.discovery.BrowseLayoutMetrics
+import blue.mariner.mariner.discovery.BrowsePosterCard
 import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingFooter
@@ -124,7 +126,8 @@ private fun GenreDetailLoaded(
     onOpenShow: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    DirectoryGrid(modifier) {
+    val largeText = BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
+    GenreGrid(modifier) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -135,7 +138,7 @@ private fun GenreDetailLoaded(
                 Text(
                     text = loaded.genre?.itemCountLabel
                         ?: stringResource(R.string.genres_itemCount, loaded.total),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
                 val description = stringResource(R.string.genres_detailRefreshDescription)
@@ -181,8 +184,17 @@ private fun GenreDetailLoaded(
                 items = loaded.entries,
                 key = { it.dedupeKey }
             ) { entry ->
-                DiscoveryMediaRow(entry, R.string.genres_openDescription) {
-                    openEntry(entry, onOpenItem, onOpenShow)
+                if (largeText) {
+                    DiscoveryMediaRow(entry, R.string.genres_openDescription) {
+                        openEntry(entry, onOpenItem, onOpenShow)
+                    }
+                } else {
+                    BrowsePosterCard(
+                        entry,
+                        BrowseLayoutMetrics.POSTER_ASPECT_RATIO,
+                        onOpenItem,
+                        onOpenShow
+                    )
                 }
             }
         }

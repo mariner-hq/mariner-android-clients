@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -15,13 +17,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
@@ -34,7 +40,6 @@ import blue.mariner.mariner.discovery.BrowsePosterCard
 import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaRow
-import blue.mariner.mariner.discovery.DiscoveryRowAction
 import blue.mariner.mariner.discovery.ListingFooter
 import blue.mariner.mariner.discovery.entryTitle
 import blue.mariner.mariner.discovery.mediaColumns
@@ -64,8 +69,7 @@ internal fun FavoritesLoadedContent(
             onOpenSort = onOpenSort,
             onLayoutChange = onLayoutChange,
             onRemoveFilterChip = onRemoveFilterChip,
-            onClearFilters = onClearFilters,
-            modifier = Modifier.padding(vertical = MarinerSpacing.sm)
+            onClearFilters = onClearFilters
         )
     }
     if (loaded.entries.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
@@ -113,7 +117,10 @@ internal fun FavoritesLoadedContent(
     LazyVerticalGrid(
         columns = columns,
         modifier = modifier,
-        contentPadding = PaddingValues(MarinerSpacing.lg),
+        contentPadding = PaddingValues(
+            horizontal = MarinerSpacing.lg,
+            vertical = MarinerSpacing.sm
+        ),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
@@ -149,9 +156,26 @@ internal fun FavoritesLoadedContent(
             items = loaded.entries,
             key = { "favorite-${it.id}" }
         ) { entry ->
-            val isBusy = entry.id in state.busyItemIds
+            val remove: @Composable () -> Unit = {
+                FavoriteRemoval(
+                    title = entryTitle(entry),
+                    busy = entry.id in state.busyItemIds,
+                    onRemove = { onRemove(entry.id) }
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
                 when {
+                    layout == DiscoveryLayout.List && !largeText -> Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DiscoveryMediaRow(
+                            entry,
+                            R.string.favorites_openDescription,
+                            modifier = Modifier.weight(1f)
+                        ) { onOpenItem(entry.id) }
+                        remove()
+                    }
                     layout == DiscoveryLayout.List -> DiscoveryMediaRow(
                         entry,
                         R.string.favorites_openDescription
@@ -169,19 +193,15 @@ internal fun FavoritesLoadedContent(
                         onOpenShow = onOpenItem
                     )
                 }
-                DiscoveryRowAction(
-                    actionText = stringResource(
-                        if (isBusy) R.string.favorites_removing else R.string.favorites_remove
-                    ),
-                    actionDescription = stringResource(
-                        R.string.favorites_removeDescription,
-                        entryTitle(entry)
-                    ),
-                    actionEnabled = !isBusy,
-                    onAction = { onRemove(entry.id) },
-                    errorMessage = state.itemErrors[entry.id],
-                    destructive = true
-                )
+                if (largeText || layout == DiscoveryLayout.Grid) remove()
+                state.itemErrors[entry.id]?.takeIf(String::isNotBlank)?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MarinerPalette.Error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -197,15 +217,37 @@ internal fun FavoritesLoadedContent(
 }
 
 @Composable
+private fun FavoriteRemoval(title: String, busy: Boolean, onRemove: () -> Unit) {
+    val description = stringResource(R.string.favorites_removeDescription, title)
+    val label = stringResource(if (busy) R.string.favorites_removing else R.string.favorites_remove)
+    TextButton(
+        onClick = onRemove,
+        enabled = !busy,
+        modifier = Modifier
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .semantics {
+                contentDescription = description
+                if (busy) stateDescription = label
+            }
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (busy) MarinerPalette.TextMuted else MarinerPalette.Error
+        )
+    }
+}
+
+@Composable
 private fun FavoritesCountHeader(loaded: BrowseState.Loaded, onRefresh: () -> Unit) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = stringResource(R.string.common_itemCount, loaded.total),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MarinerPalette.OnSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterVertically)
         )

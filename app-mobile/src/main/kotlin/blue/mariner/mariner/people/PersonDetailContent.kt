@@ -2,8 +2,8 @@ package blue.mariner.mariner.people
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,9 +28,10 @@ import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.discovery.BrowseAccessibleCard
 import blue.mariner.mariner.discovery.BrowseLayoutMetrics
+import blue.mariner.mariner.discovery.BrowsePosterCard
 import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
-import blue.mariner.mariner.discovery.DiscoveryMediaCell
+import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.DiscoveryQueryBar
 import blue.mariner.mariner.discovery.ListingFooter
 import blue.mariner.mariner.discovery.dedupeKey
@@ -176,8 +177,15 @@ internal fun PersonDetailContent(
                                 onOpenItem = onOpenItem,
                                 onOpenShow = onOpenShow
                             )
+                        } else if (layout == DiscoveryLayout.Grid) {
+                            BrowsePosterCard(
+                                entry,
+                                BrowseLayoutMetrics.POSTER_ASPECT_RATIO,
+                                onOpenItem,
+                                onOpenShow
+                            )
                         } else {
-                            DiscoveryMediaCell(entry, layout, R.string.people_openDescription) {
+                            DiscoveryMediaRow(entry, R.string.people_openDescription) {
                                 openEntry(entry, onOpenItem, onOpenShow)
                             }
                         }
@@ -204,29 +212,29 @@ internal fun PersonDetailContent(
 
 @Composable
 private fun PersonHeader(person: PeopleItemUi?, displayName: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-        verticalAlignment = Alignment.CenterVertically
+    val largeText = BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
+    FlowRow(
+        maxItemsInEachRow = if (largeText) 1 else 2,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         PersonInitialsAvatar(
             initials = person?.initials ?: initialsFor(displayName),
             large = true,
             headshotPath = person?.headshotPath
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
             Text(
                 text = displayName,
-                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
                 color = MarinerPalette.TextFoam
             )
             person?.let { loaded ->
                 Text(
                     text = loaded.creditCountLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }

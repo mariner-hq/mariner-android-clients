@@ -1,24 +1,37 @@
 package blue.mariner.mariner.genres
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -27,11 +40,12 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
+import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
-import blue.mariner.mariner.discovery.DirectoryGrid
-import blue.mariner.mariner.discovery.DiscoveryActionRow
+import blue.mariner.mariner.discovery.BrowseLayoutMetrics
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingLoading
 
@@ -125,13 +139,18 @@ private fun GenresLoaded(
         }
         return
     }
-    DirectoryGrid(modifier) {
+    GenreGrid(modifier) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Text(
+                    text = stringResource(R.string.common_itemCount, loaded.genres.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
                 GenresRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
             }
         }
@@ -169,24 +188,70 @@ private fun GenresLoaded(
                 items = loaded.genres,
                 key = { "genre-${it.id}" }
             ) { genre ->
-                DiscoveryActionRow(
-                    title = genre.label,
-                    metadata = genre.itemCountLabel,
-                    hasArtwork = genre.hasArtwork,
-                    artworkPath = genre.imagePath,
-                    rowDescription = stringResource(
-                        R.string.genres_rowDescription,
-                        genre.label,
-                        genre.itemCountLabel
-                    ),
-                    openDescription = stringResource(
-                        R.string.genres_openDescription,
-                        genre.label
-                    ),
-                    onClick = { onOpenGenre(genre.id, genre.label) }
-                )
+                GenreCover(genre) { onOpenGenre(genre.id, genre.label) }
             }
         }
+    }
+}
+
+@Composable
+internal fun GenreGrid(modifier: Modifier, content: LazyGridScope.() -> Unit) {
+    val fontScale = LocalDensity.current.fontScale
+    LazyVerticalGrid(
+        columns = if (BrowseLayoutMetrics.usesAccessibleLayout(fontScale)) {
+            GridCells.Fixed(1)
+        } else {
+            GridCells.Adaptive(
+                (MarinerSpacing.minTouchTarget * 3 - MarinerSpacing.sm) *
+                    fontScale.coerceAtLeast(1f)
+            )
+        },
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            horizontal = MarinerSpacing.lg,
+            vertical = MarinerSpacing.sm
+        ),
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg),
+        content = content
+    )
+}
+
+@Composable
+private fun GenreCover(genre: GenreUi, onOpen: () -> Unit) {
+    val description =
+        stringResource(R.string.genres_rowDescription, genre.label, genre.itemCountLabel)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.genres_openDescription, genre.label),
+                onClick = onOpen
+            )
+            .semantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+    ) {
+        MarinerRemoteImage(
+            path = genre.imagePath,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = MarinerSpacing.minTouchTarget * 4)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(MarinerRadius.medium))
+        )
+        Text(
+            genre.label,
+            style = MaterialTheme.typography.titleMedium,
+            color = MarinerPalette.TextFoam
+        )
+        Text(
+            genre.itemCountLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MarinerPalette.OnSurfaceVariant
+        )
     }
 }
 

@@ -1,6 +1,5 @@
 package blue.mariner.mariner.people
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -11,7 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.core.design.MarinerImageRendition
@@ -29,22 +28,17 @@ internal fun PersonInitialsAvatar(
     headshotPath: String? = null
 ) {
     val avatarSize = if (large) {
-        MarinerSpacing.minTouchTarget * 1.5f
+        MarinerSpacing.minTouchTarget * 2
     } else {
-        MarinerSpacing.minTouchTarget
+        MarinerSpacing.minTouchTarget + MarinerSpacing.sm * LocalDensity.current.fontScale
     }
     val path = headshotPath?.trim()?.takeIf(String::isNotEmpty)
     Surface(
         modifier = modifier
             .size(avatarSize)
-            .clip(CircleShape)
             .clearAndSetSemantics {},
         shape = CircleShape,
-        color = MarinerPalette.SurfaceContainerHigh,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerHigh
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (path != null) {
@@ -69,6 +63,7 @@ private fun PersonFallbackAvatar(initials: String, large: Boolean) {
     if (initials.isNotBlank()) {
         Text(
             text = initials,
+            maxLines = 1,
             style = if (large) {
                 MaterialTheme.typography.titleLarge
             } else {
