@@ -90,7 +90,11 @@ fun PersonDetailScreen(
             .safeDrawingPadding()
     ) {
         MarinerTopBar(
-            title = displayName,
+            title = if (state.presentation == PersonDetailPresentation.Content) {
+                stringResource(R.string.people_title)
+            } else {
+                displayName
+            },
             backContentDescription = stringResource(R.string.common_back),
             onBack = onBack
         )

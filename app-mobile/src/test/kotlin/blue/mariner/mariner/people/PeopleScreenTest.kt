@@ -253,7 +253,9 @@ class PeopleScreenTest {
             onOpenItem = { item = it },
             onOpenShow = { show = it }
         )
-        composeRule.onAllNodesWithText("Jane Doe").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Jane Doe").assertCountEquals(1)
+        composeRule.onNodeWithText("Jane Doe").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.people_title)).assertIsDisplayed()
         composeRule.onNodeWithText("Could not load person details.").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain)).performClick()
         assertEquals(1, retryPerson)

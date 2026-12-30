@@ -4,16 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import blue.mariner.mariner.R
@@ -68,9 +72,15 @@ internal fun PeopleFilterControls(
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
+            Text(
+                text = stringResource(R.string.people_sortLabel),
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.OnSurface
+            )
             DiscoveryMenuButton(
                 currentText = currentSortLabel,
                 options = sortOptions,
@@ -80,15 +90,12 @@ internal fun PeopleFilterControls(
                 label = stringResource(R.string.people_sortLabel)
             )
         }
-        Text(
-            text = stringResource(R.string.people_directionLabel),
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.TextMuted
-        )
+        val directionLabel = stringResource(R.string.people_directionLabel)
         FlowRow(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            modifier = Modifier.fillMaxWidth().selectableGroup().semantics {
+                contentDescription = directionLabel
+            },
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
         ) {
             PeopleDirectionButton(
                 direction = PeopleSortDirection.Asc,
@@ -106,7 +113,7 @@ internal fun PeopleFilterControls(
         if (!controls.directionSelectable) {
             Text(
                 text = stringResource(R.string.people_recentDirectionNote),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant
             )
         }
@@ -121,9 +128,10 @@ internal fun PeopleFilterControls(
         )
         Text(
             text = stringResource(R.string.people_roleFilterGuidance),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MarinerPalette.OnSurfaceVariant
         )
+        if (controls.roleInput.isEmpty() && !controls.isFiltered) return@Column
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
@@ -136,8 +144,7 @@ internal fun PeopleFilterControls(
             )
             MarinerSecondaryButton(
                 text = stringResource(R.string.people_clearRoles),
-                onClick = onClearRoles,
-                enabled = controls.roleInput.isNotEmpty() || controls.appliedRoles.isNotEmpty()
+                onClick = onClearRoles
             )
         }
     }
@@ -155,23 +162,23 @@ private fun PeopleDirectionButton(
     } else {
         stringResource(R.string.people_directionDesc)
     }
-    val modifier = Modifier.semantics {
-        role = Role.RadioButton
-        this.selected = selected
-    }
-    if (selected) {
-        MarinerPrimaryButton(
+    Row(
+        modifier = Modifier
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = { onClick(direction) }
+            ),
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, enabled = enabled, onClick = null)
+        Text(
             text = label,
-            onClick = { onClick(direction) },
-            enabled = enabled,
-            modifier = modifier
-        )
-    } else {
-        MarinerSecondaryButton(
-            text = label,
-            onClick = { onClick(direction) },
-            enabled = enabled,
-            modifier = modifier
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) MarinerPalette.OnSurface else MarinerPalette.OnSurfaceVariant
         )
     }
 }

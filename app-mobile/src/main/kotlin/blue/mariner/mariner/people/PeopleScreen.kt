@@ -3,6 +3,7 @@ package blue.mariner.mariner.people
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -228,11 +230,16 @@ private fun PeopleLoaded(
             )
         }
         item(key = "people-refresh", span = { GridItemSpan(maxLineSpan) }) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Text(
+                    text = stringResource(R.string.common_itemCount, loaded.total),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
                 PeopleRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
             }
         }
@@ -300,54 +307,35 @@ private fun PeopleLoaded(
 @Composable
 private fun PersonListRow(person: PeopleItemUi, onClick: () -> Unit) {
     val openDescription = stringResource(R.string.people_openDescription, person.name)
-    androidx.compose.material3.Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickablePerson(onClickLabel = openDescription, onClick = onClick)
-            .semantics(mergeDescendants = true) {},
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-            blue.mariner.mariner.core.design.MarinerRadius.medium
-        ),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+            .clickable(role = Role.Button, onClickLabel = openDescription, onClick = onClick)
+            .padding(vertical = MarinerSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+        PersonInitialsAvatar(
+            initials = person.initials,
+            headshotPath = person.headshotPath
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            PersonInitialsAvatar(
-                initials = person.initials,
-                headshotPath = person.headshotPath
+            Text(
+                text = person.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.OnSurface
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = person.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.OnSurface
-                )
-                Text(
-                    text = person.creditCountLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
+            Text(
+                text = person.creditCountLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         }
     }
 }
-
-private fun Modifier.clickablePerson(onClickLabel: String, onClick: () -> Unit): Modifier =
-    this.clickable(
-        role = androidx.compose.ui.semantics.Role.Button,
-        onClickLabel = onClickLabel,
-        onClick = onClick
-    )
 
 @Composable
 private fun PeopleRefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {
