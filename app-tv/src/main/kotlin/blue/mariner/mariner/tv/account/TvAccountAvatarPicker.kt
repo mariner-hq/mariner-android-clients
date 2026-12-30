@@ -169,11 +169,12 @@ private fun AvatarChoice(
         role = Role.RadioButton,
         onClickLabel = label,
         selected = selected,
+        idleBorder = null,
         showSelectionBorder = false,
         containerColor = if (selected) {
             MarinerPalette.SurfaceContainerHigh
         } else {
-            MarinerPalette.SurfaceContainerLow
+            MarinerPalette.Background
         }
     ) {
         Column(
@@ -186,9 +187,9 @@ private fun AvatarChoice(
             avatar()
             Text(
                 text = if (selected) selectedLabel else label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = if (selected) {
-                    MarinerPalette.Accent
+                    MarinerPalette.PortLightForeground
                 } else {
                     MarinerPalette.OnSurfaceVariant
                 },

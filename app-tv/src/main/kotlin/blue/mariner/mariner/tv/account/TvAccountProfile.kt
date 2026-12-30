@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,11 +18,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.core.design.MarinerAccountAvatar
-import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
-import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.TvSignedInProfile
@@ -37,33 +33,27 @@ internal fun TvAccountProfile(
     changeFocus: FocusRequester,
     onOpenAvatarPicker: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(MarinerRadius.panel),
-        color = MarinerPalette.SurfaceContainerLow
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(MarinerSpacing.xl)) {
-            val gap = MarinerSpacing.xxl
-            val minimumColumn = MarinerSpacing.minTouchTarget * 6
-            val wide = maxWidth >= minimumColumn * 2 + gap &&
-                LocalDensity.current.fontScale <= 1.3f
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg),
-                maxItemsInEachRow = if (wide) 2 else 1
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = MarinerSpacing.xxl
+        val minimumColumn = MarinerSpacing.minTouchTarget * 6
+        val wide = maxWidth >= minimumColumn * 2 + gap &&
+            LocalDensity.current.fontScale <= 1.3f
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg),
+            maxItemsInEachRow = if (wide) 2 else 1
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-                ) {
-                    MarinerSectionHeader(title = stringResource(R.string.tvAccount_profile))
-                    ProfileIdentity(profile, changeFocus, onOpenAvatarPicker)
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    ProfileDetails(profile)
-                }
+                ProfileIdentity(profile, changeFocus, onOpenAvatarPicker)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                ProfileDetails(profile)
             }
         }
     }
@@ -87,7 +77,7 @@ private fun ProfileIdentity(
                 R.string.tvAccount_avatarDescription,
                 profile.displayName
             ),
-            modifier = Modifier.size(MarinerSpacing.minTouchTarget * 1.5f)
+            modifier = Modifier.size(MarinerSpacing.minTouchTarget * 2)
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -95,14 +85,30 @@ private fun ProfileIdentity(
         ) {
             Text(
                 text = profile.displayName,
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineMedium,
                 color = MarinerPalette.TextFoam
             )
+            FlowRow(
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                Text(
+                    text = stringResource(R.string.tvAccount_username),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+                Text(
+                    text = profile.username,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurface
+                )
+            }
             if (profile.isAdmin) {
                 Text(
                     text = stringResource(R.string.tvAccount_adminBadge),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.PortLight
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.PortLightForeground
                 )
             }
         }
@@ -121,15 +127,11 @@ private fun ProfileIdentity(
 
 @Composable
 private fun ProfileDetails(profile: TvSignedInProfile) {
-    MarinerMetadataRow(
-        label = stringResource(R.string.tvAccount_username),
-        value = profile.username
-    )
-    MarinerMetadataRow(
+    AccountFact(
         label = stringResource(R.string.tvAccount_server),
         value = profile.serverUrl
     )
-    MarinerMetadataRow(
+    AccountFact(
         label = stringResource(R.string.tvAccount_role),
         value = stringResource(
             if (profile.isAdmin) {
@@ -140,16 +142,37 @@ private fun ProfileDetails(profile: TvSignedInProfile) {
         )
     )
     if (profile.personaKind.isNotBlank()) {
-        MarinerMetadataRow(
+        AccountFact(
             label = stringResource(R.string.tvAccount_persona),
             value = personaLabel(profile.personaKind)
         )
     }
-    MarinerMetadataRow(
+    AccountFact(
         label = stringResource(R.string.tvAccount_contentLimit),
         value = profile.maxContentRating?.trim()?.takeIf(String::isNotEmpty)
             ?: stringResource(R.string.tvAccount_noLimit)
     )
+}
+
+@Composable
+private fun AccountFact(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurfaceVariant,
+            modifier = Modifier.weight(0.35f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurface,
+            modifier = Modifier.weight(0.65f)
+        )
+    }
 }
 
 @Composable

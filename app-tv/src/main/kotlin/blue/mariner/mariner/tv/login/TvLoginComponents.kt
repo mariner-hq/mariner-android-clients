@@ -1,6 +1,8 @@
 package blue.mariner.mariner.tv.login
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,12 +40,34 @@ internal fun TvLoginBrand(layout: TvLoginLayout, modifier: Modifier = Modifier) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        PortLightHorizon(
+        val base = MarinerPalette.Background
+        val clear = base.copy(alpha = 0f)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(layout.markSize * TvLoginLayout.BRAND_HEIGHT_FACTOR),
-            markSize = layout.markSize
-        )
+                .height(layout.markSize * TvLoginLayout.BRAND_HEIGHT_FACTOR)
+        ) {
+            PortLightHorizon(modifier = Modifier.matchParentSize(), markSize = layout.markSize)
+            Box(
+                Modifier.matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to base,
+                            0.28f to clear,
+                            0.72f to clear,
+                            1f to base
+                        )
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to base,
+                            0.18f to clear,
+                            0.78f to clear,
+                            1f to base
+                        )
+                    )
+            )
+        }
         Text(
             text = stringResource(R.string.app_name),
             style = if (layout.isLargeText) {
@@ -58,19 +83,21 @@ internal fun TvLoginBrand(layout: TvLoginLayout, modifier: Modifier = Modifier) 
         )
         Text(
             text = stringResource(R.string.tvLogin_tagline),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MarinerPalette.OnSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+        if (layout.isSplit) TvLoginPrivacyNote(centered = true)
     }
 }
 
 @Composable
-internal fun TvLoginPrivacyNote(modifier: Modifier = Modifier) {
+internal fun TvLoginPrivacyNote(modifier: Modifier = Modifier, centered: Boolean = false) {
     Text(
         text = stringResource(R.string.tvLogin_selfHostedNote),
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         color = MarinerPalette.TextMuted,
         modifier = modifier
             .fillMaxWidth()
@@ -125,6 +152,7 @@ internal fun TvLoginServerSummary(
     serverAddress: String,
     enabled: Boolean,
     focusRequester: FocusRequester,
+    compact: Boolean,
     onChangeServer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -133,21 +161,17 @@ internal fun TvLoginServerSummary(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(MarinerIcon.Server.resourceId),
-            contentDescription = null,
-            modifier = Modifier.size(MarinerSpacing.xxl),
-            tint = MarinerPalette.PortLight
-        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            Text(
-                text = stringResource(R.string.tvLogin_server),
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextMuted
-            )
+            if (!compact) {
+                Text(
+                    text = stringResource(R.string.tvLogin_server),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.TextMuted
+                )
+            }
             Text(
                 text = serverAddress,
                 style = MaterialTheme.typography.titleMedium,

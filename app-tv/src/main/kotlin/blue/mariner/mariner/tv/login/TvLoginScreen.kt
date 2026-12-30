@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -148,16 +147,7 @@ fun TvLoginScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to MarinerPalette.Background,
-                        0.18f to MarinerPalette.MaritimeOuter,
-                        0.52f to MarinerPalette.Background,
-                        1f to MarinerPalette.Background
-                    )
-                )
-            )
+            .background(MarinerPalette.Background)
     ) {
         BoxWithConstraints(
             modifier = Modifier

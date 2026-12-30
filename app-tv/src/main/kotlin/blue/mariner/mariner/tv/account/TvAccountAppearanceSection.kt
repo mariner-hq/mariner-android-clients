@@ -3,11 +3,12 @@ package blue.mariner.mariner.tv.account
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,7 +75,7 @@ internal fun TvAccountAppearanceSection(
                 theme.selectionError?.let { message ->
                     Text(
                         text = message,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MarinerPalette.Error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
@@ -84,7 +85,6 @@ internal fun TvAccountAppearanceSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Unit) {
     if (theme.options.isEmpty()) return
@@ -92,26 +92,30 @@ private fun ThemeChoices(theme: TvAccountThemeUi, onSelectTheme: (String) -> Uni
         val gap = MarinerSpacing.sm
         val paired = maxWidth >= MarinerSpacing.minTouchTarget * 14 + gap &&
             LocalDensity.current.fontScale <= 1.3f
-        FlowRow(
-            maxItemsInEachRow = if (paired) 2 else 1,
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(gap)
-        ) {
-            theme.options.forEachIndexed { index, option ->
-                key(option.id) {
-                    AccountThemeChoiceRow(
-                        title = option.name,
-                        description = option.description,
-                        selected = theme.selectedThemeId == option.id,
-                        busy = theme.selectingTheme,
-                        applying = theme.selectingTheme && theme.selectingThemeId == option.id,
-                        onClick = { onSelectTheme(option.id) },
-                        modifier = Modifier.weight(1f).fillMaxRowHeight()
-                            .tvRowFocus(hasPrevious = paired && index % 2 == 1)
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            theme.options.chunked(if (paired) 2 else 1).forEach { choices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    choices.forEachIndexed { index, option ->
+                        key(option.id) {
+                            AccountThemeChoiceRow(
+                                title = option.name,
+                                description = option.description,
+                                selected = theme.selectedThemeId == option.id,
+                                busy = theme.selectingTheme,
+                                applying = theme.selectingTheme &&
+                                    theme.selectingThemeId == option.id,
+                                onClick = { onSelectTheme(option.id) },
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                    .tvRowFocus(hasPrevious = index > 0)
+                            )
+                        }
+                    }
+                    if (paired && choices.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            if (paired && theme.options.size % 2 == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -186,6 +190,7 @@ private fun AccountThemeChoiceRow(
     ) {
         Row(
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .fillMaxWidth()
                 .padding(MarinerSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
@@ -203,7 +208,7 @@ private fun AccountThemeChoiceRow(
                 description?.takeIf(String::isNotBlank)?.let { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -216,15 +221,15 @@ private fun AccountThemeChoiceRow(
                     MarinerLoading(contentDescription = applyingLabel)
                     Text(
                         text = applyingLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MarinerPalette.Accent
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MarinerPalette.PortLightForeground
                     )
                 }
             } else if (selected) {
                 Text(
                     text = selectedLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.Accent
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.PortLightForeground
                 )
             }
         }
