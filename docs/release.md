@@ -133,6 +133,19 @@ crashes, data loss, account isolation failures or missing coverage.
 | Fire TV | Amazon flavor install, remote navigation/focus/Back, leanback launcher, session restore/sign-out/global notice, direct/HLS playback (no HDR). |
 | Real Mariner server | Oldest supported server deployment and current release; auth headers, redirects, contract-compatible DTOs, media and progress writes. Mobile solo HLS: explicit Play starts a fresh HLS reader with a per-attempt `client_session_id` at the retained position (the server may reuse a session ID), reader retention/cleanup matches active readers, delayed or stale DELETE requests for old readers (including reused server session IDs) do not detach replacement playback, repeated rapid pause/resume cycles and multiple concurrent readers do not cause premature reaping, reader leaks or 404s, and account switch/sign-out or in-flight starts prevent old-account cleanup from running against a different account. Downloads: active preparation polling, cancel/retry/delete, original-only options messaging, offline local start/resume/progress persistence with server backoff, current-account local-only sign-out purge, pending-purge retry/dismiss and no server-side download deletion on sign-out. Player extras: subtitle list/search/preview/download/delete, custom WebVTT overlay timing at direct resume/non-zero HLS anchors/reanchors, burn-in HLS track selection, markers/chapters/skip windows and polling, trickplay manifest/sprite 404 self-heal and thumbnail crop bounds, next-up missing guard/timeout/context/navigation, and background lifecycle while subtitle management is open. Watch parties and live events: party discovery/Home spotlight/ItemDetail Start and Join actions, lobby seats/presence/ready gate/join-live confirmation/leave, shared HLS live playback with transport sync/seek hold/404 re-mint recovery/natural end, paced chat and reactions, shared burn-in subtitle selection/expiry, background pause/resync without leaving, reliable leave after navigation, viewer SSE invalidation refresh, and 45s SSE keepalive timeout/Last-Event-ID/Retry-After behavior. Discovery breadth: favorites add/remove/list, collections create/rename/delete/membership picker for items and shows, smart-playlist rule editor/lookups/live preview/save/delete, localized genres and open-tail provider labels, people list and resilient person detail credits. TV: contract DTOs, malformed/unsafe IDs mapped to localized typed errors without crash, HLS session validation/cleanup, 503 start retry and playlist readiness, HLS reanchor duration/progress/completion, and SDR/no-HDR delivery with no subtitle/HDR notice. |
 
+### Playback sync and recovery
+
+- On mobile and TV, complete a title on another device and confirm an old
+  progress save cannot reopen it. Replay intentionally and replace an HLS
+  reader. Confirm one launch per start and release all owned readers.
+- On mobile, upgrade with existing downloads, disconnect, resume from Home,
+  finish playback and restart the app. Reconnect and verify completion on
+  another device when the original revision still matches. Repeat after a
+  remote reset and verify the reset survives. On legacy servers verify local
+  resume and normal online playback separately.
+- Disconnect a party guest, pause as host and reconnect the guest without
+  sending another event. Verify the guest remains paused.
+
 ### Mobile session, sign-out and upgrade protocol
 
 Run these checks on the oldest supported and current Android phone targets with

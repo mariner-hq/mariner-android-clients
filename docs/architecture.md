@@ -106,8 +106,8 @@ The server owns the API and data contract. The client uses:
   get/set/reset, own devices list/rename/merge/revoke, own sessions list/
   revoke and own stats (12 endpoints / 13 DTOs); M9 adds the public locale boot
   script endpoint; M12 adds theme catalog/profile selection/boot script and
-  four typed image-serving routes. The pinned manifest covers 90 endpoints and
-  91 DTOs, including browse scope/request/filter, detail credits/genres/
+  four typed image-serving routes. The pinned OpenAPI 0.5.0 manifest covers 93 endpoints and
+  93 DTOs, including browse scope/request/filter, detail credits/genres/
   seasons, playback technical/HLS, M5 subtitle/marker/trickplay/next-up, M6
   party rooms/chat/control/events and room/viewer SSE, M7 organization/
   discovery responses, M8 account/onboarding responses, the locale boot
@@ -613,10 +613,20 @@ Manual physical-device playback checks remain in `core/playback/README.md`;
 release sign-off checks, including stale HLS DELETE, rapid pause/resume,
 multiple-reader and account-change cases, are in `docs/release.md`.
 
+## Playback synchronization
+
+Mobile and TV share `OnlinePlaybackProgress`. Each intentional online start
+requests one launch. Replacement HLS readers reuse that launch and honor the
+server's read-only transport flag. An uncertain launch falls back to reading
+the snapshot without writing until a fresh start. Only an explicit missing
+endpoint permits legacy progress writes. Saves carry the viewer and observed
+revision. Retries reuse the same mutation ID and payload. A conflict retires
+the writer, and replay requires an observed completion.
+
 ## Offline storage
 
-`core:offline` owns the Room database and download index (schema v3 with
-non-destructive v1->v2->v3 migrations and exported schemas), keyed by
+`core:offline` owns the Room database and download index (schema v4 with
+non-destructive v1->v2->v3->v4 migrations and exported schemas), keyed by
 normalized server key, account ID and item ID. `OfflineStoragePaths` hashes
 server/account partitions into directories, sanitizes identifiers and rejects
 any path escaping its owning root. `OfflineFileStore` stages and commits files
@@ -664,9 +674,19 @@ purge messaging and options selection (prepared copy tiers/codecs; original
 direct save/share and subtitle/HDR burn-in controls are explicitly deferred for
 a later milestone and are not shown as inert choices). Local offline playback
 reads local resume state without network calls, persists progress/completion
-locally, backs off server progress sync while offline, falls back online when a
+locally, falls back online when a
 copy is missing/expired/deleted, and releases access on sign-out/account
 switch/purge.
+
+Room saves local progress and pending updates atomically. Migration leaves
+existing resume rows local. Download refresh records the server revision;
+without a known revision, only an untouched server history (revision zero)
+can accept queued progress. Connected WorkManager jobs retry the same request
+before sending a later completion. A changed server history retires pending
+writes without erasing local resume. Servers without sync keep progress local.
+When mobile Home has no retained content and the connection fails, it shows
+unfinished, playable copies for the active viewer. Authorization errors never
+trigger this fallback.
 
 M5 Player Extras adds subtitle selection/management, markers/chapters/skip
 windows, trickplay scrubbing previews and next-up. Pure rules in
@@ -716,6 +736,11 @@ through a coalesced trailing invalidation bus to Home, Downloads and party
 discovery while visible, refresh on reconnect, and stop on background/sign-out/
 account switch. A new sign-in by the same user also starts a fresh viewer
 stream. The previous stream cannot publish events or expire that login.
+Artwork and SSE transports register responses for cleanup before returning
+from the IO dispatcher so cancellation cannot strand an unread response.
+Each Party subscription reads room detail after opening while events continue
+to arrive. A newer room revision supersedes a stale read. Transient failures
+retry after 1, 2, 4 and 8 seconds, then expose manual retry.
 Party discovery has a session-fenced shared store with visible
 5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
 Start/Join party actions for eligible items only. Profile edits preserve
@@ -1329,7 +1354,7 @@ view. Avatar
 pickers use lazy grids/lists with the verified shipped avatar catalog, Clear
 option, profile updates/errors/401 fencing, and TV Back orders avatar picker
 before sign-out confirmation. Four typed image-serving routes are pinned in
-the catalog/manifest (90 endpoints / 91 DTOs); static `/avatars/{key}.webp`
+the catalog/manifest; static `/avatars/{key}.webp`
 assets stay outside the API catalog. Explicit M12 deferred gaps: layout roles
 are parsed/exposed but not applied on Android; Collections overview and
 SmartPlaylist list rows have no poster paths; offline Downloads rows have no

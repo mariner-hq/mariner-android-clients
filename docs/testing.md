@@ -626,7 +626,15 @@ that crosses the cap.
   mode/error mapping, player screen states, tap-to-toggle visibility, ten-second
   seeks, direct subtitle selection and split-clock geometry in RTL/large-font
   layouts.
-- M4 offline tests cover download API/media requests, Room v1->v2->v3 migration
+- The OpenAPI 0.5.0 manifest covers 93 endpoints and 93 DTOs. Playback tests
+  cover one launch across HLS reader changes, uncertain writes, explicit
+  replay, stale saves, viewer changes and missing legacy routes. Offline
+  tests block an upload while playback finishes, reopen Room, retry the same
+  mutation and check conflicts, account changes and purge. Home tests exclude
+  completed or invalid downloads and preserve server results. Party tests
+  deliver a pause between snapshot and subscription and race recovery with
+  newer events. Transport tests cancel after headers before caller resumption.
+- M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,
   WorkManager unique work/worker execution/ownership/revocation/cancellation,
@@ -634,7 +642,7 @@ that crosses the cap.
   user-ID validation, local-only sign-out/expiry purge ordering and maintenance
   notices, Downloads polling/actions/pending-purge state publication and
   no-clobber races/options honesty/error/expiry metadata, zero-network local
-  playback/resume persistence/server backoff and fallback, plus
+  playback/resume persistence, connected retries and fallback, plus
   accessibility/RTL/large-font screen tests. Transport tests cancel before
   call registration, during open and after partial staging. They check file
   cleanup, source reuse, unrelated calls and genuine timeout handling.
@@ -687,8 +695,7 @@ that crosses the cap.
   and old engine callbacks across replacement attempts. `PartyLiveScreenFixture`
   shares the live screen host across interaction suites.
 - M6 party/live tests cover party endpoints/DTOs/204/401/404/409 and the M6
-  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs; current M12 total is
-  90/91), single authoritative SSE parser
+  pinned 0.4.3 manifest snapshot (46 endpoints / 66 DTOs), single authoritative SSE parser
   bounds/strict UTF-8/malformed-frame discard/standalone retry/id/
   Last-Event-ID header across reconnects, 45-second timeout versus keepalive
   and real cancelled streams, Retry-After floor end-to-end through the
@@ -750,8 +757,7 @@ that crosses the cap.
   maintenance retry; the mobile production shell smoke test covers Account
   sign-out cancel/confirm back to Login, authenticated logout, local encrypted
   session removal and no download DELETE requests.
-- M9 preferences/playback tests cover the manifest snapshot (now 90 endpoints /
-  91 DTOs after M12),
+- M9 preferences/playback tests cover the manifest snapshot,
   locale boot script parsing/bounds/content-type/errors, preference
   repository defaults/clamp/malformed/account fence/load failure/coalesced
   optimistic writes/rollback/reset/submit races/applied mismatch/401,
@@ -770,7 +776,7 @@ that crosses the cap.
   update, subtitle auto-selection without production device fallback/ISO
   639-1/639-2 normalization/foreign audio/manual override/forced behavior, and
   locale-restored test hygiene.
-- M10 TV tests cover the 0.4.3 manifest (now 90 endpoints / 91 DTOs after M12),
+- M10 TV tests cover the 0.4.3 manifest at that milestone,
   encrypted TV session
   restore/sign-out/notices/fencing, gateway blank/unsafe-ID and malformed-body
   decoding, detail/show/season identity mismatch and unsafe-ID filtering,

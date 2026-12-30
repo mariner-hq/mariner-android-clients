@@ -14,6 +14,13 @@ The [release guide](docs/release.md) covers APK verification and distribution.
 
 ### Added
 
+- Phones and tablets can resume downloaded titles when Home cannot connect.
+  Offline progress survives restarts and syncs on reconnection when the server
+  supports it and the viewing history still matches.
+- Mobile and TV use playback revisions to protect completed titles from stale
+  saves. Watch parties check for missed pauses after reconnecting.
+- Cancelling artwork or live event requests closes unread responses even when
+  cancellation arrives immediately after the headers.
 - Mobile persistent navigation finish: compact phones use a floating inset
   tonal bottom capsule with deliberate breathing room and a true capsule
   selection highlight in the elevated highest surface tone, and tablets at
