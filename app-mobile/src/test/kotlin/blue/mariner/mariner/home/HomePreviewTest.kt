@@ -106,6 +106,23 @@ class HomePreviewTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w1280dp-h800dp-land")
+    fun `renders wide tablet account with navigation rail`() {
+        composeRule.setPreviewShell(fontScale = 1f, selected = PrimaryDestination.Account) {
+            AccountScreen(state = loadedAccountState(context), onBack = null)
+        }
+        composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
+        val heading = composeRule.onNode(
+            hasText(context.getString(R.string.account_title)) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val profile = composeRule.onNodeWithText(context.getString(R.string.account_profile))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(profile.left, heading.left, 1f)
+        composeRule.capturePreview("account_tablet_landscape.png", minDistinctColors = 6)
+    }
+
+    @Test
     @Config(qualifiers = "en-w411dp-h891dp")
     fun `renders scrolled home shelves and library covers preview`() {
         val state = previewState()

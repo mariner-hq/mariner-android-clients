@@ -42,7 +42,8 @@ sealed interface TvSearchResultState {
 /** Immutable TV search screen state. */
 data class TvSearchUiState(
     val query: String = "",
-    val result: TvSearchResultState = TvSearchResultState.Idle
+    val result: TvSearchResultState = TvSearchResultState.Idle,
+    val queryFromEditor: Boolean = false
 )
 
 /** Owns TV search input, paged results and query/session fencing. */
@@ -63,12 +64,12 @@ class TvSearchViewModel @Inject constructor(
     }.slot()
 
     fun onQueryChange(value: String) {
-        val current = mutableState.value
-        if (value.trim() != current.result.submittedQuery()) {
+        val edited = mutableState.value.copy(query = value, queryFromEditor = true)
+        mutableState.value = if (value.trim() != edited.result.submittedQuery()) {
             request.cancel()
-            mutableState.value = current.copy(query = value, result = TvSearchResultState.Idle)
+            edited.copy(result = TvSearchResultState.Idle)
         } else {
-            mutableState.value = current.copy(query = value)
+            edited
         }
     }
 
@@ -87,7 +88,7 @@ class TvSearchViewModel @Inject constructor(
     fun onSuggestionClick(suggestion: String) {
         val query = suggestion.trim()
         if (query.isEmpty()) return
-        mutableState.update { it.copy(query = query) }
+        mutableState.update { it.copy(query = query, queryFromEditor = false) }
         submitQuery(query)
     }
 

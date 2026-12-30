@@ -166,21 +166,19 @@ class HomeLayoutTest {
 
     @Test
     @Config(qualifiers = "w1200dp-h1600dp")
-    fun `tablet layout centers masthead and refresh action within max content width`() {
+    fun `tablet without a hero aligns masthead and guidance with library shelf`() {
         composeRule.setHome(loadedHome(homeContent()))
         val root = rootBounds
-        val maxContentPx = MarinerSpacing.maxContentWidth.value * density
-        val contentLeft = (root.width - maxContentPx) / 2f
-        val contentRight = contentLeft + maxContentPx
-        val title = composeRule.onNodeWithText(context.getString(R.string.home_title))
-            .fetchSemanticsNode().boundsInRoot
+        val gutter = MarinerSpacing.xxl.value * density
+        for (tag in listOf("home-mark", "home-empty-guidance", "home-library-cover")) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertEquals(tag, root.left + gutter, bounds.left, 1f)
+        }
         val refresh = composeRule.onNodeWithContentDescription(
             context.getString(R.string.home_refreshDescription)
         ).fetchSemanticsNode().boundsInRoot
-        assertTrue(title.left >= contentLeft)
-        assertTrue(refresh.right <= contentRight + 1f)
-        assertTrue(title.left > root.left + 100f * density)
-        assertTrue(refresh.right < root.right - 100f * density)
+        assertEquals(root.right - gutter, refresh.right, 1f)
     }
 
     @Test

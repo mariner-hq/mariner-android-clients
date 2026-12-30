@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,7 +70,7 @@ internal fun HomeMasthead(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            PortLightMark(modifier = Modifier.size(markSize), contentDescription = null)
+            PortLightMark(modifier = Modifier.size(markSize).testTag("home-mark"))
             Text(
                 text = title,
                 style = titleStyle,

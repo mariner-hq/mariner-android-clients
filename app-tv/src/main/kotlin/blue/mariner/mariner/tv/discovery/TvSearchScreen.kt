@@ -83,6 +83,7 @@ fun TvSearchScreen(
     ) {
         TvSearchQuery(
             query = state.query,
+            queryFromEditor = state.queryFromEditor,
             loading = state.result is TvSearchResultState.Loading,
             queryFocus = queryFocus,
             onQueryChange = onQueryChange,

@@ -1,16 +1,20 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,7 +25,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
@@ -336,6 +342,87 @@ class TvSearchScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun searchModel() = TvSearchViewModel(
+        FakeTvGateway(),
+        FakeTvSessionGateway(),
+        TvDiscoveryMapper(context),
+        TvErrorMessages(context),
+        context
+    )
+
+    @Test
+    fun `delayed query echo preserves composing burst and immediate IME submission`() {
+        val model = searchModel()
+        var rendered by mutableStateOf(model.uiState.value)
+        var host: View? = null
+        var submitted: String? = null
+        composeRule.setContent {
+            host = LocalView.current
+            MarinerTheme {
+                SearchScreenFixture(
+                    state = rendered,
+                    onQueryChange = model::onQueryChange,
+                    onSubmit = { submitted = model.uiState.value.query }
+                )
+            }
+        }
+        val field = composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        val ime = composeRule.runOnIdle {
+            requireNotNull(requireNotNull(host).onCreateInputConnection(EditorInfo()))
+        }
+        composeRule.runOnIdle { assertTrue(ime.setComposingText("ar", 1)) }
+        val delayed = composeRule.runOnIdle { model.uiState.value }
+        assertEquals("ar", delayed.query)
+        composeRule.runOnIdle {
+            for (end in 3..7) {
+                assertTrue(ime.setComposingText("arrival".take(end), 1))
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals("arrival", model.uiState.value.query)
+            rendered = delayed
+        }
+        field.assertTextContains("arrival")
+        composeRule.runOnIdle {
+            assertTrue(ime.commitText("arrivals", 1))
+            assertTrue(ime.performEditorAction(EditorInfo.IME_ACTION_SEARCH))
+            assertEquals("arrivals", submitted)
+        }
+        field.assertTextContains("arrivals")
+    }
+
+    @Test
+    fun `rapid keys clear and replacement reach model before screen catches up`() {
+        val model = searchModel()
+        var rendered by mutableStateOf(model.uiState.value)
+        composeRule.setContent {
+            MarinerTheme {
+                SearchScreenFixture(state = rendered, onQueryChange = model::onQueryChange)
+            }
+        }
+        val field = composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        field.performKeyInput {
+            listOf(Key.A, Key.R, Key.R, Key.I, Key.V, Key.A, Key.L).forEach { pressKey(it) }
+        }
+        val delayed = composeRule.runOnIdle { model.uiState.value }
+        assertEquals("arrival", delayed.query)
+        field.performTextClearance()
+        composeRule.runOnIdle { assertEquals("", model.uiState.value.query) }
+        field.performTextReplacement("harbr")
+        composeRule.runOnIdle {
+            assertEquals("harbr", model.uiState.value.query)
+            rendered = delayed
+        }
+        field.assertTextContains("harbr")
+        composeRule.runOnIdle {
+            model.onSuggestionClick("Harbor")
+            rendered = model.uiState.value
+        }
+        field.assertTextContains("Harbor")
+        composeRule.runOnIdle { rendered = TvSearchUiState() }
+        field.assertTextContains("")
+    }
 
     @Test
     fun `remote traverses lazy titles and read only people and retains deep focus during paging`() {
