@@ -114,6 +114,31 @@ class TvBrowseViewModelTest {
     }
 
     @Test
+    fun `recent artwork candidates stay with their own library`() = runTest {
+        val gateway = FakeTvGateway()
+        val home = sampleTvHome()
+        val row = home.recentlyAdded.single()
+        val entry = row.recentlyAdded.single()
+        val media = requireNotNull(entry.item).copy(
+            backdropUrl = "/backdrop.webp",
+            posterUrl = "/poster.webp"
+        )
+        val recent = row.copy(recentlyAdded = listOf(entry.copy(item = media)))
+        gateway.homeHandler = { home.copy(recentlyAdded = listOf(recent)) }
+        val viewModel = createViewModel(gateway)
+        viewModel.loadLibraries()
+        val loaded = viewModel.uiState.awaitTvState {
+            it.libraries is TvLibrariesState.Loaded
+        }.libraries as TvLibrariesState.Loaded
+        assertEquals(
+            listOf("/backdrop.webp", "/poster.webp"),
+            loaded.libraries.first().coverCandidates
+        )
+        assertTrue(loaded.libraries.last().coverCandidates.isEmpty())
+        assertTrue(gateway.browseRequests.isEmpty())
+    }
+
+    @Test
     fun `lists libraries from home and browses selected library with scope kind and id`() =
         runTest {
             val gateway = FakeTvGateway()

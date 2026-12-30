@@ -17,6 +17,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -31,7 +32,9 @@ import blue.mariner.mariner.tv.discovery.TvSearchUiState
 import blue.mariner.mariner.tv.navigation.TvContentFrame
 import blue.mariner.mariner.tv.navigation.TvNavigationShell
 import blue.mariner.mariner.tv.navigation.TvPrimaryDestination
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -100,6 +103,25 @@ class TvDiscoveryPreviewTest {
         rule.pressFocused(Key.DirectionRight)
         rule.onNodeWithText("Series").assertIsFocused()
         capture("libraries", hasArt = false)
+    }
+
+    @Test
+    fun `library covers reuse Home art without fetching uncached candidates`() {
+        val requested = configureTvPreview("library-covers")
+        val paths = listOf("/preview/backdrop-harbor.png", "/preview/backdrop-city.png")
+        runBlocking { paths.forEach { MarinerImageLoader.Shared.load(it) } }
+        val libraries = listOf(
+            TvLibraryUi("movies", "Movies", "movie", "Movies", "Items: 145"),
+            TvLibraryUi("shows", "Series", "show", "Shows", "Shows: 28")
+        ).mapIndexed { index, library ->
+            library.copy(coverCandidates = listOf("/not-cached.png", paths[index]))
+        }
+        val state = TvBrowseUiState(libraries = TvLibrariesState.Loaded(libraries))
+        render(TvPrimaryDestination.Library) { BrowseScreenFixture(state) }
+        rule.pressFocused(Key.DirectionRight)
+        rule.onNodeWithText("Series").assertIsFocused()
+        capture("libraries-art")
+        assertEquals(paths, requested)
     }
 
     @Test

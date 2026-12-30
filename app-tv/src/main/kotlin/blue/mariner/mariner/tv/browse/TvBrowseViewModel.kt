@@ -66,10 +66,20 @@ class TvBrowseViewModel @Inject constructor(
         )
         libraries.replace(
             fetch = {
-                val rows = gateway.home().libraries
+                val home = gateway.home()
+                val recent = home.recentlyAdded.associateBy { it.library.id }
+                val rows = home.libraries
                     .filter { TvServerIds.isValid(it.id) }
                     .distinctBy { it.id }
-                    .map(::mapLibrary)
+                    .map { library ->
+                        val covers = recent[library.id]?.recentlyAdded.orEmpty().asSequence()
+                            .mapNotNull(discoveryMapper::libraryEntry)
+                            .flatMap { listOfNotNull(it.backdropPath, it.posterPath) }
+                            .distinct()
+                            .take(MAX_COVER_CANDIDATES)
+                            .toList()
+                        mapLibrary(library, covers)
+                    }
                 TvLibrariesState.Loaded(rows)
             },
             failure = { message ->
@@ -175,7 +185,7 @@ class TvBrowseViewModel @Inject constructor(
         )
     }
 
-    private fun mapLibrary(library: MediaLibrary): TvLibraryUi {
+    private fun mapLibrary(library: MediaLibrary, covers: List<String>): TvLibraryUi {
         val typeLabel = discoveryMapper.libraryTypeLabel(library.type)
         val countLabel = if (TvLibraryKind.from(library.type) == TvLibraryKind.Shows) {
             context.getString(R.string.tvHome_showCount, library.itemCount)
@@ -187,12 +197,14 @@ class TvBrowseViewModel @Inject constructor(
             name = discoveryMapper.libraryTitle(library.name),
             type = library.type,
             typeLabel = typeLabel,
-            countLabel = countLabel
+            countLabel = countLabel,
+            coverCandidates = covers
         )
     }
 
     private companion object {
         const val SCOPE_KIND = "library"
         const val PAGE_SIZE = 24L
+        const val MAX_COVER_CANDIDATES = 8
     }
 }

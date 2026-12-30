@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.browse
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ internal fun <T> TvBrowseGrid(
     refreshError: String?,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    expandPair: Boolean = false,
     hasMore: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
     card: @Composable (T, Modifier) -> Unit
@@ -98,35 +100,43 @@ internal fun <T> TvBrowseGrid(
             }
             focus.restore(target)
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = minimumWidth),
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            state = grid,
-            contentPadding = PaddingValues(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-        ) {
-            itemsIndexed(cards, key = { index, item ->
-                "${identity(item)}-$index"
-            }) { index, item ->
-                val requester = remember { FocusRequester() }
-                DisposableEffect(focus, index, requester) {
-                    focus.register(index, requester)
-                    onDispose { focus.unregister(index, requester) }
-                }
-                card(
-                    item,
-                    Modifier.focusRequester(requester)
-                        .onKeyEvent { focus.handleHorizontalKey(it, index) }
-                        .onFocusChanged {
-                            if (it.isFocused) {
-                                selected = identity(item)
-                                lastIndex = index
-                            }
-                        }
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val pairFits = maxWidth >= minimumWidth * 2 + MarinerSpacing.md + MarinerSpacing.lg * 2
+            val columns = if (expandPair && cards.size == 2 && pairFits) {
+                GridCells.Fixed(2)
+            } else {
+                GridCells.Adaptive(minSize = minimumWidth)
             }
-            if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+            LazyVerticalGrid(
+                columns = columns,
+                modifier = Modifier.fillMaxWidth(),
+                state = grid,
+                contentPadding = PaddingValues(MarinerSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            ) {
+                itemsIndexed(cards, key = { index, item ->
+                    "${identity(item)}-$index"
+                }) { index, item ->
+                    val requester = remember { FocusRequester() }
+                    DisposableEffect(focus, index, requester) {
+                        focus.register(index, requester)
+                        onDispose { focus.unregister(index, requester) }
+                    }
+                    card(
+                        item,
+                        Modifier.focusRequester(requester)
+                            .onKeyEvent { focus.handleHorizontalKey(it, index) }
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    selected = identity(item)
+                                    lastIndex = index
+                                }
+                            }
+                    )
+                }
+                if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+            }
         }
     }
 }

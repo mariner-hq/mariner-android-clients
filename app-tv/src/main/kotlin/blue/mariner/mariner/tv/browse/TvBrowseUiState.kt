@@ -8,7 +8,8 @@ data class TvLibraryUi(
     val name: String,
     val type: String,
     val typeLabel: String,
-    val countLabel: String
+    val countLabel: String,
+    val coverCandidates: List<String> = emptyList()
 )
 
 /** Loading, loaded or error state for the library list. */
