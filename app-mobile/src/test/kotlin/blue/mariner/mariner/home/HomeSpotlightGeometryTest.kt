@@ -115,10 +115,13 @@ class HomeSpotlightGeometryTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(poster.width >= MarinerSpacing.minTouchTarget.value * 3.5f * density - 1f)
         list.performScrollToNode(hasText(context.getString(R.string.home_libraries)))
+        val rail = composeRule.onNodeWithTag("home-library-rail").fetchSemanticsNode().boundsInRoot
+        assertEquals(root.width, rail.width, 1f)
         val cover = composeRule.onAllNodesWithTag("home-library-cover")[0]
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         assertTrue(cover.width >= MarinerSpacing.minTouchTarget.value * 5.5f * density - 1f)
+        assertEquals(poster.left, cover.left, 1f)
     }
 
     @Test

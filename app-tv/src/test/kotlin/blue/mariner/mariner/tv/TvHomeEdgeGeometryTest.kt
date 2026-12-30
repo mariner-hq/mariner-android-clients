@@ -249,6 +249,10 @@ class TvHomeEdgeGeometryTest {
         val (shelfSafeLeft, _) = safeHorizontalRange(shelfNodes)
         val labeledPeek = shelfNodes.firstOrNull { it.contentDescription == openLabel }
             ?: error("horizontal Amber Coast peek must stay visible")
+        val caption = composeRule.onNodeWithText("The Amber Coast", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertTrue(caption.positionInRoot.x >= shelfSafeLeft - 1f)
+        assertTrue(caption.size.width <= labeledPeek.bounds.width() + 1)
         assertEquals(
             "horizontal shelf peek must clip its labeled art at the safe edge: $labeledPeek",
             shelfSafeLeft,

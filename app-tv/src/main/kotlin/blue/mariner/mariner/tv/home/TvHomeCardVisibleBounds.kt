@@ -2,9 +2,8 @@ package blue.mariner.mariner.tv.home
 
 /**
  * Horizontal viewport bounds of one Home shelf row in root pixels. A peeking
- * card keeps its full natural layout for artwork and captions, while its
- * interactive target is constrained to the horizontal portion visible inside
- * the row viewport.
+ * card keeps its full artwork width. Its caption and interactive target
+ * fit the visible slice so a word never gets cut at the viewport edge.
  */
 internal data class TvHomeRowClip(val leftPx: Int, val rightPx: Int)
 

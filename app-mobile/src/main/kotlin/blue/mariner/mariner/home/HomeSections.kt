@@ -354,17 +354,12 @@ internal fun HomeLoaded(
                         }
                         if (content.libraries.isNotEmpty()) {
                             item(key = "libraries") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding)
-                                ) {
-                                    HomeLibrariesRail(
-                                        libraries = content.libraries,
-                                        coverWidth = coverWidth,
-                                        onOpenLibrary = onOpenLibrary
-                                    )
-                                }
+                                HomeLibrariesRail(
+                                    libraries = content.libraries,
+                                    coverWidth = coverWidth,
+                                    horizontalPadding = horizontalPadding,
+                                    onOpenLibrary = onOpenLibrary
+                                )
                             }
                         }
                         if (splitRecent != null && splitRecentRowKeys != null) {

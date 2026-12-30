@@ -1227,9 +1227,9 @@ spacing keeps the next heading from peeking as a clipped sliver above the safe
 bottom. Refresh failure notice spacing tightens so the first shelf heading and
 metadata stay readable without screen-edge text slivers, while unfocused
 artwork peeks below the fold remain scrollable content. Partially visible shelf
-cards keep their full natural artwork and captions as decorative peeks while
-the interactive and accessibility target is clipped to exactly the visible
-horizontal slice inside the shelf viewport, so peeking card bounds never cross
+cards keep their natural artwork width. Two-line captions and interactive
+and accessibility targets fit the visible horizontal slice inside the shelf
+viewport, so peeking card bounds never cross
 the horizontal safe edge in RTL or LTR and focused cards still land and
 activate fully inside the safe crop without moving already-safe geometry. The directional hero
 scrim protects the full wrapping copy column over bright wave artwork while

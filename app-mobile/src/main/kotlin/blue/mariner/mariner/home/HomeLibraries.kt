@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,12 +38,19 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 internal fun HomeLibrariesRail(
     libraries: List<HomeLibraryUi>,
     coverWidth: Dp,
+    horizontalPadding: Dp,
     onOpenLibrary: (HomeLibraryUi) -> Unit
 ) {
     val libraryKeys = homeItemKeys("library", libraries.map { it.id })
     Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-        SectionTitle(text = stringResource(R.string.home_libraries))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+        Box(Modifier.padding(horizontal = horizontalPadding)) {
+            SectionTitle(text = stringResource(R.string.home_libraries))
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("home-library-rail"),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        ) {
             itemsIndexed(
                 items = libraries,
                 key = { index, _ -> libraryKeys[index] }

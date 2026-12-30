@@ -80,7 +80,7 @@ internal fun TvHomeCard(
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     val openLabel = stringResource(R.string.tvHome_openCard, card.title)
-    val titleLines = if (hasStage) 1 else 2
+    val titleLines = 2
     val titleHeight = rememberTvHomeTitleHeight(card.title, titleStyle, titleLines)
     val subtitle = card.subtitle?.trim().orEmpty()
     val metadata = card.metadata?.trim().orEmpty()
@@ -169,6 +169,7 @@ internal fun TvHomeCard(
                 ) {
                     Text(
                         text = card.title,
+                        modifier = Modifier.absoluteOffset(x = visibleOffsetX).width(visibleWidth),
                         style = titleStyle,
                         color = MarinerPalette.TextFoam,
                         minLines = titleLines,
