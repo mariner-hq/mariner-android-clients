@@ -645,6 +645,11 @@ that crosses the cap.
 - `DownloadExpiryTest` checks server timestamps in seconds against the device
   clock in milliseconds. It covers the last valid millisecond, the expiry
   boundary, unlimited lifetime, displayed dates and recovery on refresh.
+  Downloads tests also advance a controlled clock while the list is visible,
+  hidden or replaced, and check stale Play errors for missing and expired files.
+- TV Home tests distinguish a library with no highlights from a server with
+  no libraries. Playback tests delay the final save past Back and verify
+  that Home refreshes once for the current viewer and preserves focus.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,

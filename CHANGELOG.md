@@ -29,6 +29,9 @@ The [release guide](docs/release.md) covers APK verification and distribution.
   Downloads now schedules valid copies that previously showed a 1970 date.
 - Mobile can resume prepared fragmented MP4 downloads whose initial headers
   omit the duration. If the duration is still unknown, progress stays local.
+- Downloads now marks copies expired while the list is open. TV Home updates
+  progress after playback and directs viewers to Library when there are no
+  highlights.
 - Mobile persistent navigation finish: compact phones use a floating inset
   tonal bottom capsule with deliberate breathing room and a true capsule
   selection highlight in the elevated highest surface tone, and tablets at

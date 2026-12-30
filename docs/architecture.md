@@ -691,6 +691,10 @@ milliseconds before Room storage, scheduling and display. A missing deadline
 or the server's never-expire sentinel means unlimited lifetime. Refreshing
 Downloads replaces stale deadlines and requeues eligible copies previously
 marked expired.
+While Downloads is visible, one timer updates the list at the nearest
+expiry without contacting the server. Returning to the screen rechecks
+deadlines. Play validates the copy again and distinguishes an expired
+download from a missing file.
 
 For prepared fragmented MP4s, `LocalMediaExtractors` preserves Media3's
 per-track seek index. When the index has no duration, `FragmentDuration`
@@ -963,6 +967,12 @@ cover Login, Home shelves (Featured/Continue Watching/Up Next/Favorites/
 Recently Added and libraries empty-state distinction), Libraries/Browse with
 paging, Item/Show/Season detail (missing-item play disabled), paged Search
 with read-only people, Account/sign-out confirmation, and direct/HLS playback.
+TV Home distinguishes an unconfigured library from a feed with no highlights.
+In the latter case it directs viewers to Library. After playback closes,
+`TvPlaybackChanges` signals the active account once queued saves settle and
+a write has succeeded. Home waits for any earlier fetch before refreshing
+the retained feed, keeping focus while it loads.
+
 TV Home uses lazy vertical shelves and lazy horizontal rows with stable keyed
 shelf/card identity (disambiguating duplicate keys without renaming real ids);
 lazy composition keeps poster requests bounded to composed cards as shelves
