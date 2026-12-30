@@ -144,6 +144,10 @@ fun AccountScreen(
     ) {
         MarinerTopBar(
             title = stringResource(R.string.account_title),
+            // The top bar already supplies sm on each side of its contents.
+            modifier = Modifier.widthIn(
+                max = MarinerSpacing.maxContentWidth - (MarinerSpacing.lg - MarinerSpacing.sm) * 2
+            ),
             backContentDescription = if (onBack != null) {
                 stringResource(R.string.common_back)
             } else {

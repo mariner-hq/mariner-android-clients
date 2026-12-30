@@ -179,23 +179,16 @@ internal fun HomeSpotlightCard(
                     .testTag("home-spotlight-ambient")
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = topInset)
-                .widthIn(max = MarinerSpacing.maxContentWidth)
-                .fillMaxWidth()
-        ) {
-            HomeMasthead(
-                refreshEnabled = refreshEnabled,
-                onRefresh = onRefresh,
-                overMedia = true,
-                horizontalPadding = screenPadding
-            )
-        }
+        HomeMasthead(
+            refreshEnabled = refreshEnabled,
+            onRefresh = onRefresh,
+            modifier = Modifier.padding(top = topInset),
+            overMedia = true,
+            horizontalPadding = screenPadding
+        )
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.TopStart)
                 .widthIn(max = MarinerSpacing.maxContentWidth)
                 .fillMaxWidth()
                 .padding(

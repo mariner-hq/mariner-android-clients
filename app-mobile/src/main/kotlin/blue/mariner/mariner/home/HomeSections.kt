@@ -213,21 +213,12 @@ internal fun HomeLoaded(
                 val coverWidth = HomeLayoutMetrics.libraryCoverWidth(feedWidth)
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (spotlight == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = topInset),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            HomeMasthead(
-                                refreshEnabled = refreshEnabled,
-                                onRefresh = onRefresh,
-                                horizontalPadding = horizontalPadding,
-                                modifier = Modifier
-                                    .widthIn(max = MarinerSpacing.maxContentWidth)
-                                    .fillMaxWidth()
-                            )
-                        }
+                        HomeMasthead(
+                            refreshEnabled = refreshEnabled,
+                            onRefresh = onRefresh,
+                            horizontalPadding = horizontalPadding,
+                            modifier = Modifier.padding(top = topInset)
+                        )
                     }
                     LazyColumn(
                         state = listState,
@@ -294,62 +285,38 @@ internal fun HomeLoaded(
                                 )
                             }
                         }
+                        val boundedSection = Modifier
+                            .padding(horizontal = horizontalPadding)
+                            .widthIn(max = MarinerSpacing.maxContentWidth)
+                            .fillMaxWidth()
                         if (partySpotlight != null) {
                             item(key = "spotlight-party") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .widthIn(max = MarinerSpacing.maxContentWidth)
-                                            .fillMaxWidth()
-                                    ) {
-                                        PartySpotlightCard(
-                                            room = partySpotlight,
-                                            onOpen = { onOpenParty(partySpotlight.id) }
-                                        )
-                                    }
+                                Box(boundedSection) {
+                                    PartySpotlightCard(
+                                        room = partySpotlight,
+                                        onOpen = { onOpenParty(partySpotlight.id) }
+                                    )
                                 }
                             }
                         } else if (partyInvite != null) {
                             item(key = "invite") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .widthIn(max = MarinerSpacing.maxContentWidth)
-                                            .fillMaxWidth()
-                                    ) {
-                                        HomePartyInviteCard(
-                                            invite = partyInvite,
-                                            busy = partyInviteBusy,
-                                            errorMessage = partyInviteError,
-                                            onStartParty = onStartParty,
-                                            matchesLeadingMedia = inviteMatchesLeading
-                                        )
-                                    }
+                                Box(boundedSection) {
+                                    HomePartyInviteCard(
+                                        invite = partyInvite,
+                                        busy = partyInviteBusy,
+                                        errorMessage = partyInviteError,
+                                        onStartParty = onStartParty,
+                                        matchesLeadingMedia = inviteMatchesLeading
+                                    )
                                 }
                             }
                         }
                         if (content.isEmpty) {
                             item(key = "empty-guidance") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    HomeEmptyGuidance(
-                                        hasLibraries = content.hasLibraries
-                                    )
-                                }
+                                HomeEmptyGuidance(
+                                    hasLibraries = content.hasLibraries,
+                                    modifier = boundedSection
+                                )
                             }
                         }
                         if (content.libraries.isNotEmpty()) {
@@ -414,10 +381,7 @@ internal fun HomeLoaded(
 @Composable
 private fun HomeEmptyGuidance(hasLibraries: Boolean, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier
-            .widthIn(max = MarinerSpacing.maxContentWidth)
-            .fillMaxWidth()
-            .testTag("home-empty-guidance"),
+        modifier = modifier.testTag("home-empty-guidance"),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainerLow
     ) {

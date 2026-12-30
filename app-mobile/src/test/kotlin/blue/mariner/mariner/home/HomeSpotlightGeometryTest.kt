@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTypography
+import blue.mariner.mariner.party.samplePartySummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -92,7 +93,7 @@ class HomeSpotlightGeometryTest {
     @Test
     @Config(qualifiers = "en-w960dp-h600dp")
     fun `wide tablet bounds hero reading column and widens poster and library rails`() {
-        composeRule.setHome(loadedState())
+        composeRule.setHome(loadedState().copy(partySpotlight = samplePartySummary()))
         composeRule.waitForIdle()
         val density = context.resources.displayMetrics.density
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -105,11 +106,20 @@ class HomeSpotlightGeometryTest {
         val maxInnerContent = maxContent - MarinerSpacing.xxl.value * 2f * density
         assertTrue(content.width <= maxInnerContent + 1f)
         assertTrue(content.width >= maxInnerContent - 1f)
-        val contentCenter = (content.left + content.right) / 2f
-        val rootCenter = (root.left + root.right) / 2f
-        assertEquals(rootCenter, contentCenter, 2f)
+        val leading = root.left + MarinerSpacing.xxl.value * density
+        assertEquals(leading, content.left, 1f)
+        for (tag in listOf("home-mark", "home-spotlight-title", "home-spotlight-play")) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertEquals(tag, leading, bounds.left, 1f)
+        }
 
         val list = composeRule.onNodeWithTag("home-feed")
+        val activeRoom = context.getString(R.string.party_activeRoom)
+        list.performScrollToNode(hasText(activeRoom))
+        val party = composeRule.onNodeWithText(activeRoom).fetchSemanticsNode().boundsInRoot
+        assertEquals(leading, party.left, 1f)
+        assertTrue(party.width <= maxContent + 1f)
         list.performScrollToNode(hasText("Second Feature"))
         val poster = composeRule.onAllNodesWithTag("home-poster-card")[0]
             .fetchSemanticsNode().boundsInRoot
@@ -122,6 +132,7 @@ class HomeSpotlightGeometryTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(cover.width >= MarinerSpacing.minTouchTarget.value * 5.5f * density - 1f)
         assertEquals(poster.left, cover.left, 1f)
+        assertEquals(leading, cover.left, 1f)
     }
 
     @Test
@@ -227,8 +238,13 @@ class HomeSpotlightGeometryTest {
             content.width <= MarinerSpacing.maxContentWidth.value * density + 1f
         )
         assertTrue(content.left >= root.left && content.right <= root.right + 1f)
+        val leading = root.right - MarinerSpacing.xxl.value * density
+        assertEquals(leading, content.right, 1f)
+        val mark = composeRule.onNodeWithTag("home-mark").fetchSemanticsNode().boundsInRoot
+        assertEquals(leading, mark.right, 1f)
         composeRule.onNodeWithTag("home-spotlight-details").performScrollTo()
         val (play, details) = composeRule.spotlightActionBounds()
+        assertEquals(leading, play.right, 1f)
         assertTrue("details=$details play=$play", details.top >= play.bottom - 1f)
         assertTrue(play.left >= root.left && play.right <= root.right + 1f)
         assertTrue(details.left >= root.left && details.right <= root.right + 1f)
