@@ -83,8 +83,8 @@ internal fun LoginBrand(layout: LoginLayout, modifier: Modifier = Modifier) {
 internal fun LoginPrivacyNote(modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.login_selfHostedNote),
-        style = MaterialTheme.typography.bodySmall,
-        color = MarinerPalette.TextMuted,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MarinerPalette.OnSurfaceVariant,
         textAlign = TextAlign.Center,
         modifier = modifier
             .fillMaxWidth()
@@ -114,7 +114,7 @@ internal fun LoginCleartextWarning(address: String?, modifier: Modifier = Modifi
             verticalAlignment = Alignment.Top
         ) {
             Icon(
-                painter = painterResource(MarinerIcon.Lock.resourceId),
+                painter = painterResource(MarinerIcon.Warning.resourceId),
                 contentDescription = null,
                 modifier = Modifier.size(MarinerSpacing.xl),
                 tint = MarinerPalette.Warning
@@ -125,8 +125,8 @@ internal fun LoginCleartextWarning(address: String?, modifier: Modifier = Modifi
             ) {
                 Text(
                     text = stringResource(R.string.login_cleartextWarning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.Warning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MarinerPalette.OnSurface,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (address != null) {
@@ -286,11 +286,7 @@ internal fun LoginServerSummary(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         if (stackAction) {
             Column(
@@ -344,7 +340,7 @@ private fun LoginServerSummaryDetails(serverAddress: String, modifier: Modifier 
             painter = painterResource(MarinerIcon.Server.resourceId),
             contentDescription = null,
             modifier = Modifier.size(MarinerSpacing.xl),
-            tint = MarinerPalette.PortLight
+            tint = MarinerPalette.PortLightForeground
         )
         Spacer(modifier = Modifier.width(MarinerSpacing.md))
         Column(
@@ -353,14 +349,14 @@ private fun LoginServerSummaryDetails(serverAddress: String, modifier: Modifier 
         ) {
             Text(
                 text = stringResource(R.string.login_server),
-                style = MaterialTheme.typography.labelMedium,
-                color = MarinerPalette.TextMuted,
+                style = MaterialTheme.typography.labelLarge,
+                color = MarinerPalette.OnSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
                 text = serverAddress,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.TextFoam,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurface,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -374,7 +370,7 @@ private fun LoginChangeServerButton(enabled: Boolean, onClick: () -> Unit) {
         enabled = enabled,
         modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
         colors = ButtonDefaults.textButtonColors(
-            contentColor = MarinerPalette.PortLight,
+            contentColor = MarinerPalette.PortLightForeground,
             disabledContentColor = MarinerPalette.TextMuted
         )
     ) {

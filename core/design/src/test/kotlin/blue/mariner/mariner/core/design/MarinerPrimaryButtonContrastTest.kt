@@ -55,6 +55,15 @@ class MarinerPrimaryButtonContrastTest {
 
     @Test
     fun `rendered primary button label meets contrast across themes and font scales`() {
+        assertLabelContrast(useBrandAccent = false)
+    }
+
+    @Test
+    fun `sign in accent label meets contrast across themes and font scales`() {
+        assertLabelContrast(useBrandAccent = true)
+    }
+
+    private fun assertLabelContrast(useBrandAccent: Boolean) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -70,7 +79,8 @@ class MarinerPrimaryButtonContrastTest {
                         MarinerPrimaryButton(
                             text = "Skip",
                             onClick = {},
-                            modifier = Modifier.testTag(PRIMARY_BUTTON_TAG)
+                            modifier = Modifier.testTag(PRIMARY_BUTTON_TAG),
+                            useBrandAccent = useBrandAccent
                         )
                     }
                 }

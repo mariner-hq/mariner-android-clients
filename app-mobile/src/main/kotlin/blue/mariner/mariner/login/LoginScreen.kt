@@ -256,7 +256,7 @@ fun LoginScreen(
             } else {
                 Modifier
                     .width(layout.contentColumnWidth)
-                    .padding(top = if (imeVisible) MarinerSpacing.xs else MarinerSpacing.md)
+                    .padding(top = if (imeVisible) MarinerSpacing.xs else layout.sectionSpacing)
             }
             val form: @Composable () -> Unit = {
                 LoginForm(
@@ -279,7 +279,7 @@ fun LoginScreen(
                     onDismissMaintenanceNotice = onDismissMaintenanceNotice,
                     onRetryMaintenanceNotice = onRetryMaintenanceNotice,
                     showHeading = !imeVisible,
-                    verticalSpacing = if (imeVisible) MarinerSpacing.sm else MarinerSpacing.md,
+                    verticalSpacing = if (imeVisible) MarinerSpacing.sm else MarinerSpacing.lg,
                     modifier = formModifier
                 )
             }

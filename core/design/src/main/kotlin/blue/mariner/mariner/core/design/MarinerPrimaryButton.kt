@@ -26,8 +26,15 @@ fun MarinerPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
-    leadingIcon: MarinerIcon? = null
+    leadingIcon: MarinerIcon? = null,
+    useBrandAccent: Boolean = false
 ) {
+    val snapshot = LocalMarinerThemeSnapshot.current
+    val colors = if (useBrandAccent) {
+        MarinerPalette.portLightActionColors(snapshot)
+    } else {
+        MarinerPalette.primaryActionColors(snapshot)
+    }
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = MarinerSpacing.minTouchTarget).semantics {
@@ -37,8 +44,8 @@ fun MarinerPrimaryButton(
         contentPadding = MarinerActionPadding,
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MarinerPalette.PrimaryActionContainer,
-            contentColor = MarinerPalette.PrimaryActionContent,
+            containerColor = colors.container,
+            contentColor = colors.content,
             disabledContainerColor = MarinerPalette.SurfaceContainerHigh,
             disabledContentColor = MarinerPalette.TextMuted
         )

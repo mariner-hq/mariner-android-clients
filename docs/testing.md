@@ -1135,6 +1135,9 @@ that crosses the cap.
   retry/refresh, selection, recomposition/lifecycle re-entry and account scope
   switching with stale response fencing, asserting one catalog load per scope
   without a request loop.
+- `LoginScreenTest` captures both sign-in steps on a 360dp phone using
+  an example server and empty credentials. It checks focus and the visible
+  enabled or disabled action on each step.
 - Shared design component tests check indeterminate progress on loading
   buttons and separate lines for the track name and selected value at 200%
   text size. They also cover buttons, fields, messages, top bars,

@@ -32,6 +32,8 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +52,23 @@ class LoginScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
+    fun `compact phone keeps each sign in step and its next action visible`() {
+        composeRule.showLogin()
+        val server = composeRule.onAllNodes(hasSetTextAction())[0]
+        server.performTextInput("https://media.example.org")
+        val next = composeRule.onNodeWithText(context.getString(R.string.login_continue))
+        next.assertIsDisplayed().assertIsEnabled()
+        composeRule.captureContent(File("build/outputs/login/server.png"), 24)
+        next.performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect))
+            .assertIsDisplayed().assertIsNotEnabled()
+        composeRule.captureContent(File("build/outputs/login/credentials.png"), 24)
+    }
 
     @Test
     fun `fresh install opens server entry with branding and disabled continue`() {

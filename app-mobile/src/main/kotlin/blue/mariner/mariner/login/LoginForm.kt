@@ -2,14 +2,17 @@ package blue.mariner.mariner.login
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
@@ -28,6 +31,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
+import blue.mariner.mariner.core.design.PortLightMark
 
 /**
  * Single measured composition for both two-pane landscape and stacked layouts.
@@ -153,14 +157,21 @@ internal fun LoginForm(
         verticalArrangement = Arrangement.spacedBy(verticalSpacing)
     ) {
         if (showHeading) {
-            Text(
-                text = stringResource(R.string.login_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MarinerPalette.TextFoam,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { heading() }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            ) {
+                if (step == LoginStep.Credentials) {
+                    PortLightMark(Modifier.size(MarinerSpacing.xxl + MarinerSpacing.sm))
+                }
+                Text(
+                    text = stringResource(R.string.login_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MarinerPalette.OnSurface,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
         }
         maintenanceNotice?.let { message ->
             LoginMaintenanceNotice(
@@ -205,7 +216,8 @@ internal fun LoginForm(
                     text = stringResource(R.string.login_continue),
                     onClick = onAdvanceFromServer,
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = LoginFlow.canAttemptServerContinue(state)
+                    enabled = LoginFlow.canAttemptServerContinue(state),
+                    useBrandAccent = true
                 )
             }
             LoginStep.Credentials -> {
@@ -270,7 +282,8 @@ internal fun LoginForm(
                     onClick = onSubmit,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = state.canSubmit,
-                    loading = state.isSubmitting
+                    loading = state.isSubmitting,
+                    useBrandAccent = true
                 )
             }
         }

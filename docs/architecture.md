@@ -197,6 +197,10 @@ is under 300dp or the font scale reaches 130%. The mobile
 shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
 discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.
+Mobile sign-in uses the contrast-checked Port Light action colors for
+Continue and Connect. The credentials heading keeps a compact mark, and
+the server summary identifies the target before the username field.
+Remote HTTP uses a warning symbol alongside the localized warning.
 The shared secure field reports user edits synchronously so a submit in the
 same input turn sees the latest password. Its in-memory editor keeps selection
 and IME composition when the form echoes an edit. The field recognizes up to
@@ -293,12 +297,11 @@ shadow. Selected destinations have distinct glyphs and a radial accent
 behind the icon. Selection changes snap when system motion is reduced.
 Selected, unselected and selected-title foregrounds resolve through
 contrast-safe semantic tokens across embedded, production server and custom
-themes. Compact bottom bar items use full labels when every localized label
-fits the capsule slot with safe padding; otherwise, including narrow 360dp
-phones, large text and long translations, items stay icon-only with full
-semantic labels and long-press tooltips while a restrained centered selected
-destination name stays visible above the capsule without clipping or reducing
-48dp targets; tooltips clear the measured selected-title row while the rail
+themes. Compact bottom bar items share the available width according to
+their measured labels. If all five names cannot fit, icons retain their
+semantic labels and long-press tooltips. The selected name appears inside
+the bar below its icon, shifting inward at the edges to avoid clipping.
+Touch targets remain at least 48dp. The rail
 sizes itself from measured labels. The inset chrome keeps content and keyboard
 insets single-sourced, so the last content item is never occluded. Each tab
 owns a retained back stack plus tab-scoped saved-state-aware view-model and
