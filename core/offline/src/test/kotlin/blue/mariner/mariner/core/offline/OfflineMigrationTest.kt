@@ -2,7 +2,6 @@ package blue.mariner.mariner.core.offline
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
@@ -33,7 +32,7 @@ class OfflineMigrationTest {
     }
 
     @Test
-    fun `version 1 rows survive migrations to version 3 with additive defaults`() = runTest {
+    fun `version 1 rows survive migrations to version 4 with additive defaults`() = runTest {
         createVersionOneDatabase()
 
         val database = openMigratedDatabase()
@@ -78,7 +77,8 @@ class OfflineMigrationTest {
             assertNull(
                 database.playbackState().find("server-a", "account-1", "item-1")
             )
-            assertTrue(database.openHelper.readableDatabase.version >= 3)
+            assertEquals(4, database.openHelper.readableDatabase.version)
+            assertTrue(database.playbackHistory().pending("server-a", "account-1").isEmpty())
 
             val root = Files.createTempDirectory("offline-migration").toFile()
             try {
@@ -140,7 +140,7 @@ class OfflineMigrationTest {
     }
 
     @Test
-    fun `version 2 rows and purge markers survive migration to version 3`() = runTest {
+    fun `version 2 rows and purge markers survive migration to version 4`() = runTest {
         createVersionTwoDatabase()
 
         val database = openMigratedDatabase()
@@ -162,21 +162,65 @@ class OfflineMigrationTest {
             )
             assertFalse(marker.remoteCleanupPending)
             assertTrue(marker.localCleanupPending)
-            assertEquals(3, database.openHelper.readableDatabase.version)
+            assertEquals(4, database.openHelper.readableDatabase.version)
+            assertTrue(database.playbackHistory().pending("server-a", "account-1").isEmpty())
             assertNull(database.playbackState().find("server-a", "account-1", "item-1"))
         } finally {
             database.close()
         }
     }
 
-    private fun openMigratedDatabase(): OfflineDatabase =
-        Room.databaseBuilder(context, OfflineDatabase::class.java, databaseName)
-            .addMigrations(
-                OfflineMigrations.MIGRATION_1_2,
-                OfflineMigrations.MIGRATION_2_3
+    @Test
+    fun `version 3 completed resume survives without scheduling a write`() = runTest {
+        createVersionTwoDatabase()
+        openLegacyDatabase(3) { sqlite ->
+            sqlite.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN hdr INTEGER NOT NULL DEFAULT 0"
             )
-            .allowMainThreadQueries()
-            .build()
+            sqlite.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN deliveredMode TEXT NOT NULL DEFAULT ''"
+            )
+            sqlite.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN subtitleTrackId TEXT NOT NULL DEFAULT ''"
+            )
+            sqlite.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN remoteCleanupPending INTEGER NOT NULL DEFAULT 0"
+            )
+            sqlite.execSQL(
+                """
+                CREATE TABLE offline_playback_state (
+                    serverKey TEXT NOT NULL, accountId TEXT NOT NULL, itemId TEXT NOT NULL,
+                    positionSeconds REAL NOT NULL DEFAULT 0, durationSeconds REAL,
+                    completed INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(serverKey, accountId, itemId))
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                "INSERT INTO offline_playback_state VALUES ('server-a','account-1','item-1',99,100,1,25)"
+            )
+        }
+        val database = openMigratedDatabase()
+        try {
+            assertEquals(
+                OfflinePlaybackStateEntity(
+                    "server-a",
+                    "account-1",
+                    "item-1",
+                    99.0,
+                    100.0,
+                    true,
+                    25
+                ),
+                database.playbackState().find("server-a", "account-1", "item-1")
+            )
+            assertNull(database.playbackHistory().find("server-a", "account-1", "item-1"))
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun openMigratedDatabase(): OfflineDatabase =
+        OfflineDatabase.open(context, databaseName)
 
     private fun openLegacyDatabase(version: Int, block: (SQLiteDatabase) -> Unit) {
         val file = context.getDatabasePath(databaseName)

@@ -37,6 +37,7 @@ class OfflineDownloadRepository(
         ioDispatcher,
         clock
     )
+    val playbackOutbox = OfflinePlaybackOutbox(playbackStore)
 
     fun observeDownloads(serverKey: String, accountId: String): Flow<List<OfflineDownloadEntity>> =
         downloads.observeAll(serverKey, accountId).flowOn(ioDispatcher)

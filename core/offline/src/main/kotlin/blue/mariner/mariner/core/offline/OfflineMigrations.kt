@@ -5,6 +5,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Forward migrations preserving every existing v1 offline row. */
 object OfflineMigrations {
+    // Legacy resume points have no evidence of an unacknowledged mutation.
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE offline_playback_history (
+                    serverKey TEXT NOT NULL, accountId TEXT NOT NULL, itemId TEXT NOT NULL,
+                    lineage TEXT NOT NULL, revision INTEGER, remoteCompleted INTEGER NOT NULL,
+                    sending_id TEXT, sending_position REAL, sending_duration REAL, sending_completed INTEGER,
+                    queued_id TEXT, queued_position REAL, queued_duration REAL, queued_completed INTEGER,
+                    PRIMARY KEY(serverKey, accountId, itemId))
+                """.trimIndent()
+            )
+        }
+    }
+
     val MIGRATION_1_2: Migration = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(

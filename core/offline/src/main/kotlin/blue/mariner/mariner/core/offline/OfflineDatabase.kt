@@ -10,9 +10,10 @@ import androidx.room.TypeConverters
     entities = [
         OfflineDownloadEntity::class,
         OfflinePurgeEntity::class,
-        OfflinePlaybackStateEntity::class
+        OfflinePlaybackStateEntity::class,
+        OfflinePlaybackHistory::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(OfflineConverters::class)
@@ -23,12 +24,18 @@ abstract class OfflineDatabase : RoomDatabase() {
 
     abstract fun playbackState(): OfflinePlaybackStateDao
 
+    internal abstract fun playbackHistory(): OfflinePlaybackHistoryDao
+
     companion object {
         const val DATABASE_NAME = "offline.db"
 
         fun open(context: Context, name: String = DATABASE_NAME): OfflineDatabase =
             Room.databaseBuilder(context.applicationContext, OfflineDatabase::class.java, name)
-                .addMigrations(OfflineMigrations.MIGRATION_1_2, OfflineMigrations.MIGRATION_2_3)
+                .addMigrations(
+                    OfflineMigrations.MIGRATION_1_2,
+                    OfflineMigrations.MIGRATION_2_3,
+                    OfflineMigrations.MIGRATION_3_4
+                )
                 .build()
     }
 }
