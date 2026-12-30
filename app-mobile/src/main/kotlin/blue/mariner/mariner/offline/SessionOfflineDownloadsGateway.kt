@@ -148,7 +148,7 @@ class SessionOfflineDownloadsGateway(
             return deleteFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         }
         val row = repository.findItem(key.serverKey, key.accountId, itemId)
-        if (row != null && !downloadId.isNullOrBlank() && row.downloadId != downloadId) {
+        if (!downloadId.isNullOrBlank() && row?.downloadId != downloadId) {
             return deleteFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_NOT_FOUND)
         }
         val effectiveId = row?.downloadId?.takeIf { it.isNotBlank() }

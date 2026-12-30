@@ -83,6 +83,8 @@ class OriginalDownloadGatewayTest {
             val delete = gateway.deleteDownload(session, "item", id)
             assertTrue((delete as OfflineDeleteDownloadOutcome.Success).outcome.deleted)
             assertNull(repository.findItem(key.serverKey, key.accountId, "item"))
+            val repeated = gateway.deleteDownload(session, "item", id)
+            assertTrue(repeated is OfflineDeleteDownloadOutcome.Failure)
             assertEquals(3, server.requestCount)
         }
 

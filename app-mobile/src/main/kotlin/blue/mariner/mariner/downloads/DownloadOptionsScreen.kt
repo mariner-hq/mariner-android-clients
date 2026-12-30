@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ fun DownloadOptionsRoute(
         onBack = onBack,
         onRetry = viewModel::retry,
         onOpenDownloads = onOpenDownloads,
+        onSelectMode = viewModel::selectMode,
         onSelectTier = viewModel::selectTier,
         onSelectCodec = viewModel::selectCodec,
         onSubmit = viewModel::submit
@@ -57,6 +59,7 @@ fun DownloadOptionsScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onSelectMode: (DownloadMode) -> Unit,
     onSelectTier: (String) -> Unit,
     onSelectCodec: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -92,6 +95,7 @@ fun DownloadOptionsScreen(
                 state = state,
                 options = content.options,
                 onOpenDownloads = onOpenDownloads,
+                onSelectMode = onSelectMode,
                 onSelectTier = onSelectTier,
                 onSelectCodec = onSelectCodec,
                 onSubmit = onSubmit,
@@ -109,6 +113,7 @@ private fun DownloadOptionsLoaded(
     state: DownloadOptionsUiState,
     options: DownloadOptionsContent,
     onOpenDownloads: () -> Unit,
+    onSelectMode: (DownloadMode) -> Unit,
     onSelectTier: (String) -> Unit,
     onSelectCodec: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -148,20 +153,23 @@ private fun DownloadOptionsLoaded(
             else -> {
                 if (existing != null) {
                     ExistingInactiveCard(item = existing)
+                    if (options.originalDetails != null) {
+                        Text(
+                            text = stringResource(R.string.downloads_originalBlocked),
+                            color = MarinerPalette.OnSurface
+                        )
+                        OpenDownloadsButton(onOpenDownloads)
+                    }
                 }
                 if (options.hasChoices) {
                     DownloadOptionsForm(
                         state = state,
                         options = options,
                         displayTitle = displayTitle,
+                        onSelectMode = onSelectMode,
                         onSelectTier = onSelectTier,
                         onSelectCodec = onSelectCodec,
                         onSubmit = onSubmit
-                    )
-                } else if (options.originalOnly) {
-                    MarinerMessage(
-                        title = stringResource(R.string.downloads_optionsUnavailableTitle),
-                        message = stringResource(R.string.downloads_optionsOriginalOnly)
                     )
                 } else {
                     MarinerMessage(
@@ -175,10 +183,48 @@ private fun DownloadOptionsLoaded(
 }
 
 @Composable
+private fun DownloadModeSelector(
+    state: DownloadOptionsUiState,
+    options: DownloadOptionsContent,
+    onSelectMode: (DownloadMode) -> Unit
+) {
+    val details = options.originalDetails ?: return
+    val original = options.mode == DownloadMode.Original
+    Column(
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
+        if (options.hasPrepared) {
+            val prepared = stringResource(R.string.downloads_prepared)
+            val note = stringResource(R.string.downloads_preparedNote)
+            DownloadOptionRow(
+                label = prepared,
+                details = note,
+                selected = !original,
+                enabled = !state.isSubmitting,
+                selectDescription = "$prepared. $note",
+                onClick = { onSelectMode(DownloadMode.Prepared) }
+            )
+        }
+        val label = stringResource(R.string.downloads_original)
+        DownloadOptionRow(
+            label = label,
+            details = details,
+            selected = original,
+            enabled = !state.isSubmitting &&
+                options.available(DownloadMode.Original, state.existing),
+            selectDescription = "$label. $details",
+            onClick = { onSelectMode(DownloadMode.Original) }
+        )
+    }
+}
+
+@Composable
 private fun DownloadOptionsForm(
     state: DownloadOptionsUiState,
     options: DownloadOptionsContent,
     displayTitle: String,
+    onSelectMode: (DownloadMode) -> Unit,
     onSelectTier: (String) -> Unit,
     onSelectCodec: (String) -> Unit,
     onSubmit: () -> Unit
@@ -187,7 +233,16 @@ private fun DownloadOptionsForm(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        if (options.tiers.isNotEmpty()) {
+        val original = options.mode == DownloadMode.Original
+        DownloadModeSelector(state, options, onSelectMode)
+        if (original) {
+            Text(
+                text = stringResource(R.string.downloads_originalNote),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+        if (!original && options.tiers.isNotEmpty()) {
             SectionHeading(stringResource(R.string.downloads_optionsTiers))
             options.tiers.forEach { tier ->
                 DownloadOptionRow(
@@ -203,7 +258,7 @@ private fun DownloadOptionsForm(
                 )
             }
         }
-        if (options.codecs.isNotEmpty()) {
+        if (!original && options.codecs.isNotEmpty()) {
             SectionHeading(stringResource(R.string.downloads_optionsCodecs))
             options.codecs.forEach { codec ->
                 DownloadOptionRow(
@@ -219,6 +274,7 @@ private fun DownloadOptionsForm(
                 )
             }
         }
+        if (!options.available(options.mode, state.existing)) return@Column
         state.submitError?.let { message ->
             MarinerInlineError(
                 message = message,
@@ -227,11 +283,17 @@ private fun DownloadOptionsForm(
             )
         }
         val submitDescription = stringResource(
-            R.string.downloads_optionsSubmitDescription,
+            if (original) {
+                R.string.downloads_saveOriginalDescription
+            } else {
+                R.string.downloads_optionsSubmitDescription
+            },
             displayTitle
         )
         MarinerPrimaryButton(
-            text = stringResource(R.string.downloads_optionsSubmit),
+            text = stringResource(
+                if (original) R.string.downloads_saveOriginal else R.string.downloads_optionsSubmit
+            ),
             onClick = onSubmit,
             enabled = !state.isSubmitting,
             loading = state.isSubmitting,

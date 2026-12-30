@@ -299,6 +299,42 @@ class DownloadsViewModelTest {
     }
 
     @Test
+    fun `original uses local actions and confirmation cannot delete a replacement`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val queued = sampleDownloadEntity(localState = DownloadLocalState.QUEUED)
+            .copy(isOriginal = true)
+        val failed = sampleDownloadEntity(
+            itemId = "item-2",
+            downloadId = "download-2",
+            localState = DownloadLocalState.FAILED,
+            serverStatus = DownloadServerStatus.FAILED
+        ).copy(isOriginal = true)
+        gateway.rows.value = listOf(queued, failed)
+        val model = downloadsViewModel(gateway)
+        val loaded = model.uiState.awaitState { it.content is DownloadsContentState.Loaded }
+        val items = (loaded.content as DownloadsContentState.Loaded).items
+        items.forEach {
+            assertEquals(context.getString(R.string.downloads_original), it.summary.first())
+        }
+        model.cancel(queued.itemId)
+        model.retryItem(failed.itemId)
+        model.uiState.awaitState { it.busyItemIds.isEmpty() }
+        assertEquals(queued.downloadId, gateway.cancelLocalCalls.single().third)
+        assertEquals(failed.downloadId, gateway.retryLocalCalls.single().third)
+        assertTrue(gateway.cancelCalls.isEmpty())
+        assertTrue(gateway.retryCalls.isEmpty())
+        model.requestDelete(queued.itemId)
+        assertTrue(model.uiState.value.pendingDelete?.isOriginal == true)
+        gateway.rows.value = listOf(queued.copy(isOriginal = false))
+        model.uiState.awaitState {
+            val replacement = (it.content as? DownloadsContentState.Loaded)?.items?.singleOrNull()
+            replacement?.isOriginal == false
+        }
+        model.confirmDelete()
+        assertTrue(gateway.deleteCalls.isEmpty())
+    }
+
+    @Test
     fun `retry delete confirmation and delete actions call gateway with original ids`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         val failedItem = sampleDownloadEntity(

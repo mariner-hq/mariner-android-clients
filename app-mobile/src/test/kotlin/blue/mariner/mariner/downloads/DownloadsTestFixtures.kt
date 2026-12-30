@@ -49,6 +49,20 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         val request: DownloadRequest
     )
 
+    val originalCalls = CopyOnWriteArrayList<Triple<Session, String, String>>()
+    var originalHandler: suspend () -> OfflineRequestDownloadOutcome = {
+        OfflineRequestDownloadOutcome.Accepted(sampleDownloadEntity().copy(isOriginal = true), null)
+    }
+
+    override suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome {
+        originalCalls += Triple(session, itemId, title)
+        return originalHandler()
+    }
+
     val requestCalls = CopyOnWriteArrayList<DownloadRequestCall>()
     var requestHandler: suspend (
         Session,
@@ -177,12 +191,6 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         optionsRequests += session to itemId
         return optionsHandler(session, itemId)
     }
-
-    override suspend fun requestOriginal(
-        session: Session,
-        itemId: String,
-        title: String
-    ): OfflineRequestDownloadOutcome = error("Unexpected original download")
 
     override suspend fun requestDownload(
         session: Session,

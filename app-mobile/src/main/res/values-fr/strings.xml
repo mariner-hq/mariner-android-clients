@@ -337,6 +337,7 @@
     <string name="downloads_couldNotLoad">Impossible de charger les téléchargements</string>
     <string name="downloads_deleteConfirm">Supprimer</string>
     <string name="downloads_deleteMessage">Supprimer le téléchargement de \"%1$s\" ? Cela supprime la copie hors ligne et l\'entrée de téléchargement sur le serveur.</string>
+    <string name="downloads_deleteOriginalMessage">Supprimer la copie originale de « %1$s » de cet appareil ? Le fichier sur le serveur sera conservé.</string>
     <string name="downloads_deleteTitle">Supprimer le téléchargement ?</string>
     <string name="downloads_deliveredHdr10">HDR10</string>
     <string name="downloads_deliveredHlg">HLG</string>
@@ -391,7 +392,6 @@
     <string name="downloads_optionsNoOptions">Aucune option de téléchargement n\'est disponible pour cet élément sur ce serveur.</string>
     <string name="downloads_optionsOpenDownloads">Ouvrir les téléchargements</string>
     <string name="downloads_optionsOpenDownloadsDescription">Ouvrir les téléchargements</string>
-    <string name="downloads_optionsOriginalOnly">Cet élément n\'est disponible que sous forme de fichier original, et le téléchargement direct du fichier original n\'est pas disponible dans cette version.</string>
     <string name="downloads_optionsQueuedMessage">%1$s est en file pour le téléchargement. Suivez-le dans Téléchargements.</string>
     <string name="downloads_optionsQueuedTitle">Téléchargement mis en file</string>
     <string name="downloads_optionsReadyMessage">%1$s est prêt sur cet appareil.</string>
@@ -406,12 +406,20 @@
     <string name="downloads_optionsTitle">Options de téléchargement</string>
     <string name="downloads_optionsTrackMessage">%1$s est en cours de préparation ou de téléchargement. Suivez-le dans Téléchargements.</string>
     <string name="downloads_optionsUnavailableTitle">Téléchargement indisponible</string>
+    <string name="downloads_original">Fichier original</string>
+    <string name="downloads_originalBlocked">Supprimez le téléchargement existant dans Téléchargements avant d’enregistrer l’original.</string>
+    <string name="downloads_originalExisting">Gérez l’original dans Téléchargements. Supprimez-le de cet appareil avant d’enregistrer une autre copie.</string>
+    <string name="downloads_originalNote">Cet appareil peut ne pas prendre en charge le format d’origine. Mariner enregistre une copie privée. Sa suppression ne concerne que cet appareil.</string>
     <string name="downloads_pendingDeletionMessage">Certains téléchargements hors ligne n\'ont pas encore pu être supprimés de cet appareil. Ils restent masqués pour le serveur jusqu\'à la fin du nettoyage.</string>
     <string name="downloads_pendingDeletionTitle">Nettoyage hors ligne en attente</string>
+    <string name="downloads_prepared">Copie préparée</string>
+    <string name="downloads_preparedNote">Choisissez comment le serveur prépare votre copie.</string>
     <string name="downloads_progressAccessibility">Progression du téléchargement : %1$d%%</string>
     <string name="downloads_progressIndeterminateAccessibility">Téléchargement en cours</string>
     <string name="downloads_progressPercent">%1$d %%</string>
     <string name="downloads_refresh">Actualiser</string>
+    <string name="downloads_saveOriginal">Enregistrer l’original sur cet appareil</string>
+    <string name="downloads_saveOriginalDescription">Enregistrer le fichier original de %1$s sur cet appareil</string>
     <string name="downloads_statusCancelled">Annulé</string>
     <string name="downloads_statusDeleting">Suppression</string>
     <string name="downloads_statusDownloading">Téléchargement</string>

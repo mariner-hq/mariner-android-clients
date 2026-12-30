@@ -101,6 +101,18 @@ class DownloadOptionsViewModel @Inject constructor(
         loadOptions(session, itemId, accountGeneration)
     }
 
+    fun selectMode(mode: DownloadMode) {
+        val state = mutableState.value
+        val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
+        if (state.pendingPurge) return
+        if (state.isSubmitting || state.existingLocked || state.queued != null) return
+        if (!loaded.options.available(mode, state.existing)) return
+        mutableState.value = state.copy(
+            state = DownloadOptionsState.Loaded(loaded.options.copy(mode = mode)),
+            submitError = null
+        )
+    }
+
     fun selectTier(name: String) {
         val state = mutableState.value
         val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
@@ -137,7 +149,8 @@ class DownloadOptionsViewModel @Inject constructor(
         if (state.isSubmitting || state.existingLocked || state.queued != null) return
         val itemId = currentItemId ?: return
         val loaded = state.displayState as? DownloadOptionsState.Loaded ?: return
-        if (!loaded.options.hasChoices) return
+        val options = loaded.options
+        if (!options.available(options.mode, state.existing)) return
         val session = sessionGateway.session.value ?: return
         val fence = observedFence ?: return
         if (!isCurrentOwner()) return
@@ -145,16 +158,23 @@ class DownloadOptionsViewModel @Inject constructor(
         mutableState.update { it.copy(isSubmitting = true, submitError = null) }
         val accountOperation = accountGeneration
         val requestOperation = ++requestGeneration
-        val request = DownloadRequest(
-            tier = loaded.options.selectedTierName,
-            videoCodec = loaded.options.selectedCodecVideo,
-            subtitleTrackId = null,
-            hdr = false
-        )
         submitJob = viewModelScope.launch {
             if (!isCurrentOwner(accountOperation)) return@launch
             val outcome = try {
-                downloadsGateway.requestDownload(session, itemId, request)
+                when (options.mode) {
+                    DownloadMode.Original ->
+                        downloadsGateway.requestOriginal(session, itemId, state.title)
+                    DownloadMode.Prepared -> downloadsGateway.requestDownload(
+                        session,
+                        itemId,
+                        DownloadRequest(
+                            tier = options.selectedTierName,
+                            videoCodec = options.selectedCodecVideo,
+                            subtitleTrackId = null,
+                            hdr = false
+                        )
+                    )
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: MarinerError) {

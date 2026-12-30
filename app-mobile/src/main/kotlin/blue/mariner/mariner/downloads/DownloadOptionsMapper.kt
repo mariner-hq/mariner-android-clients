@@ -1,6 +1,7 @@
 package blue.mariner.mariner.downloads
 
 import android.content.Context
+import android.text.format.Formatter
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.DownloadOptionsResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,7 +44,20 @@ class DownloadOptionsMapper @Inject constructor(@ApplicationContext private val 
         return DownloadOptionsContent(
             tiers = tiers,
             codecs = codecs,
-            originalOnly = options.original != null && tiers.isEmpty() && codecs.isEmpty(),
+            originalDetails = options.original?.let { original ->
+                listOfNotNull(
+                    original.container?.takeIf { it.isNotBlank() } ?: original.contentType,
+                    original.videoCodec,
+                    original.audioCodec,
+                    Formatter.formatFileSize(context, original.sizeBytes)
+                ).filter { it.isNotBlank() }
+                    .joinToString(context.getString(R.string.downloads_detailsSeparator))
+            },
+            mode = if (options.original != null && tiers.isEmpty() && codecs.isEmpty()) {
+                DownloadMode.Original
+            } else {
+                DownloadMode.Prepared
+            },
             selectedTierName = defaultTier(tiers),
             selectedCodecVideo = defaultCodec(codecs)
         )
